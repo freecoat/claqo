@@ -141,7 +141,10 @@ async function mfMediaLoad(reset) {
   const rows = out.rows || [];
   rows.forEach(r => { _mediaRowIndex[_mediaKey(r)] = r; });
   if (out.groups) {
-    _mediaRenderGrouped(rows, out.groups, reset);
+    if (reset) _mediaGroupedAccum = [];
+    _mediaGroupedAccum.push(...rows);
+    _mediaLastGroups = out.groups;
+    _mediaRenderGroupedAll();
   } else {
     _mediaRenderRows(rows, reset);
   }
@@ -206,6 +209,8 @@ function _mediaRenderRows(rows, reset) {
 }
 
 let _mediaCollapsedGroups = new Set();
+let _mediaGroupedAccum = [];    // righe caricate (accumulo pagine) in vista raggruppata
+let _mediaLastGroups = null;    // ultimi groups dal server (conteggi sull'intero filtro)
 
 function _mediaGroupRowHtml(r) {
   // Stessa struttura riga di _mediaRenderRows, richiamabile per gruppo.
@@ -247,12 +252,16 @@ function _mediaRowGroupLabelFor(r, groupBy) {
   return '—';
 }
 
-function _mediaRenderGrouped(rows, groups, reset) {
+// Re-render idempotente dell'intera vista raggruppata dallo stato modulo
+// (_mediaGroupedAccum + _mediaLastGroups). Non appende: pulisce e ricostruisce,
+// così toggle collapse e "Carica altro" non duplicano header/righe.
+function _mediaRenderGroupedAll() {
   const tbody = document.getElementById('media-tbody');
-  if (reset) tbody.innerHTML = '';
+  tbody.innerHTML = '';
+  const groups = _mediaLastGroups || [];
   const groupBy = _mediaCurrentGroupBy();
   const byLabel = {};
-  rows.forEach(r => {
+  _mediaGroupedAccum.forEach(r => {
     const label = _mediaRowGroupLabelFor(r, groupBy);
     (byLabel[label] = byLabel[label] || []).push(r);
   });
@@ -274,7 +283,7 @@ function _mediaRenderGrouped(rows, groups, reset) {
 function mfMediaToggleGroup(label) {
   if (_mediaCollapsedGroups.has(label)) _mediaCollapsedGroups.delete(label);
   else _mediaCollapsedGroups.add(label);
-  mfMediaLoad(false);
+  _mediaRenderGroupedAll();
 }
 
 function mfMediaToggleRow(key, on) {
