@@ -18,6 +18,8 @@ Risolve i due colli di bottiglia lasciati aperti in α.265 (`refresh lista lento
 
 **Limite noto A2**: senza History API la cache non vede modifiche fatte da *altri* client (es. lettura da telefono → un thread può mostrarsi "non letto" stantio finché non viene riaperto/ritoccato da /mail). Da valutare A3 dopo misura reale.
 
+**Fix collaterale (OAuth least-privilege)**: `gmail.readonly` e `gmail.compose` erano finiti nel bundle base degli scope Google per errore di merge (α.262), contraddicendo il design opt-in α.244 (lettura/scrittura mailbox richieste a TUTTI al primo consenso invece che su opt-in). Rimossi dal default; restano solo via `GMAIL_SCOPES` (opt-in incrementale). Base ora: `gmail.send` + drive.file + calendar.app.created + calendar.readonly. Sblocca `test_oauth_gmail_optin::test_authorization_url_default_no_gmail_read` (rosso dal merge α.262).
+
 ## v3.5.0-alpha.172.265 — Mail quick-fix UI: immagini, azioni thread, riga attiva (17 lug 2026)
 
 Fix post-smoke Matteo (3 bug UI, indipendenti dalla perf del proxy Gmail che resta da riarchitettare):
