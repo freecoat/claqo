@@ -325,6 +325,28 @@ def test_filter_options(ctx):
     assert "hevc" in opt["tech"]["codec"]
 
 
+def test_filter_options_section_labels_broadcasters(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    opt = media_library.filter_options(db, admin)
+    assert "SKY" in opt["section_labels"]
+    assert "Sky" in opt["broadcasters"]
+
+
+def test_filter_options_section_broadcaster_tenant_scoped(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    tmpl2 = DeliveryTemplate(tenant_id=2, code="OTHER-TMPL", name="Other", broadcaster="OtherBC")
+    db.add(tmpl2)
+    db.flush()
+    jd2 = JobDeliverable(tenant_id=2, job_id=99, name="X",
+                         nature=DeliverableNature.digital, status=DeliverableStatus.planned,
+                         section_label="OTHERSEC", delivery_template_id=tmpl2.id)
+    db.add(jd2)
+    db.commit()
+    opt = media_library.filter_options(db, admin)
+    assert "OTHERSEC" not in opt["section_labels"]
+    assert "OtherBC" not in opt["broadcasters"]
+
+
 def test_asset_detail_digital(ctx):
     db, admin = ctx["db"], ctx["admin"]
     d = media_library.asset_detail(db, admin, "digital", ctx["a_mov"].id)

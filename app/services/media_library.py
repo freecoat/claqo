@@ -359,6 +359,21 @@ def filter_options(db: Session, user) -> dict:
         if hdr:
             hdrs.add(hdr)
 
+    sl_rows = (db.query(JobDeliverable.section_label)
+               .filter(JobDeliverable.tenant_id == tid,
+                       JobDeliverable.section_label.isnot(None),
+                       JobDeliverable.deleted_at.is_(None))
+               .distinct().all())
+    section_labels = sorted({r[0] for r in sl_rows if r[0]})
+
+    bc_rows = (db.query(DeliveryTemplate.broadcaster)
+               .join(JobDeliverable, JobDeliverable.delivery_template_id == DeliveryTemplate.id)
+               .filter(JobDeliverable.tenant_id == tid,
+                       DeliveryTemplate.broadcaster.isnot(None),
+                       JobDeliverable.deleted_at.is_(None))
+               .distinct().all())
+    broadcasters = sorted({r[0] for r in bc_rows if r[0]})
+
     return {
         "projects": proj_out, "clients": cli_out, "jobs": jobs_out, "departments": dept_out,
         "asset_types": [e.value for e in AssetType],
@@ -366,6 +381,8 @@ def filter_options(db: Session, user) -> dict:
         "delivery_statuses": [e.value for e in DeliverableStatus],
         "tech": {"resolution": sorted(resolutions), "codec": sorted(codecs),
                  "hdr": sorted(hdrs), "frame_rate": sorted(frame_rates)},
+        "section_labels": section_labels,
+        "broadcasters": broadcasters,
     }
 
 
