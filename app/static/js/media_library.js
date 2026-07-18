@@ -306,35 +306,67 @@ async function mfMediaOpenDetail(key) {
   let d;
   try { d = await api('GET', `/media/api/asset/${r.nature}/${r.id}`); }
   catch (e) { toast(mfT('media.loadError'), 'error'); return; }
-  const panel = document.getElementById('media-detail');
+
+  document.getElementById('media-detail-title').textContent = d.name || '';
   const body = document.getElementById('media-detail-body');
-  const rows = [];
-  const kv = (label, val) => rows.push(
-    `<div style="margin-bottom:6px;"><span class="text-muted text-sm">${escapeHtml(label)}</span><br>${val}</div>`);
-  kv(mfT('media.colName'), `<strong>${escapeHtml(d.name || '')}</strong>`);
-  kv(mfT('media.nature'), escapeHtml(mfT(d.nature === 'digital' ? 'media.digital' : 'media.physical')));
-  if (d.project) kv(mfT('media.fltProject'), escapeHtml((d.project.code || '') + ' ' + (d.project.title || '')));
-  if (d.client) kv(mfT('media.fltClient'), escapeHtml(d.client.name));
-  if (d.department) kv(mfT('media.fltDepartment'), escapeHtml(d.department.name));
-  kv(mfT('media.linkedDelivery'), d.linked_to_delivery
-    ? escapeHtml(d.delivery_status || 'yes') : '—');
-  if (d.storage && d.storage.path) kv(mfT('media.storage'), `<code style="font-size:11px;word-break:break-all;">${escapeHtml(d.storage.path)}</code>`);
-  if (d.checksum) kv(mfT('media.checksum'), `<code style="font-size:11px;word-break:break-all;">${escapeHtml(d.checksum)}</code>`);
-  kv(mfT('media.size'), _mediaFmtSize(d.size_bytes));
-  if (d.tech && (d.tech.resolution || d.tech.codec)) {
-    kv(mfT('media.tech'), escapeHtml([d.tech.resolution, d.tech.codec, d.tech.frame_rate].filter(Boolean).join(' · ')));
-  }
-  if (Array.isArray(d.deliverables) && d.deliverables.length) {
-    const dl = d.deliverables.map(x =>
-      `<li style="${x.superseded ? 'text-decoration:line-through;opacity:.6;' : ''}">${escapeHtml(x.job || '')} — <em>${escapeHtml(x.status || '')}</em>${x.superseded ? ' <span class="badge">' + escapeHtml(mfT('media.superseded')) + '</span>' : ''}</li>`).join('');
-    kv(mfT('media.deliverables'), `<ul style="margin:4px 0 0 16px;">${dl}</ul>`);
-  }
-  body.innerHTML = rows.join('');
-  panel.style.display = '';
+
+  const section = (titleKey, html) => `
+    <div style="margin-bottom:16px;">
+      <div class="text-sm text-muted" style="font-weight:600;margin-bottom:6px;text-transform:uppercase;letter-spacing:.03em;">${escapeHtml(mfT(titleKey))}</div>
+      ${html}
+    </div>`;
+  const kv = (label, val) =>
+    `<div style="margin-bottom:6px;"><span class="text-muted text-sm">${escapeHtml(label)}</span><br>${val}</div>`;
+
+  const anagrafica = [
+    kv(mfT('media.colName'), `<strong>${escapeHtml(d.name || '')}</strong>`),
+    kv(mfT('media.nature'), escapeHtml(mfT(d.nature === 'digital' ? 'media.digital' : 'media.physical'))),
+    d.project ? kv(mfT('media.fltProject'), escapeHtml((d.project.code || '') + ' ' + (d.project.title || ''))) : '',
+    d.client ? kv(mfT('media.fltClient'), escapeHtml(d.client.name)) : '',
+    d.department ? kv(mfT('media.fltDepartment'), escapeHtml(d.department.name)) : '',
+    kv(mfT('media.detail.flags'),
+      [d.flags?.internal_archive ? mfT('media.fltArchive') : '', d.flags?.delivered_external ? mfT('media.fltDelivered') : '']
+        .filter(Boolean).map(escapeHtml).join(' · ') || '—'),
+  ].join('');
+
+  const techRows = d.tech_specs_json ? [
+    ['resolution', d.tech && d.tech.resolution], ['codec', d.tech && d.tech.codec],
+    ['frame_rate', d.tech && d.tech.frame_rate], ['hdr', d.tech && d.tech.hdr],
+  ].filter(([, v]) => v) : [];
+  const tecnico = techRows.length
+    ? `<table style="width:100%;"><tbody>${techRows.map(([k, v]) =>
+        `<tr><td class="text-muted text-sm" style="padding:2px 8px 2px 0;">${escapeHtml(mfT('media.detail.tech_' + k))}</td><td>${escapeHtml(String(v))}</td></tr>`).join('')}</tbody></table>`
+    : `<span class="text-muted text-sm">${escapeHtml(mfT('media.assoc.no_preview'))}</span>`;
+
+  const consegne = (Array.isArray(d.deliverables) && d.deliverables.length)
+    ? `<table style="width:100%;"><tbody>${d.deliverables.map(x => `
+        <tr style="${x.superseded ? 'text-decoration:line-through;opacity:.6;' : ''}">
+          <td>${escapeHtml(x.job || '')}</td>
+          <td><em>${escapeHtml(x.status || '')}</em></td>
+          <td>${escapeHtml(x.section_label || '—')}</td>
+          <td>${escapeHtml(x.broadcaster || '—')}</td>
+          <td>${x.superseded ? '<span class="badge">' + escapeHtml(mfT('media.superseded')) + '</span>' : ''}</td>
+        </tr>`).join('')}</tbody></table>`
+    : `<span class="text-muted text-sm">—</span>`;
+
+  const storage = [
+    d.storage && d.storage.path ? kv(mfT('media.storage'), `<code style="font-size:11px;word-break:break-all;">${escapeHtml(d.storage.path)}</code>`) : '',
+    d.checksum ? kv(mfT('media.checksum'), `<code style="font-size:11px;word-break:break-all;">${escapeHtml(d.checksum)}</code>`) : '',
+    kv(mfT('media.size'), _mediaFmtSize(d.size_bytes)),
+    d.created_at ? kv(mfT('media.detail.created_at'), escapeHtml(new Date(d.created_at).toLocaleString())) : '',
+  ].join('');
+
+  body.innerHTML =
+    section('media.detail.section_anagrafica', anagrafica) +
+    section('media.detail.section_tech', tecnico) +
+    section('media.detail.section_deliveries', consegne) +
+    section('media.detail.section_storage', storage);
+
+  openModal('media-detail-modal');
 }
 
 function mfMediaCloseDetail() {
-  document.getElementById('media-detail').style.display = 'none';
+  closeModal('media-detail-modal');
 }
 
 /* ── Azioni bulk (Fase B) ───────────────────────────────────────── */

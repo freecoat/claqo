@@ -147,12 +147,19 @@
     </div>
   </div>
 
-  <div id="media-detail" class="card" style="width:360px;flex:none;display:none;padding:14px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <strong data-i18n="media.detail">Dettaglio</strong>
-      <button class="btn btn-secondary btn-sm" onclick="mfMediaCloseDetail()">✕</button>
+</div>
+
+<!-- Modal dettaglio ampio (Fase 3 redesign — sostituisce il pannello 360px) -->
+<div id="media-detail-modal" class="modal-overlay">
+  <div class="modal" style="max-width:760px;width:92vw;">
+    <div class="modal-header">
+      <strong id="media-detail-title" data-i18n="media.detail">Dettaglio</strong>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('media-detail-modal')">✕</button>
     </div>
-    <div id="media-detail-body"></div>
+    <div class="modal-body" id="media-detail-body" style="max-height:70vh;overflow-y:auto;"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('media-detail-modal')" data-i18n="media.close">Chiudi</button>
+    </div>
   </div>
 </div>
 
