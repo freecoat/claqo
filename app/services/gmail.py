@@ -137,6 +137,101 @@ def _gmail_request(method: str, path: str, token: str, params=None, body=None) -
     return json.loads(raw) if raw else {}
 
 
+_BATCH_URL = "https://gmail.googleapis.com/batch/gmail/v1"
+_BATCH_MAX = 100  # limite hard Gmail Batch API per singola richiesta
+
+
+def _gmail_batch(token: str, requests: list) -> list:
+    """Esegue N richieste Gmail in UNA chiamata HTTP batch multipart/mixed.
+
+    `requests`: [{"method": "GET"|"POST", "path": "/threads/T1",
+                  "params": {...}|None, "body": {...}|None}], `path` relativo a
+    /users/me (come `_gmail_request`). Ritorna una lista di
+    {"status": int, "body": dict} nello STESSO ordine degli input, una per
+    richiesta. Mai eccezione per singola sotto-richiesta (l'errore è per-item nel
+    campo status/body); solleva solo se la chiamata batch esterna fallisce.
+    Se `len(requests) > 100` spezza in chunk da 100 e concatena."""
+    reqs = list(requests or [])
+    if not reqs:
+        return []
+    out = []
+    for i in range(0, len(reqs), _BATCH_MAX):
+        out.extend(_gmail_batch_chunk(token, reqs[i:i + _BATCH_MAX]))
+    return out
+
+
+def _gmail_batch_chunk(token: str, requests: list) -> list:
+    boundary = "batch_mediaflow_boundary"
+    parts = []
+    for n, r in enumerate(requests, 1):
+        method = r.get("method") or "GET"
+        rel = "/gmail/v1/users/me" + (r.get("path") or "")
+        params = r.get("params")
+        if params:
+            rel += "?" + urllib.parse.urlencode(params, doseq=True)
+        part = ("--" + boundary + "\r\n"
+                "Content-Type: application/http\r\n"
+                "Content-ID: <item" + str(n) + ">\r\n\r\n"
+                + method + " " + rel + "\r\n")
+        body = r.get("body")
+        if body is not None:
+            part += "Content-Type: application/json\r\n\r\n" + json.dumps(body) + "\r\n"
+        else:
+            part += "\r\n"
+        parts.append(part)
+    data = ("".join(parts) + "--" + boundary + "--\r\n").encode()
+    headers = {"Authorization": "Bearer " + token,
+               "Content-Type": "multipart/mixed; boundary=" + boundary}
+    req = urllib.request.Request(_BATCH_URL, data=data, method="POST", headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        raw = r.read()
+        ctype = r.headers.get("Content-Type") or ""
+    m = re.search(r"boundary=([^;\s]+)", ctype)
+    resp_boundary = m.group(1).strip('"') if m else boundary
+    return _parse_batch_response(raw, resp_boundary)
+
+
+def _parse_batch_response(raw: bytes, boundary: str) -> list:
+    """Parsa la risposta multipart/mixed di `POST /batch/gmail/v1`.
+
+    Ogni parte ha `Content-Type: application/http` + una risposta HTTP completa
+    (status line + header + riga vuota + JSON). Ritorna una lista di
+    {"status": int, "body": dict} ordinata per l'indice del Content-ID
+    (`response-item{N}`), NON per la posizione fisica: Google dichiara l'ordine
+    ma il match robusto usa il Content-ID. Lo status è letto dalla status line,
+    mai assunto 200. Body assente (204) → {}."""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else raw
+    delim = "--" + boundary
+    items = []  # (idx, {"status","body"})
+    fallback_idx = 0
+    for chunk in text.split(delim):
+        norm = chunk.replace("\r\n", "\n").strip()
+        if not norm or norm == "--":
+            continue
+        fallback_idx += 1
+        m = re.search(r"Content-ID:\s*<response-item(\d+)>", norm, re.I)
+        idx = int(m.group(1)) if m else fallback_idx
+        # part-headers <blank> inner-http
+        split_part = norm.split("\n\n", 1)
+        if len(split_part) < 2:
+            continue
+        inner = split_part[1]
+        # status-line + headers <blank> body(json)
+        split_inner = inner.split("\n\n", 1)
+        head = split_inner[0]
+        body_txt = split_inner[1].strip() if len(split_inner) > 1 else ""
+        status_line = head.split("\n", 1)[0]
+        sm = re.search(r"HTTP/\d\.\d\s+(\d+)", status_line)
+        status = int(sm.group(1)) if sm else 0
+        try:
+            body = json.loads(body_txt) if body_txt else {}
+        except Exception:
+            body = {}
+        items.append((idx, {"status": status, "body": body}))
+    items.sort(key=lambda x: x[0])
+    return [it for _, it in items]
+
+
 def _header(headers: list, name: str) -> str:
     for h in headers or []:
         if (h.get("name") or "").lower() == name.lower():
@@ -198,7 +293,16 @@ def _thread_headers(token: str, thread_id: str) -> dict:
     res = _gmail_request("GET", "/threads/" + urllib.parse.quote(thread_id), token,
                          params={"format": "metadata",
                                  "metadataHeaders": ["Subject", "From", "Date"]}) or {}
-    msgs = res.get("messages") or []
+    return _parse_thread_meta(res)
+
+
+def _parse_thread_meta(res: dict) -> dict:
+    """Normalizza la risposta `threads.get?format=metadata` in metadata di lista.
+    Funzione pura (nessuna rete): condivisa dal path singolo (`_thread_headers`) e
+    dal path batch (`list_threads`), così la forma ha UN solo punto di verità.
+    Oggetto=primo messaggio, mittente/data=più recente, unread/starred dalle label.
+    Vuoto → `_THREAD_META_EMPTY` (le chiavi ci sono SEMPRE)."""
+    msgs = (res or {}).get("messages") or []
     if not msgs:
         return dict(_THREAD_META_EMPTY)
     first = (msgs[0].get("payload") or {}).get("headers") or []
@@ -232,25 +336,94 @@ def list_threads(db: Session, user_id: int, *, query=None, label_ids=None,
     threads = [{"id": t.get("id"), "snippet": t.get("snippet") or ""}
                for t in res.get("threads") or []]
     if enrich and threads:
-        # Gli header per-thread sono chiamate HTTP indipendenti: l'N+1 è il costo
-        # previsto dall'API (threads.list non torna l'oggetto), ma sequenziale
-        # significa 25 round-trip in fila (~5s). Il pool li collassa in pochi batch.
-        def _safe(t):
-            try:
-                return _thread_headers(token, t["id"]) if t.get("id") else {}
-            except Exception as e:
-                # Best-effort: il thread resta in lista con oggetto ignoto, mai lo
-                # snippet spacciato per oggetto.
-                log.warning(f"metadata thread {t.get('id')} falliti user={user_id}: {e}")
-                return {}
-
-        with ThreadPoolExecutor(max_workers=min(8, len(threads))) as ex:
-            metas = list(ex.map(_safe, threads))
-        for t, meta in zip(threads, metas):
-            # `or _THREAD_META_EMPTY`: le chiavi devono esserci SEMPRE, anche su
-            # fallimento. Un `if meta:` qui lascerebbe la riga senza `subject`.
-            t.update(meta or _THREAD_META_EMPTY)
+        # Gli header per-thread NON sono nella lista (threads.list torna solo
+        # id/snippet). Un tempo erano N round-trip (ThreadPoolExecutor, N socket);
+        # ora una SOLA chiamata batch Gmail li collassa in un round-trip (A1).
+        # Con una Session disponibile, la cache locale (A2) evita il batch per i
+        # thread già visti: solo i nuovi vengono arricchiti e persistiti.
+        if db is not None and _enrich_threads_cached(db, token, threads, user_id):
+            pass
+        else:
+            _enrich_threads_batch(token, threads, user_id)
     return {"threads": threads, "next_page_token": res.get("nextPageToken")}
+
+
+_CACHE_TENANT = 1  # /mail è per-utente; il tenant è cosmetico (filtro reale = user_id)
+
+
+def _row_to_meta(r) -> dict:
+    """Metadata di lista da una riga MailThreadCache (lo snippet resta fresco da
+    /threads, non viene sovrascritto dalla cache)."""
+    return {"subject": r.subject or "", "from": r.from_addr or "", "date": r.date_str or "",
+            "message_count": r.message_count or 0, "msg_count": r.message_count or 0,
+            "unread": bool(r.unread), "starred": bool(r.starred)}
+
+
+def _enrich_threads_cached(db, token: str, threads: list, user_id: int) -> bool:
+    """A2: arricchisce i thread dalla cache locale; batcha SOLO i nuovi e li
+    persiste. Ritorna True se il percorso cache è stato usato, False (degrada al
+    batch puro) se la tabella non è disponibile o su errore DB."""
+    from app.models.models import MailThreadCache
+    ids = [t["id"] for t in threads if t.get("id")]
+    if not ids:
+        return True
+    try:
+        rows = {r.thread_id: r for r in db.query(MailThreadCache).filter(
+            MailThreadCache.user_id == user_id,
+            MailThreadCache.thread_id.in_(ids),
+            MailThreadCache.is_active == True).all()}  # noqa: E712
+    except Exception as e:
+        log.warning(f"cache mail non disponibile user={user_id}: {e}")
+        return False
+    new_threads = [t for t in threads if t.get("id") and t["id"] not in rows]
+    # I nuovi vengono arricchiti in-place via batch (A1)
+    _enrich_threads_batch(token, new_threads, user_id)
+    # ...e persistiti
+    try:
+        for t in new_threads:
+            db.add(MailThreadCache(
+                tenant_id=_CACHE_TENANT, user_id=user_id, thread_id=t["id"],
+                subject=t.get("subject") or "", from_addr=t.get("from") or "",
+                date_str=t.get("date") or "", snippet=t.get("snippet") or "",
+                unread=bool(t.get("unread")), starred=bool(t.get("starred")),
+                message_count=t.get("message_count") or 0, is_active=True))
+        # I thread già in cache: metadata dalla riga (snippet resta fresco)
+        for t in threads:
+            r = rows.get(t.get("id"))
+            if r is not None:
+                t.update(_row_to_meta(r))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        log.warning(f"cache mail write fallita user={user_id}: {e}")
+    return True
+
+
+def _enrich_threads_batch(token: str, threads: list, user_id: int) -> None:
+    """Arricchisce in-place i thread con subject/from/date/label via UNA chiamata
+    batch. Best-effort: fallimento del batch o della singola sotto-richiesta →
+    `_THREAD_META_EMPTY` sul thread interessato (mai lo snippet come oggetto)."""
+    with_id = [t for t in threads if t.get("id")]
+    reqs = [{"method": "GET",
+             "path": "/threads/" + urllib.parse.quote(t["id"]),
+             "params": {"format": "metadata",
+                        "metadataHeaders": ["Subject", "From", "Date"]}}
+            for t in with_id]
+    try:
+        results = _gmail_batch(token, reqs) if reqs else []
+    except Exception as e:
+        log.warning(f"enrich batch fallito user={user_id}: {e}")
+        results = []
+    for i, t in enumerate(with_id):
+        r = results[i] if i < len(results) else None
+        if r and r.get("status") == 200:
+            t.update(_parse_thread_meta(r.get("body") or {}))
+        else:
+            t.update(dict(_THREAD_META_EMPTY))
+    for t in threads:
+        # thread senza id (non dovrebbe accadere): chiavi sempre presenti
+        if "subject" not in t:
+            t.update(dict(_THREAD_META_EMPTY))
 
 
 def get_thread(db: Session, user_id: int, thread_id: str) -> Optional[dict]:
@@ -512,29 +685,93 @@ _ACTION_LABELS = {
 }
 
 
+def _action_request(tid: str, action: str, label_id):
+    """Costruisce la sotto-richiesta batch per un'azione su un thread, o None se
+    l'azione non è applicabile (verbo ignoto o label_id mancante)."""
+    q = urllib.parse.quote(tid)
+    if action in ("trash", "untrash"):
+        return {"method": "POST", "path": "/threads/" + q + "/" + action}
+    if action in _ACTION_LABELS:
+        add, rem = _ACTION_LABELS[action]
+        add = [label_id if x == "{LABEL}" else x for x in add]
+        rem = [label_id if x == "{LABEL}" else x for x in rem]
+        if any(x is None for x in add + rem):  # label_id mancante
+            return None
+        return {"method": "POST", "path": "/threads/" + q + "/modify",
+                "body": {"addLabelIds": add, "removeLabelIds": rem}}
+    return None
+
+
 def apply_action(db: Session, user_id: int, thread_ids, action: str,
                  label_id=None) -> dict:
-    """Applica un'azione a uno o più thread. Ritorna {ok, failed}."""
+    """Applica un'azione a uno o più thread in UNA chiamata batch (A1). Ritorna
+    {ok, failed}. Token risolto una sola volta. Un thread non applicabile
+    (verbo ignoto/label_id mancante) è `failed` senza occupare uno slot batch."""
     ids = [t for t in (thread_ids or []) if t]
+    if not ids:
+        return {"ok": 0, "failed": 0}
+    token = get_valid_access_token(db, user_id, "google")
+    if not token:
+        return {"ok": 0, "failed": len(ids)}
+    # (tid, request|None): None = fallimento locale (non entra nel batch)
+    build = [(tid, _action_request(tid, action, label_id)) for tid in ids]
+    reqs = [r for _, r in build if r is not None]
+    try:
+        results = _gmail_batch(token, reqs) if reqs else []
+    except Exception as e:
+        log.warning(f"apply_action batch fallita user={user_id} action={action}: {e}")
+        results = []
     ok, failed = 0, 0
-    for tid in ids:
-        if action in ("trash", "untrash"):
-            res = _thread_simple(db, user_id, tid, action)
-        elif action in _ACTION_LABELS:
-            add, rem = _ACTION_LABELS[action]
-            add = [label_id if x == "{LABEL}" else x for x in add]
-            rem = [label_id if x == "{LABEL}" else x for x in rem]
-            if any(x is None for x in add + rem):  # label_id mancante
-                res = False
-            else:
-                res = modify_thread(db, user_id, tid, add_labels=add, remove_labels=rem)
-        else:
-            res = False
-        if res:
+    ri = 0
+    applied = []  # thread riusciti, per l'invalidazione cache (A2, task 11)
+    for tid, r in build:
+        if r is None:
+            failed += 1
+            continue
+        res = results[ri] if ri < len(results) else None
+        ri += 1
+        if res and res.get("status") in (200, 204):
             ok += 1
+            applied.append(tid)
         else:
             failed += 1
+    _invalidate_cache_after_action(db, user_id, applied, action, label_id)
     return {"ok": ok, "failed": failed}
+
+
+# azione → (colonna cache, nuovo valore). Solo i flag di display derivabili in
+# modo deterministico dall'azione (niente round-trip). Le altre azioni non
+# cambiano subject/from/date/unread/starred: la visibilità è già guidata dalla
+# lista autoritativa GET /threads per la label corrente.
+_ACTION_CACHE_FLAG = {
+    "read": ("unread", False),
+    "unread": ("unread", True),
+    "star": ("starred", True),
+    "unstar": ("starred", False),
+}
+
+
+def _invalidate_cache_after_action(db, user_id, thread_ids, action, label_id):
+    """A2: aggiorna la cache locale dopo un'azione RIUSCITA, senza chiamate Gmail.
+    Best-effort: errori DB non propagano (la cache è ricostruibile)."""
+    if db is None or not thread_ids:
+        return
+    flag = _ACTION_CACHE_FLAG.get(action)
+    if not flag:
+        return
+    from app.models.models import MailThreadCache
+    col, val = flag
+    try:
+        rows = db.query(MailThreadCache).filter(
+            MailThreadCache.user_id == user_id,
+            MailThreadCache.thread_id.in_(list(thread_ids)),
+            MailThreadCache.is_active == True).all()  # noqa: E712
+        for r in rows:
+            setattr(r, col, val)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        log.warning(f"cache invalidate fallita user={user_id} action={action}: {e}")
 
 
 def build_mime(*, to, subject, body_html, cc=None, bcc=None,

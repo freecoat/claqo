@@ -65,12 +65,16 @@ def test_list_threads_enriched_with_headers(monkeypatch):
     def fake(m, p, t, params=None, body=None):
         if p == "/threads":
             return {"threads": [{"id": "T1", "snippet": "ciao"}]}
-        # threads.get metadata
-        return {"messages": [{"labelIds": ["UNREAD"], "payload": {"headers": [
-            {"name": "From", "value": "Bob <bob@x.com>"},
-            {"name": "Subject", "value": "Ping"},
-            {"name": "Date", "value": "Mon, 07 Jul 2026 10:00:00 +0000"}]}}]}
+        raise AssertionError("enrich via _gmail_batch")
+    def fake_batch(token, requests):
+        return [{"status": 200, "body": {"messages": [{"labelIds": ["UNREAD"],
+                "payload": {"headers": [
+                    {"name": "From", "value": "Bob <bob@x.com>"},
+                    {"name": "Subject", "value": "Ping"},
+                    {"name": "Date", "value": "Mon, 07 Jul 2026 10:00:00 +0000"}]}}]}}
+                for _ in requests]
     monkeypatch.setattr(gmail, "_gmail_request", fake)
+    monkeypatch.setattr(gmail, "_gmail_batch", fake_batch)
     out = gmail.list_threads(s, 1)
     t = out["threads"][0]
     assert t["subject"] == "Ping"
@@ -84,7 +88,11 @@ def test_list_threads_enrich_best_effort_on_meta_error(monkeypatch):
     def fake(m, p, t, params=None, body=None):
         if p == "/threads":
             return {"threads": [{"id": "T1", "snippet": "ciao"}]}
+        raise AssertionError("enrich via _gmail_batch")
+    def boom_batch(token, requests):
         raise RuntimeError("meta down")
     monkeypatch.setattr(gmail, "_gmail_request", fake)
+    monkeypatch.setattr(gmail, "_gmail_batch", boom_batch)
     out = gmail.list_threads(s, 1)
     assert out["threads"][0]["id"] == "T1"  # snippet resta, nessuna eccezione
+    assert out["threads"][0]["subject"] == ""  # ignoto, mai lo snippet

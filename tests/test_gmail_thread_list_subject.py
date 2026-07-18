@@ -10,20 +10,31 @@ di mock dichiarato in gmail.py) con le forme REALI dell'API.
 import app.services.gmail as gmail
 
 
-def _fake_request(threads_page, thread_details, calls=None):
-    """Emula _gmail_request con le forme reali dell'API Gmail."""
-    def _fn(method, path, token, params=None, body=None):
+def _install(monkeypatch, threads_page, thread_details, calls=None):
+    """Mocka `_gmail_request` (solo la lista /threads) e `_gmail_batch` (l'enrich
+    metadata, che dall'A1 è UNA chiamata batch invece di N `threads.get`)."""
+    def _req(method, path, token, params=None, body=None):
         if calls is not None:
             calls.append((method, path, dict(params or {})))
         if path == "/threads":
             return threads_page
-        if path.startswith("/threads/"):
-            tid = path.rsplit("/", 1)[-1]
-            if tid not in thread_details:
-                raise RuntimeError(f"404 thread {tid}")
-            return thread_details[tid]
-        raise AssertionError(f"path inatteso: {path}")
-    return _fn
+        raise AssertionError(f"_gmail_request path inatteso: {path}")
+
+    def _batch(token, requests):
+        if calls is not None:
+            calls.append(("BATCH", [r["path"] for r in requests],
+                          dict((requests[0].get("params") or {})) if requests else {}))
+        out = []
+        for r in requests:
+            tid = r["path"].rsplit("/", 1)[-1]
+            if tid in thread_details:
+                out.append({"status": 200, "body": thread_details[tid]})
+            else:
+                out.append({"status": 404, "body": {"error": {"code": 404}}})
+        return out
+
+    monkeypatch.setattr(gmail, "_gmail_request", _req)
+    monkeypatch.setattr(gmail, "_gmail_batch", _batch)
 
 
 def _msg(subject, frm, date, snippet):
@@ -42,7 +53,7 @@ def test_list_threads_espone_subject_dagli_header(monkeypatch):
     details = {"T1": {"id": "T1", "messages": [
         _msg("Preventivo DI Queer", "anna@a24.com", "Mon, 14 Jul 2026 10:00:00 +0200",
              "Ciao Matteo, in allegato il")]}}
-    monkeypatch.setattr(gmail, "_gmail_request", _fake_request(threads_page, details))
+    _install(monkeypatch, threads_page, details)
 
     out = gmail.list_threads(None, 1)
     t = out["threads"][0]
@@ -62,7 +73,7 @@ def test_list_threads_subject_dal_primo_messaggio_data_dall_ultimo(monkeypatch):
         _msg("Consegna Netflix", "anna@a24.com", "Mon, 14 Jul 2026 10:00:00 +0200", "primo"),
         _msg("Re: Consegna Netflix", "bob@a24.com", "Tue, 15 Jul 2026 09:00:00 +0200", "ultimo"),
     ]}}
-    monkeypatch.setattr(gmail, "_gmail_request", _fake_request(threads_page, details))
+    _install(monkeypatch, threads_page, details)
 
     t = gmail.list_threads(None, 1)["threads"][0]
     assert t["subject"] == "Consegna Netflix"
@@ -77,12 +88,14 @@ def test_list_threads_chiede_solo_metadata_non_il_corpo(monkeypatch):
     calls = []
     threads_page = {"threads": [{"id": "T1", "snippet": "s"}]}
     details = {"T1": {"id": "T1", "messages": [_msg("Oggetto", "a@b.c", "Mon", "s")]}}
-    monkeypatch.setattr(gmail, "_gmail_request", _fake_request(threads_page, details, calls))
+    _install(monkeypatch, threads_page, details, calls)
 
     gmail.list_threads(None, 1)
-    detail_calls = [c for c in calls if c[1].startswith("/threads/")]
-    assert len(detail_calls) == 1, "un solo fetch metadata per thread"
-    params = detail_calls[0][2]
+    # l'enrich è UNA sola chiamata batch (non N _gmail_request per thread)
+    batch_calls = [c for c in calls if c[0] == "BATCH"]
+    assert len(batch_calls) == 1, "un solo batch per l'enrich"
+    assert len(batch_calls[0][1]) == 1, "una sotto-richiesta per thread"
+    params = batch_calls[0][2]
     assert params.get("format") == "metadata"
     assert "Subject" in str(params.get("metadataHeaders"))
 
@@ -93,7 +106,7 @@ def test_list_threads_degrada_se_il_metadata_fallisce(monkeypatch):
     monkeypatch.setattr(gmail, "get_valid_access_token", lambda db, uid, prov: "tok")
     threads_page = {"threads": [{"id": "T1", "snippet": "corpo"}, {"id": "T2", "snippet": "corpo2"}]}
     details = {"T2": {"id": "T2", "messages": [_msg("Oggetto vero", "a@b.c", "Mon", "corpo2")]}}
-    monkeypatch.setattr(gmail, "_gmail_request", _fake_request(threads_page, details))
+    _install(monkeypatch, threads_page, details)
 
     out = gmail.list_threads(None, 1)
     assert len(out["threads"]) == 2, "il thread rotto non sparisce dalla lista"

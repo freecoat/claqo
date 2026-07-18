@@ -113,50 +113,51 @@ def test_modify_thread_sends_add_remove(monkeypatch):
     assert body == {"addLabelIds": ["STARRED"], "removeLabelIds": ["UNREAD"]}
 
 
+def _capture_batch(monkeypatch, result=None):
+    """Mocka _gmail_batch catturando le sotto-richieste; ritorna 200 per default."""
+    cap = {"reqs": None}
+    def _b(token, requests):
+        cap["reqs"] = requests
+        return result if result is not None else [{"status": 200, "body": {}} for _ in requests]
+    monkeypatch.setattr(gmail, "_gmail_batch", _b)
+    return cap
+
+
 def test_apply_action_read_removes_unread(monkeypatch):
     s = _session(); _connect(s)
-    bodies = []
-    monkeypatch.setattr(gmail, "_gmail_request",
-                        lambda m, p, t, params=None, body=None: (bodies.append(body), {})[1])
+    cap = _capture_batch(monkeypatch)
     out = gmail.apply_action(s, 1, ["T1", "T2"], "read")
     assert out == {"ok": 2, "failed": 0}
-    assert all(b["removeLabelIds"] == ["UNREAD"] for b in bodies)
+    assert all(r["body"]["removeLabelIds"] == ["UNREAD"] for r in cap["reqs"])
 
 
 def test_apply_action_spam(monkeypatch):
     s = _session(); _connect(s)
-    bodies = []
-    monkeypatch.setattr(gmail, "_gmail_request",
-                        lambda m, p, t, params=None, body=None: (bodies.append(body), {})[1])
+    cap = _capture_batch(monkeypatch)
     gmail.apply_action(s, 1, ["T1"], "spam")
-    assert bodies[0] == {"addLabelIds": ["SPAM"], "removeLabelIds": ["INBOX"]}
+    assert cap["reqs"][0]["body"] == {"addLabelIds": ["SPAM"], "removeLabelIds": ["INBOX"]}
 
 
 def test_apply_action_move_uses_label(monkeypatch):
     s = _session(); _connect(s)
-    bodies = []
-    monkeypatch.setattr(gmail, "_gmail_request",
-                        lambda m, p, t, params=None, body=None: (bodies.append(body), {})[1])
+    cap = _capture_batch(monkeypatch)
     gmail.apply_action(s, 1, ["T1"], "move", label_id="Label_5")
-    assert bodies[0] == {"addLabelIds": ["Label_5"], "removeLabelIds": ["INBOX"]}
+    assert cap["reqs"][0]["body"] == {"addLabelIds": ["Label_5"], "removeLabelIds": ["INBOX"]}
 
 
 def test_apply_action_move_without_label_fails(monkeypatch):
     s = _session(); _connect(s)
-    monkeypatch.setattr(gmail, "_gmail_request",
-                        lambda m, p, t, params=None, body=None: {})
+    cap = _capture_batch(monkeypatch)
     out = gmail.apply_action(s, 1, ["T1"], "move", label_id=None)
     assert out == {"ok": 0, "failed": 1}
 
 
 def test_apply_action_trash(monkeypatch):
     s = _session(); _connect(s)
-    calls = []
-    monkeypatch.setattr(gmail, "_gmail_request",
-                        lambda m, p, t, params=None, body=None: (calls.append(p), {})[1])
+    cap = _capture_batch(monkeypatch)
     out = gmail.apply_action(s, 1, ["T1"], "trash")
     assert out == {"ok": 1, "failed": 0}
-    assert calls[0] == "/threads/T1/trash"
+    assert cap["reqs"][0]["path"] == "/threads/T1/trash"
 
 
 def test_list_labels_counts(monkeypatch):

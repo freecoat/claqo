@@ -52,11 +52,12 @@ while true; do
     echo "  [r] Migra Fase D - documenti Drive [v3.5.0-alpha.172]"
     echo "  [s] Migra Client email F2 - email_links [v3.5.0-alpha.172]"
     echo "  [u] Migra Client email F3 - rubrica contatti (client_id nullable + link) [v3.5.0-alpha.172]"
+    echo "  [v] Migra Mail perf A2 - cache metadata thread (mail_thread_cache) [v3.5.0-alpha.172.266]"
     echo "  [t] Seed Job di test per notifica deadline (scadenza fra 2 giorni) [v3.4.28]"
     echo "  [a] Apri cartella upload"
     echo "  [0] Esci"
     echo ""
-    read -p "Scegli un'opzione (0-9, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, s, t, u): " scelta
+    read -p "Scegli un'opzione (0-9, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, s, t, u, v): " scelta
 
     case $scelta in
         1)
@@ -345,6 +346,16 @@ while true; do
             read -p "Procedo? (s/n): " conferma
             if [ "$conferma" = "s" ] || [ "$conferma" = "S" ]; then
                 python scripts/migrate_contacts_rubrica.py
+            fi
+            read -p "Premi INVIO per continuare..."
+            ;;
+        v|V)
+            echo ""
+            echo "Migrazione Mail perf A2: crea la tabella mail_thread_cache (cache metadata"
+            echo "thread Gmail per /mail). Idempotente, nessun dato esistente toccato."
+            read -p "Procedo? (s/n): " conferma
+            if [ "$conferma" = "s" ] || [ "$conferma" = "S" ]; then
+                python scripts/migrate_mail_thread_cache.py
             fi
             read -p "Premi INVIO per continuare..."
             ;;

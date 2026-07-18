@@ -35,6 +35,7 @@ def test_list_threads_ok(monkeypatch):
     s = _session(); _connect(s)
     monkeypatch.setattr(gmail, "_gmail_request", lambda m, p, t, params=None, body=None: {
         "threads": [{"id": "T1", "snippet": "ciao"}], "nextPageToken": "NXT"})
+    monkeypatch.setattr(gmail, "_gmail_batch", lambda token, requests: [])
     out = gmail.list_threads(s, 1, query="from:x@y.com")
     assert out["threads"][0]["id"] == "T1"
     assert out["next_page_token"] == "NXT"
@@ -92,14 +93,19 @@ def test_sanitize_html_strips_dangerous():
 
 
 def test_list_threads_enrich_parallel(monkeypatch):
-    """enrich su molti thread: header popolati per tutti (percorso parallelo)."""
+    """enrich su molti thread: header popolati per tutti (una sola chiamata batch)."""
     s = _session(); _connect(s)
     def fake(m, p, t, params=None, body=None):
         if p == "/threads":
             return {"threads": [{"id": "T%d" % i, "snippet": "s"} for i in range(10)]}
-        return {"messages": [{"labelIds": ["UNREAD", "STARRED"], "payload": {"headers": [
-            {"name": "From", "value": "x@y.com"}, {"name": "Subject", "value": "Hi"}]}}]}
+        raise AssertionError("enrich deve passare da _gmail_batch, non _gmail_request")
+    def fake_batch(token, requests):
+        return [{"status": 200, "body": {"messages": [{"labelIds": ["UNREAD", "STARRED"],
+                "payload": {"headers": [{"name": "From", "value": "x@y.com"},
+                                        {"name": "Subject", "value": "Hi"}]}}]}}
+                for _ in requests]
     monkeypatch.setattr(gmail, "_gmail_request", fake)
+    monkeypatch.setattr(gmail, "_gmail_batch", fake_batch)
     out = gmail.list_threads(s, 1)
     assert len(out["threads"]) == 10
     assert all(t.get("unread") is True for t in out["threads"])
