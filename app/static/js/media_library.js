@@ -11,7 +11,8 @@ let _mediaDebounce = null;
 
 const _MEDIA_FILTER_FIELDS = [
   'nature', 'project', 'client', 'department', 'asset_type', 'physical_kind',
-  'delivery_status', 'linked_to_delivery', 'tech_resolution', 'tech_codec',
+  'delivery_status', 'linked_to_delivery', 'section_label', 'broadcaster',
+  'tech_resolution', 'tech_codec',
 ];
 const _MEDIA_CHECK_FIELDS = ['internal_archive', 'delivered_external'];
 
@@ -46,11 +47,58 @@ async function mfMediaInit() {
     _mediaFillSelect('media-f-asset_type', (opt.asset_types || []).map(x => ({ v: x, t: x })));
     _mediaFillSelect('media-f-physical_kind', (opt.physical_kinds || []).map(x => ({ v: x, t: x.toUpperCase() })));
     _mediaFillSelect('media-f-delivery_status', (opt.delivery_statuses || []).map(x => ({ v: x, t: x })));
+    _mediaFillSelect('media-f-section_label', (opt.section_labels || []).map(x => ({ v: x, t: x })));
+    _mediaFillSelect('media-f-broadcaster', (opt.broadcasters || []).map(x => ({ v: x, t: x })));
     const tech = opt.tech || {};
     _mediaFillSelect('media-f-tech_resolution', (tech.resolution || []).map(x => ({ v: x, t: x })));
     _mediaFillSelect('media-f-tech_codec', (tech.codec || []).map(x => ({ v: x, t: x })));
   } catch (e) { console.error('media filters', e); }
+  _mediaApplyFiltersToForm(_mediaFiltersFromUrl());
   mfMediaLoad(true);
+}
+
+function _mediaFiltersFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const out = {};
+  for (const [k, v] of params.entries()) out[k] = v;
+  return out;
+}
+
+function _mediaApplyFiltersToForm(f) {
+  const reverseKey = { project_id: 'project', client_id: 'client', department_id: 'department' };
+  Object.keys(f).forEach(k => {
+    if (k === 'q') { const q = document.getElementById('media-q'); if (q) q.value = f[k]; return; }
+    if (_MEDIA_CHECK_FIELDS.includes(k)) {
+      const cb = document.getElementById('media-f-' + k);
+      if (cb) cb.checked = (f[k] === '1' || f[k] === 'true');
+      return;
+    }
+    const fieldKey = reverseKey[k] || k;
+    const el = document.getElementById('media-f-' + fieldKey);
+    if (el) el.value = f[k];
+  });
+  const hasAdvanced = Object.keys(f).some(k => k !== 'q' && k !== 'offset' && k !== 'limit');
+  const details = document.getElementById('media-advanced-toggle');
+  if (details && hasAdvanced) details.open = true;
+}
+
+function _mediaFiltersToUrl(f) {
+  const params = new URLSearchParams(f);
+  const qs = params.toString();
+  const newUrl = window.location.pathname + (qs ? '?' + qs : '');
+  window.history.replaceState(null, '', newUrl);
+}
+
+function _mediaUpdateAdvancedBadge(f) {
+  const n = Object.keys(f).filter(k => k !== 'q').length;
+  const badge = document.getElementById('media-advanced-badge');
+  if (!badge) return;
+  if (n > 0) {
+    badge.style.display = '';
+    badge.textContent = mfT('media.filter.active_count').replace('{n}', n);
+  } else {
+    badge.style.display = 'none';
+  }
 }
 
 function _mediaFillSelect(id, items) {
@@ -69,6 +117,7 @@ function mfMediaDebouncedLoad() {
 async function mfMediaLoad(reset) {
   if (reset) { _mediaOffset = 0; document.getElementById('media-tbody').innerHTML = ''; }
   const f = mfMediaCollectFilters();
+  if (reset) { _mediaFiltersToUrl(f); _mediaUpdateAdvancedBadge(f); }
   const params = new URLSearchParams(f);
   params.set('offset', _mediaOffset);
   params.set('limit', _mediaLimit);
@@ -167,6 +216,7 @@ function mfMediaResetFilters() {
   document.querySelectorAll('.media-filters select').forEach(s => { s.value = ''; });
   document.querySelectorAll('.media-filters input[type=checkbox]').forEach(c => { c.checked = false; });
   const q = document.getElementById('media-q'); if (q) q.value = '';
+  window.history.replaceState(null, '', window.location.pathname);
   mfMediaLoad(true);
 }
 
