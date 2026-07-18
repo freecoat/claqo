@@ -363,6 +363,21 @@ def test_asset_detail_physical(ctx):
     assert d is not None and d["name"] == "LTO-001"
 
 
+def test_asset_detail_deliverable_has_section_and_broadcaster(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    d = media_library.asset_detail(db, admin, "digital", ctx["a_mov"].id)
+    dl = d["deliverables"][0]
+    assert dl["section_label"] == "SKY"
+    assert dl["broadcaster"] == "Sky"
+
+
+def test_asset_detail_deliverable_no_template_broadcaster_none(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    # b_wav non ha alcun deliverable collegato: lista vuota, nessun crash.
+    d = media_library.asset_detail(db, admin, "digital", ctx["b_wav"].id)
+    assert d["deliverables"] == []
+
+
 def test_asset_detail_denied_other_tenant(ctx):
     db, admin = ctx["db"], ctx["admin"]
     assert media_library.asset_detail(db, admin, "digital", ctx["other_tenant_asset"].id) is None

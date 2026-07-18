@@ -439,10 +439,16 @@ def _deliverables_list(db, *, asset_id=None, physical_asset_id=None) -> list:
         jd = db.get(JobDeliverable, ln.job_deliverable_id)
         if not jd:
             continue
+        broadcaster = None
+        if jd.delivery_template_id:
+            tmpl = db.get(DeliveryTemplate, jd.delivery_template_id)
+            broadcaster = tmpl.broadcaster if tmpl else None
         out.append({"id": jd.id, "job": jd.name,
                     "status": getattr(jd.status, "value", None) or str(jd.status),
                     "source": ln.source,
-                    "superseded": ln.superseded_at is not None})
+                    "superseded": ln.superseded_at is not None,
+                    "section_label": jd.section_label,
+                    "broadcaster": broadcaster})
     return out
 
 
