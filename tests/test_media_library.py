@@ -372,3 +372,43 @@ def test_asset_detail_denied_other_tenant(ctx):
 def test_asset_detail_soft_deleted_physical_none(ctx):
     db, admin = ctx["db"], ctx["admin"]
     assert media_library.asset_detail(db, admin, "physical", ctx["lto_deleted"].id) is None
+
+
+# ── Fase 2 (redesign) — group_by ────────────────────────────────────────────
+
+def test_group_by_none_no_regression(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {})
+    assert out.get("groups") is None
+
+
+def test_group_by_section_label_counts_on_full_filter_not_page(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {}, offset=0, limit=1, group_by="section_label")
+    assert len(out["rows"]) == 1          # pagina tagliata a 1
+    groups = {g["key"]: g for g in out["groups"]}
+    assert "SKY" in groups
+    assert groups["SKY"]["count"] == 1    # solo a.mov ha section_label SKY
+    assert None in groups                 # b.wav + fisici senza consegna finiscono nel gruppo "senza consegna"
+
+
+def test_group_by_project_counts(ctx):
+    db, admin, project = ctx["db"], ctx["admin"], ctx["project"]
+    out = media_library.list_assets(db, admin, {}, group_by="project")
+    groups = {g["key"]: g for g in out["groups"]}
+    assert project.id in groups
+    assert groups[project.id]["count"] == 4   # 2 digital confirmed + 2 physical attivi, stesso progetto
+    assert groups[project.id]["label"] == project.code
+
+
+def test_group_by_rows_contiguous_per_group(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {}, group_by="broadcaster")
+    keys_seen = [r.get("broadcaster") for r in out["rows"]]
+    # nessuna intercalazione: una volta cambiato gruppo non si torna indietro
+    seen_so_far = []
+    for k in keys_seen:
+        if k not in seen_so_far:
+            seen_so_far.append(k)
+        else:
+            assert seen_so_far[-1] == k, f"gruppo {k} non contiguo: {keys_seen}"

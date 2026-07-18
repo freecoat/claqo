@@ -227,11 +227,33 @@ def _physical_query(db, user, f: dict):
     return q
 
 
-def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int = 50) -> dict:
+def _group_key_label(r: dict, group_by: str):
+    if group_by == "project":
+        return (r["project"]["id"], r["project"]["code"] or r["project"]["title"]) if r["project"] else (None, "—")
+    if group_by == "client":
+        return (r["client"]["id"], r["client"]["name"]) if r["client"] else (None, "—")
+    if group_by == "section_label":
+        v = r.get("section_label")
+        return (v, v) if v else (None, "—")
+    if group_by == "broadcaster":
+        v = r.get("broadcaster")
+        return (v, v) if v else (None, "—")
+    return (None, "—")
+
+
+def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int = 50,
+                group_by: Optional[str] = None) -> dict:
     """Fonde asset digitali (Asset) e fisici (PhysicalAsset) in un unico elenco
     ordinato per created_at DESC. Paginazione best-effort cross-natura: si
     materializzano fino a offset+limit righe per natura, poi si fonde e si
-    taglia la finestra. `total` = conteggio combinato reale delle due nature."""
+    taglia la finestra. `total` = conteggio combinato reale delle due nature.
+
+    `group_by` (Fase 2 redesign): se valorizzato ("project"|"client"|
+    "section_label"|"broadcaster"), forza la materializzazione completa del
+    filtro (come i filtri derivati) e ritorna anche `groups`: conteggio +
+    size totale per gruppo calcolati sull'INTERO risultato filtrato, non
+    sulla sola pagina caricata. Le righe della pagina restano ordinate in
+    modo che righe dello stesso gruppo siano contigue."""
     f = filters or {}
     limit = max(1, min(200, int(limit)))
     nature = f.get("nature")
@@ -249,7 +271,8 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
     # materializza senza il taglio offset+limit per non perdere righe valide.
     derived = any(f.get(k) for k in ("linked_to_delivery", "delivery_status", "department_id",
                                       "section_label", "broadcaster"))
-    fetch = None if derived else (offset + limit)
+    group_by = group_by if group_by in ("project", "client", "section_label", "broadcaster") else None
+    fetch = None if (derived or group_by) else (offset + limit)
 
     if want_digital:
         dq = _digital_query(db, user, f)
@@ -298,10 +321,32 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
             return True
         built = [(ts, r) for ts, r in built if _keep(r)]
 
-    built.sort(key=lambda t: (t[0] or datetime.min), reverse=True)
+    groups = None
+    if group_by:
+        groups_map: dict = {}
+        for _, r in built:
+            key, label = _group_key_label(r, group_by)
+            g = groups_map.setdefault(key, {"key": key, "label": label, "count": 0, "size_bytes_total": 0})
+            g["count"] += 1
+            g["size_bytes_total"] += r["size_bytes"] or 0
+        groups = sorted(groups_map.values(), key=lambda g: (g["label"] or "").lower())
+        # Righe contigue per gruppo: raggruppa nell'ordine di `groups`
+        # (alfabetico per label), e dentro ogni chunk ordina per created_at DESC
+        # come nella vista non raggruppata.
+        grouped_chunks: dict = {}
+        for ts, r in built:
+            grouped_chunks.setdefault(_group_key_label(r, group_by)[1], []).append((ts, r))
+        built = []
+        for g in groups:
+            chunk = grouped_chunks.get(g["label"], [])
+            chunk.sort(key=lambda t: (t[0] or datetime.min), reverse=True)
+            built.extend(chunk)
+    else:
+        built.sort(key=lambda t: (t[0] or datetime.min), reverse=True)
+
     page = [r for _, r in built[offset:offset + limit]]
     next_offset = offset + limit if (offset + limit) < len(built) else None
-    return {"rows": page, "total": total, "next_offset": next_offset}
+    return {"rows": page, "total": total, "next_offset": next_offset, "groups": groups}
 
 
 # ── Task 5 — opzioni filtri + dettaglio ────────────────────────────────────
