@@ -182,3 +182,113 @@ def test_associate_denied_viewer(client):
     vc = _viewer_client(s)
     r = vc.post("/media/api/associate", data={"deliverable_id": "1", "items": "[]"})
     assert r.status_code == 403
+
+
+# ── Fase 4a — ingest via browsing ──────────────────────────────────────────
+
+def test_browse_ok(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    monkeypatch.setattr(m.media_ingest, "browse",
+                        lambda db, u, path: {"path": path, "parent": None,
+                                             "roots": None, "folders": [], "files": []})
+    r = c.get("/media/api/browse?path=/vol/sub")
+    assert r.status_code == 200
+    assert r.json()["path"] == "/vol/sub"
+
+
+def test_browse_outside_whitelist_403(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    def _raise(db, u, path):
+        raise m.media_ingest.PathNotAllowedError("nope")
+    monkeypatch.setattr(m.media_ingest, "browse", _raise)
+    r = c.get("/media/api/browse?path=/etc")
+    assert r.status_code == 403
+
+
+def test_browse_not_found_400(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    def _raise(db, u, path):
+        raise m.media_ingest.PathNotFoundError("ghost")
+    monkeypatch.setattr(m.media_ingest, "browse", _raise)
+    r = c.get("/media/api/browse?path=/vol/ghost")
+    assert r.status_code == 400
+
+
+def test_browse_denied_viewer(client):
+    c, s = client
+    vc = _viewer_client(s)
+    assert vc.get("/media/api/browse?path=").status_code == 403
+
+
+def test_ingest_ok(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    monkeypatch.setattr(m.media_ingest, "ingest",
+                        lambda db, u, **k: {"created": 1, "linked": 1,
+                                            "skipped_duplicates": 0, "deliverable_id": 7})
+    r = c.post("/media/api/ingest", data={
+        "deliverable_id": "7",
+        "files": '[{"path":"/vol/a.mov"}]',
+        "compute_checksum": "false",
+    })
+    assert r.status_code == 200
+    assert r.json()["created"] == 1
+
+
+def test_ingest_deliverable_not_found_404(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    def _raise(db, u, **k):
+        raise m.media_ingest.MediaIngestError("Consegna non trovata")
+    monkeypatch.setattr(m.media_ingest, "ingest", _raise)
+    r = c.post("/media/api/ingest", data={
+        "deliverable_id": "999", "files": '[{"path":"/vol/a.mov"}]',
+        "compute_checksum": "false",
+    })
+    assert r.status_code == 404
+
+
+def test_ingest_path_outside_whitelist_403(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    def _raise(db, u, **k):
+        raise m.media_ingest.PathNotAllowedError("nope")
+    monkeypatch.setattr(m.media_ingest, "ingest", _raise)
+    r = c.post("/media/api/ingest", data={
+        "deliverable_id": "1", "files": '[{"path":"/etc/passwd"}]',
+        "compute_checksum": "false",
+    })
+    assert r.status_code == 403
+
+
+def test_ingest_missing_file_400(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    def _raise(db, u, **k):
+        raise m.media_ingest.PathNotFoundError("ghost")
+    monkeypatch.setattr(m.media_ingest, "ingest", _raise)
+    r = c.post("/media/api/ingest", data={
+        "deliverable_id": "1", "files": '[{"path":"/vol/ghost.mov"}]',
+        "compute_checksum": "false",
+    })
+    assert r.status_code == 400
+
+
+def test_ingest_bad_files_json_400(client):
+    c, s = client
+    r = c.post("/media/api/ingest", data={
+        "deliverable_id": "1", "files": "not-json", "compute_checksum": "false",
+    })
+    assert r.status_code == 400
+
+
+def test_ingest_denied_viewer(client):
+    c, s = client
+    vc = _viewer_client(s)
+    r = vc.post("/media/api/ingest", data={
+        "deliverable_id": "1", "files": "[]", "compute_checksum": "false",
+    })
+    assert r.status_code == 403
