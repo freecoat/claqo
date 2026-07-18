@@ -8,7 +8,18 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.266** — 18 luglio 2026 — Mail perf: Gmail batch API + cache locale metadata
+**v3.5.0-alpha.172.269** — 18 luglio 2026 — Media Library redesign Fase 1-3
+
+### α.172.267-269 ✅ (18 lug, MERGED main 746b682 NON pushato, Sonnet-plan/Opus-exec; spec+plan docs/superpowers/…/2026-07-18-media-library-redesign*)
+
+Redesign /media (menu Media). Approccio A: uno spec, 4 fasi; **Fase 4 (ingest browsing) RINVIATA** a piano dedicato (2 decisioni bloccanti aperte: whitelist root filesystem `AllowedBrowseRoot` vs riuso `StorageVolume`; `JobCostLine(is_extra)` automatico vs proposto).
+- **Fase 1 (.267)**: filtri `section_label` (Categoria consegna: SKY/NBCU) + `broadcaster` (via join `JobDeliverable→DeliveryTemplate`). `_delivery_info` 3-tupla→5-tupla, `filter_options` espone valori distinti. Barra filtri: ricerca sempre visibile + `<details>` "Filtri avanzati" collassabile con badge conteggio + persistenza filtri in URL.
+- **Fase 2 (.268)**: `list_assets(group_by=...)` produce `groups` (conteggio+size su INTERO filtro, non pagina — aggregazione Python, no GROUP BY SQL cross-natura). Dropdown "Raggruppa per" Progetto/Cliente/Consegna/Broadcaster, header collassabili. **Vista raggruppata idempotente** (accumulo `_mediaGroupedAccum` + re-render, toggle/carica-altro non duplicano — bug trovato allo smoke, fixato).
+- **Fase 3 (.269)**: modal dettaglio ampio 760px a 4 sezioni (Anagrafica/Tecnico/Consegne+section_label/broadcaster/Storage) sostituisce sidebar 360px; modal Associa allargato con tabella asset selezionati. `_deliverables_list` espone section_label/broadcaster.
+- **2 fix sicurezza** (review commit): header gruppo onclick inline → `data-group-label` + event delegation (cfr. [[feedback_no_jsonstringify_in_onclick]]). i18n 5 lingue (`media.filter.*`/`media.group.*`/`media.detail.*`/`media.assoc.*`). Nessuna migrazione (colonne già esistono).
+- **Test**: 1443 verdi (14 nuovi media). **Smoke browser reale verde**: 145 asset, 0 errori JS, raggruppamento+collapse+modal ok.
+
+**Prossimo step**: **smoke Matteo** su /media (Mac). Poi **Fase 4 ingest**: chiudere le 2 decisioni bloccanti → piano dedicato `docs/superpowers/plans/…-media-library-ingest.md`. `main` NON pushato.
 
 ### α.172.266 ✅ (18 lug, ramo feat/mail-perf-batch-cache, Sonnet-plan/Opus-exec; spec docs/superpowers/…/2026-07-18-mail-perf-batch-cache-design.md)
 
