@@ -53,6 +53,16 @@ async function mfMediaInit() {
     _mediaFillSelect('media-f-tech_resolution', (tech.resolution || []).map(x => ({ v: x, t: x })));
     _mediaFillSelect('media-f-tech_codec', (tech.codec || []).map(x => ({ v: x, t: x })));
   } catch (e) { console.error('media filters', e); }
+  // Delegation click sugli header di gruppo (no onclick inline con dati: cfr.
+  // feedback_no_jsonstringify_in_onclick). tbody persiste tra i re-render.
+  const tbody = document.getElementById('media-tbody');
+  if (tbody && !tbody._mfGroupDelegated) {
+    tbody._mfGroupDelegated = true;
+    tbody.addEventListener('click', (e) => {
+      const h = e.target.closest('.media-group-header');
+      if (h && h.dataset.groupLabel != null) mfMediaToggleGroup(h.dataset.groupLabel);
+    });
+  }
   _mediaApplyFiltersToForm(_mediaFiltersFromUrl());
   mfMediaLoad(true);
 }
@@ -252,8 +262,8 @@ function _mediaRenderGrouped(rows, groups, reset) {
     const summary = mfT('media.group.header_summary')
       .replace('{count}', g.count).replace('{size}', _mediaFmtSize(g.size_bytes_total));
     const rowsHtml = collapsed ? '' : groupRows.map(_mediaGroupRowHtml).join('');
-    return `<tr class="media-group-header" style="cursor:pointer;background:rgba(98,114,245,0.05);">
-        <td colspan="9" onclick="mfMediaToggleGroup(${escapeHtml(JSON.stringify(g.label))})">
+    return `<tr class="media-group-header" data-group-label="${escapeHtml(g.label)}" style="cursor:pointer;background:rgba(98,114,245,0.05);">
+        <td colspan="9">
           <strong>${collapsed ? '▶' : '▼'} ${escapeHtml(g.label)}</strong>
           <span class="text-muted text-sm"> · ${escapeHtml(summary)}</span></td>
       </tr>${rowsHtml}`;
