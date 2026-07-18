@@ -33,6 +33,7 @@ echo  [Q] Migra calendario (Fase B) [v3.5.0-alpha.172]
 echo  [R] Migra Fase D - documenti Drive [v3.5.0-alpha.172]
 echo  [S] Migra Client email F2 - email_links [v3.5.0-alpha.172]
 echo  [U] Migra Client email F3 - rubrica contatti (client_id nullable + link) [v3.5.0-alpha.172]
+echo  [V] Migra Mail perf A2 - cache metadata thread (mail_thread_cache) [v3.5.0-alpha.172.266]
 echo  [T] Seed Job di test per notifica deadline (scadenza fra 2 giorni) [v3.4.28]
 echo  [A] Apri cartella upload
 echo  [0] Esci
@@ -67,6 +68,7 @@ if /i "%scelta%"=="Q" goto migrate_calendar_events
 if /i "%scelta%"=="R" goto migrate_documents
 if /i "%scelta%"=="S" goto migrate_email_links
 if /i "%scelta%"=="U" goto migrate_contacts_rubrica
+if /i "%scelta%"=="V" goto migrate_mail_thread_cache
 if /i "%scelta%"=="T" goto seed_test_deadline
 if /i "%scelta%"=="A" goto uploads
 if "%scelta%"=="0" exit /b
@@ -431,6 +433,18 @@ set /p conferma="Procedo? (s/n): "
 if /i "%conferma%"=="s" (
     call .venv\Scripts\activate.bat
     python scripts\migrate_contacts_rubrica.py
+)
+pause & goto menu
+
+:migrate_mail_thread_cache
+echo.
+echo Migrazione Mail perf A2: crea la tabella mail_thread_cache (cache metadata
+echo thread Gmail per /mail). Idempotente, nessun dato esistente toccato.
+echo.
+set /p conferma="Procedo? (s/n): "
+if /i "%conferma%"=="s" (
+    call .venv\Scripts\activate.bat
+    python scripts\migrate_mail_thread_cache.py
 )
 pause & goto menu
 

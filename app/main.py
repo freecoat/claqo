@@ -1240,6 +1240,15 @@ def _auto_migrate_columns():
     except Exception as e:
         print(f"[auto-migrate] contacts rubrica FAILED: {e}")
 
+    # v3.5.0-alpha.172.266 — Mail perf A2: cache metadata thread (mail_thread_cache).
+    try:
+        from scripts.migrate_mail_thread_cache import migrate as _mig_mail_cache
+        _res = _mig_mail_cache(engine)
+        if _res.get("tables_created"):
+            print(f"[auto-migrate] mail thread cache: {_res}")
+    except Exception as e:
+        print(f"[auto-migrate] mail thread cache FAILED: {e}")
+
     # v3.5.0-alpha.172.206 — deliverable_assets.tenant_id (unificazione link, B).
     # Solo ADD COLUMN + backfill al boot; il reconcile pivot gira via script.
     try:
@@ -2429,7 +2438,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.265", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.266", lifespan=lifespan)
 
 BASE_DIR = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")

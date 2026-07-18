@@ -8,7 +8,19 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.265** — 17 luglio 2026 — Mail quick-fix UI (immagini/azioni thread/riga attiva)
+**v3.5.0-alpha.172.266** — 18 luglio 2026 — Mail perf: Gmail batch API + cache locale metadata
+
+### α.172.266 ✅ (18 lug, ramo feat/mail-perf-batch-cache, Sonnet-plan/Opus-exec; spec docs/superpowers/…/2026-07-18-mail-perf-batch-cache-design.md)
+
+Chiude i due colli di bottiglia lasciati aperti in α.265 (brainstorm A/B → scelta **A**: perf del nostro client). Solo backend, firma `list_threads`/`apply_action` invariata, UI intatta.
+- **A1 batch**: `_gmail_batch`/`_parse_batch_response` (multipart/mixed, ≤100 sub-req/round-trip, match per Content-ID, split >100). `list_threads` enrich N→1 chiamata; `apply_action` N→1 + token hoisted. `_parse_thread_meta` estratto puro.
+- **A2 cache**: `MailThreadCache` (metadata di lista). Refresh = cache + `GET /threads` autoritativo + batch solo sui nuovi + persist. Invalidazione su azione riuscita (read/unread/star/unstar). Migrazione idempotente + auto-migrate boot + strumenti `[V]`/`[v]`.
+- **Test**: 6 file nuovi + migrazione, legacy aggiornati a batch. Suite in verifica.
+- **Limite noto A2**: senza History API la cache non vede modifiche da altri client (thread "non letto" stantio finché non riaperto/ritoccato da /mail). A3 = follow-up dopo misura.
+
+**Fix collaterale (d6755db)**: rimosso `gmail.readonly`/`gmail.compose` dal bundle base scope Google (least-privilege). Erano nel default per errore di merge α.262, contro il design opt-in α.244. Sblocca `test_oauth_gmail_optin` (rosso dal merge α.262). Suite ora piena verde.
+
+**Prossimo step**: **smoke Matteo** — DB su scratch, Google reale in LETTURA (misura refresh cold vs warm); azioni mutanti NON contro Gmail di produzione (stub o account test). Poi merge ramo `feat/mail-perf-batch-cache` (2 commit: afcc1d2 perf + d6755db oauth) su main. `main` NON pushato.
 
 ### α.172.265 ✅ (17 lug, ramo fix/mail-quickwins) — fix post-smoke Matteo
 - Immagini email caricate (no più blocco `_mailRenderBody`; iframe resta senza allow-scripts). Barra azioni UNA per thread + Archivia/Cestino (prima ripetuta sopra/sotto, no trash). Riga lista evidenziata sul thread aperto (`mail-thread-active`).

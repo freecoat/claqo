@@ -1,5 +1,25 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.266 — Mail perf: Gmail batch API + cache locale metadata (18 lug 2026)
+
+Risolve i due colli di bottiglia lasciati aperti in α.265 (`refresh lista lento` + `multiselect→cestino lento`). Solo performance backend: firma pubblica di `list_threads`/`apply_action` invariata, nessuna modifica UI. TDD, Sonnet-plan/Opus-exec; spec `docs/superpowers/specs/2026-07-18-mail-perf-batch-cache-design.md`.
+
+**A1 — Gmail batch endpoint** (`POST /batch/gmail/v1`, multipart/mixed, ≤100 sub-req per round-trip):
+- Nuovo helper `_gmail_batch(token, requests)` + parser `_parse_batch_response` (status letto dalla status-line, match per `Content-ID`, split automatico >100). Accanto a `_gmail_request`, stesso punto-unico-di-mock.
+- `list_threads` enrich: da N `threads.get` (ThreadPoolExecutor, N socket) a **1** chiamata batch. `_thread_headers` refattorizzato su `_parse_thread_meta` (funzione pura condivisa).
+- `apply_action`: da N POST sequenziali a **1** batch; token risolto **una** sola volta (prima N volte). Fallimento per-sotto-richiesta isolato.
+
+**A2 — cache locale `MailThreadCache`** (metadata di lista, niente body — resta stateless sul contenuto):
+- Refresh: legge dalla cache, `GET /threads` per gli id autoritativi, batcha **solo i nuovi**, li persiste. Caso comune (nessun nuovo) = 0 fetch metadata.
+- Invalidazione su `apply_action` riuscita (read/unread/star/unstar → flag aggiornato in cache, nessun round-trip extra).
+- Migrazione idempotente `scripts/migrate_mail_thread_cache.py` + auto-migrate al boot + voce `[V]`/`[v]` in strumenti.
+
+**Test**: 6 nuovi file (parser/send/split/parse-meta/cache-read/cache-invalidate) + migrazione; test legacy `apply_action`/enrich aggiornati alla forma batch. Ordine di lista sempre quello di Gmail. **Fuori scope**: A3 (History API delta), cleanup cache, timeout dinamico batch.
+
+**Limite noto A2**: senza History API la cache non vede modifiche fatte da *altri* client (es. lettura da telefono → un thread può mostrarsi "non letto" stantio finché non viene riaperto/ritoccato da /mail). Da valutare A3 dopo misura reale.
+
+**Fix collaterale (OAuth least-privilege)**: `gmail.readonly` e `gmail.compose` erano finiti nel bundle base degli scope Google per errore di merge (α.262), contraddicendo il design opt-in α.244 (lettura/scrittura mailbox richieste a TUTTI al primo consenso invece che su opt-in). Rimossi dal default; restano solo via `GMAIL_SCOPES` (opt-in incrementale). Base ora: `gmail.send` + drive.file + calendar.app.created + calendar.readonly. Sblocca `test_oauth_gmail_optin::test_authorization_url_default_no_gmail_read` (rosso dal merge α.262).
+
 ## v3.5.0-alpha.172.265 — Mail quick-fix UI: immagini, azioni thread, riga attiva (17 lug 2026)
 
 Fix post-smoke Matteo (3 bug UI, indipendenti dalla perf del proxy Gmail che resta da riarchitettare):

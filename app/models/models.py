@@ -4973,3 +4973,32 @@ class EmailLink(Base):
     added_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class MailThreadCache(Base):
+    """Cache locale metadata thread Gmail per /mail (v3.5.0-alpha.172.266, A2).
+
+    Elimina l'N+1 ad ogni refresh lista: riempita al primo load, riconciliata via
+    batch (solo i thread nuovi) ai refresh successivi. NON è storage del contenuto
+    email (niente body/allegati) — resta coerente col design 'proxy stateless' di
+    gmail.py: qui si cachea solo metadata di visualizzazione, riscrivibile in
+    qualunque momento da Gmail. Scope tenant+utente, soft-delete."""
+    __tablename__ = "mail_thread_cache"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "thread_id", name="uq_mail_cache_thread"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, default=1, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    thread_id: Mapped[str] = mapped_column(String(64), index=True)
+    subject: Mapped[str] = mapped_column(String(998), default="")
+    from_addr: Mapped[str] = mapped_column(String(998), default="")
+    date_str: Mapped[str] = mapped_column(String(64), default="")
+    snippet: Mapped[str] = mapped_column(String(500), default="")
+    label_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True, default=None)
+    unread: Mapped[bool] = mapped_column(Boolean, default=False)
+    starred: Mapped[bool] = mapped_column(Boolean, default=False)
+    message_count: Mapped[int] = mapped_column(Integer, default=0)
+    history_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

@@ -50,11 +50,13 @@ PROVIDERS = {
         "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
         "token_url": "https://oauth2.googleapis.com/token",
         "userinfo_url": "https://www.googleapis.com/oauth2/v2/userinfo",
+        # Bundle base least-privilege: solo gmail.send (invio per conto utente).
+        # Lettura/azioni mailbox (gmail.modify/readonly) e creazione bozze
+        # (gmail.compose) sono opt-in via GMAIL_SCOPES, MAI nel default (design
+        # α.244). readonly+compose erano finiti qui per errore di merge (α.262).
         "scopes": (
             "openid email profile "
             "https://www.googleapis.com/auth/gmail.send "
-            "https://www.googleapis.com/auth/gmail.readonly "
-            "https://www.googleapis.com/auth/gmail.compose "
             "https://www.googleapis.com/auth/drive.file "
             "https://www.googleapis.com/auth/calendar.app.created "
             "https://www.googleapis.com/auth/calendar.readonly"
