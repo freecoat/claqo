@@ -11,68 +11,87 @@
   </div>
 </div>
 
-<!-- Barra filtri (4 gruppi + ricerca + toggle proposte) -->
+<!-- Barra filtri: ricerca sempre visibile + avanzati collassabili -->
 <div class="card mb-3 media-filters" style="padding:12px 14px;">
   <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-    <div class="search-bar" style="min-width:220px;">
+    <div class="search-bar" style="min-width:280px;flex:1;">
       <span>🔍</span>
       <input type="text" id="media-q" data-i18n="media.search" data-i18n-attr="placeholder"
              placeholder="Nome · path · serial" oninput="mfMediaDebouncedLoad()">
     </div>
-    <label class="text-sm media-flt"><span data-i18n="media.fltNature">Natura</span>
-      <select id="media-f-nature" class="form-select" onchange="mfMediaLoad(true)">
-        <option value="" data-i18n="media.all">Tutte</option>
-        <option value="digital" data-i18n="media.digital">Digitale</option>
-        <option value="physical" data-i18n="media.physical">Fisico</option>
-      </select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltProject">Progetto</span>
-      <select id="media-f-project" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltClient">Cliente</span>
-      <select id="media-f-client" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltDepartment">Reparto</span>
-      <select id="media-f-department" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltAssetType">Tipo (digitale)</span>
-      <select id="media-f-asset_type" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltPhysicalKind">Tipo (fisico)</span>
-      <select id="media-f-physical_kind" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltDeliveryStatus">Stato consegna</span>
-      <select id="media-f-delivery_status" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltLinked">Consegna</span>
-      <select id="media-f-linked_to_delivery" class="form-select" onchange="mfMediaLoad(true)">
-        <option value=""></option>
-        <option value="yes" data-i18n="media.linkedYes">Linkato</option>
-        <option value="no" data-i18n="media.linkedNo">Non linkato</option>
-      </select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltResolution">Risoluzione</span>
-      <select id="media-f-tech_resolution" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-    </label>
-    <label class="text-sm media-flt"><span data-i18n="media.fltCodec">Codec</span>
-      <select id="media-f-tech_codec" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-    </label>
-    <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
-      <input type="checkbox" id="media-f-internal_archive" onchange="mfMediaLoad(true)">
-      <span data-i18n="media.fltArchive">Solo archivio interno</span>
-    </label>
-    <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
-      <input type="checkbox" id="media-f-delivered_external" onchange="mfMediaLoad(true)">
-      <span data-i18n="media.fltDelivered">Solo consegnati</span>
-    </label>
-    <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
-      <input type="checkbox" id="media-f-proposals" onchange="mfMediaLoad(true)">
-      <span data-i18n="media.showProposals">Mostra proposte agent</span>
-    </label>
-    <span style="flex:1;"></span>
-    <button class="btn btn-secondary btn-sm" onclick="mfMediaResetFilters()" data-i18n="media.reset">Azzera</button>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="mfMediaResetFilters()" data-i18n="media.reset">Azzera</button>
     <span id="media-count" class="text-sm text-muted"></span>
   </div>
+
+  <details id="media-advanced-toggle" style="margin-top:10px;">
+    <summary class="text-sm" style="cursor:pointer;font-weight:600;">
+      <span data-i18n="media.filter.advanced">Filtri avanzati</span>
+      <span id="media-advanced-badge" class="badge" style="display:none;"></span>
+    </summary>
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px;">
+      <label class="text-sm media-flt"><span data-i18n="media.fltNature">Natura</span>
+        <select id="media-f-nature" class="form-select" onchange="mfMediaLoad(true)">
+          <option value="" data-i18n="media.all">Tutte</option>
+          <option value="digital" data-i18n="media.digital">Digitale</option>
+          <option value="physical" data-i18n="media.physical">Fisico</option>
+        </select>
+      </label>
+      <label class="text-sm media-flt"><span data-i18n="media.fltProject">Progetto</span>
+        <select id="media-f-project" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+      </label>
+      <label class="text-sm media-flt"><span data-i18n="media.fltClient">Cliente</span>
+        <select id="media-f-client" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+      </label>
+      <label class="text-sm media-flt"><span data-i18n="media.fltDepartment">Reparto</span>
+        <select id="media-f-department" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+      </label>
+      <label class="text-sm media-flt"><span data-i18n="media.fltAssetType">Tipo (digitale)</span>
+        <select id="media-f-asset_type" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+      </label>
+      <label class="text-sm media-flt"><span data-i18n="media.fltPhysicalKind">Tipo (fisico)</span>
+        <select id="media-f-physical_kind" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+      </label>
+
+      <fieldset style="border:1px solid var(--border-1,#333);border-radius:6px;padding:6px 10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <legend class="text-sm text-muted" style="padding:0 4px;" data-i18n="media.filter.groupDelivery">Consegna</legend>
+        <label class="text-sm media-flt"><span data-i18n="media.fltDeliveryStatus">Stato consegna</span>
+          <select id="media-f-delivery_status" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+        </label>
+        <label class="text-sm media-flt"><span data-i18n="media.fltLinked">Consegna</span>
+          <select id="media-f-linked_to_delivery" class="form-select" onchange="mfMediaLoad(true)">
+            <option value=""></option>
+            <option value="yes" data-i18n="media.linkedYes">Linkato</option>
+            <option value="no" data-i18n="media.linkedNo">Non linkato</option>
+          </select>
+        </label>
+        <label class="text-sm media-flt"><span data-i18n="media.filter.section_label">Categoria consegna</span>
+          <select id="media-f-section_label" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+        </label>
+        <label class="text-sm media-flt"><span data-i18n="media.filter.broadcaster">Broadcaster</span>
+          <select id="media-f-broadcaster" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+        </label>
+      </fieldset>
+
+      <label class="text-sm media-flt"><span data-i18n="media.fltResolution">Risoluzione</span>
+        <select id="media-f-tech_resolution" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+      </label>
+      <label class="text-sm media-flt"><span data-i18n="media.fltCodec">Codec</span>
+        <select id="media-f-tech_codec" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
+      </label>
+      <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
+        <input type="checkbox" id="media-f-internal_archive" onchange="mfMediaLoad(true)">
+        <span data-i18n="media.fltArchive">Solo archivio interno</span>
+      </label>
+      <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
+        <input type="checkbox" id="media-f-delivered_external" onchange="mfMediaLoad(true)">
+        <span data-i18n="media.fltDelivered">Solo consegnati</span>
+      </label>
+      <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
+        <input type="checkbox" id="media-f-proposals" onchange="mfMediaLoad(true)">
+        <span data-i18n="media.showProposals">Mostra proposte agent</span>
+      </label>
+    </div>
+  </details>
 </div>
 
 <!-- Barra selezione (azioni bulk — Fase B) -->
@@ -86,6 +105,19 @@
     <button class="btn btn-secondary btn-sm" onclick="mfMediaUnlinkPrompt()" data-i18n="media.unlinkBtn">Scollega</button>
     <button class="btn btn-secondary btn-sm" onclick="mfMediaExport()" data-i18n="media.exportBtn">Esporta CSV</button>
   </div>
+</div>
+
+<div class="card mb-2" style="padding:8px 14px;display:flex;align-items:center;gap:10px;">
+  <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
+    <span data-i18n="media.group.label">Raggruppa per</span>
+    <select id="media-groupby" class="form-select" onchange="mfMediaLoad(true)">
+      <option value="" data-i18n="media.group.none">Nessuno</option>
+      <option value="project" data-i18n="media.group.project">Progetto</option>
+      <option value="client" data-i18n="media.group.client">Cliente</option>
+      <option value="section_label" data-i18n="media.group.section_label">Consegna</option>
+      <option value="broadcaster" data-i18n="media.group.broadcaster">Broadcaster</option>
+    </select>
+  </label>
 </div>
 
 <div style="display:flex;gap:14px;align-items:flex-start;">
@@ -115,23 +147,32 @@
     </div>
   </div>
 
-  <div id="media-detail" class="card" style="width:360px;flex:none;display:none;padding:14px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <strong data-i18n="media.detail">Dettaglio</strong>
-      <button class="btn btn-secondary btn-sm" onclick="mfMediaCloseDetail()">✕</button>
+</div>
+
+<!-- Modal dettaglio ampio (Fase 3 redesign — sostituisce il pannello 360px) -->
+<div id="media-detail-modal" class="modal-overlay">
+  <div class="modal" style="max-width:760px;width:92vw;">
+    <div class="modal-header">
+      <strong id="media-detail-title" data-i18n="media.detail">Dettaglio</strong>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('media-detail-modal')">✕</button>
     </div>
-    <div id="media-detail-body"></div>
+    <div class="modal-body" id="media-detail-body" style="max-height:70vh;overflow-y:auto;"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('media-detail-modal')" data-i18n="media.close">Chiudi</button>
+    </div>
   </div>
 </div>
 
-<!-- Modal Associa / Scollega (Fase B) -->
+<!-- Modal Associa / Scollega -->
 <div id="media-assoc-modal" class="modal-overlay">
-  <div class="modal" style="max-width:480px;">
+  <div class="modal" style="max-width:760px;width:92vw;">
     <div class="modal-header">
       <strong id="media-assoc-title" data-i18n="media.assocTitle">Associa a consegna</strong>
       <button class="btn btn-ghost btn-icon" onclick="closeModal('media-assoc-modal')">✕</button>
     </div>
     <div class="modal-body">
+      <div class="text-sm text-muted" style="font-weight:600;margin-bottom:6px;" data-i18n="media.assoc.selected_items_table">Asset selezionati</div>
+      <div id="media-assoc-selected-table" style="max-height:180px;overflow-y:auto;margin-bottom:14px;"></div>
       <label class="text-sm" data-i18n="media.fltProject">Progetto</label>
       <select id="assoc-project" class="form-select" onchange="mfMediaAssocLoadDeliv()"><option value=""></option></select>
       <label class="text-sm" data-i18n="media.assocSearch">Cerca consegna</label>

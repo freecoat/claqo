@@ -22,7 +22,8 @@ _FILTER_KEYS = ("nature", "project_id", "client_id", "job_id", "department_id",
                 "asset_type", "physical_kind", "delivery_status", "proposed_state",
                 "internal_archive", "delivered_external", "linked_to_delivery",
                 "volume_id", "q", "checksum",
-                "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate")
+                "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate",
+                "section_label", "broadcaster")
 
 
 @router.get("", response_class=HTMLResponse)
@@ -37,9 +38,9 @@ async def media_page(request: Request, user=_Gate):
 
 @router.get("/api/assets")
 async def media_assets(request: Request, user=_Gate, db: Session = Depends(get_db),
-                       offset: int = 0, limit: int = 50):
+                       offset: int = 0, limit: int = 50, group_by: str = None):
     filters = {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v}
-    return media_library.list_assets(db, user, filters, offset=offset, limit=limit)
+    return media_library.list_assets(db, user, filters, offset=offset, limit=limit, group_by=group_by)
 
 
 @router.get("/api/filters")

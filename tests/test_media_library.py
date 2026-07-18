@@ -10,7 +10,7 @@ from app.models.models import (
     Base, Tenant, Client, Project, Asset, AssetType, AssetProposedState, User, UserRole,
     PhysicalAsset, PhysicalAssetKind,
     Department, PriceCategory, PriceItem, JobDeliverable, DeliverableAsset,
-    DeliverableStatus, DeliverableNature,
+    DeliverableStatus, DeliverableNature, DeliveryTemplate,
 )
 from app.services import media_library
 
@@ -126,6 +126,11 @@ def ctx():
     db.flush()
     da = DeliverableAsset(tenant_id=1, job_deliverable_id=jd.id, asset_id=a_mov.id)
     db.add(da)
+    tmpl = DeliveryTemplate(tenant_id=1, code="SKY-ORIG", name="Sky Original", broadcaster="Sky")
+    db.add(tmpl)
+    db.flush()
+    jd.section_label = "SKY"
+    jd.delivery_template_id = tmpl.id
     db.commit()
 
     return {
@@ -134,7 +139,7 @@ def ctx():
         "other_tenant_asset": other_tenant_asset,
         "lto": lto, "hdd": hdd, "lto_deleted": lto_deleted,
         "other_tenant_phys": other_tenant_phys,
-        "dept": dept, "job_deliverable": jd,
+        "dept": dept, "job_deliverable": jd, "delivery_template": tmpl,
     }
 
 
@@ -273,6 +278,38 @@ def test_tech_codec_filter(ctx):
     assert "a.mov" in {r["name"] for r in out["rows"]}
 
 
+# ── Fase 1 (redesign) — filtri section_label/broadcaster ───────────────────
+
+def test_section_label_filter(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {"section_label": "SKY"})
+    assert "a.mov" in {r["name"] for r in out["rows"]}
+    assert "b.wav" not in {r["name"] for r in out["rows"]}
+
+
+def test_broadcaster_filter(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {"broadcaster": "Sky"})
+    assert "a.mov" in {r["name"] for r in out["rows"]}
+    assert "b.wav" not in {r["name"] for r in out["rows"]}
+
+
+def test_section_label_and_broadcaster_and(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {"section_label": "SKY", "broadcaster": "Sky"})
+    assert {r["name"] for r in out["rows"]} == {"a.mov"}
+    out2 = media_library.list_assets(db, admin, {"section_label": "SKY", "broadcaster": "Netflix"})
+    assert out2["rows"] == []
+
+
+def test_broadcaster_filter_excludes_asset_without_template(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    # b.wav non ha alcun DeliverableAsset: deve restare escluso anche se
+    # esiste un template nel tenant.
+    out = media_library.list_assets(db, admin, {"broadcaster": "Sky"})
+    assert "b.wav" not in {r["name"] for r in out["rows"]}
+
+
 # ── Task 5 — opzioni filtri + dettaglio asset ──────────────────────────────
 
 def test_filter_options(ctx):
@@ -286,6 +323,28 @@ def test_filter_options(ctx):
     assert any(d["name"] == "DI / Video" for d in opt["departments"])
     assert "3840x2160" in opt["tech"]["resolution"]
     assert "hevc" in opt["tech"]["codec"]
+
+
+def test_filter_options_section_labels_broadcasters(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    opt = media_library.filter_options(db, admin)
+    assert "SKY" in opt["section_labels"]
+    assert "Sky" in opt["broadcasters"]
+
+
+def test_filter_options_section_broadcaster_tenant_scoped(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    tmpl2 = DeliveryTemplate(tenant_id=2, code="OTHER-TMPL", name="Other", broadcaster="OtherBC")
+    db.add(tmpl2)
+    db.flush()
+    jd2 = JobDeliverable(tenant_id=2, job_id=99, name="X",
+                         nature=DeliverableNature.digital, status=DeliverableStatus.planned,
+                         section_label="OTHERSEC", delivery_template_id=tmpl2.id)
+    db.add(jd2)
+    db.commit()
+    opt = media_library.filter_options(db, admin)
+    assert "OTHERSEC" not in opt["section_labels"]
+    assert "OtherBC" not in opt["broadcasters"]
 
 
 def test_asset_detail_digital(ctx):
@@ -304,6 +363,21 @@ def test_asset_detail_physical(ctx):
     assert d is not None and d["name"] == "LTO-001"
 
 
+def test_asset_detail_deliverable_has_section_and_broadcaster(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    d = media_library.asset_detail(db, admin, "digital", ctx["a_mov"].id)
+    dl = d["deliverables"][0]
+    assert dl["section_label"] == "SKY"
+    assert dl["broadcaster"] == "Sky"
+
+
+def test_asset_detail_deliverable_no_template_broadcaster_none(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    # b_wav non ha alcun deliverable collegato: lista vuota, nessun crash.
+    d = media_library.asset_detail(db, admin, "digital", ctx["b_wav"].id)
+    assert d["deliverables"] == []
+
+
 def test_asset_detail_denied_other_tenant(ctx):
     db, admin = ctx["db"], ctx["admin"]
     assert media_library.asset_detail(db, admin, "digital", ctx["other_tenant_asset"].id) is None
@@ -313,3 +387,43 @@ def test_asset_detail_denied_other_tenant(ctx):
 def test_asset_detail_soft_deleted_physical_none(ctx):
     db, admin = ctx["db"], ctx["admin"]
     assert media_library.asset_detail(db, admin, "physical", ctx["lto_deleted"].id) is None
+
+
+# ── Fase 2 (redesign) — group_by ────────────────────────────────────────────
+
+def test_group_by_none_no_regression(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {})
+    assert out.get("groups") is None
+
+
+def test_group_by_section_label_counts_on_full_filter_not_page(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {}, offset=0, limit=1, group_by="section_label")
+    assert len(out["rows"]) == 1          # pagina tagliata a 1
+    groups = {g["key"]: g for g in out["groups"]}
+    assert "SKY" in groups
+    assert groups["SKY"]["count"] == 1    # solo a.mov ha section_label SKY
+    assert None in groups                 # b.wav + fisici senza consegna finiscono nel gruppo "senza consegna"
+
+
+def test_group_by_project_counts(ctx):
+    db, admin, project = ctx["db"], ctx["admin"], ctx["project"]
+    out = media_library.list_assets(db, admin, {}, group_by="project")
+    groups = {g["key"]: g for g in out["groups"]}
+    assert project.id in groups
+    assert groups[project.id]["count"] == 4   # 2 digital confirmed + 2 physical attivi, stesso progetto
+    assert groups[project.id]["label"] == project.code
+
+
+def test_group_by_rows_contiguous_per_group(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {}, group_by="broadcaster")
+    keys_seen = [r.get("broadcaster") for r in out["rows"]]
+    # nessuna intercalazione: una volta cambiato gruppo non si torna indietro
+    seen_so_far = []
+    for k in keys_seen:
+        if k not in seen_so_far:
+            seen_so_far.append(k)
+        else:
+            assert seen_so_far[-1] == k, f"gruppo {k} non contiguo: {keys_seen}"

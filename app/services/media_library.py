@@ -14,6 +14,7 @@ from app.models.models import (
     Asset, AssetType, AssetProposedState, PhysicalAsset, PhysicalAssetKind,
     Project, Client, Job,
     DeliverableAsset, JobDeliverable, DeliverableStatus, PriceItem, Department,
+    DeliveryTemplate,
 )
 from app.context import current_tenant_id
 from app.services.rbac import is_admin
@@ -60,6 +61,8 @@ def row_from_asset(a: Asset, *, project=None, client=None) -> dict:
         "department": None,          # Task 4
         "delivery_status": None,     # Task 4
         "linked_to_delivery": False, # Task 4
+        "section_label": None,       # Fase 1 redesign
+        "broadcaster": None,         # Fase 1 redesign
         "proposed_state": getattr(a.proposed_state, "value", None),
         "flags": {"internal_archive": bool(a.is_internal_archive),
                   "delivered_external": bool(a.is_delivered_external)},
@@ -135,14 +138,18 @@ def _digital_query(db, user, f: dict):
 def _delivery_info(db, *, asset_id=None, physical_asset_id=None):
     """Interroga il pivot DeliverableAsset → JobDeliverable per capire se
     l'asset è linkato a una consegna, qual è lo stato (o "multi" se
-    divergono) e a quale reparto appartiene (via PriceItem.department_id).
-    Ritorna (linked: bool, status: str|None, department: dict|None)."""
+    divergono), a quale reparto appartiene (via PriceItem.department_id),
+    e — Fase 1 redesign — quale section_label/broadcaster ha la consegna
+    (best-effort: se più link divergono, si prende il primo trovato, stesso
+    criterio già usato per department).
+    Ritorna (linked: bool, status: str|None, department: dict|None,
+             section_label: str|None, broadcaster: str|None)."""
     col = (DeliverableAsset.asset_id == asset_id) if asset_id \
         else (DeliverableAsset.physical_asset_id == physical_asset_id)
     links = db.query(DeliverableAsset).filter(col).all()
     if not links:
-        return False, None, None
-    statuses, dept = set(), None
+        return False, None, None, None, None
+    statuses, dept, section_label, broadcaster = set(), None, None, None
     for ln in links:
         jd = db.get(JobDeliverable, ln.job_deliverable_id)
         if not jd:
@@ -154,9 +161,15 @@ def _delivery_info(db, *, asset_id=None, physical_asset_id=None):
                 d = db.get(Department, pi.department_id)
                 if d:
                     dept = {"id": d.id, "name": d.name}
+        if section_label is None and jd.section_label:
+            section_label = jd.section_label
+        if broadcaster is None and jd.delivery_template_id:
+            tmpl = db.get(DeliveryTemplate, jd.delivery_template_id)
+            if tmpl and tmpl.broadcaster:
+                broadcaster = tmpl.broadcaster
     statuses.discard(None)
     status = next(iter(statuses)) if len(statuses) == 1 else ("multi" if statuses else None)
-    return True, status, dept
+    return True, status, dept, section_label, broadcaster
 
 
 def row_from_physical(pa: PhysicalAsset, *, project=None, client=None) -> dict:
@@ -170,6 +183,8 @@ def row_from_physical(pa: PhysicalAsset, *, project=None, client=None) -> dict:
         "department": None,          # Task 4
         "delivery_status": None,     # Task 4
         "linked_to_delivery": False, # Task 4
+        "section_label": None,       # Fase 1 redesign
+        "broadcaster": None,         # Fase 1 redesign
         "proposed_state": None,
         "flags": {"internal_archive": bool(pa.is_internal_archive),
                   "delivered_external": bool(pa.is_delivered_external)},
@@ -212,11 +227,33 @@ def _physical_query(db, user, f: dict):
     return q
 
 
-def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int = 50) -> dict:
+def _group_key_label(r: dict, group_by: str):
+    if group_by == "project":
+        return (r["project"]["id"], r["project"]["code"] or r["project"]["title"]) if r["project"] else (None, "—")
+    if group_by == "client":
+        return (r["client"]["id"], r["client"]["name"]) if r["client"] else (None, "—")
+    if group_by == "section_label":
+        v = r.get("section_label")
+        return (v, v) if v else (None, "—")
+    if group_by == "broadcaster":
+        v = r.get("broadcaster")
+        return (v, v) if v else (None, "—")
+    return (None, "—")
+
+
+def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int = 50,
+                group_by: Optional[str] = None) -> dict:
     """Fonde asset digitali (Asset) e fisici (PhysicalAsset) in un unico elenco
     ordinato per created_at DESC. Paginazione best-effort cross-natura: si
     materializzano fino a offset+limit righe per natura, poi si fonde e si
-    taglia la finestra. `total` = conteggio combinato reale delle due nature."""
+    taglia la finestra. `total` = conteggio combinato reale delle due nature.
+
+    `group_by` (Fase 2 redesign): se valorizzato ("project"|"client"|
+    "section_label"|"broadcaster"), forza la materializzazione completa del
+    filtro (come i filtri derivati) e ritorna anche `groups`: conteggio +
+    size totale per gruppo calcolati sull'INTERO risultato filtrato, non
+    sulla sola pagina caricata. Le righe della pagina restano ordinate in
+    modo che righe dello stesso gruppo siano contigue."""
     f = filters or {}
     limit = max(1, min(200, int(limit)))
     nature = f.get("nature")
@@ -232,8 +269,10 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
 
     # Filtri derivati (calcolati sulla riga, non SQL): quando presenti si
     # materializza senza il taglio offset+limit per non perdere righe valide.
-    derived = any(f.get(k) for k in ("linked_to_delivery", "delivery_status", "department_id"))
-    fetch = None if derived else (offset + limit)
+    derived = any(f.get(k) for k in ("linked_to_delivery", "delivery_status", "department_id",
+                                      "section_label", "broadcaster"))
+    group_by = group_by if group_by in ("project", "client", "section_label", "broadcaster") else None
+    fetch = None if (derived or group_by) else (offset + limit)
 
     if want_digital:
         dq = _digital_query(db, user, f)
@@ -245,8 +284,8 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
             project = db.get(Project, a.project_id) if a.project_id else None
             client = db.get(Client, project.client_id) if (project and project.client_id) else None
             row = row_from_asset(a, project=project, client=client)
-            row["linked_to_delivery"], row["delivery_status"], row["department"] = \
-                _delivery_info(db, asset_id=a.id)
+            (row["linked_to_delivery"], row["delivery_status"], row["department"],
+             row["section_label"], row["broadcaster"]) = _delivery_info(db, asset_id=a.id)
             built.append((a.created_at, row))
 
     if want_physical:
@@ -259,8 +298,8 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
             project = db.get(Project, pa.project_id) if pa.project_id else None
             client = db.get(Client, project.client_id) if (project and project.client_id) else None
             row = row_from_physical(pa, project=project, client=client)
-            row["linked_to_delivery"], row["delivery_status"], row["department"] = \
-                _delivery_info(db, physical_asset_id=pa.id)
+            (row["linked_to_delivery"], row["delivery_status"], row["department"],
+             row["section_label"], row["broadcaster"]) = _delivery_info(db, physical_asset_id=pa.id)
             built.append((pa.created_at, row))
 
     if derived:
@@ -275,13 +314,39 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
             if f.get("department_id") and (
                     not r["department"] or r["department"]["id"] != int(f["department_id"])):
                 return False
+            if f.get("section_label") and r.get("section_label") != f["section_label"]:
+                return False
+            if f.get("broadcaster") and r.get("broadcaster") != f["broadcaster"]:
+                return False
             return True
         built = [(ts, r) for ts, r in built if _keep(r)]
 
-    built.sort(key=lambda t: (t[0] or datetime.min), reverse=True)
+    groups = None
+    if group_by:
+        groups_map: dict = {}
+        for _, r in built:
+            key, label = _group_key_label(r, group_by)
+            g = groups_map.setdefault(key, {"key": key, "label": label, "count": 0, "size_bytes_total": 0})
+            g["count"] += 1
+            g["size_bytes_total"] += r["size_bytes"] or 0
+        groups = sorted(groups_map.values(), key=lambda g: (g["label"] or "").lower())
+        # Righe contigue per gruppo: raggruppa nell'ordine di `groups`
+        # (alfabetico per label), e dentro ogni chunk ordina per created_at DESC
+        # come nella vista non raggruppata.
+        grouped_chunks: dict = {}
+        for ts, r in built:
+            grouped_chunks.setdefault(_group_key_label(r, group_by)[1], []).append((ts, r))
+        built = []
+        for g in groups:
+            chunk = grouped_chunks.get(g["label"], [])
+            chunk.sort(key=lambda t: (t[0] or datetime.min), reverse=True)
+            built.extend(chunk)
+    else:
+        built.sort(key=lambda t: (t[0] or datetime.min), reverse=True)
+
     page = [r for _, r in built[offset:offset + limit]]
     next_offset = offset + limit if (offset + limit) < len(built) else None
-    return {"rows": page, "total": total, "next_offset": next_offset}
+    return {"rows": page, "total": total, "next_offset": next_offset, "groups": groups}
 
 
 # ── Task 5 — opzioni filtri + dettaglio ────────────────────────────────────
@@ -339,6 +404,21 @@ def filter_options(db: Session, user) -> dict:
         if hdr:
             hdrs.add(hdr)
 
+    sl_rows = (db.query(JobDeliverable.section_label)
+               .filter(JobDeliverable.tenant_id == tid,
+                       JobDeliverable.section_label.isnot(None),
+                       JobDeliverable.deleted_at.is_(None))
+               .distinct().all())
+    section_labels = sorted({r[0] for r in sl_rows if r[0]})
+
+    bc_rows = (db.query(DeliveryTemplate.broadcaster)
+               .join(JobDeliverable, JobDeliverable.delivery_template_id == DeliveryTemplate.id)
+               .filter(JobDeliverable.tenant_id == tid,
+                       DeliveryTemplate.broadcaster.isnot(None),
+                       JobDeliverable.deleted_at.is_(None))
+               .distinct().all())
+    broadcasters = sorted({r[0] for r in bc_rows if r[0]})
+
     return {
         "projects": proj_out, "clients": cli_out, "jobs": jobs_out, "departments": dept_out,
         "asset_types": [e.value for e in AssetType],
@@ -346,6 +426,8 @@ def filter_options(db: Session, user) -> dict:
         "delivery_statuses": [e.value for e in DeliverableStatus],
         "tech": {"resolution": sorted(resolutions), "codec": sorted(codecs),
                  "hdr": sorted(hdrs), "frame_rate": sorted(frame_rates)},
+        "section_labels": section_labels,
+        "broadcasters": broadcasters,
     }
 
 
@@ -357,10 +439,16 @@ def _deliverables_list(db, *, asset_id=None, physical_asset_id=None) -> list:
         jd = db.get(JobDeliverable, ln.job_deliverable_id)
         if not jd:
             continue
+        broadcaster = None
+        if jd.delivery_template_id:
+            tmpl = db.get(DeliveryTemplate, jd.delivery_template_id)
+            broadcaster = tmpl.broadcaster if tmpl else None
         out.append({"id": jd.id, "job": jd.name,
                     "status": getattr(jd.status, "value", None) or str(jd.status),
                     "source": ln.source,
-                    "superseded": ln.superseded_at is not None})
+                    "superseded": ln.superseded_at is not None,
+                    "section_label": jd.section_label,
+                    "broadcaster": broadcaster})
     return out
 
 
@@ -389,8 +477,8 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
         project = db.get(Project, a.project_id) if a.project_id else None
         client = db.get(Client, project.client_id) if (project and project.client_id) else None
         row = row_from_asset(a, project=project, client=client)
-        row["linked_to_delivery"], row["delivery_status"], row["department"] = \
-            _delivery_info(db, asset_id=a.id)
+        (row["linked_to_delivery"], row["delivery_status"], row["department"],
+         row["section_label"], row["broadcaster"]) = _delivery_info(db, asset_id=a.id)
         row["tech_specs_json"] = a.tech_specs_json
         row["deliverables"] = _deliverables_list(db, asset_id=a.id)
         row["memberships"] = []   # bundle/membership: fase successiva
@@ -405,8 +493,8 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
         project = db.get(Project, pa.project_id) if pa.project_id else None
         client = db.get(Client, project.client_id) if (project and project.client_id) else None
         row = row_from_physical(pa, project=project, client=client)
-        row["linked_to_delivery"], row["delivery_status"], row["department"] = \
-            _delivery_info(db, physical_asset_id=pa.id)
+        (row["linked_to_delivery"], row["delivery_status"], row["department"],
+         row["section_label"], row["broadcaster"]) = _delivery_info(db, physical_asset_id=pa.id)
         row["tech_specs_json"] = None
         row["deliverables"] = _deliverables_list(db, physical_asset_id=pa.id)
         row["memberships"] = []
