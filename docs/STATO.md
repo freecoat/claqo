@@ -18,7 +18,9 @@ Chiude i due colli di bottiglia lasciati aperti in α.265 (brainstorm A/B → sc
 - **Test**: 6 file nuovi + migrazione, legacy aggiornati a batch. Suite in verifica.
 - **Limite noto A2**: senza History API la cache non vede modifiche da altri client (thread "non letto" stantio finché non riaperto/ritoccato da /mail). A3 = follow-up dopo misura.
 
-**Prossimo step**: **smoke Matteo** — DB su scratch, Google reale in LETTURA (misura refresh cold vs warm); azioni mutanti NON contro Gmail di produzione (stub o account test). Poi merge ramo `feat/mail-perf-batch-cache` su main. Ramo NON creato ancora (lavoro su main? verificare), `main` NON pushato. Debito pre-esistente notato: `test_oauth_gmail_optin::test_authorization_url_default_no_gmail_read` fallisce dal merge α.262 (asserisce `gmail.readonly` fuori dai default, ma i default ora lo includono) — fuori scope, da sistemare a parte.
+**Fix collaterale (d6755db)**: rimosso `gmail.readonly`/`gmail.compose` dal bundle base scope Google (least-privilege). Erano nel default per errore di merge α.262, contro il design opt-in α.244. Sblocca `test_oauth_gmail_optin` (rosso dal merge α.262). Suite ora piena verde.
+
+**Prossimo step**: **smoke Matteo** — DB su scratch, Google reale in LETTURA (misura refresh cold vs warm); azioni mutanti NON contro Gmail di produzione (stub o account test). Poi merge ramo `feat/mail-perf-batch-cache` (2 commit: afcc1d2 perf + d6755db oauth) su main. `main` NON pushato.
 
 ### α.172.265 ✅ (17 lug, ramo fix/mail-quickwins) — fix post-smoke Matteo
 - Immagini email caricate (no più blocco `_mailRenderBody`; iframe resta senza allow-scripts). Barra azioni UNA per thread + Archivia/Cestino (prima ripetuta sopra/sotto, no trash). Riga lista evidenziata sul thread aperto (`mail-thread-active`).
