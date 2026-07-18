@@ -121,6 +121,8 @@ async function mfMediaLoad(reset) {
   const params = new URLSearchParams(f);
   params.set('offset', _mediaOffset);
   params.set('limit', _mediaLimit);
+  const groupBy = document.getElementById('media-groupby');
+  if (groupBy && groupBy.value) params.set('group_by', groupBy.value);
   let out;
   try {
     out = await api('GET', '/media/api/assets?' + params.toString());
@@ -128,7 +130,11 @@ async function mfMediaLoad(reset) {
 
   const rows = out.rows || [];
   rows.forEach(r => { _mediaRowIndex[_mediaKey(r)] = r; });
-  _mediaRenderRows(rows, reset);
+  if (out.groups) {
+    _mediaRenderGrouped(rows, out.groups, reset);
+  } else {
+    _mediaRenderRows(rows, reset);
+  }
 
   document.getElementById('media-count').textContent =
     (out.total != null ? out.total : rows.length) + ' ' + mfT('media.items');
@@ -189,6 +195,78 @@ function _mediaRenderRows(rows, reset) {
   tbody.insertAdjacentHTML('beforeend', html);
 }
 
+let _mediaCollapsedGroups = new Set();
+
+function _mediaGroupRowHtml(r) {
+  // Stessa struttura riga di _mediaRenderRows, richiamabile per gruppo.
+  const key = _mediaKey(r);
+  const proj = r.project ? (r.project.code || r.project.title || '') : '';
+  const cli = r.client ? r.client.name : '';
+  const projCli = [proj, cli].filter(Boolean).map(escapeHtml).join(' · ') || '<span class="text-muted">—</span>';
+  const type = r.nature === 'digital' ? (r.asset_type || '') : (r.physical_kind ? r.physical_kind.toUpperCase() : '');
+  const natLabel = mfT(r.nature === 'digital' ? 'media.digital' : 'media.physical');
+  const natIcon = r.nature === 'digital' ? '🎞️' : '📦';
+  const storage = r.storage && r.storage.path ? escapeHtml(r.storage.path) : '<span class="text-muted">—</span>';
+  const cks = r.checksum ? escapeHtml(String(r.checksum).slice(0, 10)) : '<span class="text-muted">—</span>';
+  const checked = _mediaSel.has(key) ? 'checked' : '';
+  return `<tr data-key="${escapeHtml(key)}" style="cursor:pointer;">
+    <td><input type="checkbox" ${checked} onclick="event.stopPropagation();mfMediaToggleRow('${escapeHtml(key)}',this.checked)"></td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(r.name || '')}</td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${natIcon} ${escapeHtml(natLabel)}</td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(type)}</td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${projCli}</td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaStatusBadge(r)}</td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${storage}</td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')"><code style="font-size:11px;">${cks}</code></td>
+    <td class="text-right" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaFmtSize(r.size_bytes)}</td>
+  </tr>`;
+}
+
+function _mediaCurrentGroupBy() {
+  const el = document.getElementById('media-groupby');
+  return el ? el.value : '';
+}
+
+// Rispecchia lato client la stessa logica server-side _group_key_label,
+// usando i campi già presenti in ogni riga e il group_by selezionato.
+function _mediaRowGroupLabelFor(r, groupBy) {
+  if (groupBy === 'project') return r.project ? (r.project.code || r.project.title || '—') : '—';
+  if (groupBy === 'client') return r.client ? (r.client.name || '—') : '—';
+  if (groupBy === 'section_label') return r.section_label || '—';
+  if (groupBy === 'broadcaster') return r.broadcaster || '—';
+  return '—';
+}
+
+function _mediaRenderGrouped(rows, groups, reset) {
+  const tbody = document.getElementById('media-tbody');
+  if (reset) tbody.innerHTML = '';
+  const groupBy = _mediaCurrentGroupBy();
+  const byLabel = {};
+  rows.forEach(r => {
+    const label = _mediaRowGroupLabelFor(r, groupBy);
+    (byLabel[label] = byLabel[label] || []).push(r);
+  });
+  const html = groups.map(g => {
+    const collapsed = _mediaCollapsedGroups.has(g.label);
+    const groupRows = byLabel[g.label] || [];
+    const summary = mfT('media.group.header_summary')
+      .replace('{count}', g.count).replace('{size}', _mediaFmtSize(g.size_bytes_total));
+    const rowsHtml = collapsed ? '' : groupRows.map(_mediaGroupRowHtml).join('');
+    return `<tr class="media-group-header" style="cursor:pointer;background:rgba(98,114,245,0.05);">
+        <td colspan="9" onclick="mfMediaToggleGroup('${escapeHtml(g.label)}')">
+          <strong>${collapsed ? '▶' : '▼'} ${escapeHtml(g.label)}</strong>
+          <span class="text-muted text-sm"> · ${escapeHtml(summary)}</span></td>
+      </tr>${rowsHtml}`;
+  }).join('');
+  tbody.insertAdjacentHTML('beforeend', html);
+}
+
+function mfMediaToggleGroup(label) {
+  if (_mediaCollapsedGroups.has(label)) _mediaCollapsedGroups.delete(label);
+  else _mediaCollapsedGroups.add(label);
+  mfMediaLoad(false);
+}
+
 function mfMediaToggleRow(key, on) {
   if (on) _mediaSel.add(key); else _mediaSel.delete(key);
   mfMediaSyncBar();
@@ -216,6 +294,8 @@ function mfMediaResetFilters() {
   document.querySelectorAll('.media-filters select').forEach(s => { s.value = ''; });
   document.querySelectorAll('.media-filters input[type=checkbox]').forEach(c => { c.checked = false; });
   const q = document.getElementById('media-q'); if (q) q.value = '';
+  const gb = document.getElementById('media-groupby'); if (gb) gb.value = '';
+  _mediaCollapsedGroups.clear();
   window.history.replaceState(null, '', window.location.pathname);
   mfMediaLoad(true);
 }

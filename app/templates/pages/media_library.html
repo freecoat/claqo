@@ -107,6 +107,19 @@
   </div>
 </div>
 
+<div class="card mb-2" style="padding:8px 14px;display:flex;align-items:center;gap:10px;">
+  <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
+    <span data-i18n="media.group.label">Raggruppa per</span>
+    <select id="media-groupby" class="form-select" onchange="mfMediaLoad(true)">
+      <option value="" data-i18n="media.group.none">Nessuno</option>
+      <option value="project" data-i18n="media.group.project">Progetto</option>
+      <option value="client" data-i18n="media.group.client">Cliente</option>
+      <option value="section_label" data-i18n="media.group.section_label">Consegna</option>
+      <option value="broadcaster" data-i18n="media.group.broadcaster">Broadcaster</option>
+    </select>
+  </label>
+</div>
+
 <div style="display:flex;gap:14px;align-items:flex-start;">
   <div class="card" style="flex:1;min-width:0;">
     <div class="table-wrap">
