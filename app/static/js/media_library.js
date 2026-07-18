@@ -381,6 +381,29 @@ function _mediaSelItems() {
   });
 }
 
+function _mediaRenderSelectedTable() {
+  const container = document.getElementById('media-assoc-selected-table');
+  if (!container) return;
+  const items = _mediaSelItems().map(it => _mediaRowIndex[it.nature + ':' + it.id]).filter(Boolean);
+  if (!items.length) { container.innerHTML = ''; return; }
+  const rows = items.map(r => {
+    const type = r.nature === 'digital' ? (r.asset_type || '') : (r.physical_kind ? r.physical_kind.toUpperCase() : '');
+    const natLabel = mfT(r.nature === 'digital' ? 'media.digital' : 'media.physical');
+    return `<tr>
+      <td>${escapeHtml(r.name || '')}</td>
+      <td>${escapeHtml(natLabel)}</td>
+      <td>${escapeHtml(type)}</td>
+      <td class="text-right">${_mediaFmtSize(r.size_bytes)}</td>
+    </tr>`;
+  }).join('');
+  container.innerHTML = `<table style="width:100%;"><thead><tr>
+      <th class="text-sm text-muted">${escapeHtml(mfT('media.colName'))}</th>
+      <th class="text-sm text-muted">${escapeHtml(mfT('media.nature'))}</th>
+      <th class="text-sm text-muted">${escapeHtml(mfT('media.type'))}</th>
+      <th class="text-sm text-muted text-right">${escapeHtml(mfT('media.size'))}</th>
+    </tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 async function _mediaOpenAssocModal(mode) {
   if (!_mediaSel.size) { toast(mfT('media.selectFirst'), 'error'); return; }
   _mediaAssocMode = mode;
@@ -391,6 +414,7 @@ async function _mediaOpenAssocModal(mode) {
   document.getElementById('assoc-search').value = '';
   document.getElementById('assoc-project').innerHTML = '<option value=""></option>';
   document.getElementById('assoc-deliverable').innerHTML = '<option value=""></option>';
+  _mediaRenderSelectedTable();
   try {
     const opt = await api('GET', '/media/api/filters');
     _mediaFillSelect('assoc-project',

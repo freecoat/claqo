@@ -163,14 +163,16 @@
   </div>
 </div>
 
-<!-- Modal Associa / Scollega (Fase B) -->
+<!-- Modal Associa / Scollega -->
 <div id="media-assoc-modal" class="modal-overlay">
-  <div class="modal" style="max-width:480px;">
+  <div class="modal" style="max-width:760px;width:92vw;">
     <div class="modal-header">
       <strong id="media-assoc-title" data-i18n="media.assocTitle">Associa a consegna</strong>
       <button class="btn btn-ghost btn-icon" onclick="closeModal('media-assoc-modal')">✕</button>
     </div>
     <div class="modal-body">
+      <div class="text-sm text-muted" style="font-weight:600;margin-bottom:6px;" data-i18n="media.assoc.selected_items_table">Asset selezionati</div>
+      <div id="media-assoc-selected-table" style="max-height:180px;overflow-y:auto;margin-bottom:14px;"></div>
       <label class="text-sm" data-i18n="media.fltProject">Progetto</label>
       <select id="assoc-project" class="form-select" onchange="mfMediaAssocLoadDeliv()"><option value=""></option></select>
       <label class="text-sm" data-i18n="media.assocSearch">Cerca consegna</label>
