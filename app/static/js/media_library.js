@@ -253,7 +253,7 @@ function _mediaRenderGrouped(rows, groups, reset) {
       .replace('{count}', g.count).replace('{size}', _mediaFmtSize(g.size_bytes_total));
     const rowsHtml = collapsed ? '' : groupRows.map(_mediaGroupRowHtml).join('');
     return `<tr class="media-group-header" style="cursor:pointer;background:rgba(98,114,245,0.05);">
-        <td colspan="9" onclick="mfMediaToggleGroup('${escapeHtml(g.label)}')">
+        <td colspan="9" onclick="mfMediaToggleGroup(${escapeHtml(JSON.stringify(g.label))})">
           <strong>${collapsed ? '▶' : '▼'} ${escapeHtml(g.label)}</strong>
           <span class="text-muted text-sm"> · ${escapeHtml(summary)}</span></td>
       </tr>${rowsHtml}`;
