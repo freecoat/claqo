@@ -76,6 +76,20 @@ def test_assets_api_passes_section_label_and_broadcaster(client, monkeypatch):
     assert captured.get("broadcaster") == "Sky"
 
 
+def test_assets_api_passes_group_by(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    captured = {}
+    def _fake(db, u, f, **k):
+        captured.update(k)
+        return {"rows": [], "total": 0, "next_offset": None, "groups": []}
+    monkeypatch.setattr(m.media_library, "list_assets", _fake)
+    r = c.get("/media/api/assets?group_by=broadcaster")
+    assert r.status_code == 200
+    assert captured.get("group_by") == "broadcaster"
+    assert r.json()["groups"] == []
+
+
 def test_assets_api_denied_viewer(client):
     c, s = client
     vc = _viewer_client(s)
