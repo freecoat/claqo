@@ -10,7 +10,7 @@ from app.models.models import (
     Base, Tenant, Client, Project, Asset, AssetType, AssetProposedState, User, UserRole,
     PhysicalAsset, PhysicalAssetKind,
     Department, PriceCategory, PriceItem, JobDeliverable, DeliverableAsset,
-    DeliverableStatus, DeliverableNature,
+    DeliverableStatus, DeliverableNature, DeliveryTemplate,
 )
 from app.services import media_library
 
@@ -126,6 +126,11 @@ def ctx():
     db.flush()
     da = DeliverableAsset(tenant_id=1, job_deliverable_id=jd.id, asset_id=a_mov.id)
     db.add(da)
+    tmpl = DeliveryTemplate(tenant_id=1, code="SKY-ORIG", name="Sky Original", broadcaster="Sky")
+    db.add(tmpl)
+    db.flush()
+    jd.section_label = "SKY"
+    jd.delivery_template_id = tmpl.id
     db.commit()
 
     return {
@@ -134,7 +139,7 @@ def ctx():
         "other_tenant_asset": other_tenant_asset,
         "lto": lto, "hdd": hdd, "lto_deleted": lto_deleted,
         "other_tenant_phys": other_tenant_phys,
-        "dept": dept, "job_deliverable": jd,
+        "dept": dept, "job_deliverable": jd, "delivery_template": tmpl,
     }
 
 
@@ -271,6 +276,38 @@ def test_tech_codec_filter(ctx):
     db, admin = ctx["db"], ctx["admin"]
     out = media_library.list_assets(db, admin, {"tech_codec": "hevc"})
     assert "a.mov" in {r["name"] for r in out["rows"]}
+
+
+# ── Fase 1 (redesign) — filtri section_label/broadcaster ───────────────────
+
+def test_section_label_filter(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {"section_label": "SKY"})
+    assert "a.mov" in {r["name"] for r in out["rows"]}
+    assert "b.wav" not in {r["name"] for r in out["rows"]}
+
+
+def test_broadcaster_filter(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {"broadcaster": "Sky"})
+    assert "a.mov" in {r["name"] for r in out["rows"]}
+    assert "b.wav" not in {r["name"] for r in out["rows"]}
+
+
+def test_section_label_and_broadcaster_and(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    out = media_library.list_assets(db, admin, {"section_label": "SKY", "broadcaster": "Sky"})
+    assert {r["name"] for r in out["rows"]} == {"a.mov"}
+    out2 = media_library.list_assets(db, admin, {"section_label": "SKY", "broadcaster": "Netflix"})
+    assert out2["rows"] == []
+
+
+def test_broadcaster_filter_excludes_asset_without_template(ctx):
+    db, admin = ctx["db"], ctx["admin"]
+    # b.wav non ha alcun DeliverableAsset: deve restare escluso anche se
+    # esiste un template nel tenant.
+    out = media_library.list_assets(db, admin, {"broadcaster": "Sky"})
+    assert "b.wav" not in {r["name"] for r in out["rows"]}
 
 
 # ── Task 5 — opzioni filtri + dettaglio asset ──────────────────────────────

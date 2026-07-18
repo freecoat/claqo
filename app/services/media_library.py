@@ -14,6 +14,7 @@ from app.models.models import (
     Asset, AssetType, AssetProposedState, PhysicalAsset, PhysicalAssetKind,
     Project, Client, Job,
     DeliverableAsset, JobDeliverable, DeliverableStatus, PriceItem, Department,
+    DeliveryTemplate,
 )
 from app.context import current_tenant_id
 from app.services.rbac import is_admin
@@ -60,6 +61,8 @@ def row_from_asset(a: Asset, *, project=None, client=None) -> dict:
         "department": None,          # Task 4
         "delivery_status": None,     # Task 4
         "linked_to_delivery": False, # Task 4
+        "section_label": None,       # Fase 1 redesign
+        "broadcaster": None,         # Fase 1 redesign
         "proposed_state": getattr(a.proposed_state, "value", None),
         "flags": {"internal_archive": bool(a.is_internal_archive),
                   "delivered_external": bool(a.is_delivered_external)},
@@ -135,14 +138,18 @@ def _digital_query(db, user, f: dict):
 def _delivery_info(db, *, asset_id=None, physical_asset_id=None):
     """Interroga il pivot DeliverableAsset → JobDeliverable per capire se
     l'asset è linkato a una consegna, qual è lo stato (o "multi" se
-    divergono) e a quale reparto appartiene (via PriceItem.department_id).
-    Ritorna (linked: bool, status: str|None, department: dict|None)."""
+    divergono), a quale reparto appartiene (via PriceItem.department_id),
+    e — Fase 1 redesign — quale section_label/broadcaster ha la consegna
+    (best-effort: se più link divergono, si prende il primo trovato, stesso
+    criterio già usato per department).
+    Ritorna (linked: bool, status: str|None, department: dict|None,
+             section_label: str|None, broadcaster: str|None)."""
     col = (DeliverableAsset.asset_id == asset_id) if asset_id \
         else (DeliverableAsset.physical_asset_id == physical_asset_id)
     links = db.query(DeliverableAsset).filter(col).all()
     if not links:
-        return False, None, None
-    statuses, dept = set(), None
+        return False, None, None, None, None
+    statuses, dept, section_label, broadcaster = set(), None, None, None
     for ln in links:
         jd = db.get(JobDeliverable, ln.job_deliverable_id)
         if not jd:
@@ -154,9 +161,15 @@ def _delivery_info(db, *, asset_id=None, physical_asset_id=None):
                 d = db.get(Department, pi.department_id)
                 if d:
                     dept = {"id": d.id, "name": d.name}
+        if section_label is None and jd.section_label:
+            section_label = jd.section_label
+        if broadcaster is None and jd.delivery_template_id:
+            tmpl = db.get(DeliveryTemplate, jd.delivery_template_id)
+            if tmpl and tmpl.broadcaster:
+                broadcaster = tmpl.broadcaster
     statuses.discard(None)
     status = next(iter(statuses)) if len(statuses) == 1 else ("multi" if statuses else None)
-    return True, status, dept
+    return True, status, dept, section_label, broadcaster
 
 
 def row_from_physical(pa: PhysicalAsset, *, project=None, client=None) -> dict:
@@ -170,6 +183,8 @@ def row_from_physical(pa: PhysicalAsset, *, project=None, client=None) -> dict:
         "department": None,          # Task 4
         "delivery_status": None,     # Task 4
         "linked_to_delivery": False, # Task 4
+        "section_label": None,       # Fase 1 redesign
+        "broadcaster": None,         # Fase 1 redesign
         "proposed_state": None,
         "flags": {"internal_archive": bool(pa.is_internal_archive),
                   "delivered_external": bool(pa.is_delivered_external)},
@@ -232,7 +247,8 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
 
     # Filtri derivati (calcolati sulla riga, non SQL): quando presenti si
     # materializza senza il taglio offset+limit per non perdere righe valide.
-    derived = any(f.get(k) for k in ("linked_to_delivery", "delivery_status", "department_id"))
+    derived = any(f.get(k) for k in ("linked_to_delivery", "delivery_status", "department_id",
+                                      "section_label", "broadcaster"))
     fetch = None if derived else (offset + limit)
 
     if want_digital:
@@ -245,8 +261,8 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
             project = db.get(Project, a.project_id) if a.project_id else None
             client = db.get(Client, project.client_id) if (project and project.client_id) else None
             row = row_from_asset(a, project=project, client=client)
-            row["linked_to_delivery"], row["delivery_status"], row["department"] = \
-                _delivery_info(db, asset_id=a.id)
+            (row["linked_to_delivery"], row["delivery_status"], row["department"],
+             row["section_label"], row["broadcaster"]) = _delivery_info(db, asset_id=a.id)
             built.append((a.created_at, row))
 
     if want_physical:
@@ -259,8 +275,8 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
             project = db.get(Project, pa.project_id) if pa.project_id else None
             client = db.get(Client, project.client_id) if (project and project.client_id) else None
             row = row_from_physical(pa, project=project, client=client)
-            row["linked_to_delivery"], row["delivery_status"], row["department"] = \
-                _delivery_info(db, physical_asset_id=pa.id)
+            (row["linked_to_delivery"], row["delivery_status"], row["department"],
+             row["section_label"], row["broadcaster"]) = _delivery_info(db, physical_asset_id=pa.id)
             built.append((pa.created_at, row))
 
     if derived:
@@ -274,6 +290,10 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
                 return False
             if f.get("department_id") and (
                     not r["department"] or r["department"]["id"] != int(f["department_id"])):
+                return False
+            if f.get("section_label") and r.get("section_label") != f["section_label"]:
+                return False
+            if f.get("broadcaster") and r.get("broadcaster") != f["broadcaster"]:
                 return False
             return True
         built = [(ts, r) for ts, r in built if _keep(r)]
@@ -389,8 +409,8 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
         project = db.get(Project, a.project_id) if a.project_id else None
         client = db.get(Client, project.client_id) if (project and project.client_id) else None
         row = row_from_asset(a, project=project, client=client)
-        row["linked_to_delivery"], row["delivery_status"], row["department"] = \
-            _delivery_info(db, asset_id=a.id)
+        (row["linked_to_delivery"], row["delivery_status"], row["department"],
+         row["section_label"], row["broadcaster"]) = _delivery_info(db, asset_id=a.id)
         row["tech_specs_json"] = a.tech_specs_json
         row["deliverables"] = _deliverables_list(db, asset_id=a.id)
         row["memberships"] = []   # bundle/membership: fase successiva
@@ -405,8 +425,8 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
         project = db.get(Project, pa.project_id) if pa.project_id else None
         client = db.get(Client, project.client_id) if (project and project.client_id) else None
         row = row_from_physical(pa, project=project, client=client)
-        row["linked_to_delivery"], row["delivery_status"], row["department"] = \
-            _delivery_info(db, physical_asset_id=pa.id)
+        (row["linked_to_delivery"], row["delivery_status"], row["department"],
+         row["section_label"], row["broadcaster"]) = _delivery_info(db, physical_asset_id=pa.id)
         row["tech_specs_json"] = None
         row["deliverables"] = _deliverables_list(db, physical_asset_id=pa.id)
         row["memberships"] = []

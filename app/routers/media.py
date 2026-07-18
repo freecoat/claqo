@@ -22,7 +22,8 @@ _FILTER_KEYS = ("nature", "project_id", "client_id", "job_id", "department_id",
                 "asset_type", "physical_kind", "delivery_status", "proposed_state",
                 "internal_archive", "delivered_external", "linked_to_delivery",
                 "volume_id", "q", "checksum",
-                "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate")
+                "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate",
+                "section_label", "broadcaster")
 
 
 @router.get("", response_class=HTMLResponse)
