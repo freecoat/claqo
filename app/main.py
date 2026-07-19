@@ -1812,6 +1812,17 @@ def _auto_migrate_kdm_tables():
         create_tables()  # Base.metadata.create_all — crea solo le mancanti
 
 
+def _auto_migrate_extra_billing():
+    """Crea extra_billing_proposals (v3.5.0-alpha.172.272, Fase 4b) se mancante.
+    Idempotente: nessuna ALTER, solo tabella nuova."""
+    from app.database import create_tables
+    from sqlalchemy import inspect as _inspect
+    from app.database import engine
+    insp = _inspect(engine)
+    if "extra_billing_proposals" not in set(insp.get_table_names()):
+        create_tables()
+
+
 def _auto_backfill_qc_events_stack2():
     """v3.5.0-alpha.172.98 (Bundle L Stack 2) — Backfill synthetic QCEvent
     stream per JobDeliverable legacy con qc_substatus != NULL (Bundle I).
@@ -2054,6 +2065,11 @@ async def lifespan(app: FastAPI):
         _auto_migrate_kdm_tables()
     except Exception as e:
         print(f"[lifespan] _auto_migrate_kdm_tables failed: {e}")
+    # v3.5.0-alpha.172.272 — Fase 4b extra billing proposals table.
+    try:
+        _auto_migrate_extra_billing()
+    except Exception as e:
+        print(f"[lifespan] _auto_migrate_extra_billing failed: {e}")
     try:
         from app.services.qc_event_listener import init_qc_event_listeners
         init_qc_event_listeners()
@@ -2438,7 +2454,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.271", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.272", lifespan=lifespan)
 
 BASE_DIR = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")

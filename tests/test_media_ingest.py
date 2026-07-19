@@ -228,3 +228,68 @@ def test_ingest_missing_file_raises_not_found(ctx):
         media_ingest.ingest(ctx["db"], ctx["admin"], deliverable_id=ctx["deliverable"].id,
                             files=[{"path": str(ctx["vol_root"] / "ghost.mov")}],
                             compute_checksum=False)
+
+
+# ── Fase 4b — create_deliverable_and_ingest ──────────────────────────
+
+
+def test_create_deliverable_and_ingest_happy_path(ctx):
+    f = ctx["vol_root"] / "new_master.mov"
+    f.write_bytes(b"bytes")
+
+    out = media_ingest.create_deliverable_and_ingest(
+        ctx["db"], ctx["admin"], job_id=ctx["job"].id,
+        name="Master aggiuntivo IT", nature="digital",
+        files=[{"path": str(f)}], compute_checksum=False,
+    )
+    assert out["created"] == 1
+    assert out["linked"] == 1
+    assert out["skipped_duplicates"] == 0
+
+    from app.models.models import JobDeliverable, DeliverableStatus
+    jd = ctx["db"].query(JobDeliverable).filter(JobDeliverable.id == out["deliverable_id"]).first()
+    assert jd is not None
+    assert jd.name == "Master aggiuntivo IT"
+    assert jd.status == DeliverableStatus.planned
+    assert jd.nature == DeliverableNature.digital
+    assert jd.job_id == ctx["job"].id
+    assert jd.digital_asset_id is not None
+
+
+def test_create_deliverable_and_ingest_bad_path_no_orphan_deliverable(ctx):
+    outside = ctx["tmp_path"] / "outside.mov"
+    outside.write_bytes(b"x")
+    from app.models.models import JobDeliverable
+    before = ctx["db"].query(JobDeliverable).count()
+
+    with pytest.raises(media_ingest.PathNotAllowedError):
+        media_ingest.create_deliverable_and_ingest(
+            ctx["db"], ctx["admin"], job_id=ctx["job"].id,
+            name="Test", nature="digital",
+            files=[{"path": str(outside)}], compute_checksum=False,
+        )
+    ctx["db"].rollback()  # simula il rollback che farebbe il router
+    after = ctx["db"].query(JobDeliverable).count()
+    assert after == before  # nessuna JobDeliverable orfana residua
+
+
+def test_create_deliverable_and_ingest_invalid_nature_raises(ctx):
+    f = ctx["vol_root"] / "a.mov"
+    f.write_bytes(b"x")
+    with pytest.raises(media_ingest.MediaIngestError):
+        media_ingest.create_deliverable_and_ingest(
+            ctx["db"], ctx["admin"], job_id=ctx["job"].id,
+            name="Test", nature="not-a-nature",
+            files=[{"path": str(f)}], compute_checksum=False,
+        )
+
+
+def test_create_deliverable_and_ingest_job_not_found_raises(ctx):
+    f = ctx["vol_root"] / "a.mov"
+    f.write_bytes(b"x")
+    with pytest.raises(media_ingest.MediaIngestError):
+        media_ingest.create_deliverable_and_ingest(
+            ctx["db"], ctx["admin"], job_id=999999,
+            name="Test", nature="digital",
+            files=[{"path": str(f)}], compute_checksum=False,
+        )

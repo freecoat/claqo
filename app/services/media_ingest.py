@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.context import current_tenant_id
 from app.models.models import (
-    Asset, AssetProposedState, AssetType, Job, JobDeliverable, StorageVolume,
+    Asset, AssetProposedState, AssetType, DeliverableNature, DeliverableStatus,
+    Job, JobDeliverable, StorageVolume,
 )
 from app.services.deliverable_assets import link_asset
 from app.services.fs_scan import _hash_file
@@ -219,3 +220,37 @@ def ingest(db: Session, user, *, deliverable_id: int, files: list[dict],
     db.flush()
     return {"created": created, "linked": linked, "skipped_duplicates": skipped,
             "deliverable_id": jd.id}
+
+
+def create_deliverable_and_ingest(db: Session, user, *, job_id: int, name: str,
+                                  nature: str, files: list[dict],
+                                  compute_checksum: bool) -> dict:
+    """Fase 4b — crea una JobDeliverable nuova (status=planned) e associa i
+    file selezionati nella STESSA funzione di ingest() (Fase 4a). Nessuno
+    stato intermedio: se un file fallisce validazione, la JobDeliverable
+    creata qui va in rollback insieme (responsabilita' del chiamante/router,
+    come per ingest() — questa funzione non committa mai)."""
+    tid = current_tenant_id()
+    job = db.query(Job).filter(
+        Job.id == job_id, Job.tenant_id == tid
+    ).first()
+    if job is None:
+        raise MediaIngestError(f"Job #{job_id} non trovato")
+
+    try:
+        nature_enum = DeliverableNature(nature)
+    except ValueError:
+        raise MediaIngestError(f"nature invalida: {nature}")
+
+    jd = JobDeliverable(
+        tenant_id=tid,
+        job_id=job.id,
+        name=(name or "").strip()[:255] or "Consegna senza nome",
+        nature=nature_enum,
+        status=DeliverableStatus.planned,
+    )
+    db.add(jd)
+    db.flush()
+
+    return ingest(db, user, deliverable_id=jd.id, files=files,
+                  compute_checksum=compute_checksum)

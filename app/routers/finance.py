@@ -13,7 +13,8 @@ from app.models import (
     SupplierInvoice, SupplierInvoiceStatus, SupplierInvoicePayment,
 )
 from app.services.finance import job_financial_summary, company_pl_summary, departments_pl_summary
-from app.services.rbac import requires_permission
+from app.services.rbac import requires_permission, can_view_finance, current_user_optional
+from app.services import extra_billing
 from app.services.tenant_guard import scoped, fetch_or_404, fetch_invoice_or_404
 from app.context import current_tenant_id
 
@@ -3229,3 +3230,82 @@ async def sal_matrix(
     if year is None:
         year = date.today().year
     return sal_metrics.matrix_metrics(db, year=year, granularity=granularity)
+
+
+# ── Fase 4b — coda Proposte extra (Cost Report) ──────────────────────
+
+
+def _proposal_dict(p) -> dict:
+    return {
+        "id": p.id, "status": getattr(p.status, "value", None) or str(p.status),
+        "job_id": p.job_id, "job_deliverable_id": p.job_deliverable_id,
+        "note": p.note, "suggested_price_item_id": p.suggested_price_item_id,
+        "proposed_by_user_id": p.proposed_by_user_id,
+        "applied_cost_line_id": p.applied_cost_line_id,
+        "reviewed_by_user_id": p.reviewed_by_user_id,
+        "reason": p.reason,
+        "created_at": str(p.created_at) if p.created_at else None,
+        "reviewed_at": str(p.reviewed_at) if p.reviewed_at else None,
+    }
+
+
+@router.get("/api/extra-proposals")
+async def list_extra_proposals(
+    request: Request, job_id: Optional[int] = None, status: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    if not can_view_finance(current_user_optional(request)):
+        raise HTTPException(403, "Permesso negato (richiede view_finance)")
+    try:
+        rows = extra_billing.list_proposals(db, job_id=job_id, status=status)
+    except extra_billing.ExtraBillingError as e:
+        raise HTTPException(400, str(e))
+    return [_proposal_dict(p) for p in rows]
+
+
+@router.post("/api/extra-proposals/{proposal_id}/apply")
+async def apply_extra_proposal(
+    proposal_id: int, request: Request,
+    quantity: float = Form(...), unit: str = Form("pc"), unit_price: float = Form(0.0),
+    db: Session = Depends(get_db),
+):
+    user = current_user_optional(request)
+    if not can_view_finance(user):
+        raise HTTPException(403, "Permesso negato (richiede view_finance)")
+    try:
+        jcl = extra_billing.apply_proposal(
+            db, user, proposal_id=proposal_id, quantity=quantity,
+            unit=unit, unit_price=unit_price,
+        )
+        db.commit()
+    except extra_billing.ExtraBillingError as e:
+        db.rollback()
+        msg = str(e)
+        code = 404 if "non trovata" in msg else 400
+        raise HTTPException(code, msg)
+    db.refresh(jcl)
+    return {
+        "id": jcl.id, "job_id": jcl.job_id, "description": jcl.description,
+        "quantity_quoted": jcl.quantity_quoted, "unit": jcl.unit,
+        "unit_price": jcl.unit_price, "total_quoted": jcl.total_quoted,
+        "total_expected": jcl.total_expected, "is_extra": jcl.is_extra,
+    }
+
+
+@router.post("/api/extra-proposals/{proposal_id}/reject")
+async def reject_extra_proposal(
+    proposal_id: int, request: Request,
+    reason: str = Form(""), db: Session = Depends(get_db),
+):
+    user = current_user_optional(request)
+    if not can_view_finance(user):
+        raise HTTPException(403, "Permesso negato (richiede view_finance)")
+    try:
+        p = extra_billing.reject_proposal(db, user, proposal_id=proposal_id, reason=reason)
+        db.commit()
+    except extra_billing.ExtraBillingError as e:
+        db.rollback()
+        msg = str(e)
+        code = 404 if "non trovata" in msg else 400
+        raise HTTPException(code, msg)
+    return _proposal_dict(p)
