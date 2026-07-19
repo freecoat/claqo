@@ -1,5 +1,21 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.274 — Media Library Fase 4b: nuova consegna da /media + extra billing proposto (19 lug 2026)
+
+Estende l'ingest di Fase 4a: l'operatore crea una **nuova consegna** da `/media` (nasce reale, `planned`, coi file già associati) e può **segnalare un extra da fatturare** (nota + eventuale voce di listino suggerita, MAI un prezzo). Finance rivede la coda nel Cost Report, prezza e **applica** (→ `JobCostLine` extra) o **rifiuta** con motivo. Sonnet-plan/Opus-exec; spec+piano `docs/superpowers/{specs,plans}/2026-07-19-media-ingest-phase4b*`.
+
+**Backend** (Blocco A, `b94eb60`):
+- Tabella `ExtraBillingProposal` (proposed/applied/rejected, tabella dedicata — NON `AIAction`) + migrazione idempotente `migrate_extra_billing_proposals.py` + auto-migrate boot + strumenti `[W]`.
+- Service `extra_billing.py`: `create/apply/reject/list` (tenant-scoped, stati terminali). `apply` crea `JobCostLine(is_extra=True, quote_line_id=NULL, quantity_quoted=0)` identica a `add_cost_line`.
+- `media_ingest.create_deliverable_and_ingest()`: crea `JobDeliverable(planned)` + ingest nella stessa transazione (rollback su path invalido, nessuna consegna orfana).
+- Router `/media`: `POST /api/deliverables` + `/api/extra-proposals` (gate `manage_assets`). Router `/finance`: `GET/POST /api/extra-proposals*` (gate `view_finance`).
+
+**Frontend** (Blocco B+C, `1cf22dc`): toggle "Nuova consegna" + "Segnala extra" nel modal ingest (job da `filters.jobs`, voce da `/pricelist/api/items`); card "Proposte extra" nel Cost Report con modal prezza/rifiuta. i18n `media.ingest.newDeliv/extra.*` + `extra.*` (5 lingue). **Fix**: rimosso blocco `media.ingest.*` i18n duplicato introdotto in α.271.
+
+**Scope escluso**: no auto-pricing AI, no notifiche push (coda pull), no edit proposta (rifiuta+ricrea), nessun tocco a `JCLBilledSlice`/billing batch.
+
+**Test**: 108 verdi area media/finance (37 nuovi Fase 4b). **Smoke E2E browser reale verde**: nuova consegna+file+extra da /media, coda in Cost Report, Applica→JCL is_extra, Rifiuta→rejected+motivo, 0 errori console.
+
 ## v3.5.0-alpha.172.271 — Media Library Fase 4a: ingest via browsing (19 lug 2026)
 
 Nuovo flusso in `/media`: l'operatore sfoglia le cartelle dei `StorageVolume` attivi del tenant, seleziona file già presenti su disco e li associa a una consegna (`JobDeliverable`) **esistente**. Nessuna nuova consegna, nessun billing (Fase 4b rinviata). TDD, Sonnet-plan/Opus-exec; piano `docs/superpowers/plans/2026-07-18-media-library-ingest-phase4a.md`.

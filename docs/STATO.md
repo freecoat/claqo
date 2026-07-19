@@ -8,7 +8,16 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.271** — 19 luglio 2026 — Media Library Fase 4a ingest via browsing
+**v3.5.0-alpha.172.274** — 19 luglio 2026 — Media Library Fase 4b: nuova consegna da /media + extra billing proposto
+
+### α.172.272-274 ✅ (19 lug, ramo feat/media-library-ingest NON mergiato/pushato, Sonnet-plan/Opus-exec; spec+piano docs/superpowers/{specs,plans}/2026-07-19-media-ingest-phase4b*)
+
+**Fase 4b — nuova consegna da /media + extra billing PROPOSTO**. Chiude la 2ª decisione bloccante di α.269 (extra proposto, non automatico). Decisioni Matteo: (1) consegna nuova nasce **reale subito** (planned+file); (2) extra in **coda proposte** (proposed→applied/rejected); (3) operatore **segnala** (nota+voce suggerita, MAI prezzo), **finance prezza/applica**; (4) coda nel Cost Report.
+- **Backend** (.272, commit b94eb60): tabella `ExtraBillingProposal` (dedicata, non AIAction) + migrazione idempotente + auto-migrate + strumenti [W]. Service `extra_billing` (create/apply/reject/list). `media_ingest.create_deliverable_and_ingest` (crea consegna+ingest 1 transazione). Router `/media` (POST /api/deliverables + /api/extra-proposals, gate manage_assets) + `/finance` (GET/POST /api/extra-proposals*, gate view_finance).
+- **Frontend** (.274, commit 1cf22dc): toggle nuova consegna + segnala extra nel modal ingest; card "Proposte extra" nel Cost Report (modal prezza/rifiuta). i18n `media.ingest.newDeliv/extra.*`+`extra.*` 5 lingue. Fix: rimosso blocco i18n `media.ingest.*` duplicato di α.271.
+- **Test**: 108 verdi (37 nuovi). **Smoke E2E browser reale verde**: nuova consegna+file+extra da /media (2 toast), coda in Cost Report, Applica→JCL is_extra (unit_price preservato), Rifiuta→rejected+motivo (no JCL), 0 errori console. `total_expected=0` dopo apply = semantica extra esistente (reconcile azzera finché no booking/delivery). Migrazione idempotente + auto-migrate boot.
+
+**Prossimo step**: **smoke Matteo** su /media+Cost Report (Mac). Poi merge ramo `feat/media-library-ingest` (Fase 4a+4b) su main + push (col pregresso main NON pushato). Fase 4c eventuale (creazione consegna con delivery template/spec ricche da /media) non pianificata.
 
 ### α.172.270-271 ✅ (19 lug, ramo feat/media-library-ingest NON mergiato/pushato, Sonnet-plan/Opus-exec; piano docs/superpowers/plans/2026-07-18-media-library-ingest-phase4a.md)
 
