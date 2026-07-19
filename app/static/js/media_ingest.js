@@ -18,6 +18,13 @@ async function mfMediaIngestOpen() {
   document.getElementById('media-ingest-project').innerHTML = '<option value=""></option>';
   document.getElementById('media-ingest-search').value = '';
   document.getElementById('media-ingest-deliverable').innerHTML = '<option value=""></option>';
+  // Fase 4b — reset modalità + campi nuova consegna / extra
+  document.getElementById('media-ingest-mode-existing').checked = true;
+  document.getElementById('media-ingest-newdeliv-name').value = '';
+  document.getElementById('media-ingest-extra-toggle').checked = false;
+  document.getElementById('media-ingest-extra-note').value = '';
+  mfMediaIngestModeChange();
+  mfMediaIngestExtraToggle();
   _mediaIngestRenderSelectedCount();
   openModal('media-ingest-modal');
 
@@ -26,7 +33,18 @@ async function mfMediaIngestOpen() {
     const projSel = document.getElementById('media-ingest-project');
     projSel.innerHTML = '<option value=""></option>' + (opt.projects || []).map(p =>
       `<option value="${p.id}">${escapeHtml((p.code ? p.code + ' — ' : '') + (p.title || ''))}</option>`).join('');
+    // Fase 4b — picker job per la modalità "nuova consegna" (riuso filters.jobs)
+    const jobSel = document.getElementById('media-ingest-newdeliv-job');
+    jobSel.innerHTML = '<option value=""></option>' + (opt.jobs || []).map(j =>
+      `<option value="${j.id}">${escapeHtml((j.code ? j.code + ' — ' : '') + (j.title || ''))}</option>`).join('');
   } catch (e) { console.error('ingest filters', e); }
+
+  try {
+    const items = await api('GET', '/pricelist/api/items');
+    const piSel = document.getElementById('media-ingest-extra-priceitem');
+    piSel.innerHTML = '<option value=""></option>' + (items || []).map(i =>
+      `<option value="${i.id}">${escapeHtml(i.name + (i.unit ? ' (' + i.unit + ')' : ''))}</option>`).join('');
+  } catch (e) { console.error('ingest priceitems', e); }
 
   try {
     const data = await api('GET', '/media/api/browse?path=');
@@ -145,28 +163,97 @@ async function mfMediaIngestLoadDeliv() {
   catch (e) { console.error('ingest deliv', e); }
   const sel = document.getElementById('media-ingest-deliverable');
   sel.innerHTML = '<option value=""></option>' + list.map(d =>
-    `<option value="${d.id}">${escapeHtml((d.project ? d.project.code + ' · ' : '') + d.name + ' [' + d.status + ']')}</option>`).join('');
+    `<option value="${d.id}" data-job-id="${d.job ? d.job.id : ''}">${escapeHtml((d.project ? d.project.code + ' · ' : '') + d.name + ' [' + d.status + ']')}</option>`).join('');
 }
 
-async function mfMediaIngestConfirm() {
+// ── Fase 4b — toggle modalità + segnala extra ────────────────────────
+
+function mfMediaIngestModeChange() {
+  const isNew = document.getElementById('media-ingest-mode-new').checked;
+  document.getElementById('media-ingest-existing-block').style.display = isNew ? 'none' : '';
+  document.getElementById('media-ingest-newdeliv-block').style.display = isNew ? '' : 'none';
+}
+
+function mfMediaIngestExtraToggle() {
+  const on = document.getElementById('media-ingest-extra-toggle').checked;
+  document.getElementById('media-ingest-extra-block').style.display = on ? '' : 'none';
+}
+
+async function _mfMediaIngestSubmitExisting() {
   const did = document.getElementById('media-ingest-deliverable').value;
-  if (!did) { toast(mfT('media.ingest.pickDeliverable'), 'error'); return; }
-  if (!_mediaIngestSelected.size) { toast(mfT('media.ingest.selectFileFirst'), 'error'); return; }
+  if (!did) { toast(mfT('media.ingest.pickDeliverable'), 'error'); return null; }
+  if (!_mediaIngestSelected.size) { toast(mfT('media.ingest.selectFileFirst'), 'error'); return null; }
 
   const fd = new FormData();
   fd.append('deliverable_id', did);
   fd.append('files', JSON.stringify(Array.from(_mediaIngestSelected.values()).map(f => ({path: f.path}))));
   fd.append('compute_checksum', document.getElementById('media-ingest-checksum').checked ? 'true' : 'false');
+  const out = await api('POST', '/media/api/ingest', fd);
+  return {deliverable_id: parseInt(did, 10), out};
+}
 
+async function _mfMediaIngestSubmitNew() {
+  const jobId = document.getElementById('media-ingest-newdeliv-job').value;
+  const name = document.getElementById('media-ingest-newdeliv-name').value.trim();
+  const nature = document.getElementById('media-ingest-newdeliv-nature').value;
+  if (!jobId) { toast(mfT('media.ingest.newDeliv.pickJob'), 'error'); return null; }
+  if (!name) { toast(mfT('media.ingest.newDeliv.nameRequired'), 'error'); return null; }
+  if (!_mediaIngestSelected.size) { toast(mfT('media.ingest.selectFileFirst'), 'error'); return null; }
+
+  const fd = new FormData();
+  fd.append('job_id', jobId);
+  fd.append('name', name);
+  fd.append('nature', nature);
+  fd.append('files', JSON.stringify(Array.from(_mediaIngestSelected.values()).map(f => ({path: f.path}))));
+  fd.append('compute_checksum', document.getElementById('media-ingest-checksum').checked ? 'true' : 'false');
+  const out = await api('POST', '/media/api/deliverables', fd);
+  return {deliverable_id: out.deliverable_id, out};
+}
+
+async function _mfMediaIngestMaybeSubmitExtra(jobId, deliverableId) {
+  if (!document.getElementById('media-ingest-extra-toggle').checked) return;
+  const note = document.getElementById('media-ingest-extra-note').value.trim();
+  const priceItemId = document.getElementById('media-ingest-extra-priceitem').value;
+  if (!note && !priceItemId) { toast(mfT('media.ingest.extra.emptyError'), 'error'); return; }
+  if (!jobId) { toast(mfT('media.ingest.extra.error'), 'error'); return; }
+
+  const fd = new FormData();
+  fd.append('job_id', jobId);
+  if (deliverableId) fd.append('job_deliverable_id', deliverableId);
+  if (note) fd.append('note', note);
+  if (priceItemId) fd.append('suggested_price_item_id', priceItemId);
   try {
-    const out = await api('POST', '/media/api/ingest', fd);
-    toast(mfT('media.ingest.done')
-      .replace('{c}', out.created).replace('{s}', out.skipped_duplicates).replace('{l}', out.linked),
-      'success');
-    closeModal('media-ingest-modal');
-    if (typeof mfMediaLoad === 'function') mfMediaLoad(true);
+    await api('POST', '/media/api/extra-proposals', fd);
+    toast(mfT('media.ingest.extra.done'), 'success');
+  } catch (e) {
+    console.error('extra proposal', e);
+    toast(mfT('media.ingest.extra.error'), 'error');
+  }
+}
+
+// Ramifica su modalità esistente/nuova; la segnalazione extra è un passo
+// indipendente non-transazionale dopo l'ingest/creazione consegna.
+async function mfMediaIngestConfirm() {
+  const isNew = document.getElementById('media-ingest-mode-new').checked;
+  let result;
+  try {
+    result = isNew ? await _mfMediaIngestSubmitNew() : await _mfMediaIngestSubmitExisting();
   } catch (e) {
     console.error('ingest confirm', e);
     toast(mfT('media.ingest.error'), 'error');
+    return;
   }
+  if (!result) return;  // validazione fallita, toast già mostrato
+
+  toast(mfT('media.ingest.done')
+    .replace('{c}', result.out.created).replace('{s}', result.out.skipped_duplicates)
+    .replace('{l}', result.out.linked), 'success');
+
+  const jobId = isNew
+    ? document.getElementById('media-ingest-newdeliv-job').value
+    : document.getElementById('media-ingest-deliverable').selectedOptions[0]?.dataset.jobId;
+  await _mfMediaIngestMaybeSubmitExtra(jobId, result.deliverable_id);
+
+  closeModal('media-ingest-modal');
+  if (typeof mfMediaLoad === 'function') mfMediaLoad(true);
 }
