@@ -8,7 +8,16 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.269** — 18 luglio 2026 — Media Library redesign Fase 1-3
+**v3.5.0-alpha.172.271** — 19 luglio 2026 — Media Library Fase 4a ingest via browsing
+
+### α.172.270-271 ✅ (19 lug, ramo feat/media-library-ingest NON mergiato/pushato, Sonnet-plan/Opus-exec; piano docs/superpowers/plans/2026-07-18-media-library-ingest-phase4a.md)
+
+**Fase 4a — ingest via browsing (associa a consegna ESISTENTE)**. Chiude una delle 2 decisioni bloccanti di α.269: whitelist filesystem = **riuso `StorageVolume`** (NO nuova tabella); l'altra (extra billing auto vs proposto) resta in Fase 4b perché qui NON si crea nessuna nuova consegna e NON si tocca billing.
+- **Backend** (.270): `app/services/media_ingest.py` — `_validate_path` (anti path-traversal su `Path.resolve()` finale + tenant-scope), `browse()` non ricorsivo, `ingest()` dedup (checksum via `fs_scan._hash_file` o `file_path`+`file_size`) + `link_asset(source="ingest")`. 2 endpoint `GET /media/api/browse` + `POST /media/api/ingest` dietro gate `manage_assets`. Commit 846f110+3f56c2b.
+- **Frontend** (.271): modal `#media-ingest-modal` (browse cartelle + picker progetto→cerca→consegna), `media_ingest.js` (event delegation su `data-path`, mai onclick con path grezzi Windows), i18n `media.ingest.*` 5 lingue. Commit 4bea3e5.
+- **Test**: 43 nuovi (service+router), 78 verdi con regressione media completa. **Smoke E2E browser reale verde**: 2 root whitelisted, browse folder+file, ingest create=1/link=1, re-ingest dedup skip=1, 0 errori console. Nessuna migrazione.
+
+**Prossimo step**: **smoke Matteo** su /media (Mac) — configurare 1 `StorageVolume` attivo in /storage con path reale, poi "+ Aggiungi asset". Poi merge ramo `feat/media-library-ingest` su main + push (insieme al pregresso main NON pushato). **Fase 4b** (creazione NUOVA consegna + extra billing proposto) = piano dedicato futuro.
 
 ### α.172.267-269 ✅ (18 lug, MERGED main 746b682 NON pushato, Sonnet-plan/Opus-exec; spec+plan docs/superpowers/…/2026-07-18-media-library-redesign*)
 

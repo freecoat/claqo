@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.271 — Media Library Fase 4a: ingest via browsing (19 lug 2026)
+
+Nuovo flusso in `/media`: l'operatore sfoglia le cartelle dei `StorageVolume` attivi del tenant, seleziona file già presenti su disco e li associa a una consegna (`JobDeliverable`) **esistente**. Nessuna nuova consegna, nessun billing (Fase 4b rinviata). TDD, Sonnet-plan/Opus-exec; piano `docs/superpowers/plans/2026-07-18-media-library-ingest-phase4a.md`.
+
+**Backend** (`app/services/media_ingest.py`, 2 endpoint su `media.py`):
+- Whitelist filesystem = riuso `StorageVolume` (nessuna nuova tabella). `_validate_path` verifica sempre su `Path.resolve()` finale (anti path-traversal via symlink/`../`) + tenant-scope: volumi di altri tenant mai raggiungibili.
+- `browse()` non ricorsivo (un livello); `path` vuoto → ritorna i root. `ingest()` crea/riusa `Asset` (dedup per checksum se calcolato via `fs_scan._hash_file`, altrimenti per `file_path`+`file_size`) e collega via `deliverable_assets.link_asset(source="ingest")`. Non committa (commit al router).
+- `GET /media/api/browse` + `POST /media/api/ingest`, entrambi dietro il gate `manage_assets`. Audit: `Asset.registered_via="ingest"`, `uploaded_by=user.id`.
+
+**Frontend**: modal `#media-ingest-modal` (browse cartelle + picker progetto→cerca→consegna), `media_ingest.js` con event delegation su `data-path` (mai `onclick` con path grezzi: backslash/apici Windows). i18n `media.ingest.*` (5 lingue). Bump cache-buster.
+
+**Test**: 43 nuovi (service + router). **Smoke E2E browser reale verde**: 2 root whitelisted, browse folder+file, ingest create=1/link=1, re-ingest dedup skip=1, 0 errori console. Nessuna migrazione (colonne già esistenti).
+
 ## v3.5.0-alpha.172.266 — Mail perf: Gmail batch API + cache locale metadata (18 lug 2026)
 
 Risolve i due colli di bottiglia lasciati aperti in α.265 (`refresh lista lento` + `multiselect→cestino lento`). Solo performance backend: firma pubblica di `list_threads`/`apply_action` invariata, nessuna modifica UI. TDD, Sonnet-plan/Opus-exec; spec `docs/superpowers/specs/2026-07-18-mail-perf-batch-cache-design.md`.
