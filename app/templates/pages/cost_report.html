@@ -232,6 +232,68 @@
     </div>
   </div>
 
+  <!-- Fase 4b — coda Proposte extra (segnalate da /media, prezzate qui) -->
+  <div class="card mb-4" id="extra-proposals-card" style="display:none;">
+    <div class="card-title mb-3" style="display:flex;align-items:center;justify-content:space-between;">
+      <strong data-i18n="extra.section.title">Proposte extra</strong>
+    </div>
+    <div class="table-wrap">
+      <table class="mf-sortable">
+        <thead>
+          <tr>
+            <th data-i18n="extra.col.note">Nota</th>
+            <th data-i18n="extra.col.suggestedItem">Voce suggerita</th>
+            <th data-i18n="extra.col.proposedBy">Proposta da</th>
+            <th data-i18n="extra.col.date">Data</th>
+            <th style="width:180px;"></th>
+          </tr>
+        </thead>
+        <tbody id="extra-proposals-table"></tbody>
+      </table>
+    </div>
+    <div id="extra-proposals-empty" class="text-sm text-muted" style="padding:14px;display:none;" data-i18n="extra.section.empty">Nessuna proposta extra in attesa.</div>
+  </div>
+
+  <!-- Modal Applica proposta extra -->
+  <div id="extra-apply-modal" class="modal-overlay">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-header">
+        <strong data-i18n="extra.apply.title">Applica proposta extra</strong>
+        <button class="btn btn-ghost btn-icon" onclick="closeModal('extra-apply-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="text-sm" data-i18n="extra.apply.quantity">Quantità</label>
+        <input type="number" id="extra-apply-quantity" class="form-input" min="0.01" step="0.01" value="1">
+        <label class="text-sm" data-i18n="extra.apply.unit">Unità</label>
+        <input type="text" id="extra-apply-unit" class="form-input" value="pc">
+        <label class="text-sm" data-i18n="extra.apply.unitPrice">Prezzo unitario</label>
+        <input type="number" id="extra-apply-unitprice" class="form-input" min="0" step="0.01" value="0">
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('extra-apply-modal')" data-i18n="media.cancel">Annulla</button>
+        <button class="btn btn-primary" onclick="mfExtraApplyConfirm()" data-i18n="extra.apply.confirm">Conferma applica</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Rifiuta proposta extra -->
+  <div id="extra-reject-modal" class="modal-overlay">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-header">
+        <strong data-i18n="extra.reject.title">Rifiuta proposta extra</strong>
+        <button class="btn btn-ghost btn-icon" onclick="closeModal('extra-reject-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="text-sm" data-i18n="extra.reject.reason">Motivo del rifiuto</label>
+        <textarea id="extra-reject-reason" class="form-input" rows="3"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('extra-reject-modal')" data-i18n="media.cancel">Annulla</button>
+        <button class="btn btn-primary" onclick="mfExtraRejectConfirm()" data-i18n="extra.reject.confirm">Conferma rifiuto</button>
+      </div>
+    </div>
+  </div>
+
   <!-- v3.5.0-alpha.88: card "Ore lavorate (consuntivo)" rimossa — era sempre
        vuota (deprecata da R3.5 v3.4.38, le ore canoniche sono in "Ore booking
        per fascia" sotto). -->
@@ -812,6 +874,7 @@ async function loadReport(jobId) {
   try { await api('POST', `/cost-report/api/job/${id}/reconcile-actuals`); }
   catch(e) { /* non blocking */ }
   currentReport = await api('GET', `/cost-report/api/job/${id}`);
+  loadExtraProposals(id);  // Fase 4b — coda proposte extra del job (indipendente)
   document.getElementById('cr-list-card').style.display = 'none';
   document.getElementById('cr-detail-toolbar').style.display = '';
   const job = currentReport.job;
@@ -2548,6 +2611,98 @@ async function assignResource() {
     toast('Risorsa assegnata', 'success');
     await loadReport();
   } catch(e) { toast(e.message, 'error'); }
+}
+
+// ── Fase 4b — coda Proposte extra (segnala da /media, prezza qui) ────
+
+let _extraPendingId = null;
+
+async function loadExtraProposals(jobId) {
+  if (!jobId) return;
+  let rows = [];
+  try {
+    rows = await api('GET', '/finance/api/extra-proposals?job_id=' + jobId + '&status=proposed');
+  } catch (e) {
+    console.error('extra proposals load', e);
+    return;
+  }
+  const card = document.getElementById('extra-proposals-card');
+  const tbody = document.getElementById('extra-proposals-table');
+  const empty = document.getElementById('extra-proposals-empty');
+  card.style.display = '';
+  if (!rows.length) {
+    tbody.innerHTML = '';
+    empty.style.display = '';
+    return;
+  }
+  empty.style.display = 'none';
+  tbody.innerHTML = rows.map(p => `
+    <tr>
+      <td>${escapeHtml(p.note || '—')}</td>
+      <td>${p.suggested_price_item_id ? '#' + p.suggested_price_item_id : '—'}</td>
+      <td>${p.proposed_by_user_id ?? '—'}</td>
+      <td>${p.created_at ? escapeHtml(p.created_at.slice(0, 10)) : '—'}</td>
+      <td style="text-align:right;">
+        <button class="btn btn-primary btn-sm extra-apply-btn" data-id="${p.id}" data-i18n="extra.action.apply">Applica</button>
+        <button class="btn btn-secondary btn-sm extra-reject-btn" data-id="${p.id}" data-i18n="extra.action.reject">Rifiuta</button>
+      </td>
+    </tr>`).join('');
+  if (typeof applyI18n === 'function') applyI18n(tbody);
+
+  tbody.querySelectorAll('.extra-apply-btn').forEach(b =>
+    b.addEventListener('click', () => mfExtraOpenApply(parseInt(b.dataset.id, 10))));
+  tbody.querySelectorAll('.extra-reject-btn').forEach(b =>
+    b.addEventListener('click', () => mfExtraOpenReject(parseInt(b.dataset.id, 10))));
+}
+
+function mfExtraOpenApply(proposalId) {
+  _extraPendingId = proposalId;
+  document.getElementById('extra-apply-quantity').value = '1';
+  document.getElementById('extra-apply-unit').value = 'pc';
+  document.getElementById('extra-apply-unitprice').value = '0';
+  openModal('extra-apply-modal');
+}
+
+async function mfExtraApplyConfirm() {
+  const quantity = document.getElementById('extra-apply-quantity').value;
+  const unit = document.getElementById('extra-apply-unit').value.trim() || 'pc';
+  const unitPrice = document.getElementById('extra-apply-unitprice').value;
+  const fd = new FormData();
+  fd.append('quantity', quantity);
+  fd.append('unit', unit);
+  fd.append('unit_price', unitPrice);
+  try {
+    await api('POST', `/finance/api/extra-proposals/${_extraPendingId}/apply`, fd);
+    toast(mfT('extra.apply.done'), 'success');
+    closeModal('extra-apply-modal');
+    await loadExtraProposals(currentJobId);
+    if (currentJobId) loadReport(currentJobId);  // refresh cost lines (nuova JCL extra)
+  } catch (e) {
+    console.error('extra apply', e);
+    toast(mfT('extra.error'), 'error');
+  }
+}
+
+function mfExtraOpenReject(proposalId) {
+  _extraPendingId = proposalId;
+  document.getElementById('extra-reject-reason').value = '';
+  openModal('extra-reject-modal');
+}
+
+async function mfExtraRejectConfirm() {
+  const reason = document.getElementById('extra-reject-reason').value.trim();
+  if (!reason) { toast(mfT('extra.reject.reasonRequired'), 'error'); return; }
+  const fd = new FormData();
+  fd.append('reason', reason);
+  try {
+    await api('POST', `/finance/api/extra-proposals/${_extraPendingId}/reject`, fd);
+    toast(mfT('extra.reject.done'), 'success');
+    closeModal('extra-reject-modal');
+    await loadExtraProposals(currentJobId);
+  } catch (e) {
+    console.error('extra reject', e);
+    toast(mfT('extra.error'), 'error');
+  }
 }
 
 init();

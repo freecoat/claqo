@@ -20,6 +20,7 @@
              placeholder="Nome · path · serial" oninput="mfMediaDebouncedLoad()">
     </div>
     <button type="button" class="btn btn-secondary btn-sm" onclick="mfMediaResetFilters()" data-i18n="media.reset">Azzera</button>
+    <button type="button" class="btn btn-primary btn-sm" onclick="mfMediaIngestOpen()" data-i18n="media.ingest.btn">+ Aggiungi asset</button>
     <span id="media-count" class="text-sm text-muted"></span>
   </div>
 
@@ -191,9 +192,85 @@
     </div>
   </div>
 </div>
+<!-- Modal Ingest — Fase 4a: browse cartelle StorageVolume + associa a consegna ESISTENTE -->
+<div id="media-ingest-modal" class="modal-overlay">
+  <div class="modal" style="max-width:900px;width:94vw;">
+    <div class="modal-header">
+      <strong data-i18n="media.ingest.title">Aggiungi asset da disco</strong>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('media-ingest-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;gap:14px;">
+        <div style="flex:1;min-width:0;">
+          <label class="text-sm" data-i18n="media.ingest.root">Volume</label>
+          <select id="media-ingest-root" class="form-select" onchange="mfMediaIngestSelectRoot()"><option value=""></option></select>
+          <div id="media-ingest-breadcrumb" class="text-sm text-muted" style="margin:8px 0 4px;word-break:break-all;"></div>
+          <button type="button" id="media-ingest-up" class="btn btn-secondary btn-sm" style="display:none;margin-bottom:8px;"
+                  onclick="mfMediaIngestUp()" data-i18n="media.ingest.up">⬆ Su</button>
+          <div id="media-ingest-list" style="max-height:340px;overflow-y:auto;border:1px solid var(--border-1,#333);border-radius:6px;"></div>
+          <div class="text-sm" style="margin-top:8px;display:flex;align-items:center;gap:6px;">
+            <input type="checkbox" id="media-ingest-checksum">
+            <span data-i18n="media.ingest.checksum">Calcola checksum (più lento, dedup affidabile)</span>
+          </div>
+          <div id="media-ingest-selected-count" class="text-sm text-muted" style="margin-top:6px;"></div>
+        </div>
+        <div style="width:280px;flex-shrink:0;">
+          <div style="display:flex;gap:12px;margin-bottom:10px;">
+            <label class="text-sm"><input type="radio" name="media-ingest-mode" id="media-ingest-mode-existing"
+                   checked onchange="mfMediaIngestModeChange()"> <span data-i18n="media.ingest.mode.existing">Consegna esistente</span></label>
+            <label class="text-sm"><input type="radio" name="media-ingest-mode" id="media-ingest-mode-new"
+                   onchange="mfMediaIngestModeChange()"> <span data-i18n="media.ingest.mode.new">Nuova consegna</span></label>
+          </div>
+
+          <!-- Variante A: consegna esistente (Fase 4a) -->
+          <div id="media-ingest-existing-block">
+            <label class="text-sm" data-i18n="media.fltProject">Progetto</label>
+            <select id="media-ingest-project" class="form-select" onchange="mfMediaIngestLoadDeliv()"><option value=""></option></select>
+            <label class="text-sm" data-i18n="media.assocSearch">Cerca consegna</label>
+            <input type="text" id="media-ingest-search" class="form-input" oninput="mfMediaIngestSearchDebounced()">
+            <label class="text-sm" data-i18n="media.assocDeliverable">Consegna</label>
+            <select id="media-ingest-deliverable" class="form-select"><option value=""></option></select>
+          </div>
+
+          <!-- Variante B: nuova consegna (Fase 4b) -->
+          <div id="media-ingest-newdeliv-block" style="display:none;">
+            <label class="text-sm" data-i18n="media.ingest.newDeliv.job">Job</label>
+            <select id="media-ingest-newdeliv-job" class="form-select"><option value=""></option></select>
+            <label class="text-sm" data-i18n="media.ingest.newDeliv.name">Nome consegna</label>
+            <input type="text" id="media-ingest-newdeliv-name" class="form-input" maxlength="255">
+            <label class="text-sm" data-i18n="media.ingest.newDeliv.nature">Natura</label>
+            <select id="media-ingest-newdeliv-nature" class="form-select">
+              <option value="digital" data-i18n="media.ingest.newDeliv.nature.digital">Digitale</option>
+              <option value="physical" data-i18n="media.ingest.newDeliv.nature.physical">Fisica</option>
+            </select>
+          </div>
+
+          <!-- Segnala extra: disponibile in ENTRAMBE le modalità -->
+          <div style="margin-top:14px;border-top:1px solid var(--border-1,#333);padding-top:10px;">
+            <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" id="media-ingest-extra-toggle" onchange="mfMediaIngestExtraToggle()">
+              <span data-i18n="media.ingest.extra.toggle">Segnala extra da fatturare</span>
+            </label>
+            <div id="media-ingest-extra-block" style="display:none;margin-top:8px;">
+              <label class="text-sm" data-i18n="media.ingest.extra.note">Nota per finance</label>
+              <textarea id="media-ingest-extra-note" class="form-input" rows="3"></textarea>
+              <label class="text-sm" data-i18n="media.ingest.extra.priceItem">Voce di listino suggerita (opzionale)</label>
+              <select id="media-ingest-extra-priceitem" class="form-select"><option value=""></option></select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('media-ingest-modal')" data-i18n="media.cancel">Annulla</button>
+      <button id="media-ingest-confirm-btn" class="btn btn-primary" onclick="mfMediaIngestConfirm()" data-i18n="media.ingest.confirm">Aggiungi e associa</button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script src="/static/js/media_library.js?v={{ app_version }}"></script>
+<script src="/static/js/media_ingest.js?v={{ app_version }}"></script>
 <script>document.addEventListener('DOMContentLoaded', mfMediaInit);</script>
 {% endblock %}

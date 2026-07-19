@@ -13,6 +13,8 @@ from app.database import get_db
 from app.services.media_gate import requires_manage_assets
 from app.services import media_library
 from app.services import media_actions
+from app.services import media_ingest
+from app.services import extra_billing
 
 router = APIRouter(prefix="/media", tags=["media"])
 _Gate = Depends(requires_manage_assets())
@@ -161,3 +163,96 @@ async def media_deliverables(user=_Gate, db: Session = Depends(get_db),
                     "project": {"id": proj.id, "code": proj.code} if proj else None,
                     "status": getattr(jd.status, "value", None) or str(jd.status)})
     return out
+
+
+@router.get("/api/browse")
+async def media_browse(path: str = "", user=_Gate, db: Session = Depends(get_db)):
+    try:
+        return media_ingest.browse(db, user, path)
+    except media_ingest.PathNotAllowedError as e:
+        raise HTTPException(403, str(e))
+    except media_ingest.PathNotFoundError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/api/ingest")
+async def media_ingest_endpoint(
+    user=_Gate, db: Session = Depends(get_db),
+    deliverable_id: int = Form(...), files: str = Form(...),
+    compute_checksum: bool = Form(False),
+):
+    parsed = _parse_items(files)
+    try:
+        out = media_ingest.ingest(db, user, deliverable_id=deliverable_id,
+                                  files=parsed, compute_checksum=compute_checksum)
+        db.commit()
+    except media_ingest.MediaIngestError as e:
+        db.rollback()
+        raise HTTPException(404, str(e))
+    except media_ingest.PathNotAllowedError as e:
+        db.rollback()
+        raise HTTPException(403, str(e))
+    except media_ingest.PathNotFoundError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    except Exception:
+        db.rollback()
+        raise
+    return out
+
+
+# ── Fase 4b — nuova consegna + proposta extra ────────────────────────
+
+
+@router.post("/api/deliverables")
+async def media_create_deliverable(
+    user=_Gate, db: Session = Depends(get_db),
+    job_id: int = Form(...), name: str = Form(...), nature: str = Form("digital"),
+    files: str = Form(...), compute_checksum: bool = Form(False),
+):
+    parsed = _parse_items(files)
+    try:
+        out = media_ingest.create_deliverable_and_ingest(
+            db, user, job_id=job_id, name=name, nature=nature,
+            files=parsed, compute_checksum=compute_checksum,
+        )
+        db.commit()
+    except media_ingest.MediaIngestError as e:
+        db.rollback()
+        raise HTTPException(404, str(e))
+    except media_ingest.PathNotAllowedError as e:
+        db.rollback()
+        raise HTTPException(403, str(e))
+    except media_ingest.PathNotFoundError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    except Exception:
+        db.rollback()
+        raise
+    return out
+
+
+def _serialize_proposal(p) -> dict:
+    return {
+        "id": p.id, "status": getattr(p.status, "value", None) or str(p.status),
+        "job_id": p.job_id, "job_deliverable_id": p.job_deliverable_id,
+        "note": p.note, "suggested_price_item_id": p.suggested_price_item_id,
+    }
+
+
+@router.post("/api/extra-proposals")
+async def media_create_extra_proposal(
+    user=_Gate, db: Session = Depends(get_db),
+    job_id: int = Form(...), job_deliverable_id: int = Form(None),
+    note: str = Form(None), suggested_price_item_id: int = Form(None),
+):
+    try:
+        p = extra_billing.create_proposal(
+            db, user, job_id=job_id, job_deliverable_id=job_deliverable_id,
+            note=note, suggested_price_item_id=suggested_price_item_id,
+        )
+        db.commit()
+    except extra_billing.ExtraBillingError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    return _serialize_proposal(p)

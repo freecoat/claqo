@@ -34,6 +34,7 @@ echo  [R] Migra Fase D - documenti Drive [v3.5.0-alpha.172]
 echo  [S] Migra Client email F2 - email_links [v3.5.0-alpha.172]
 echo  [U] Migra Client email F3 - rubrica contatti (client_id nullable + link) [v3.5.0-alpha.172]
 echo  [V] Migra Mail perf A2 - cache metadata thread (mail_thread_cache) [v3.5.0-alpha.172.266]
+echo  [W] Migra Extra billing proposals (Fase 4b Media) [v3.5.0-alpha.172.272]
 echo  [T] Seed Job di test per notifica deadline (scadenza fra 2 giorni) [v3.4.28]
 echo  [A] Apri cartella upload
 echo  [0] Esci
@@ -69,6 +70,7 @@ if /i "%scelta%"=="R" goto migrate_documents
 if /i "%scelta%"=="S" goto migrate_email_links
 if /i "%scelta%"=="U" goto migrate_contacts_rubrica
 if /i "%scelta%"=="V" goto migrate_mail_thread_cache
+if /i "%scelta%"=="W" goto migrate_extra_billing
 if /i "%scelta%"=="T" goto seed_test_deadline
 if /i "%scelta%"=="A" goto uploads
 if "%scelta%"=="0" exit /b
@@ -445,6 +447,18 @@ set /p conferma="Procedo? (s/n): "
 if /i "%conferma%"=="s" (
     call .venv\Scripts\activate.bat
     python scripts\migrate_mail_thread_cache.py
+)
+pause & goto menu
+
+:migrate_extra_billing
+echo.
+echo Migrazione Fase 4b: crea la tabella extra_billing_proposals (coda "segnala
+echo extra" Media Library). Idempotente, nessun dato esistente toccato.
+echo.
+set /p conferma="Procedo? (s/n): "
+if /i "%conferma%"=="s" (
+    call .venv\Scripts\activate.bat
+    python scripts\migrate_extra_billing_proposals.py
 )
 pause & goto menu
 

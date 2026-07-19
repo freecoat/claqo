@@ -5002,3 +5002,44 @@ class MailThreadCache(Base):
     history_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class ExtraProposalStatus(str, enum.Enum):
+    """Fase 4b — coda extra billing. Terminale su applied/rejected: per
+    correggere una proposta chiusa se ne rifiuta una e se ne ricrea una
+    nuova (nessun supersede, vedi spec design 2026-07-19)."""
+    proposed = "proposed"
+    applied = "applied"
+    rejected = "rejected"
+
+
+class ExtraBillingProposal(Base):
+    """Fase 4b (spec 2026-07-19) — coda "segnala extra da fatturare"
+    dall'operatore Media Library. L'operatore MAI mette un prezzo: nota +
+    eventuale voce di listino suggerita. Finance prezza e applica (crea
+    JobCostLine is_extra=True) o rifiuta con motivo. Stati terminali,
+    nessun supersede."""
+    __tablename__ = "extra_billing_proposals"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), index=True)
+    job_deliverable_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("job_deliverables.id"), nullable=True, index=True
+    )
+    proposed_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    suggested_price_item_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("price_items.id"), nullable=True
+    )
+    status: Mapped[ExtraProposalStatus] = mapped_column(
+        SAEnum(ExtraProposalStatus), default=ExtraProposalStatus.proposed, index=True
+    )
+    applied_cost_line_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("job_cost_lines.id"), nullable=True
+    )
+    reviewed_by_user_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id"), nullable=True
+    )
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

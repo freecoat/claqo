@@ -53,6 +53,7 @@ while true; do
     echo "  [s] Migra Client email F2 - email_links [v3.5.0-alpha.172]"
     echo "  [u] Migra Client email F3 - rubrica contatti (client_id nullable + link) [v3.5.0-alpha.172]"
     echo "  [v] Migra Mail perf A2 - cache metadata thread (mail_thread_cache) [v3.5.0-alpha.172.266]"
+    echo "  [w] Migra Extra billing proposals (Fase 4b Media) [v3.5.0-alpha.172.272]"
     echo "  [t] Seed Job di test per notifica deadline (scadenza fra 2 giorni) [v3.4.28]"
     echo "  [a] Apri cartella upload"
     echo "  [0] Esci"
@@ -356,6 +357,16 @@ while true; do
             read -p "Procedo? (s/n): " conferma
             if [ "$conferma" = "s" ] || [ "$conferma" = "S" ]; then
                 python scripts/migrate_mail_thread_cache.py
+            fi
+            read -p "Premi INVIO per continuare..."
+            ;;
+        w|W)
+            echo ""
+            echo "Migrazione Fase 4b: crea la tabella extra_billing_proposals (coda"
+            echo "'segnala extra' Media Library). Idempotente, nessun dato toccato."
+            read -p "Procedo? (s/n): " conferma
+            if [ "$conferma" = "s" ] || [ "$conferma" = "S" ]; then
+                python scripts/migrate_extra_billing_proposals.py
             fi
             read -p "Premi INVIO per continuare..."
             ;;
