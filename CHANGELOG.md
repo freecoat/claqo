@@ -1,5 +1,29 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.282 — Import Planning PME 11 progetti + timeline perf/UX (29 ago 2026)
+
+Sessione lunga: import produzione reale da Planning PME (11 progetti attivi con quotazioni/job/booking reali), poi hardening pesante della timeline planning emerso testando con volumi reali (era rimasta a livello demo).
+
+**Import dati** (`scripts/import_planning_pme_2026.py` + fix successivi):
+- 13 progetti creati (11 + Alberi Erranti + Dove non mi hai portata), clienti reali verificati dai preventivi PDF (non dal export Planning PME, spesso disallineato — es. Iside: Cattleya in Planning PME, Bartlebyfilm nel preventivo reale).
+- 15 quotazioni totali (Kettice, ARTF, Fuori Menù avevano ciascuno preventivi multipli separati — gestiti come quotazioni distinte sullo stesso progetto, entrambe approvate, non fuse).
+- 1232 booking importati da Planning PME (897→1011→1232 in iterazioni, il primo export coprivano solo 5 giorni per errore di export di Matteo), 725/1232 agganciati a JobCostLine via matching Evt_Label→descrizione JCL.
+- Fix dati: `Booking.notes` conteneva il remark libero invece dell'Evt_Label pulito (bug import) — 696 booking corretti.
+
+**Backend planning** (`app/routers/planning.py`):
+- `GET /api/bookings/count` — conteggio leggero per decisione dettaglio/heatmap lato client.
+- `GET /api/bookings/heatmap` — aggregazione ore per risorsa×settimana×progetto, bucketing Python (portabilità SQLite/Postgres).
+
+**Frontend timeline** (`app/templates/pages/planning.html`):
+- Fetch booking scopato alla finestra visibile (prima: nessun limite data di default, caricava tutto lo storico ad ogni render).
+- Vista "capacità" aggregata (heatmap) automatica sopra soglia densità (250 lavorazioni), segmenti per-progetto colorati, drill-down al click. Soglia valutata sulla finestra VISIBILE (non paddata) — bug iniziale la faceva scattare anche a zoom settimana.
+- Vista "Per progetto": provato nesting Progetto→Lavorazione, bocciato da Matteo (sovrapposto, dispersivo) — revert a flat, lavorazione distinta per colore barra.
+- Filtro "Tipo lavorazione" (Color/Conforming/QC/...) client-side in sidebar.
+- **Fix memory leak**: due listener (`mousemove` host + tooltip hover) riaggiunti ad ogni render senza cleanup, causavano degrado progressivo di reattività con l'uso prolungato. Guardia idempotente.
+- Fix loop infinito: margine anti-refetch fisso (10gg) più largo del padding minimo (3gg) su dataset densi → rifetch perenne. Margine ora proporzionale al pad.
+
+**Test**: 1500/1500 verdi (nessuna regressione). Audit integrità dati completo (FK orfane, tenant_id, budget/quote mismatch, duplicati) — pulito.
+
 ## v3.5.0-alpha.172.274 — Media Library Fase 4b: nuova consegna da /media + extra billing proposto (19 lug 2026)
 
 Estende l'ingest di Fase 4a: l'operatore crea una **nuova consegna** da `/media` (nasce reale, `planned`, coi file già associati) e può **segnalare un extra da fatturare** (nota + eventuale voce di listino suggerita, MAI un prezzo). Finance rivede la coda nel Cost Report, prezza e **applica** (→ `JobCostLine` extra) o **rifiuta** con motivo. Sonnet-plan/Opus-exec; spec+piano `docs/superpowers/{specs,plans}/2026-07-19-media-ingest-phase4b*`.

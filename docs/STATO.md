@@ -8,7 +8,21 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.274** — 19 luglio 2026 — Media Library Fase 4b: nuova consegna da /media + extra billing proposto
+**v3.5.0-alpha.172.282** — 29 agosto 2026 — Import Planning PME (11 progetti reali) + hardening timeline planning
+
+### α.172.275-282 ✅ (29 ago, main NON commitato in branch dedicato — modifiche dirette su main, DB locale con dati reali importati, MAI pushato)
+
+Sessione di import dati produzione reale + hardening timeline emerso testando a volumi reali. Vedi CHANGELOG.md per dettaglio completo.
+
+- **Import**: 13 progetti (11 richiesti + 2 aggiunti in corsa), clienti verificati dai preventivi PDF reali (non dal export Planning PME — spesso disallineato), 15 quotazioni (multi-quota per progetto gestite come quote separate approvate, mai fuse — pattern confermato da Matteo dopo un mio errore su Kettice), 1232 booking, 725 agganciati a JobCostLine.
+- **Fix dati**: Booking.notes conteneva remark libero invece di Evt_Label pulito (696 booking corretti); risorse non-Planning-PME disattivate (soft-delete).
+- **Timeline planning**: fetch scopato a finestra visibile (era: tutto lo storico sempre), vista heatmap aggregata automatica sopra soglia densità con drill-down, filtro tipo-lavorazione, **fix memory leak reattività** (2 listener riaggiunti ad ogni render senza cleanup — causa la lentezza progressiva segnalata), fix loop infinito refetch.
+- **Audit fine sessione**: 1500/1500 test verdi, integrità dati DB verificata pulita (FK orfane/duplicati/tenant_id/budget mismatch — zero trovati).
+- **Export**: ZIP completo (DB+.env+app) su Desktop per migrazione Mac, richiesto da Matteo con secrets inclusi (deroga esplicita alla policy .env-untracked, solo per questo trasferimento).
+
+**Prossimo step**: Matteo riprende su Mac. Verificare booking Kettice/ARTF/Fuori Menù extra-quote (non riassegnati automaticamente, serve check manuale). KTCE25-J010 (trailer) ha 0 booking dopo lo spostamento — normale, verificare comunque. `main` locale non pushato, decidere se/quando pushare dato il volume di dati reali cliente ora nel DB (valutare se vanno anonimizzati prima di un eventuale push su remote condiviso).
+
+### α.172.272-274 ✅ (19 lug, **MERGED main 324a2c4 NON pushato** — ramo feat/media-library-ingest fuso con --no-ff, Fase 4a+4b insieme; Sonnet-plan/Opus-exec; spec+piano docs/superpowers/{specs,plans}/2026-07-19-media-ingest-phase4b*)
 
 ### α.172.272-274 ✅ (19 lug, **MERGED main 324a2c4 NON pushato** — ramo feat/media-library-ingest fuso con --no-ff, Fase 4a+4b insieme; Sonnet-plan/Opus-exec; spec+piano docs/superpowers/{specs,plans}/2026-07-19-media-ingest-phase4b*)
 

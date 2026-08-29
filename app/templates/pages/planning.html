@@ -294,6 +294,32 @@
       </select>
     </div>
 
+    <!-- v3.5.0-alpha.172.281 — Filtro tipo-lavorazione (Color/Conforming/QC/...).
+         Client-side su Booking.notes/cost_line_description già scaricati:
+         niente round-trip server (i tipi non sono una tabella DB, sono testo
+         normalizzato da _tlLavorazioneLabel). Applicato solo alla vista
+         dettaglio (day/week/month) — l'heatmap risorse aggrega per progetto,
+         non per lavorazione. -->
+    <div class="form-group" data-pl-views="planning">
+      <label>Tipo lavorazione <span class="text-xs text-muted">(multi · vista dettaglio)</span></label>
+      <select id="f-lavorazione" class="form-select" multiple size="6" onchange="onFilterChange()">
+        <option value="color">Color</option>
+        <option value="conform">Conforming</option>
+        <option value="finishing">Finishing</option>
+        <option value="quality check">Quality Check</option>
+        <option value="data management">Data Management</option>
+        <option value="dcp">DCP</option>
+        <option value="vfx">VFX</option>
+        <option value="export">Export</option>
+        <option value="upload">Upload/Download</option>
+        <option value="proiezione">Proiezione</option>
+        <option value="editing">Editing / Avid</option>
+        <option value="mix">Sound / Mix</option>
+        <option value="dailies">Dailies</option>
+        <option value="delivery">Delivery</option>
+      </select>
+    </div>
+
     <!-- v3.5.0-alpha.172.93 (Bundle K1) — Filtri specifici Deliverable view -->
     <div class="form-group" data-pl-views="deliverables">
       <label>Stato deliverable</label>
@@ -1534,7 +1560,7 @@ async function _faSearch(faKey) {
 
 // ── URL state ───────────────────────────────────────────────
 // alpha.38: aggiunti `time-from` / `time-to` (filtro client-side fascia oraria).
-const FILTER_KEYS = ['q','dept','client','project','job','jcl','resource','status','kind','from','to','time-from','time-to','hide-not-done','dlv-status','dlv-qcsub'];
+const FILTER_KEYS = ['q','dept','client','project','job','jcl','resource','status','kind','from','to','time-from','time-to','hide-not-done','dlv-status','dlv-qcsub','lavorazione'];
 function readFiltersFromURL() {
   const p = new URLSearchParams(location.search);
   FILTER_KEYS.forEach(k => {
@@ -5216,6 +5242,64 @@ function tlSetResourceLabelStyle(preset) {
   if (sel) sel.value = preset;
 }
 
+// v3.5.0-alpha.172.276 — Item aggregati per la vista "capacità" (heatmap
+// risorsa×settimana), usata da _doRenderTimeline quando la finestra è troppo
+// densa per il rendering a item individuali. Colore da verde (libero) a rosso
+// (saturo) su un'assunzione di capacità 8h/giorno per risorsa — euristica
+// visiva, non un vincolo contrattuale (CCNL/overtime restano calcolati altrove).
+function tlBuildHeatmapItems(rows, bucketDays) {
+  const capacityHours = bucketDays * 8;
+  // v3.5.0-alpha.172.280 — Richiesto da Matteo: progetti SEPARATI nella cella
+  // risorsa, non accorpati in un unico blocco con testo di breakdown. Ogni
+  // progetto che contribuisce ore nella settimana diventa un segmento
+  // affiancato (larghezza proporzionale alle ore), colore stabile per
+  // progetto (stesso _tlHashColor usato nei tint della vista "Per progetto").
+  const cells = new Map();
+  for (const r of (rows || [])) {
+    const key = r.resource_id + '|' + r.bucket_start;
+    let c = cells.get(key);
+    if (!c) {
+      c = { resource_id: r.resource_id, bucket_start: r.bucket_start, hours: 0, count: 0, byProject: [] };
+      cells.set(key, c);
+    }
+    c.hours += r.hours;
+    c.count += r.count;
+    c.byProject.push({ label: r.project_label, hours: r.hours });
+  }
+  const items = [];
+  const bucketSpanMs = bucketDays * 86400000;
+  const MIN_SEG_FRACTION = 0.06; // segmento minimo leggibile anche se poche ore
+  for (const c of cells.values()) {
+    c.byProject.sort((a, b) => b.hours - a.hours);
+    const bucketStartMs = new Date(c.bucket_start + 'T00:00:00').getTime();
+    let cursorMs = bucketStartMs;
+    const n = c.byProject.length;
+    c.byProject.forEach((proj, idx) => {
+      const isLast = idx === n - 1;
+      const rawFraction = c.hours > 0 ? (proj.hours / c.hours) : (1 / n);
+      const fraction = Math.max(rawFraction, MIN_SEG_FRACTION);
+      const segMs = isLast ? (bucketStartMs + bucketSpanMs - cursorMs) : Math.round(fraction * bucketSpanMs);
+      const segStart = new Date(cursorMs);
+      const segEnd = new Date(Math.min(cursorMs + segMs, bucketStartMs + bucketSpanMs));
+      const projPct = Math.max(0, Math.min(1, proj.hours / capacityHours));
+      const bg = (typeof _tlHashColor === 'function') ? _tlHashColor(proj.label) : '#6272f5';
+      items.push({
+        id: 'hm-' + c.resource_id + '-' + c.bucket_start + '-' + idx,
+        group: c.resource_id,
+        start: segStart.toISOString(), end: segEnd.toISOString(),
+        type: 'range',
+        className: 'tl-heat-cell',
+        content: `<div style="line-height:1.1;"><b>${Math.round(proj.hours)}h</b><div style="font-size:8.5px; opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(proj.label)}</div></div>`,
+        title: `${escapeHtml(proj.label)}: ${Math.round(proj.hours)}h (${Math.round(projPct*100)}% capacità settimana)\nSettimana del ${c.bucket_start} · totale risorsa ${Math.round(c.hours)}h\nClicca per il dettaglio`,
+        style: `background:${bg}; opacity:0.88; border:1px solid rgba(255,255,255,0.25); color:#fff; font-weight:700; text-align:center; border-radius:3px;`,
+        _heat: { resource_id: c.resource_id, bucket_start: c.bucket_start, bucket_days: bucketDays },
+      });
+      cursorMs += segMs;
+    });
+  }
+  return items;
+}
+
 function tlBuildGroups(bookings, rangeStart, rangeEnd) {
   // v3.5.0-alpha.21: dispatch su modalità raggruppamento (Risorsa | Progetto).
   if (window._tlGroupBy === 'project') {
@@ -5350,9 +5434,56 @@ function tlBuildResourceGroups(bookings, rangeStart, rangeEnd) {
 
 // v3.5.0-alpha.21: vista alternativa "Per progetto" (groups=Project, leaves=Job).
 // Costruita dai bookings caricati (project_id + job_id in extendedProps).
+// v3.5.0-alpha.172.279 — Chiave lavorazione condivisa tra tlBuildProjectGroups
+// e tlRemapItemsForProjectMode: DEVE restare identica nei due punti, altrimenti
+// gli item puntano a un group id che non esiste (item invisibili, silenzioso).
+// Preferisce la JCL (Color/Conforming/QC...) quando il booking è agganciato;
+// altrimenti usa l'Evt_Label originale (Booking.notes) come pseudo-lavorazione
+// così anche le attività non linkate a una JCL restano raggruppate per tipo
+// invece di finire tutte mischiate.
+function _tlNotesLabel(p) {
+  // v3.5.0-alpha.172.279 — Booking.notes = "LABEL\n{remark libero}" (fix
+  // scripts/fix_booking_notes_label.py): la prima riga è l'attività pulita
+  // (Color/Conforming/QC/DCP/...), il resto è testo libero da NON usare per
+  // raggruppare (altrimenti un remark-email diverso per ogni booking esplode
+  // in decine di gruppi quasi-unici — bug segnalato da Matteo).
+  return (p.notes || '').split('\n')[0].trim();
+}
+function _tlLavorazioneKey(p) {
+  if (p.job_cost_line_id) return 'jcl' + p.job_cost_line_id;
+  const lbl = _tlNotesLabel(p);
+  return 'lbl:' + (lbl || 'none');
+}
+function _tlLavorazioneLabel(p) {
+  if (p.job_cost_line_id) return p.cost_line_description || 'Lavorazione';
+  return _tlNotesLabel(p) || 'Senza lavorazione';
+}
+
+// v3.5.0-alpha.172.281 — Filtro client-side per tipo lavorazione (Color/
+// Conforming/QC/...). Match per substring sulla label normalizzata
+// (JCL description se agganciata, altrimenti prima riga di Booking.notes —
+// vedi _tlLavorazioneLabel). Nessun round-trip server: i dati sono già
+// scaricati, il "tipo" non è una tabella DB ma testo derivato.
+function tlFilterItemsByLavorazione(items, bookings) {
+  const sel = document.getElementById('f-lavorazione');
+  if (!sel) return items;
+  const selected = Array.from(sel.selectedOptions).map(o => o.value.toLowerCase());
+  if (!selected.length) return items;
+  const aToLabel = new Map();
+  for (const b of bookings) {
+    const p = b.extendedProps || {};
+    if (b.assignment_id) aToLabel.set(b.assignment_id, _tlLavorazioneLabel(p).toLowerCase());
+  }
+  return items.filter(it => {
+    if (!it.assignment_id) return true; // milestone/altri item non-booking sempre visibili
+    const lbl = aToLabel.get(it.assignment_id) || '';
+    return selected.some(kw => lbl.includes(kw));
+  });
+}
+
 function tlBuildProjectGroups(bookings) {
   if (!bookings || !bookings.length) return [];
-  // Mappa project_id → {title, jobs: Map(job_id → {code, title})}
+  // Mappa project_id → {title, code}; job_id → {project_id, code, title}
   const projects = new Map();
   const jobs = new Map();
   for (const b of bookings) {
@@ -5361,19 +5492,18 @@ function tlBuildProjectGroups(bookings) {
     const jid = p.job_id;
     if (!pid || !jid) continue;
     if (!projects.has(pid)) {
-      projects.set(pid, {title: p.project_title || `Progetto #${pid}`, code: p.project_code, jobs: new Set()});
+      projects.set(pid, {title: p.project_title || `Progetto #${pid}`, code: p.project_code});
     }
-    projects.get(pid).jobs.add(jid);
     if (!jobs.has(jid)) {
       jobs.set(jid, {project_id: pid, code: p.job_code, title: p.job_title || `Job #${jid}`});
     }
   }
   if (!projects.size) return [];
-  // v3.5.0-alpha.172.84 — FLAT (no nestedGroups): pre-fix il parent project
-  // era una riga visivamente vuota (empty foreground) sopra ad ogni job
-  // children → spreco di spazio + UX confusa. Ora ogni job include il nome
-  // del progetto come prefisso nel label; project tint via className resta.
-  // Beneficio: niente più .vis-nesting-group orfani in project mode.
+  // v3.5.0-alpha.172.280 — REVERT del nesting Job→Lavorazione (α.172.279):
+  // Matteo l'ha provato e le sotto-righe si sovrapponevano visivamente,
+  // troppo dispersivo con molte lavorazioni per job. Torna FLAT (1 riga per
+  // job, pattern α.172.84), la lavorazione ora si distingue per COLORE della
+  // barra booking (vedi tlRemapItemsForProjectMode) invece che per riga.
   const groups = [];
   for (const [jid, info] of jobs) {
     const proj = projects.get(info.project_id);
@@ -5435,17 +5565,33 @@ function _tlInjectProjectTints(projectIds) {
 // v3.5.0-alpha.21: re-mappa group degli items per la modalità progetto.
 // Va chiamata DOPO tlBookingToItem (che assegna group=resource_id).
 function tlRemapItemsForProjectMode(items, bookings) {
-  // Lookup: assignment_id → job_id (preso dai bookings raw)
-  const aToJob = new Map();
+  // v3.5.0-alpha.172.280 — Flat (1 riga per job, vedi revert in
+  // tlBuildProjectGroups): la lavorazione ora si distingue per COLORE della
+  // barra + etichetta nel content, non per sotto-riga separata (era troppo
+  // dispersivo con molte lavorazioni — feedback Matteo).
+  const aToInfo = new Map();
   for (const b of bookings) {
     const p = b.extendedProps || {};
-    if (b.assignment_id && p.job_id) aToJob.set(b.assignment_id, p.job_id);
+    if (b.assignment_id && p.job_id) {
+      aToInfo.set(b.assignment_id, { jid: p.job_id, lavLabel: _tlLavorazioneLabel(p) });
+    }
   }
   return items.map(it => {
     if (!it.assignment_id) return it;
-    const jid = aToJob.get(it.assignment_id);
-    if (!jid) return null;  // booking senza job → escluso dalla vista progetto
-    return { ...it, group: 'j' + jid };
+    const info = aToInfo.get(it.assignment_id);
+    if (!info) return null;  // booking senza job → escluso dalla vista progetto
+    // v3.5.0-alpha.172.280 — il colore item è nello `style` inline (baked in
+    // tlBookingToItem come 'background-color:X; border-color:X;'), non in
+    // `.color` (campo non usato dal rendering vis-timeline): va sovrascritto
+    // qui, non solo settato come proprietà, altrimenti resta il colore
+    // originale (per stato/risorsa) e la lavorazione non si vede.
+    const color = (typeof _tlHashColor === 'function') ? _tlHashColor(info.lavLabel) : '#6272f5';
+    const lavTag = `<span style="opacity:.8; font-size:9.5px; margin-right:3px;">[${escapeHtml(info.lavLabel)}]</span>`;
+    return {
+      ...it, group: 'j' + info.jid,
+      style: 'background-color:' + color + '; border-color:' + color + ';',
+      content: lavTag + (it.content || ''),
+    };
   }).filter(Boolean);
 }
 
@@ -6902,28 +7048,148 @@ async function _doRenderTimeline(preserveWindow=false) {
     stale.forEach(el => { if (!host.contains(el)) el.remove(); });
   }
   // Track mouse per posizionare context menu
-  host.addEventListener('mousemove', e => {
-    window._tlLastMouse = {x: e.clientX, y: e.clientY};
-  });
+  // v3.5.0-alpha.172.281 — HOTFIX memory/listener leak: questo listener veniva
+  // ri-aggiunto ad OGNI render (renderTimeline gira ad ogni zoom/pan/filtro)
+  // senza mai rimuovere i precedenti, perché `host` (id="tl-host") è lo
+  // stesso nodo DOM riusato in continuazione (solo innerHTML viene svuotato,
+  // non l'elemento stesso) — gli ascoltatori si accumulavano illimitatamente
+  // per tutta la sessione (16 aggiunti in 8 render misurato in test), sempre
+  // più lento e meno reattivo più a lungo si usa il planning. Guardia
+  // idempotente one-shot, stesso pattern già usato da tlBindKeyboardScroll
+  // qualche riga sopra per lo stesso identico problema sul listener 'wheel'.
+  if (!host._tlMousemoveBound) {
+    host._tlMousemoveBound = true;
+    host.addEventListener('mousemove', e => {
+      window._tlLastMouse = {x: e.clientX, y: e.clientY};
+    });
+  }
 
   // Cleanup listener Shift+drag precedente (versioni passate)
   if (window._tlCreateHandler) {
     document.removeEventListener('mousedown', window._tlCreateHandler, true);
     window._tlCreateHandler = null;
   }
-  const qs = buildQS();
-  let bookings = await api('GET', '/planning/api/bookings'+(qs?'?'+qs:''));
-  // alpha.38: filtro fascia oraria client-side (non gestito dal backend per
-  // evitare strftime SQL platform-specific)
-  bookings = filterBookingsByTimeRange(bookings, getTimeRangeFilter());
-  // v3.5.0-alpha.56: filtro client-side "nascondi non fatte"
-  bookings = filterBookingsHideNotDone(bookings);
-  bookings = filterBookingsByState(bookings);
-  window._tlBookings = bookings; // espongo per tlbOpenEdit (multi-row precarica)
-  let items = bookings.map(tlBookingToItem).filter(i => i.group);
-  // v3.5.0-alpha.21: vista "Per progetto" → re-mappa group da resource_id a 'j'+job_id
-  if (window._tlGroupBy === 'project') {
-    items = tlRemapItemsForProjectMode(items, bookings);
+  // v3.5.0-alpha.172.275 — Scoping temporale del fetch booking sulla vista
+  // resource-timeline. Prima di questo fix la query non aveva MAI un limite
+  // data di default (solo se l'utente impostava manualmente il filtro
+  // sidebar #f-from/#f-to): con lo storico reale (centinaia/migliaia di
+  // booking) il fetch caricava TUTTO lo storico ad ogni render, e
+  // vis-timeline doveva fare layout (stacking) su tutti gli item anche
+  // fuori dalla finestra visibile → freeze/scroll pesante crescente col
+  // volume dati (vedi memoria feedback_vis_timeline_quirks). Fix: se
+  // l'utente non ha già un filtro data esplicito, deriviamo from/to dalla
+  // finestra visibile + padding (stesso pattern già usato per
+  // ferie/timbrature qui sotto) e la ri-deriviamo su pan/zoom quando ci si
+  // avvicina al bordo caricato (vedi tlMaybeRefetchWindow in rangechanged).
+  const _fpForDate = getFilterParams();
+  const _userSetDate = !!(_fpForDate.from_date || _fpForDate.to_date);
+  const _tlBaseWin = savedWin || tlWindowFor(tlZoom, new Date());
+  // v3.5.0-alpha.172.276 — Drill-down da cella heatmap: forza dettaglio ma
+  // con padding minimo (era 45gg fissi anche qui → la vista dettaglio
+  // ripartiva su una finestra larga ~3 mesi, densa quanto quella aggregata
+  // di partenza, vanificando lo scopo del drill-down). Padding normale solo
+  // per la navigazione libera (permette pan/zoom senza rifetch ad ogni scroll).
+  // v3.5.0-alpha.172.277 — HOTFIX: la soglia heatmap veniva calcolata sulla
+  // finestra PADDATA (±45gg), non su quella visibile. Risultato: zoom
+  // settimana con padding esteso finiva comunque sopra soglia → si perdeva
+  // il dettaglio anche a zoom stretto (bug segnalato da Matteo). Ora la
+  // densità si valuta SOLO sulla finestra realmente visibile (_tlBaseWin);
+  // il padding per il prefetch è poi scelto a tier decrescenti (45→10→3gg)
+  // fermandosi al primo tier che non fa esplodere il conteggio, così il
+  // buffer di pan non trascina dentro mesi densi non richiesti.
+  // v3.5.0-alpha.172.277 — Vista "Per progetto" (tlRemapItemsForProjectMode)
+  // non è ancora cablata sull'aggregazione heatmap (items raggruppati per
+  // resource_id, non per job_id) → la disabilitiamo qui per non rompere la
+  // vista, restava altrimenti silenziosamente vuota (bug segnalato).
+  const TL_HEATMAP_THRESHOLD = 250;
+  const _heatmapEligible = (window._tlGroupBy !== 'project');
+  window._tlHeatmapMode = false;
+  let bookings = [];
+  let items = [];
+  let _tlLoadedFrom = null, _tlLoadedTo = null;
+  let _tlLoadedPad = null; // v3.5.0-alpha.172.278 — pad EFFETTIVO usato per il fetch,
+  // serve al margine anti-loop in rangechanged (vedi fix sotto: il margine
+  // fisso 10gg era più largo del pad minimo 3gg → ogni render si credeva
+  // "al bordo" e rifetchava all'infinito, timeline mai renderizzata).
+  let qs;
+
+  if (_userSetDate) {
+    qs = buildQS();
+  } else if (!_heatmapEligible || window._tlForceDetail) {
+    const pad = window._tlForceDetail ? 3 : 45;
+    _tlLoadedFrom = new Date(_tlBaseWin.start); _tlLoadedFrom.setDate(_tlLoadedFrom.getDate() - pad);
+    _tlLoadedTo = new Date(_tlBaseWin.end); _tlLoadedTo.setDate(_tlLoadedTo.getDate() + pad);
+    _tlLoadedPad = pad;
+    qs = buildQS({from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString()});
+  } else {
+    // Densità valutata sulla finestra VISIBILE (decisione dettaglio vs heatmap).
+    let _estCount = 0;
+    try {
+      const cQs = buildQS({from_date: _tlBaseWin.start.toISOString(), to_date: _tlBaseWin.end.toISOString()});
+      const cRes = await api('GET', '/planning/api/bookings/count' + (cQs ? '?'+cQs : ''));
+      _estCount = (cRes && cRes.count) || 0;
+    } catch (_) {}
+
+    if (_estCount > TL_HEATMAP_THRESHOLD) {
+      window._tlHeatmapMode = true;
+      window._tlHeatmapBucketDays = 7;
+      _tlLoadedFrom = new Date(_tlBaseWin.start); _tlLoadedFrom.setDate(_tlLoadedFrom.getDate() - 3);
+      _tlLoadedTo = new Date(_tlBaseWin.end); _tlLoadedTo.setDate(_tlLoadedTo.getDate() + 3);
+      _tlLoadedPad = 3;
+      const hmQs = buildQS({
+        from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString(),
+        bucket_days: window._tlHeatmapBucketDays,
+      });
+      let hmRows = [];
+      try { hmRows = await api('GET', '/planning/api/bookings/heatmap?' + hmQs); } catch (_) {}
+      window._tlHeatmapRows = hmRows;
+      window._tlBookings = [];
+      items = tlBuildHeatmapItems(hmRows, window._tlHeatmapBucketDays);
+      if (!window._tlHeatmapToastShown) {
+        window._tlHeatmapToastShown = true;
+        if (typeof toast === 'function') {
+          toast(`📊 Periodo denso (${_estCount} lavorazioni): vista aggregata per settimana. Clicca una cella per il dettaglio.`, 'info', 7000);
+        }
+      }
+    } else {
+      // Sotto soglia sulla vista, ma il buffer di pan (padding) potrebbe
+      // comunque essere denso: tier decrescenti finché il fetch resta leggero.
+      for (const pad of [45, 10, 3]) {
+        const f = new Date(_tlBaseWin.start); f.setDate(f.getDate() - pad);
+        const t = new Date(_tlBaseWin.end); t.setDate(t.getDate() + pad);
+        if (pad === 3) { _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()}); break; }
+        try {
+          const cQs2 = buildQS({from_date: f.toISOString(), to_date: t.toISOString()});
+          const cRes2 = await api('GET', '/planning/api/bookings/count' + (cQs2 ? '?'+cQs2 : ''));
+          if (((cRes2 && cRes2.count) || 0) <= TL_HEATMAP_THRESHOLD) {
+            _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()});
+            break;
+          }
+        } catch (_) { _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()}); break; }
+      }
+    }
+  }
+  window._tlLoadedFrom = _tlLoadedFrom;
+  window._tlLoadedTo = _tlLoadedTo;
+  window._tlLoadedPad = _tlLoadedPad;
+
+  if (!window._tlHeatmapMode) {
+    window._tlForceDetail = false; // one-shot: consumato, torna auto-detect al prossimo render
+    bookings = await api('GET', '/planning/api/bookings'+(qs?'?'+qs:''));
+    // alpha.38: filtro fascia oraria client-side (non gestito dal backend per
+    // evitare strftime SQL platform-specific)
+    bookings = filterBookingsByTimeRange(bookings, getTimeRangeFilter());
+    // v3.5.0-alpha.56: filtro client-side "nascondi non fatte"
+    bookings = filterBookingsHideNotDone(bookings);
+    bookings = filterBookingsByState(bookings);
+    window._tlBookings = bookings; // espongo per tlbOpenEdit (multi-row precarica)
+    items = bookings.map(tlBookingToItem).filter(i => i.group);
+    // v3.5.0-alpha.21: vista "Per progetto" → re-mappa group da resource_id a 'j'+job_id
+    if (window._tlGroupBy === 'project') {
+      items = tlRemapItemsForProjectMode(items, bookings);
+    }
+    // v3.5.0-alpha.172.281 — Filtro tipo-lavorazione (sidebar "Tipo lavorazione")
+    items = tlFilterItemsByLavorazione(items, bookings);
   }
 
   // E3 v3.4.17: fetch ferie/festività/weekend come background items
@@ -7321,6 +7587,22 @@ async function _doRenderTimeline(preserveWindow=false) {
     // → preserva la multi. Click fuori (item non incluso) o area vuota →
     // rompe la multi (default). Drag su item della multi → multi-drag OK.
     if (window._tlSuppressSelect) return;
+    // v3.5.0-alpha.172.276 — Drill-down da cella heatmap aggregata: forza
+    // dettaglio e ricentra la finestra sulla settimana cliccata invece di
+    // aprire il modal booking (una cella heatmap non è un booking singolo).
+    if (window._tlHeatmapMode && props.items && props.items.length === 1 &&
+        String(props.items[0]).indexOf('hm-') === 0) {
+      const cell = itemsDS.get(props.items[0]);
+      if (cell && cell._heat) {
+        window._tlForceDetail = true;
+        const wkStart = new Date(cell._heat.bucket_start + 'T00:00:00');
+        const wkEnd = new Date(wkStart); wkEnd.setDate(wkEnd.getDate() + cell._heat.bucket_days);
+        tlInstance.setSelection([]);
+        tlInstance.setWindow(wkStart, wkEnd, {animation: false}); // v3.5.0-alpha.172.278: vedi fix zoom-button
+        renderTimeline(true);
+      }
+      return;
+    }
     const newSel = (props.items || []).slice();
     const prev = window._tlPrevSelection || [];
     if (prev.length >= 2 && newSel.length === 1 && prev.indexOf(newSel[0]) >= 0) {
@@ -7390,8 +7672,15 @@ async function _doRenderTimeline(preserveWindow=false) {
   tlInstance.on('itemover', (props) => { tlTooltipShow(props.item, props.event); });
   tlInstance.on('itemout', () => { tlTooltipHide(); });
   // Aggiorna posizione tooltip su mousemove dentro la timeline.
+  // v3.5.0-alpha.172.281 — HOTFIX secondo leak gemello di quello sopra
+  // (host._tlMousemoveBound): questi due listener fanno lavoro REALE ad ogni
+  // movimento del mouse (lettura DOM + riposizionamento tooltip), quindi con
+  // N copie accumulate ogni pixel di movimento rifà il lavoro N volte — è
+  // la causa più probabile della lentezza "che peggiora nel tempo" segnalata
+  // da Matteo (più render nella sessione, più mousemove diventa pesante).
   const _tlHostEl = document.getElementById('tl-host');
-  if (_tlHostEl) {
+  if (_tlHostEl && !_tlHostEl._tlTooltipHoverBound) {
+    _tlHostEl._tlTooltipHoverBound = true;
     _tlHostEl.addEventListener('mousemove', (e) => {
       const tt = document.getElementById('tl-tooltip');
       if (tt && tt.classList.contains('is-visible')) tlTooltipMove(e);
@@ -7607,6 +7896,33 @@ async function _doRenderTimeline(preserveWindow=false) {
   });
   tlInstance.on('rangechanged', (props) => {
     tlUpdateRangeLabel();
+    // v3.5.0-alpha.172.275 — Se il fetch è auto-scoped (niente filtro data
+    // manuale) e il pan/zoom si avvicina al bordo della finestra caricata
+    // (padding TL_FETCH_PAD_DAYS attorno alla vista iniziale), ri-fetcha con
+    // finestra ricentrata invece di lasciare la timeline vuota oltre il
+    // bordo. Debounce 400ms per non rifetchare ad ogni micro-movimento di
+    // un drag continuo.
+    if (window._tlLoadedFrom && window._tlLoadedTo) {
+      const winNow2 = props.start && props.end ? props : tlInstance.getWindow();
+      const visStart = new Date(winNow2.start), visEnd = new Date(winNow2.end);
+      // v3.5.0-alpha.172.278 — HOTFIX loop infinito: il margine era un fisso
+      // 10gg, ma il pad realmente caricato può essere anche solo 3gg (dataset
+      // denso → tier più piccolo). Con margine > pad, la vista appena
+      // renderizzata (che sta esattamente a `pad` giorni dai bordi) risultava
+      // SEMPRE "vicina al bordo" → rifetch immediato → nuovo render → stesso
+      // esito → loop infinito, timeline mai visibile (bug segnalato Matteo).
+      // Margine ora è una frazione del pad effettivo, sempre < pad.
+      const _pad = window._tlLoadedPad || 45;
+      const marginMs = Math.min(10, Math.max(1, _pad * 0.4)) * 86400000;
+      const nearEdge = (visStart.getTime() - marginMs < window._tlLoadedFrom.getTime())
+                     || (visEnd.getTime() + marginMs > window._tlLoadedTo.getTime());
+      if (nearEdge) {
+        clearTimeout(window._tlRefetchTimer);
+        window._tlRefetchTimer = setTimeout(() => {
+          renderTimeline(true); // preserveWindow: ricentra fetch sulla vista corrente
+        }, 400);
+      }
+    }
     // v3.5.0-alpha.44.1 — HOTFIX freeze Chrome con 30+ booking + zoom mese:
     // l'unico contenuto dinamico nei groups è la heatmap (ricalcolata sul
     // range visibile). Se l'utente l'ha disabilitata (default α.44), salta
@@ -10299,8 +10615,23 @@ document.querySelectorAll('#tl-zoom button').forEach(b => {
     document.querySelectorAll('#tl-zoom button').forEach(x => x.classList.toggle('active', x === b));
     if (tlInstance) {
       const w = tlWindowFor(tlZoom, tlInstance.getWindow().start);
-      tlInstance.setWindow(w.start, w.end);
+      // v3.5.0-alpha.172.278 — animation:false: setWindow di default anima la
+      // transizione, quindi una getWindow() sincrona subito dopo (fatta da
+      // renderTimeline→savedWin qui sotto) leggeva ancora il range VECCHIO
+      // (pre-transizione) invece del nuovo zoom target → il render successivo
+      // rivalutava densità/heatmap sulla finestra sbagliata (bug: cliccando
+      // "Trimestre" la finestra restava quella di Settimana).
+      tlInstance.setWindow(w.start, w.end, {animation: false});
       tlUpdateRangeLabel();
+      // v3.5.0-alpha.172.278 — Cambio zoom esplicito (bottone Giorno/Settimana/
+      // Mese/Trimestre) deve SEMPRE ri-valutare dettaglio vs heatmap: il
+      // rangechanged/nearEdge scatta solo avvicinandosi al bordo caricato, ma
+      // stringere lo zoom dentro una finestra già caricata in modalità heatmap
+      // non tocca i bordi → restava aggregato anche tornando a Settimana
+      // (bug segnalato Matteo). Un render esplicito forza la ri-valutazione
+      // sulla nuova finestra visibile.
+      window._tlForceDetail = false;
+      renderTimeline(true);
     }
   });
 });
