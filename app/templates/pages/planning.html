@@ -563,6 +563,8 @@
           </label>
           <!-- v3.5.0-alpha.168 — Badge diagnostico "Risorse visibili" -->
           <span id="tl-res-counter" class="text-xs" style="margin-left:8px; padding:3px 8px; border-radius:6px; background:var(--bg3); color:var(--text2); font-variant-numeric:tabular-nums;" title="Risorse renderizzate / totali attive in DB (post-filtri UI)"></span>
+          <!-- v3.5.0-alpha.172.275 — Ordine risorse timeline (richiesta Matteo) -->
+          <button class="btn btn-ghost btn-sm" onclick="tlOpenResOrderModal()" title="Cambia l'ordine di visualizzazione delle risorse (alfabetico / categoria / manuale)" style="margin-left:6px;">🔀 Ordina risorse</button>
           {% if not full_screen %}
           <button class="btn btn-ghost btn-sm" onclick="tlOpenStandalone()" title="Apri timeline in finestra dedicata full-screen (senza menu/topbar)" style="margin-left:6px;">⛶ Finestra</button>
           {% endif %}
@@ -862,6 +864,39 @@
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeModal('modal-deliverable-specs')">Annulla</button>
       <button class="btn btn-primary" onclick="dsmSave()">💾 Salva specifiche</button>
+    </div>
+  </div>
+</div>
+
+<!-- v3.5.0-alpha.172.275 — Modal ordine risorse timeline -->
+<div class="modal-overlay" id="modal-tl-res-order">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header">
+      <span class="modal-title">🔀 Ordina risorse</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-tl-res-order')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="btn-group" id="tl-res-order-mode" style="margin-bottom:12px;">
+        <button class="btn btn-secondary btn-sm" data-mode="alpha" onclick="tlResOrderSetMode('alpha')">Alfabetico</button>
+        <button class="btn btn-secondary btn-sm" data-mode="category" onclick="tlResOrderSetMode('category')" title="Raggruppa per ruolo (Color/Conforming/Finishing/...), poi alfabetico dentro ogni ruolo">Per categoria + alfabetico</button>
+        <button class="btn btn-secondary btn-sm" data-mode="manual" onclick="tlResOrderSetMode('manual')">Manuale</button>
+      </div>
+      <div id="tl-res-order-manual-hint" class="text-xs text-muted" style="display:none; margin-bottom:8px;">
+        Trascina le risorse per riordinarle (sopra/sotto una riga). L'ordine resta all'interno di ciascun reparto.
+      </div>
+      <!-- v3.5.0-alpha.172.278 — Colori bulk per categoria (Matteo: "cambiare i
+           colori nel modal per categoria"), visibile solo in modalità categoria.
+           Un solo swatch per ruolo applica il colore a TUTTE le risorse di
+           quel ruolo in un colpo, invece di una alla volta nella lista sotto. -->
+      <div id="tl-res-order-category-colors" style="display:none; margin-bottom:12px; padding:10px; background:var(--bg3); border-radius:6px;"></div>
+      <div class="text-xs text-muted" style="margin-bottom:8px;">
+        Il quadratino colore a destra cambia subito il colore della risorsa in timeline.
+      </div>
+      <ul id="tl-res-order-list" style="list-style:none; margin:0; padding:0; max-height:50vh; overflow-y:auto;"></ul>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-tl-res-order')">Annulla</button>
+      <button class="btn btn-primary" onclick="tlResOrderSave()">💾 Applica</button>
     </div>
   </div>
 </div>
@@ -5300,6 +5335,218 @@ function tlBuildHeatmapItems(rows, bucketDays) {
   return items;
 }
 
+// v3.5.0-alpha.172.275 — Ordine risorse timeline (richiesta Matteo: alfabetico
+// di default, o categoria [tipo risorsa], o manuale via drag nel modal
+// #modal-tl-res-order). Stato persistito in localStorage, non lato server:
+// preferenza personale di visualizzazione, non dato di business.
+const TL_RES_ORDER_MODE_KEY = 'mf_tl_res_order_mode';
+const TL_RES_ORDER_MANUAL_KEY = 'mf_tl_res_order_manual';
+
+function tlGetResOrderMode() {
+  try { return localStorage.getItem(TL_RES_ORDER_MODE_KEY) || 'alpha'; } catch (e) { return 'alpha'; }
+}
+
+function _tlApplyResourceOrder(resources) {
+  const mode = tlGetResOrderMode();
+  const arr = resources.slice();
+  if (mode === 'category') {
+    // v3.5.0-alpha.172.277 — Categoria = `role` (Color/Conforming/Finishing/...),
+    // NON `type` (person_internal/studio/...): il type è quasi sempre lo stesso
+    // per tutte le persone e non produceva raggruppamenti utili (bug segnalato
+    // da Matteo). role è già combinato con alfabetico come secondo criterio
+    // (dentro lo stesso ruolo, ordina per nome) — la combinazione richiesta.
+    arr.sort((a, b) => {
+      const ta = a.role || a.type || '', tb = b.role || b.type || '';
+      if (ta !== tb) return ta.localeCompare(tb, 'it', { sensitivity: 'base' });
+      return (a.name || '').localeCompare(b.name || '', 'it', { sensitivity: 'base' });
+    });
+  } else if (mode === 'manual') {
+    let order = [];
+    try { order = JSON.parse(localStorage.getItem(TL_RES_ORDER_MANUAL_KEY) || '[]'); } catch (e) {}
+    const pos = new Map(order.map((id, i) => [id, i]));
+    arr.sort((a, b) => {
+      const pa = pos.has(a.id) ? pos.get(a.id) : Infinity;
+      const pb = pos.has(b.id) ? pos.get(b.id) : Infinity;
+      if (pa !== pb) return pa - pb;
+      return (a.name || '').localeCompare(b.name || '', 'it', { sensitivity: 'base' });
+    });
+  } else {
+    // alpha (default)
+    arr.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'it', { sensitivity: 'base' }));
+  }
+  return arr;
+}
+
+function tlOpenResOrderModal() {
+  const mode = tlGetResOrderMode();
+  document.querySelectorAll('#tl-res-order-mode [data-mode]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+  document.getElementById('tl-res-order-manual-hint').style.display = (mode === 'manual') ? '' : 'none';
+  _tlRenderResOrderList(mode);
+  openModal('modal-tl-res-order');
+}
+
+function tlResOrderSetMode(mode) {
+  document.querySelectorAll('#tl-res-order-mode [data-mode]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+  document.getElementById('tl-res-order-manual-hint').style.display = (mode === 'manual') ? '' : 'none';
+  _tlRenderResOrderList(mode);
+}
+
+let _tlResOrderDragId = null;
+
+// v3.5.0-alpha.172.276 — Fix drag non affidabile (Matteo: "non riesco a
+// mettere in ordine conforming 1 insieme al resto"): mancava
+// dataTransfer.setData → alcuni browser (Firefox, e Chrome in certi contesti)
+// non avviano affatto il drag senza. Aggiunto anche drop "sopra/sotto" in
+// base a metà altezza della riga target (prima si poteva SOLO inserire PRIMA
+// del target, mai spostare un item in fondo alla lista).
+function _tlRenderResOrderList(mode) {
+  const list = document.getElementById('tl-res-order-list');
+  if (!list) return;
+  const resources = _tlApplyResourceOrder((typeof RESOURCES_SEED !== 'undefined' ? RESOURCES_SEED : []).slice());
+  // Anteprima ordinata secondo il mode selezionato NEL MODAL (non ancora salvato)
+  const preview = resources.slice();
+  if (mode === 'alpha') {
+    preview.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'it', { sensitivity: 'base' }));
+  } else if (mode === 'category') {
+    preview.sort((a, b) => {
+      const ta = a.role || a.type || '', tb = b.role || b.type || '';
+      if (ta !== tb) return ta.localeCompare(tb, 'it', { sensitivity: 'base' });
+      return (a.name || '').localeCompare(b.name || '', 'it', { sensitivity: 'base' });
+    });
+  } // manual: usa l'ordine già persistito/corrente (resources sopra)
+
+  // v3.5.0-alpha.172.278 — Swatch bulk-color per categoria (Matteo: "cambiare
+  // i colori nel modal per categoria"). Un colore per ruolo, applicato a
+  // tutte le risorse di quel ruolo con un solo click invece che una a una.
+  const catColorsBox = document.getElementById('tl-res-order-category-colors');
+  if (catColorsBox) {
+    if (mode === 'category') {
+      const byRole = new Map();
+      preview.forEach(r => {
+        const role = r.role || r.type || '—';
+        if (!byRole.has(role)) byRole.set(role, r.color || '#6272f5');
+      });
+      catColorsBox.innerHTML = '';
+      catColorsBox.style.display = '';
+      const title = document.createElement('div');
+      title.className = 'text-xs text-muted';
+      title.style.marginBottom = '6px';
+      title.textContent = 'Colore per categoria (applica a tutte le risorse del ruolo):';
+      catColorsBox.appendChild(title);
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; flex-wrap:wrap; gap:10px;';
+      byRole.forEach((color, role) => {
+        const item = document.createElement('label');
+        item.style.cssText = 'display:flex; align-items:center; gap:6px; cursor:pointer;';
+        const input = document.createElement('input');
+        input.type = 'color';
+        input.value = color;
+        input.style.cssText = 'width:26px; height:22px; padding:0; border:none; background:none; cursor:pointer;';
+        input.addEventListener('change', async () => {
+          const targets = preview.filter(r => (r.role || r.type || '—') === role);
+          try {
+            await Promise.all(targets.map(r => api('PUT', '/resources/api/' + r.id, { color: input.value })));
+            targets.forEach(r => { r.color = input.value; });
+            _tlRenderResOrderList(mode);
+            if (typeof _tlInjectResourceTints === 'function') _tlInjectResourceTints();
+            if (typeof toast === 'function') toast(`Colore "${role}" aggiornato su ${targets.length} risorse`, 'success', 2200);
+          } catch (e) {
+            if (typeof toast === 'function') toast('Errore salvataggio colore categoria', 'error');
+          }
+        });
+        const label = document.createElement('span');
+        label.className = 'text-xs';
+        label.textContent = role;
+        item.appendChild(input);
+        item.appendChild(label);
+        row.appendChild(item);
+      });
+      catColorsBox.appendChild(row);
+    } else {
+      catColorsBox.style.display = 'none';
+      catColorsBox.innerHTML = '';
+    }
+  }
+
+  list.innerHTML = '';
+  preview.forEach(r => {
+    const li = document.createElement('li');
+    li.draggable = (mode === 'manual');
+    li.dataset.resId = r.id;
+    li.style.cssText = 'display:flex; align-items:center; gap:8px; padding:7px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:4px; background:var(--bg2);'
+      + (mode === 'manual' ? ' cursor:grab;' : ' opacity:0.75;');
+    li.innerHTML = (mode === 'manual' ? '<span style="opacity:.5;">⠿</span> ' : '')
+      + `<span style="font-weight:600;">${escapeHtml(r.name || '')}</span>`
+      + `<span class="text-xs text-muted" style="margin-right:6px;">${escapeHtml(r.role || r.type || '')}</span>`;
+    // v3.5.0-alpha.172.276 — Colore per-risorsa inline (Matteo: "vorrei
+    // visualizzare le risorse per diversi colori"). Il campo esiste già
+    // (Resource.color, usato da _tlInjectResourceTints) ma finora si
+    // cambiava solo da /resources; qui è a portata di mano mentre si riordina.
+    const colorInput = document.createElement('input');
+    colorInput.type = 'color';
+    colorInput.value = r.color || '#6272f5';
+    colorInput.title = 'Colore risorsa in timeline';
+    colorInput.style.cssText = 'width:28px; height:24px; padding:0; border:none; background:none; cursor:pointer; margin-left:auto;';
+    colorInput.addEventListener('input', () => { r.color = colorInput.value; });
+    colorInput.addEventListener('change', async () => {
+      try {
+        await api('PUT', '/resources/api/' + r.id, { color: colorInput.value });
+        if (typeof _tlInjectResourceTints === 'function') _tlInjectResourceTints();
+        if (typeof toast === 'function') toast('Colore risorsa aggiornato', 'success', 1800);
+      } catch (e) {
+        if (typeof toast === 'function') toast('Errore salvataggio colore', 'error');
+      }
+    });
+    li.appendChild(colorInput);
+    if (mode === 'manual') {
+      li.addEventListener('dragstart', (e) => {
+        _tlResOrderDragId = r.id;
+        li.style.opacity = '0.4';
+        try {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(r.id));
+        } catch (_) {}
+      });
+      li.addEventListener('dragend', () => { li.style.opacity = ''; _tlResOrderDragId = null; });
+      li.addEventListener('dragover', (e) => { e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch(_) {} });
+      li.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (_tlResOrderDragId == null || _tlResOrderDragId === r.id) return;
+        const items = [...list.children];
+        const fromEl = items.find(el => Number(el.dataset.resId) === Number(_tlResOrderDragId));
+        if (!fromEl) return;
+        const rect = li.getBoundingClientRect();
+        const dropAfter = (e.clientY - rect.top) > (rect.height / 2);
+        if (dropAfter) {
+          list.insertBefore(fromEl, li.nextSibling);
+        } else {
+          list.insertBefore(fromEl, li);
+        }
+      });
+    }
+    list.appendChild(li);
+  });
+}
+
+function tlResOrderSave() {
+  const mode = document.querySelector('#tl-res-order-mode [data-mode].active');
+  const modeVal = mode ? mode.dataset.mode : 'alpha';
+  try { localStorage.setItem(TL_RES_ORDER_MODE_KEY, modeVal); } catch (e) {}
+  if (modeVal === 'manual') {
+    const ids = [...document.querySelectorAll('#tl-res-order-list [data-res-id]')].map(el => Number(el.dataset.resId));
+    try { localStorage.setItem(TL_RES_ORDER_MANUAL_KEY, JSON.stringify(ids)); } catch (e) {}
+  }
+  closeModal('modal-tl-res-order');
+  if (typeof renderTimeline === 'function') renderTimeline(true);
+}
+window.tlOpenResOrderModal = tlOpenResOrderModal;
+window.tlResOrderSetMode = tlResOrderSetMode;
+window.tlResOrderSave = tlResOrderSave;
+
 function tlBuildGroups(bookings, rangeStart, rangeEnd) {
   // v3.5.0-alpha.21: dispatch su modalità raggruppamento (Risorsa | Progetto).
   if (window._tlGroupBy === 'project') {
@@ -5348,9 +5595,20 @@ function tlBuildResourceGroups(bookings, rangeStart, rangeEnd) {
     }
   }
 
+  // v3.5.0-alpha.172.275 — Ordine risorse (alfabetico/categoria/manuale, scelto
+  // dal modal 🔀 Ordina risorse). Applicato PRIMA dello split per reparto: dato
+  // che `filter` preserva l'ordine relativo, l'ordinamento qui si riflette
+  // dentro ciascun bucket reparto sottostante.
+  resources = _tlApplyResourceOrder(resources);
+
   // Raggruppa per dept usato dalle risorse filtrate
   const usedDepts = new Set(resources.map(r => r.dept));
   const groups = [];
+  // v3.5.0-alpha.172.277 — Contatore sequenziale usato come `order` per
+  // groupOrder:'order' (vedi fix sopra): ogni group (reparto o risorsa)
+  // riceve un valore crescente nell'esatto ordine in cui viene pushato qui,
+  // che riflette l'ordine scelto (alfabetico/categoria/manuale).
+  let _ord = 0;
   // Reparti — v3.4.48: className `tl-dept-{id}` per supportare accent "Per reparto"
   for (const d of DEPARTMENTS_SEED) {
     if (!usedDepts.has(d.id)) continue;
@@ -5358,6 +5616,7 @@ function tlBuildResourceGroups(bookings, rangeStart, rangeEnd) {
     if (!children.length) continue;
     groups.push({
       id: 'd'+d.id,
+      order: _ord++,
       content: '<span style="font-size:17px; font-weight:800; color:#d4daff; letter-spacing:0.3px;">'+escapeHtml(d.name)+'</span>',
       nestedGroups: children,
       treeLevel: 1,
@@ -5367,7 +5626,7 @@ function tlBuildResourceGroups(bookings, rangeStart, rangeEnd) {
   // Reparto "Senza" per dept=0
   if (usedDepts.has(0)) {
     const children = resources.filter(r => r.dept === 0).map(r => r.id);
-    if (children.length) groups.push({id: 'd0', content: '<i>Senza reparto</i>', nestedGroups: children, treeLevel: 1});
+    if (children.length) groups.push({id: 'd0', order: _ord++, content: '<i>Senza reparto</i>', nestedGroups: children, treeLevel: 1});
   }
   // Risorse foglia con heatmap se range fornito
   // alpha.35: render `role` sotto il nome (font-size 10.5, muted, italic).
@@ -5412,7 +5671,7 @@ function tlBuildResourceGroups(bookings, rangeStart, rangeEnd) {
     // alpha.38: className `tl-res-{id}` per applicare il tint colore-risorsa
     // sia su sidebar (label) sia su foreground (riga). CSS iniettato in
     // `<style id="tl-res-tints">` da _tlInjectResourceTints().
-    groups.push({id: r.id, content: cell, treeLevel: 2, className: 'tl-res-' + r.id});
+    groups.push({id: r.id, order: _ord++, content: cell, treeLevel: 2, className: 'tl-res-' + r.id});
   }
   // v3.5.0-alpha.168 — Badge diagnostico in toolbar (Bug 1: "33/40")
   try {
@@ -5505,6 +5764,10 @@ function tlBuildProjectGroups(bookings) {
   // job, pattern α.172.84), la lavorazione ora si distingue per COLORE della
   // barra booking (vedi tlRemapItemsForProjectMode) invece che per riga.
   const groups = [];
+  // v3.5.0-alpha.172.277 — `order` esplicito richiesto da groupOrder:'order'
+  // (vedi fix resource mode sopra): senza, vis-timeline tratterebbe tutti i
+  // group come equal-order = ordine instabile.
+  let _ord = 0;
   for (const [jid, info] of jobs) {
     const proj = projects.get(info.project_id);
     const projHeader = proj
@@ -5512,6 +5775,7 @@ function tlBuildProjectGroups(bookings) {
       : '';
     groups.push({
       id: 'j' + jid,
+      order: _ord++,
       content: `${projHeader}${info.code ? `<span class="mono text-xs text-muted">${escapeHtml(info.code)}</span> ` : ''}${escapeHtml(info.title)}`,
       className: 'tl-project-' + info.project_id,
     });
@@ -7404,7 +7668,14 @@ async function _doRenderTimeline(preserveWindow=false) {
     verticalScroll: false,  // page-scroll prende il posto del widget-scroll
     start: win.start,
     end: win.end,
-    groupOrder: 'id',
+    // v3.5.0-alpha.172.277 — HOTFIX: era 'id' → vis-timeline riordinava SEMPRE
+    // i group per id numerico/alfabetico, ignorando l'ordine con cui li
+    // pushiamo nell'array (bug segnalato da Matteo: "Conforming 1 [id=5,
+    // basso] resta sempre in cima qualsiasi ordine scelga nel modal"). Ogni
+    // group (reparto + risorsa foglia) porta ora un campo `order` numerico
+    // che riflette l'ordine deciso da tlBuildResourceGroups (alfabetico/
+    // categoria/manuale) — groupOrder lo usa invece dell'id.
+    groupOrder: 'order',
     tooltip: {followMouse: true, overflowMethod: 'flip'},
     editable: {updateTime: true, updateGroup: true, remove: true, add: false, overrideItems: true},
     snap: tlSnap,

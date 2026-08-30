@@ -1984,10 +1984,33 @@ function showLockdownPopup(info) {
 }
 window.showLockdownPopup = showLockdownPopup;
 
+// v3.5.0-alpha.172.275 — Card collassabili generiche (richiesta Matteo:
+// "Risorse assegnate" in Cost Report + riuso in altri modal/card).
+// Markup atteso: <div class="card card-collapsible" id="X"><div class="card-title"
+// onclick="toggleCardCollapse('X')">Titolo</div><div class="card-collapsible-body">...</div></div>
+// Stato persistito per id in localStorage (`mf_card_collapsed_<id>`).
+function toggleCardCollapse(cardId) {
+  const card = document.getElementById(cardId);
+  if (!card) return;
+  const collapsed = card.classList.toggle('collapsed');
+  try { localStorage.setItem(`mf_card_collapsed_${cardId}`, collapsed ? '1' : '0'); } catch (e) {}
+}
+window.toggleCardCollapse = toggleCardCollapse;
+
+function _mfInitCollapsibleCards(root) {
+  (root || document).querySelectorAll('.card-collapsible[id]').forEach(card => {
+    let saved = null;
+    try { saved = localStorage.getItem(`mf_card_collapsed_${card.id}`); } catch (e) {}
+    if (saved === '1') card.classList.add('collapsed');
+  });
+}
+window.mfInitCollapsibleCards = _mfInitCollapsibleCards;
+
 // ── Auto-init ────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   mfApplySearchable(document);
   mfApplyTimePickers(document);
+  _mfInitCollapsibleCards(document);
   _mfInitSidebarFromStorage();
   _mfInitSidebarTooltip();
   _mfBindSidebarShortcut();

@@ -120,9 +120,11 @@
 
   <!-- v3.5.0-alpha.88 — Risorse assegnate SOPRA il quadro economico (ticket
        Matteo 12 mag). Era nel grid-2 a destra di Voci di costo. -->
-  <div class="card mb-4" id="resources-card">
-    <div class="card-title mb-3">Risorse assegnate al progetto</div>
-    <div id="resources-panel" class="text-muted text-sm">Nessuna risorsa assegnata</div>
+  <div class="card mb-4 card-collapsible" id="resources-card">
+    <div class="card-title mb-3" onclick="toggleCardCollapse('resources-card')">Risorse assegnate al progetto</div>
+    <div class="card-collapsible-body">
+      <div id="resources-panel" class="text-muted text-sm">Nessuna risorsa assegnata</div>
+    </div>
   </div>
 
   <!-- v3.5.0-alpha.136: card Acconti del progetto (Pattern B ledger) -->

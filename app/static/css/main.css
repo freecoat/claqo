@@ -533,6 +533,18 @@ a:hover { text-decoration: underline; }
 }
 .mf-link:hover { text-decoration: underline solid var(--indigo2); color: var(--indigo); }
 
+/* v3.5.0-alpha.172.275 — Card collassabili generiche (toggleCardCollapse in global.js) */
+.card-collapsible > .card-title {
+  cursor: pointer; user-select: none;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.card-collapsible > .card-title::after {
+  content: "▾"; font-size: 11px; color: var(--text3);
+  transition: transform 150ms; margin-left: 8px;
+}
+.card-collapsible.collapsed > .card-title::after { transform: rotate(-90deg); }
+.card-collapsible.collapsed > .card-collapsible-body { display: none; }
+
 /* v3.5.0-alpha.88 — Bordi sovrapposti: card adiacenti con border-collapse
    visivo. Margin bottom riconciliato + box-sizing audit.
    v3.5.0-alpha.114 — Bug report Matteo: `.card + .card` applicato globale
