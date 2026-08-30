@@ -1,5 +1,9 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.285 — Post Monitor: vista Gantt (30 ago 2026)
+
+Matteo: la griglia heatmap non ha asse tempo vero (calendario a settimane). Aggiunta vista **Gantt** alternabile via toggle sulla pagina `/post-monitor`: righe=progetti, barre=fasi posizionate su date reali (start/end già forniti da `grid_metrics`, nessun cambio backend), colore per stato (planned/in_progress/done), asse tempo nativo vis-timeline (settimane/giorni a zoom, oggi evidenziato). Libreria già vendorizzata via CDN per `planning.html`, stesso pattern qui. Read-only, nessun editable. i18n 2 chiavi × 5 lingue.
+
 ## v3.5.0-alpha.172.283 — Post Monitor: GLOBAL POST CALENDAR (30 ago 2026)
 
 Post Monitor: nuova vista `/post-monitor` (GLOBAL POST CALENDAR) — griglia progetti x 6 fasi macro (Riprese/Editing/Conform/VFX/Color/Audio Mix), stato derivato da Job/Booking/JobCostLine esistenti, nessun campo manuale nuovo.
