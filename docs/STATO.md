@@ -8,7 +8,17 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.282** — 29 agosto 2026 — Import Planning PME (11 progetti reali) + hardening timeline planning
+**v3.5.0-alpha.172.283** — 30 agosto 2026 — Post Monitor: GLOBAL POST CALENDAR (`/post-monitor`)
+
+### α.172.283 ✅ (30 ago, ramo `worktree-feat-post-monitor` NON mergiato/pushato — 6 task via subagent-driven-development, questo task chiude il piano)
+
+Nuova vista `/post-monitor` (GLOBAL POST CALENDAR): griglia progetti attivi × 6 fasi macro di post-produzione (Riprese/Editing/Conform/VFX/Color/Audio Mix). Stato per cella **derivato**, nessun campo manuale nuovo — legge Job/Booking/JobCostLine esistenti e classifica automaticamente.
+
+- **Service layer + router + template** (task 1-5, già committati e review-cleaned su questo branch): logica di derivazione stato per fase, endpoint `/post-monitor`, griglia Jinja.
+- **Test**: 13 test dedicati `test_post_monitor.py`, verdi insieme al resto della suite (vedi sotto).
+- **Questo task (6, ultimo)**: solo bookkeeping — bump versione, CHANGELOG, STATO. Nessun codice feature toccato.
+
+**Prossimo step**: **smoke Matteo** su `/post-monitor` (Mac) prima di qualsiasi merge — verificare che la griglia rifletta correttamente lo stato reale dei progetti/fasi contro qualche caso noto. Poi merge del ramo `worktree-feat-post-monitor` su main (che a sua volta resta NON pushato — vedi voce α.172.275-282 sotto: volume dati reali cliente, valutare anonimizzazione prima di un eventuale push condiviso).
 
 ### α.172.275-282 ✅ (29 ago, main NON commitato in branch dedicato — modifiche dirette su main, DB locale con dati reali importati, MAI pushato)
 

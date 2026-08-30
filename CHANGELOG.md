@@ -1,5 +1,11 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.283 — Post Monitor: GLOBAL POST CALENDAR (30 ago 2026)
+
+Post Monitor: nuova vista `/post-monitor` (GLOBAL POST CALENDAR) — griglia progetti x 6 fasi macro (Riprese/Editing/Conform/VFX/Color/Audio Mix), stato derivato da Job/Booking/JobCostLine esistenti, nessun campo manuale nuovo.
+
+**Test**: 13 nuovi (`test_post_monitor.py`), suite completa verde. Ramo `worktree-feat-post-monitor` NON mergiato/pushato.
+
 ## v3.5.0-alpha.172.282 — Import Planning PME 11 progetti + timeline perf/UX (29 ago 2026)
 
 Sessione lunga: import produzione reale da Planning PME (11 progetti attivi con quotazioni/job/booking reali), poi hardening pesante della timeline planning emerso testando con volumi reali (era rimasta a livello demo).
