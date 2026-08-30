@@ -4,7 +4,7 @@ DB in-memory. Costruisce Project/Job/Booking (con/senza JCL collegata, con/senza
 notes) per verificare il matching keyword->fase e il calcolo stato/colore cella.
 """
 import pytest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from app.services import post_monitor
 
@@ -92,3 +92,48 @@ def test_booking_phase_priority_editing_before_conform(db):
     b = _booking(db, job, start=datetime(2026, 3, 1), end=datetime(2026, 3, 1, 8),
                  cost_line=jcl)
     assert post_monitor._booking_phase(b) == "editing"
+
+
+# ── _phase_status: stato aggregato da lista di eventi (start, end, is_done) ──
+
+def test_phase_status_empty_no_events():
+    result = post_monitor._phase_status([], today=date(2026, 6, 1))
+    assert result == {"status": "empty", "start": None, "end": None, "count": 0}
+
+
+def test_phase_status_planned_all_future():
+    events = [(date(2026, 7, 1), date(2026, 7, 5), False)]
+    result = post_monitor._phase_status(events, today=date(2026, 6, 1))
+    assert result["status"] == "planned"
+    assert result["start"] == "2026-07-01"
+    assert result["end"] == "2026-07-05"
+    assert result["count"] == 1
+
+
+def test_phase_status_in_progress_overdue_not_done():
+    """Tutti non-done ma min_date <= oggi -> in corso (non 'pianificata' per
+    sempre se qualcuno dimentica di marcare done)."""
+    events = [(date(2026, 5, 1), date(2026, 5, 5), False)]
+    result = post_monitor._phase_status(events, today=date(2026, 6, 1))
+    assert result["status"] == "in_progress"
+
+
+def test_phase_status_in_progress_mixed_done():
+    events = [
+        (date(2026, 5, 1), date(2026, 5, 3), True),
+        (date(2026, 5, 4), date(2026, 5, 6), False),
+    ]
+    result = post_monitor._phase_status(events, today=date(2026, 6, 1))
+    assert result["status"] == "in_progress"
+    assert result["start"] == "2026-05-01"
+    assert result["end"] == "2026-05-06"
+    assert result["count"] == 2
+
+
+def test_phase_status_done_all_done():
+    events = [
+        (date(2026, 3, 1), date(2026, 3, 3), True),
+        (date(2026, 3, 4), date(2026, 3, 6), True),
+    ]
+    result = post_monitor._phase_status(events, today=date(2026, 6, 1))
+    assert result["status"] == "done"

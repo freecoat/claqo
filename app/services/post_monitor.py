@@ -52,3 +52,40 @@ def _booking_phase(booking) -> Optional[str]:
         if any(kw in label for kw in keywords):
             return phase
     return None
+
+
+def _phase_status(events: list, *, today: Optional[date] = None) -> dict:
+    """Stato aggregato di una fase da una lista di eventi (start, end, is_done).
+
+    - empty: nessun evento.
+    - planned: tutti non-done E min(start) > oggi (nulla ancora iniziato).
+    - in_progress: tutti gli altri casi non-empty/non-done-completo (mix
+      done/non-done, o tutti non-done ma gia' iniziati/in ritardo, o oggi
+      dentro il range).
+    - done: tutti gli eventi hanno is_done=True.
+    """
+    if today is None:
+        today = date.today()
+    if not events:
+        return {"status": "empty", "start": None, "end": None, "count": 0}
+
+    starts = [e[0] for e in events]
+    ends = [e[1] for e in events]
+    all_done = all(e[2] for e in events)
+    none_done = not any(e[2] for e in events)
+    min_start = min(starts)
+    max_end = max(ends)
+
+    if all_done:
+        status = "done"
+    elif none_done and min_start > today:
+        status = "planned"
+    else:
+        status = "in_progress"
+
+    return {
+        "status": status,
+        "start": min_start.isoformat(),
+        "end": max_end.isoformat(),
+        "count": len(events),
+    }
