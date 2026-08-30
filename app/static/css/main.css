@@ -1216,7 +1216,11 @@ input[type="number"]::-webkit-inner-spin-button {
   padding: 18px 22px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  /* v3.5.0-alpha.172.280 — Modal trascinabili: cursor "move" sull'header
+     segnala che si può trascinare (bottoni interni restano pointer). */
+  cursor: move;
 }
+.modal-header button, .modal-header a { cursor: pointer; }
 .modal-title { font-size: 15px; font-weight: 600; }
 .modal-body {
   padding: 22px;

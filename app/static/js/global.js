@@ -508,6 +508,16 @@ function closeModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   el.classList.remove('open');
+  // v3.5.0-alpha.172.280 — Reset posizione trascinata (vedi _mfBindModalDrag):
+  // alla riapertura il modal deve ripartire centrato (flex del .modal-overlay),
+  // non dov'era stato lasciato l'ultima volta.
+  const dragged = el.querySelector('.modal');
+  if (dragged) {
+    dragged.style.position = '';
+    dragged.style.left = '';
+    dragged.style.top = '';
+    dragged.style.margin = '';
+  }
   // Pop dallo stack se presente, restore focus
   const idx = MF_MODAL_STACK.findIndex(m => m.id === id);
   if (idx !== -1) {
@@ -521,6 +531,59 @@ function closeModal(id) {
     document.removeEventListener('keydown', _mfModalKeydown, true);
   }
 }
+
+// v3.5.0-alpha.172.280 — Modal trascinabili (richiesta Matteo: "poter
+// spostare le finestre in modo flessibile da un posto all'altro"). Generico
+// su TUTTI i modal esistenti: delega un mousedown su .modal-header, esclusi
+// bottoni/icone dentro l'header (es. ✕ chiudi). .modal parte centrato via
+// flex del .modal-overlay (CSS invariato); al primo drag lo switcho a
+// position:fixed con left/top assoluti, così esce dal flusso flex e segue
+// il mouse. Reset alla chiusura in closeModal() sopra.
+let _mfDragState = null;
+
+function _mfModalDragStart(e) {
+  const header = e.target.closest('.modal-header');
+  if (!header) return;
+  if (e.target.closest('button, a, input, select, textarea')) return;
+  const modal = header.closest('.modal');
+  if (!modal) return;
+  const rect = modal.getBoundingClientRect();
+  _mfDragState = {
+    modal,
+    offsetX: e.clientX - rect.left,
+    offsetY: e.clientY - rect.top,
+    w: rect.width,
+    h: rect.height,
+  };
+  modal.style.position = 'fixed';
+  modal.style.margin = '0';
+  modal.style.left = rect.left + 'px';
+  modal.style.top = rect.top + 'px';
+  document.addEventListener('mousemove', _mfModalDragMove);
+  document.addEventListener('mouseup', _mfModalDragEnd);
+  e.preventDefault();
+}
+
+function _mfModalDragMove(e) {
+  if (!_mfDragState) return;
+  const { modal, offsetX, offsetY, w, h } = _mfDragState;
+  // Clamp: almeno 60px di modal restano visibili sui bordi viewport.
+  const minVisible = 60;
+  let left = e.clientX - offsetX;
+  let top = e.clientY - offsetY;
+  left = Math.max(minVisible - w, Math.min(left, window.innerWidth - minVisible));
+  top = Math.max(0, Math.min(top, window.innerHeight - minVisible));
+  modal.style.left = left + 'px';
+  modal.style.top = top + 'px';
+}
+
+function _mfModalDragEnd() {
+  _mfDragState = null;
+  document.removeEventListener('mousemove', _mfModalDragMove);
+  document.removeEventListener('mouseup', _mfModalDragEnd);
+}
+
+document.addEventListener('mousedown', _mfModalDragStart);
 
 // Click outside: chiudi SOLO il modal in cima allo stack (non tutti).
 document.addEventListener('click', (e) => {
