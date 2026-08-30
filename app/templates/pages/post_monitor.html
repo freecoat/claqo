@@ -5,21 +5,36 @@
 {% block topbar_title %}<span data-i18n="post_monitor.title">Post Monitor — Stato avanzamento progetti</span>{% endblock %}
 
 {% block content %}
+<!-- v3.5.0-alpha.172.284 — Redesign richiesto da Matteo: il layout reale del
+     foglio POST MONITOR.xlsx (GLOBAL POST CALENDAR) ha righe=milestone,
+     colonne=progetti, non il contrario. Qui righe=6 fasi macro (non le ~15
+     milestone puntuali del foglio, quello resta scelta invariata), colonne=
+     progetti — orientamento fedele all'originale. Cella=block colore pieno
+     (stile gantt/heatmap), niente testo data inline: il range/conteggio sta
+     nel tooltip. Backend invariato (grid_metrics già restituisce tutto il
+     necessario), è pura trasposizione lato template. -->
+<style>
+  #pm-table { border-collapse: separate; border-spacing: 3px; }
+  #pm-table th.pm-phase-label {
+    text-align: left; white-space: nowrap; padding: 6px 12px 6px 4px;
+    font-size: 12px; color: var(--text2); position: sticky; left: 0;
+    background: var(--bg2); z-index: 1;
+  }
+  #pm-table th.pm-project-col {
+    writing-mode: vertical-rl; transform: rotate(180deg);
+    font-size: 11px; font-weight: 600; padding: 6px 4px; max-width: 22px;
+    white-space: nowrap; cursor: default; color: var(--text2);
+  }
+  #pm-table td.pm-cell {
+    width: 22px; height: 22px; border-radius: 4px; cursor: default;
+    padding: 0;
+  }
+  #pm-table tr:first-child th { vertical-align: bottom; }
+</style>
 <div class="card">
   <div class="table-wrap">
     <table id="pm-table">
-      <thead>
-        <tr>
-          <th data-i18n="post_monitor.col.project">Progetto</th>
-          <th data-i18n="post_monitor.col.client">Cliente</th>
-          <th data-i18n="post_monitor.phase.riprese">Riprese</th>
-          <th data-i18n="post_monitor.phase.editing">Editing</th>
-          <th data-i18n="post_monitor.phase.conform">Conform</th>
-          <th data-i18n="post_monitor.phase.vfx">VFX</th>
-          <th data-i18n="post_monitor.phase.color">Color</th>
-          <th data-i18n="post_monitor.phase.audio_mix">Audio Mix</th>
-        </tr>
-      </thead>
+      <thead id="pm-thead"></thead>
       <tbody id="pm-tbody"></tbody>
     </table>
   </div>
@@ -29,11 +44,16 @@
 {% block scripts %}
 <script>
 const PM_PHASES = ["riprese", "editing", "conform", "vfx", "color", "audio_mix"];
+// v3.5.0-alpha.172.284 — Colori pieni (non più tenui): la cella è ora un
+// block puro senza testo dentro, deve leggersi a colpo d'occhio come un
+// gantt/heatmap. "empty" resta un grigio molto tenue solo per marcare i
+// bordi della griglia (coerente col foglio Excel, dove le celle vuote sono
+// comunque visibili come struttura tabellare).
 const PM_STATUS_COLOR = {
-  empty: "transparent",
-  planned: "rgba(150,150,150,0.25)",
-  in_progress: "rgba(98,114,245,0.35)",
-  done: "rgba(46,160,67,0.35)",
+  empty: "var(--bg3)",
+  planned: "#8b8f9a",
+  in_progress: "#6272f5",
+  done: "#2ea043",
 };
 
 function pmStatusLabel(status) {
@@ -43,6 +63,7 @@ function pmStatusLabel(status) {
 }
 
 async function pmLoad() {
+  const thead = document.getElementById("pm-thead");
   const tbody = document.getElementById("pm-tbody");
   let data;
   try {
@@ -50,24 +71,48 @@ async function pmLoad() {
   } catch (e) {
     const msg = mfT("post_monitor.error.load");
     toast(msg, 'error');
-    tbody.innerHTML = `<tr><td colspan="${2 + PM_PHASES.length}" style="text-align:center;color:#ef4444;padding:24px;">`
+    thead.innerHTML = "";
+    tbody.innerHTML = `<tr><td style="text-align:center;color:#ef4444;padding:24px;">`
       + escapeHtml(msg) + `</td></tr>`;
     return;
   }
+  const projects = data.projects || [];
+
+  // Header: 1a colonna = etichetta fase, poi 1 colonna per progetto
+  // (codice ruotato verticale, titolo completo in tooltip — stesso pattern
+  // del foglio Excel che aveva ~94 colonne progetto).
+  const headTr = document.createElement("tr");
+  const cornerTh = document.createElement("th");
+  cornerTh.className = "pm-phase-label";
+  headTr.appendChild(cornerTh);
+  projects.forEach(prj => {
+    const th = document.createElement("th");
+    th.className = "pm-project-col";
+    th.textContent = prj.code || prj.title;
+    th.title = prj.title + (prj.client ? " · " + prj.client : "");
+    headTr.appendChild(th);
+  });
+  thead.innerHTML = "";
+  thead.appendChild(headTr);
+
+  // Righe: una per fase macro, celle = block colore per progetto.
   tbody.innerHTML = "";
-  (data.projects || []).forEach(prj => {
+  PM_PHASES.forEach(phase => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td>${escapeHtml(prj.title)}</td><td>${escapeHtml(prj.client || "")}</td>`;
-    PM_PHASES.forEach(phase => {
+    const labelTh = document.createElement("th");
+    labelTh.className = "pm-phase-label";
+    labelTh.textContent = mfT("post_monitor.phase." + phase);
+    tr.appendChild(labelTh);
+    projects.forEach(prj => {
       const cell = prj.cells[phase] || {status: "empty", start: null, end: null, count: 0};
       const td = document.createElement("td");
+      td.className = "pm-cell";
       td.style.background = PM_STATUS_COLOR[cell.status] || "transparent";
       const rangeText = cell.start && cell.end ? `${cell.start} → ${cell.end}`
         : cell.start || cell.end || null;
-      td.title = rangeText
-        ? `${pmStatusLabel(cell.status)}: ${rangeText} (${cell.count})`
-        : pmStatusLabel(cell.status);
-      td.textContent = rangeText || "—";
+      const label = `${prj.title} — ${mfT("post_monitor.phase." + phase)}: ${pmStatusLabel(cell.status)}`
+        + (rangeText ? ` (${rangeText}, ${cell.count})` : "");
+      td.title = label;
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
