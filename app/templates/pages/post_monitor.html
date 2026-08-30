@@ -468,18 +468,27 @@ function pmRenderGrid() {
         td.style.background = PM_STATUS_COLOR.empty;
       } else if (active.length === 1) {
         td.style.background = PM_STATUS_COLOR_SOLID[active[0].cell.status] || "#8b8f9a";
-        // v3.5.0-alpha.172.287 — Sigla fase in chiaro (Matteo: "voglio più
-        // dettaglio"): leggibile senza hover. Solo a singola fase attiva —
-        // con 2+ sovrapposte lo spazio non basta, resta lo striping +
-        // tooltip completo.
         td.textContent = mfT("post_monitor.phase_short." + active[0].phase);
       } else {
-        const stop = 100 / active.length;
-        const stops = active.map((a, idx) => {
-          const c = PM_STATUS_COLOR_SOLID[a.cell.status] || "#8b8f9a";
-          return `${c} ${idx * stop}% ${(idx + 1) * stop}%`;
-        }).join(", ");
-        td.style.background = `linear-gradient(90deg, ${stops})`;
+        // v3.5.0-alpha.172.288 — Matteo: "alcuni task restano senza
+        // scritta" — erano le celle a 2+ fasi sovrapposte nella stessa
+        // settimana, prima solo striping senza testo. Ora la cella si
+        // divide in segmenti (uno per fase attiva), ciascuno col proprio
+        // colore + iniziale della sigla (3 lettere non ci stanno in uno
+        // spazio diviso, l'iniziale resta leggibile e la sigla completa
+        // sta comunque nel tooltip).
+        td.style.padding = "0";
+        const wrap = document.createElement("div");
+        wrap.style.cssText = "display:flex;width:100%;height:100%;";
+        active.forEach(a => {
+          const seg = document.createElement("div");
+          seg.style.cssText = "flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;"
+            + "font-size:8.5px;font-weight:700;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.35);";
+          seg.style.background = PM_STATUS_COLOR_SOLID[a.cell.status] || "#8b8f9a";
+          seg.textContent = mfT("post_monitor.phase_short." + a.phase).charAt(0);
+          wrap.appendChild(seg);
+        });
+        td.appendChild(wrap);
       }
       td.title = active.length
         ? `${prj.title} — ` + active.map(a =>

@@ -1,5 +1,11 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.288 — Post Monitor: sigle anche su celle multi-fase (30 ago 2026)
+
+Matteo: "alcuni task non riportano informazioni. Restano senza scritta" — erano le celle Griglia con 2+ fasi sovrapposte nella stessa settimana, prima solo striping senza testo (limite noto lasciato nel commit precedente). Ora la cella si divide in segmenti (uno per fase attiva), ciascuno col proprio colore + iniziale della sigla — 3 lettere non ci stanno in uno spazio diviso, l'iniziale resta leggibile e la sigla completa sta nel tooltip.
+
+**Test**: 15/15 `test_post_monitor.py` verdi. Smoke browser: verificato su ART25 (Conform+VFX sovrapposti stesse settimane).
+
 ## v3.5.0-alpha.172.287 — Post Monitor: fix allineamento Gantt + sigle fase in Griglia (30 ago 2026)
 
 Matteo: "problemi di allineamento griglia nella visualizzazione Gantt" + "voglio più dettaglio" sulla Griglia.
