@@ -5,53 +5,166 @@
 {% block topbar_title %}<span data-i18n="post_monitor.title">Post Monitor — Stato avanzamento progetti</span>{% endblock %}
 
 {% block head %}
-<!-- v3.5.0-alpha.172.285 — Gantt view (Matteo: manca visualizzazione a
-     settimane). vis-timeline gia' vendorizzato via CDN in planning.html,
-     stesso pattern qui: nessuna nuova dipendenza da validare. -->
+<!-- v3.5.0-alpha.172.285 — Gantt view. vis-timeline gia' vendorizzato via CDN
+     in planning.html, stesso pattern qui: nessuna nuova dipendenza da
+     validare. planning.css contiene gia' il tema scuro completo per tutte
+     le classi .vis-* (pannelli/griglia/label): senza, il chrome di default
+     di vis-timeline e' chiaro e "sporca" lo sfondo scuro della pagina con
+     bande semitrasparenti che non corrispondono a nulla nel nostro CSS —
+     riusarlo qui risolve, non serve reinventarlo. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vis-timeline@7.7.3/styles/vis-timeline-graph2d.min.css">
+<link rel="stylesheet" href="/static/css/planning.css?v={{ app_version }}">
 {% endblock %}
 
 {% block content %}
-<!-- v3.5.0-alpha.172.284 — Redesign richiesto da Matteo: il layout reale del
-     foglio POST MONITOR.xlsx (GLOBAL POST CALENDAR) ha righe=milestone,
-     colonne=progetti, non il contrario. Qui righe=6 fasi macro (non le ~15
-     milestone puntuali del foglio, quello resta scelta invariata), colonne=
-     progetti — orientamento fedele all'originale. Cella=block colore pieno
-     (stile gantt/heatmap), niente testo data inline: il range/conteggio sta
-     nel tooltip. Backend invariato (grid_metrics già restituisce tutto il
-     necessario), è pura trasposizione lato template. -->
+<!-- v3.5.0-alpha.172.286 — Matteo: la Griglia (fasi x progetti) non aveva un
+     vero asse settimane e mancavano filtri client/progetto + drill-down.
+     Griglia ora e' righe=progetti, colonne=settimane reali (stesso dato
+     start/end delle celle, bucketizzato client-side in settimane ISO —
+     nessun nuovo endpoint). Gantt invariato salvo tema scuro + click
+     drill-down. Filtri e drawer condivisi tra le due viste. -->
 <style>
-  #pm-table { border-collapse: separate; border-spacing: 3px; }
-  #pm-table th.pm-phase-label {
-    text-align: left; white-space: nowrap; padding: 6px 12px 6px 4px;
-    font-size: 12px; color: var(--text2); position: sticky; left: 0;
-    background: var(--bg2); z-index: 1;
-  }
-  #pm-table th.pm-project-col {
-    writing-mode: vertical-rl; transform: rotate(180deg);
-    font-size: 11px; font-weight: 600; padding: 6px 4px; max-width: 22px;
-    white-space: nowrap; cursor: default; color: var(--text2);
-  }
-  #pm-table td.pm-cell {
-    width: 22px; height: 22px; border-radius: 4px; cursor: default;
-    padding: 0;
-  }
-  #pm-table tr:first-child th { vertical-align: bottom; }
-
-  .pm-view-toggle { display: flex; gap: 6px; margin-bottom: 12px; }
+  .pm-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .pm-view-toggle { display: flex; gap: 6px; }
   .pm-view-toggle button {
     background: var(--bg3); border: 1px solid var(--border); color: var(--text2);
     padding: 6px 14px; border-radius: 6px; font-size: 12px; cursor: pointer;
   }
   .pm-view-toggle button.active { background: #6272f5; color: #fff; border-color: #6272f5; }
 
+  .pm-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pm-filter { position: relative; }
+  .pm-filter-btn {
+    background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .pm-filter-btn .pm-filter-count {
+    background: #6272f5; color: #fff; border-radius: 10px; padding: 0 6px;
+    font-size: 10px; line-height: 16px; min-width: 16px; text-align: center;
+  }
+  .pm-filter-pop {
+    display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.45); width: 260px; max-height: 340px;
+    flex-direction: column;
+  }
+  .pm-filter.open .pm-filter-pop { display: flex; }
+  .pm-filter-pop input[type="text"] {
+    margin: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg3); color: var(--text); font-size: 12px;
+  }
+  .pm-filter-list { overflow-y: auto; padding: 0 4px 8px; }
+  .pm-filter-list label {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px;
+    font-size: 12px; color: var(--text); cursor: pointer;
+  }
+  .pm-filter-list label:hover { background: var(--bg3); }
+  .pm-filter-actions { display: flex; justify-content: space-between; padding: 6px 8px; border-top: 1px solid var(--border); }
+  .pm-filter-actions button {
+    background: transparent; border: none; color: var(--indigo2, #a8b3ff); font-size: 11px; cursor: pointer;
+  }
+  .pm-reset-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--text2);
+    padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  }
+
+  #pm-table { border-collapse: separate; border-spacing: 3px; }
+  #pm-table th.pm-row-label {
+    text-align: left; white-space: nowrap; padding: 4px 12px 4px 4px;
+    font-size: 12px; color: var(--text); position: sticky; left: 0;
+    background: var(--bg2); z-index: 1; cursor: pointer; max-width: 160px;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  #pm-table th.pm-row-label:hover { color: #a8b3ff; }
+  #pm-table th.pm-week-col {
+    font-size: 10px; font-weight: 600; padding: 4px 2px; white-space: nowrap;
+    color: var(--text2); text-align: center;
+  }
+  #pm-table th.pm-month-col {
+    font-size: 10px; font-weight: 700; padding: 2px 4px; color: #a8b3ff;
+    text-align: left; border-bottom: 1px solid var(--border);
+  }
+  #pm-table td.pm-cell {
+    width: 18px; height: 20px; border-radius: 3px; cursor: default; padding: 0;
+  }
+  #pm-table tr:first-child th { vertical-align: bottom; }
+
   #pm-gantt { height: 70vh; }
-  .pm-gantt-item { border: none !important; color: #fff; font-size: 11px; font-weight: 600; }
+  .pm-gantt-item { border: none !important; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
   .pm-gantt-item .vis-item-content { padding: 2px 6px; }
+
+  /* Drawer dettaglio progetto (Cliente/Quotazioni/Budget). Componente
+     scoped a questa pagina — stesso linguaggio visivo del drawer copilot
+     (#copilot-drawer in components/copilot.html) ma id/classi separate. */
+  #pm-drawer-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.5);
+    opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 200;
+  }
+  #pm-drawer {
+    /* z-index sopra .topbar (100, main.css) — altrimenti la testata sticky
+       della pagina copre l'header del drawer (titolo + chiudi). */
+    position: fixed; top: 0; right: -440px; height: 100vh; width: 420px;
+    background: var(--bg2); border-left: 1px solid var(--border);
+    box-shadow: -10px 0 30px rgba(0,0,0,.4); z-index: 210;
+    transition: right .25s ease; display: flex; flex-direction: column;
+  }
+  body.pm-drawer-open #pm-drawer-overlay { opacity: 1; pointer-events: auto; }
+  body.pm-drawer-open #pm-drawer { right: 0; }
+  .pm-drawer-head {
+    padding: 14px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .pm-drawer-head h3 { font-size: 15px; flex: 1; margin: 0; }
+  .pm-drawer-head button { background: transparent; color: var(--text2); border: none; cursor: pointer; font-size: 18px; }
+  .pm-drawer-body { flex: 1; overflow-y: auto; padding: 16px; }
+  .pm-drawer-section { margin-bottom: 20px; }
+  .pm-drawer-section h4 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text2);
+    margin: 0 0 8px;
+  }
+  .pm-drawer-kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; font-size: 13px; }
+  .pm-drawer-kv dt { color: var(--text2); }
+  .pm-drawer-kv dd { margin: 0; color: var(--text); }
+  .pm-drawer-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .pm-drawer-table th { text-align: left; color: var(--text2); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+  .pm-drawer-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); }
+  .pm-drawer-empty { color: var(--text2); font-size: 12px; }
 </style>
-<div class="pm-view-toggle">
-  <button id="pm-view-grid-btn" class="active" onclick="pmSwitchView('grid')" data-i18n="post_monitor.view.grid">Griglia</button>
-  <button id="pm-view-gantt-btn" onclick="pmSwitchView('gantt')" data-i18n="post_monitor.view.gantt">Gantt</button>
+<div class="pm-toolbar">
+  <div class="pm-view-toggle">
+    <button id="pm-view-grid-btn" class="active" onclick="pmSwitchView('grid')" data-i18n="post_monitor.view.grid">Griglia</button>
+    <button id="pm-view-gantt-btn" onclick="pmSwitchView('gantt')" data-i18n="post_monitor.view.gantt">Gantt</button>
+  </div>
+  <div class="pm-filters">
+    <div class="pm-filter" id="pm-filter-client">
+      <button class="pm-filter-btn" onclick="pmToggleFilterPop('client')">
+        <span data-i18n="post_monitor.filter.clients">Clienti</span>
+        <span class="pm-filter-count" id="pm-filter-client-count" style="display:none;">0</span>
+      </button>
+      <div class="pm-filter-pop">
+        <input type="text" id="pm-filter-client-search" data-i18n="post_monitor.filter.search" data-i18n-attr="placeholder" placeholder="Cerca…" oninput="pmRenderFilterList('client')">
+        <div class="pm-filter-list" id="pm-filter-client-list"></div>
+        <div class="pm-filter-actions">
+          <button onclick="pmClearFilter('client')" data-i18n="post_monitor.filter.all">Tutti</button>
+        </div>
+      </div>
+    </div>
+    <div class="pm-filter" id="pm-filter-project">
+      <button class="pm-filter-btn" onclick="pmToggleFilterPop('project')">
+        <span data-i18n="post_monitor.filter.projects">Progetti</span>
+        <span class="pm-filter-count" id="pm-filter-project-count" style="display:none;">0</span>
+      </button>
+      <div class="pm-filter-pop">
+        <input type="text" id="pm-filter-project-search" data-i18n="post_monitor.filter.search" data-i18n-attr="placeholder" placeholder="Cerca…" oninput="pmRenderFilterList('project')">
+        <div class="pm-filter-list" id="pm-filter-project-list"></div>
+        <div class="pm-filter-actions">
+          <button onclick="pmClearFilter('project')" data-i18n="post_monitor.filter.all">Tutti</button>
+        </div>
+      </div>
+    </div>
+    <button class="pm-reset-btn" onclick="pmResetFilters()" data-i18n="post_monitor.filter.reset">Reset filtri</button>
+  </div>
 </div>
 <div class="card" id="pm-grid-view">
   <div class="table-wrap">
@@ -64,31 +177,41 @@
 <div class="card" id="pm-gantt-view" style="display:none;">
   <div id="pm-gantt"></div>
 </div>
+
+<div id="pm-drawer-overlay" onclick="pmCloseDrawer()"></div>
+<div id="pm-drawer" role="dialog" aria-label="Dettaglio progetto">
+  <div class="pm-drawer-head">
+    <h3 id="pm-drawer-title">—</h3>
+    <button onclick="pmCloseDrawer()">✕</button>
+  </div>
+  <div class="pm-drawer-body" id="pm-drawer-body"></div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
 const PM_PHASES = ["riprese", "editing", "conform", "vfx", "color", "audio_mix"];
-// v3.5.0-alpha.172.284 — Colori pieni (non più tenui): la cella è ora un
-// block puro senza testo dentro, deve leggersi a colpo d'occhio come un
-// gantt/heatmap. "empty" resta un grigio molto tenue solo per marcare i
-// bordi della griglia (coerente col foglio Excel, dove le celle vuote sono
-// comunque visibili come struttura tabellare).
+// v3.5.0-alpha.172.284 — Colori pieni: la cella deve leggersi a colpo
+// d'occhio come un gantt/heatmap, niente testo dentro. "empty" resta un
+// grigio molto tenue solo per marcare i bordi della griglia.
 const PM_STATUS_COLOR = {
   empty: "var(--bg3)",
   planned: "#8b8f9a",
   in_progress: "#6272f5",
   done: "#2ea043",
 };
+const PM_STATUS_COLOR_SOLID = { planned: "#8b8f9a", in_progress: "#6272f5", done: "#2ea043" };
 
 function pmStatusLabel(status) {
-  // mfT() gia' esistente in i18n.js: legge mf_lang da localStorage e
-  // traduce la key, fallback 'it' poi key letterale.
   return mfT("post_monitor.status." + status);
 }
 
 let PM_DATA = null;
 let PM_GANTT_INSTANCE = null;
+let PM_ACTIVE_VIEW = "grid";
+// Set vuoto = nessun filtro attivo (mostra tutti). Popolato solo quando
+// l'utente deseleziona esplicitamente qualcosa.
+const PM_FILTER = { clientIds: new Set(), projectIds: new Set() };
 
 async function pmLoad() {
   const thead = document.getElementById("pm-thead");
@@ -105,64 +228,270 @@ async function pmLoad() {
     return;
   }
   PM_DATA = data;
-  const projects = data.projects || [];
+  pmRenderFilterList('client');
+  pmRenderFilterList('project');
+  pmRenderActiveView();
+}
 
-  // Header: 1a colonna = etichetta fase, poi 1 colonna per progetto
-  // (codice ruotato verticale, titolo completo in tooltip — stesso pattern
-  // del foglio Excel che aveva ~94 colonne progetto).
-  const headTr = document.createElement("tr");
-  const cornerTh = document.createElement("th");
-  cornerTh.className = "pm-phase-label";
-  headTr.appendChild(cornerTh);
+function pmFilteredProjects() {
+  const projects = (PM_DATA && PM_DATA.projects) || [];
+  return projects.filter(prj => {
+    if (PM_FILTER.clientIds.size && !PM_FILTER.clientIds.has(prj.client_id)) return false;
+    if (PM_FILTER.projectIds.size && !PM_FILTER.projectIds.has(prj.id)) return false;
+    return true;
+  });
+}
+
+function pmRenderActiveView() {
+  if (PM_ACTIVE_VIEW === "grid") {
+    pmRenderGrid();
+  } else {
+    pmRenderGantt(true);
+  }
+}
+
+// ---------------------------------------------------------------------
+// Filtri Cliente/Progetto — popover con checkbox, applicati client-side
+// (dataset piccolo, nessun bisogno di rifetch). Set vuoto = "Tutti".
+// ---------------------------------------------------------------------
+function pmToggleFilterPop(kind) {
+  const el = document.getElementById("pm-filter-" + kind);
+  const wasOpen = el.classList.contains("open");
+  document.querySelectorAll(".pm-filter.open").forEach(f => f.classList.remove("open"));
+  if (!wasOpen) el.classList.add("open");
+}
+document.addEventListener("click", (e) => {
+  document.querySelectorAll(".pm-filter.open").forEach(f => {
+    if (!f.contains(e.target)) f.classList.remove("open");
+  });
+});
+
+function pmRenderFilterList(kind) {
+  if (!PM_DATA) return;
+  const projects = PM_DATA.projects || [];
+  const search = (document.getElementById("pm-filter-" + kind + "-search").value || "").toLowerCase();
+  const list = document.getElementById("pm-filter-" + kind + "-list");
+  const set = kind === "client" ? PM_FILTER.clientIds : PM_FILTER.projectIds;
+
+  let options;
+  if (kind === "client") {
+    const seen = new Map();
+    projects.forEach(p => { if (p.client_id != null) seen.set(p.client_id, p.client || ("#" + p.client_id)); });
+    options = [...seen.entries()].map(([id, label]) => ({ id, label }));
+  } else {
+    options = projects.map(p => ({ id: p.id, label: (p.code || p.title) + " — " + p.title }));
+  }
+  options.sort((a, b) => a.label.localeCompare(b.label, "it", { sensitivity: "base" }));
+  if (search) options = options.filter(o => o.label.toLowerCase().includes(search));
+
+  list.innerHTML = options.map(o => {
+    const checked = set.size === 0 || set.has(o.id);
+    return `<label><input type="checkbox" data-id="${o.id}" ${checked ? "checked" : ""}
+      onchange="pmOnFilterCheck('${kind}', ${o.id}, this.checked)">${escapeHtml(o.label)}</label>`;
+  }).join("") || `<div class="pm-drawer-empty" style="padding:8px;">—</div>`;
+}
+
+function pmOnFilterCheck(kind, id, checked) {
+  const projects = (PM_DATA && PM_DATA.projects) || [];
+  const set = kind === "client" ? PM_FILTER.clientIds : PM_FILTER.projectIds;
+  const allIds = kind === "client"
+    ? [...new Set(projects.map(p => p.client_id).filter(x => x != null))]
+    : projects.map(p => p.id);
+
+  // Se il set e' vuoto (= "tutti" impliciti) e l'utente deseleziona una
+  // voce, materializza il set con tutto TRANNE quella appena tolta.
+  if (set.size === 0 && !checked) {
+    allIds.forEach(x => set.add(x));
+    set.delete(id);
+  } else if (checked) {
+    set.add(id);
+    if (set.size === allIds.length) set.clear(); // tutto selezionato = torna a "Tutti"
+  } else {
+    set.delete(id);
+  }
+  pmUpdateFilterBadge(kind);
+  pmRenderActiveView();
+}
+
+function pmClearFilter(kind) {
+  const set = kind === "client" ? PM_FILTER.clientIds : PM_FILTER.projectIds;
+  set.clear();
+  pmRenderFilterList(kind);
+  pmUpdateFilterBadge(kind);
+  pmRenderActiveView();
+}
+
+function pmResetFilters() {
+  PM_FILTER.clientIds.clear();
+  PM_FILTER.projectIds.clear();
+  pmRenderFilterList('client');
+  pmRenderFilterList('project');
+  pmUpdateFilterBadge('client');
+  pmUpdateFilterBadge('project');
+  pmRenderActiveView();
+}
+
+function pmUpdateFilterBadge(kind) {
+  const set = kind === "client" ? PM_FILTER.clientIds : PM_FILTER.projectIds;
+  const badge = document.getElementById("pm-filter-" + kind + "-count");
+  if (set.size) {
+    badge.style.display = "";
+    badge.textContent = set.size;
+  } else {
+    badge.style.display = "none";
+  }
+}
+
+function pmSwitchView(view) {
+  PM_ACTIVE_VIEW = view;
+  document.getElementById("pm-view-grid-btn").classList.toggle("active", view === "grid");
+  document.getElementById("pm-view-gantt-btn").classList.toggle("active", view === "gantt");
+  document.getElementById("pm-grid-view").style.display = view === "grid" ? "" : "none";
+  document.getElementById("pm-gantt-view").style.display = view === "gantt" ? "" : "none";
+  pmRenderActiveView();
+}
+
+// ---------------------------------------------------------------------
+// Griglia — righe=progetti (filtrati), colonne=settimane ISO reali.
+// v3.5.0-alpha.172.286: prima era righe=fasi/colonne=progetti senza asse
+// tempo vero. Le date sono le stesse gia' fornite da grid_metrics per
+// cella (start/end fase); qui vengono bucketizzate in settimane
+// client-side, nessun nuovo dato dal backend.
+// ---------------------------------------------------------------------
+function pmMondayOf(d) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const day = x.getDay() || 7; // domenica=0 -> 7
+  if (day !== 1) x.setDate(x.getDate() - (day - 1));
+  return x;
+}
+
+function pmRenderGrid() {
+  const thead = document.getElementById("pm-thead");
+  const tbody = document.getElementById("pm-tbody");
+  const projects = pmFilteredProjects();
+
+  if (!projects.length) {
+    thead.innerHTML = "";
+    tbody.innerHTML = `<tr><td style="padding:24px;color:var(--text2);">—</td></tr>`;
+    return;
+  }
+
+  let minDate = null, maxDate = null;
   projects.forEach(prj => {
+    PM_PHASES.forEach(phase => {
+      const cell = prj.cells[phase];
+      if (!cell || cell.status === "empty" || !cell.start) return;
+      const s = new Date(cell.start), e = new Date(cell.end || cell.start);
+      if (!minDate || s < minDate) minDate = s;
+      if (!maxDate || e > maxDate) maxDate = e;
+    });
+  });
+  if (!minDate) minDate = maxDate = new Date();
+
+  const weeks = [];
+  let wk = pmMondayOf(minDate);
+  const last = pmMondayOf(maxDate);
+  while (wk <= last) {
+    weeks.push(new Date(wk));
+    wk = new Date(wk.getFullYear(), wk.getMonth(), wk.getDate() + 7);
+  }
+
+  const monthFmt = new Intl.DateTimeFormat("it-IT", { month: "short", year: "2-digit" });
+  const dayFmt = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit" });
+
+  // Riga mese: colspan per mese contiguo.
+  const monthTr = document.createElement("tr");
+  monthTr.appendChild(document.createElement("th"));
+  let i = 0;
+  while (i < weeks.length) {
+    const label = monthFmt.format(weeks[i]);
+    let span = 1;
+    while (i + span < weeks.length && monthFmt.format(weeks[i + span]) === label) span++;
     const th = document.createElement("th");
-    th.className = "pm-project-col";
-    th.textContent = prj.code || prj.title;
-    th.title = prj.title + (prj.client ? " · " + prj.client : "");
-    headTr.appendChild(th);
+    th.className = "pm-month-col";
+    th.colSpan = span;
+    th.textContent = label;
+    monthTr.appendChild(th);
+    i += span;
+  }
+
+  const weekTr = document.createElement("tr");
+  const corner = document.createElement("th");
+  corner.className = "pm-row-label";
+  weekTr.appendChild(corner);
+  weeks.forEach(w => {
+    const th = document.createElement("th");
+    th.className = "pm-week-col";
+    th.textContent = dayFmt.format(w);
+    weekTr.appendChild(th);
   });
   thead.innerHTML = "";
-  thead.appendChild(headTr);
+  thead.appendChild(monthTr);
+  thead.appendChild(weekTr);
 
-  // Righe: una per fase macro, celle = block colore per progetto.
   tbody.innerHTML = "";
-  PM_PHASES.forEach(phase => {
+  projects.forEach(prj => {
     const tr = document.createElement("tr");
     const labelTh = document.createElement("th");
-    labelTh.className = "pm-phase-label";
-    labelTh.textContent = mfT("post_monitor.phase." + phase);
+    labelTh.className = "pm-row-label";
+    labelTh.textContent = prj.code || prj.title;
+    labelTh.title = prj.title + (prj.client ? " · " + prj.client : "");
+    labelTh.onclick = () => pmOpenDrawer(prj.id);
     tr.appendChild(labelTh);
-    projects.forEach(prj => {
-      const cell = prj.cells[phase] || {status: "empty", start: null, end: null, count: 0};
+
+    weeks.forEach(w => {
+      const weekEnd = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 6);
+      const active = [];
+      PM_PHASES.forEach(phase => {
+        const cell = prj.cells[phase];
+        if (!cell || cell.status === "empty" || !cell.start) return;
+        const s = new Date(cell.start), e = new Date(cell.end || cell.start);
+        if (s <= weekEnd && e >= w) active.push({ phase, cell });
+      });
       const td = document.createElement("td");
       td.className = "pm-cell";
-      td.style.background = PM_STATUS_COLOR[cell.status] || "transparent";
-      const rangeText = cell.start && cell.end ? `${cell.start} → ${cell.end}`
-        : cell.start || cell.end || null;
-      const label = `${prj.title} — ${mfT("post_monitor.phase." + phase)}: ${pmStatusLabel(cell.status)}`
-        + (rangeText ? ` (${rangeText}, ${cell.count})` : "");
-      td.title = label;
+      if (!active.length) {
+        td.style.background = PM_STATUS_COLOR.empty;
+      } else if (active.length === 1) {
+        td.style.background = PM_STATUS_COLOR_SOLID[active[0].cell.status] || "#8b8f9a";
+      } else {
+        const stop = 100 / active.length;
+        const stops = active.map((a, idx) => {
+          const c = PM_STATUS_COLOR_SOLID[a.cell.status] || "#8b8f9a";
+          return `${c} ${idx * stop}% ${(idx + 1) * stop}%`;
+        }).join(", ");
+        td.style.background = `linear-gradient(90deg, ${stops})`;
+      }
+      td.title = active.length
+        ? `${prj.title} — ` + active.map(a =>
+            `${mfT("post_monitor.phase." + a.phase)}: ${pmStatusLabel(a.cell.status)} (${a.cell.start} → ${a.cell.end})`
+          ).join("; ")
+        : prj.title;
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
   });
 }
-function pmSwitchView(view) {
-  document.getElementById("pm-view-grid-btn").classList.toggle("active", view === "grid");
-  document.getElementById("pm-view-gantt-btn").classList.toggle("active", view === "gantt");
-  document.getElementById("pm-grid-view").style.display = view === "grid" ? "" : "none";
-  document.getElementById("pm-gantt-view").style.display = view === "gantt" ? "" : "none";
-  if (view === "gantt") pmRenderGantt();
-}
 
-// v3.5.0-alpha.172.285 — Gantt: righe=progetti, barre=fasi posizionate su
-// date reali (start/end gia' forniti da grid_metrics per ogni cella non
-// vuota). Read-only: nessun editable, coerente con la pagina (nessuna
-// capacita' di scrittura qui). Init lazy al primo switch: vis-timeline
-// misura il container al costruttore, deve gia' essere visibile.
-function pmRenderGantt() {
-  if (PM_GANTT_INSTANCE || !PM_DATA) return;
-  const projects = PM_DATA.projects || [];
+// ---------------------------------------------------------------------
+// Gantt — righe=progetti (filtrati), barre=fasi su date reali. Read-only
+// (nessun editable: la pagina non ha capacita' di scrittura). Rebuild
+// completo ad ogni chiamata (filtri/cambio dati) — dataset piccolo,
+// vis-timeline regge un destroy+recreate senza problemi percepibili.
+// ---------------------------------------------------------------------
+function pmRenderGantt(force) {
+  if (!PM_DATA) return;
+  if (PM_GANTT_INSTANCE) {
+    PM_GANTT_INSTANCE.destroy();
+    PM_GANTT_INSTANCE = null;
+  }
+  const projects = pmFilteredProjects();
+  const container = document.getElementById("pm-gantt");
+  if (!projects.length) {
+    container.innerHTML = `<div style="padding:24px;color:var(--text2);">—</div>`;
+    return;
+  }
+  container.innerHTML = "";
 
   const groups = projects.map(prj => ({
     id: prj.id,
@@ -190,13 +519,12 @@ function pmRenderGantt() {
         end,
         content: mfT("post_monitor.phase." + phase),
         className: "pm-gantt-item",
-        style: "background:" + (PM_STATUS_COLOR[cell.status] || "#8b8f9a") + ";",
+        style: "background:" + (PM_STATUS_COLOR_SOLID[cell.status] || "#8b8f9a") + ";",
         title: `${prj.title} — ${mfT("post_monitor.phase." + phase)}: ${pmStatusLabel(cell.status)} (${cell.start} → ${cell.end}, ${cell.count})`,
       });
     });
   });
 
-  const container = document.getElementById("pm-gantt");
   const itemsDS = new vis.DataSet(items);
   const groupsDS = new vis.DataSet(groups);
   const options = {
@@ -212,6 +540,78 @@ function pmRenderGantt() {
     margin: { item: 6, axis: 12 },
   };
   PM_GANTT_INSTANCE = new vis.Timeline(container, itemsDS, groupsDS, options);
+  PM_GANTT_INSTANCE.on("click", (props) => {
+    if (props.group != null) pmOpenDrawer(props.group);
+  });
+}
+
+// ---------------------------------------------------------------------
+// Drawer dettaglio progetto — riusa GET /projects/api/{id} (gia'
+// esistente, usato dalla pagina Progetti): info generali + quotazioni +
+// job/budget. Nessun nuovo endpoint.
+// ---------------------------------------------------------------------
+async function pmOpenDrawer(projectId) {
+  document.body.classList.add("pm-drawer-open");
+  const titleEl = document.getElementById("pm-drawer-title");
+  const bodyEl = document.getElementById("pm-drawer-body");
+  titleEl.textContent = "…";
+  bodyEl.innerHTML = "";
+  let p;
+  try {
+    p = await api("GET", "/projects/api/" + projectId);
+  } catch (e) {
+    toast(mfT("post_monitor.drawer.error"), "error");
+    bodyEl.innerHTML = `<div class="pm-drawer-empty">${escapeHtml(mfT("post_monitor.drawer.error"))}</div>`;
+    return;
+  }
+  titleEl.textContent = (p.code || "") + (p.code ? " — " : "") + p.title;
+
+  const kv = (label, value) => value ? `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(value))}</dd>` : "";
+  const generalRows = [
+    kv(mfT("post_monitor.drawer.client"), p.client ? p.client.name : ""),
+    kv(mfT("post_monitor.drawer.type"), p.project_type),
+    kv(mfT("post_monitor.drawer.director"), p.director),
+    kv(mfT("post_monitor.drawer.producer"), p.producer),
+    kv(mfT("post_monitor.drawer.dop"), p.dop),
+    kv(mfT("post_monitor.drawer.shoot"), (p.shoot_start || p.shoot_end) ? `${p.shoot_start || "?"} → ${p.shoot_end || "?"}` : ""),
+    kv(mfT("post_monitor.drawer.deadline"), p.delivery_deadline),
+  ].join("");
+
+  const quotesRows = (p.quotes || []).map(q => `<tr>
+      <td>${escapeHtml(q.number || "")}</td>
+      <td>${escapeHtml(q.status || "")}</td>
+      <td style="text-align:right;">${(q.total_with_vat || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</td>
+    </tr>`).join("");
+
+  const jobsRows = (p.jobs || []).map(j => `<tr>
+      <td>${escapeHtml(j.code || "")}</td>
+      <td>${escapeHtml(j.status || "")}</td>
+      <td style="text-align:right;">${(j.budget_quoted || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</td>
+    </tr>`).join("");
+
+  bodyEl.innerHTML = `
+    <div class="pm-drawer-section">
+      <h4>${escapeHtml(mfT("post_monitor.drawer.general"))}</h4>
+      <dl class="pm-drawer-kv">${generalRows}</dl>
+    </div>
+    <div class="pm-drawer-section">
+      <h4>${escapeHtml(mfT("post_monitor.drawer.quotes"))}</h4>
+      ${quotesRows
+        ? `<table class="pm-drawer-table"><tbody>${quotesRows}</tbody></table>`
+        : `<div class="pm-drawer-empty">${escapeHtml(mfT("post_monitor.drawer.no_quotes"))}</div>`}
+    </div>
+    <div class="pm-drawer-section">
+      <h4>${escapeHtml(mfT("post_monitor.drawer.jobs"))}</h4>
+      ${jobsRows
+        ? `<table class="pm-drawer-table"><tbody>${jobsRows}</tbody></table>`
+        : `<div class="pm-drawer-empty">${escapeHtml(mfT("post_monitor.drawer.no_jobs"))}</div>`}
+    </div>
+    <a href="/projects#${p.id}" class="pm-drawer-empty" style="display:inline-block;color:#a8b3ff;">${escapeHtml(mfT("post_monitor.drawer.open_project"))}</a>
+  `;
+}
+
+function pmCloseDrawer() {
+  document.body.classList.remove("pm-drawer-open");
 }
 
 document.addEventListener("DOMContentLoaded", pmLoad);

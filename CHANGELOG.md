@@ -1,5 +1,17 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.286 — Post Monitor: Griglia a settimane, filtri, drawer progetto (30 ago 2026)
+
+Matteo, sul Gantt: "ombra sullo sfondo che non corrisponde alla griglia" — chrome di default vis-timeline (chiaro) contro sfondo scuro pagina; fix: riuso `planning.css` (tema scuro completo gia' scritto per la stessa libreria in `planning.html`), nessun CSS nuovo da scrivere.
+
+Griglia: era righe=fasi/colonne=progetti senza asse tempo reale ("continua a non esserci il calendario per settimane"). Ora righe=progetti, colonne=settimane ISO reali (stessi dati start/end delle celle, bucketizzati client-side — nessun nuovo endpoint), celle multi-fase = gradiente a strisce se piu' fasi si sovrappongono nella stessa settimana.
+
+Filtri Clienti/Progetti (multi-select con ricerca, popover) condivisi tra Griglia e Gantt, client-side (dataset piccolo). Backend: aggiunto `client_id` alle righe di `grid_metrics`.
+
+Drawer laterale dettaglio progetto: click su riga (Griglia) o barra/gruppo (Gantt) apre pannello con info generali, quotazioni, job/budget — riusa `GET /projects/api/{id}` gia' esistente, nessun nuovo endpoint.
+
+**Test**: 15/15 `test_post_monitor.py` verdi (client_id aggiunto non rompe assert esistenti). Smoke browser: filtri, drawer (Griglia+Gantt), tema Gantt verificati.
+
 ## v3.5.0-alpha.172.285 — Post Monitor: vista Gantt (30 ago 2026)
 
 Matteo: la griglia heatmap non ha asse tempo vero (calendario a settimane). Aggiunta vista **Gantt** alternabile via toggle sulla pagina `/post-monitor`: righe=progetti, barre=fasi posizionate su date reali (start/end già forniti da `grid_metrics`, nessun cambio backend), colore per stato (planned/in_progress/done), asse tempo nativo vis-timeline (settimane/giorni a zoom, oggi evidenziato). Libreria già vendorizzata via CDN per `planning.html`, stesso pattern qui. Read-only, nessun editable. i18n 2 chiavi × 5 lingue.

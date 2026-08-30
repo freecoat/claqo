@@ -151,6 +151,7 @@ def grid_metrics(db) -> dict:
             "id": prj.id,
             "code": prj.code,
             "title": prj.title,
+            "client_id": prj.client_id,
             "client": prj.client.name if prj.client else None,
             "cells": cells,
         })
