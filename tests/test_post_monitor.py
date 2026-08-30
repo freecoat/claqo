@@ -84,6 +84,28 @@ def test_booking_phase_no_match_returns_none(db):
     assert post_monitor._booking_phase(b) is None
 
 
+def test_booking_phase_montaggio_audio_is_audio_mix(db):
+    """'Montaggio audio' (e varianti dialoghi/suono) e' lavorazione audio,
+    non deve essere rubata dalla keyword generica 'montaggio' di editing."""
+    prj = _project(db)
+    job = _job(db, prj)
+    jcl = _jcl(db, job, desc="Montaggio audio")
+    b = _booking(db, job, start=datetime(2026, 3, 1), end=datetime(2026, 3, 1, 8),
+                 cost_line=jcl)
+    assert post_monitor._booking_phase(b) == "audio_mix"
+
+
+def test_booking_phase_plain_montaggio_is_still_editing(db):
+    """Regressione: 'Montaggio' semplice (senza qualificatore audio) resta
+    editing (montaggio video)."""
+    prj = _project(db)
+    job = _job(db, prj)
+    jcl = _jcl(db, job, desc="Montaggio")
+    b = _booking(db, job, start=datetime(2026, 3, 1), end=datetime(2026, 3, 1, 8),
+                 cost_line=jcl)
+    assert post_monitor._booking_phase(b) == "editing"
+
+
 def test_booking_phase_priority_editing_before_conform(db):
     """Se il testo matcha piu' keyword, vince l'ordine editing->conform->vfx->color->audio_mix."""
     prj = _project(db)

@@ -43,8 +43,17 @@ function pmStatusLabel(status) {
 }
 
 async function pmLoad() {
-  const data = await api("GET", "/post-monitor/api/grid");
   const tbody = document.getElementById("pm-tbody");
+  let data;
+  try {
+    data = await api("GET", "/post-monitor/api/grid");
+  } catch (e) {
+    const msg = mfT("post_monitor.error.load");
+    toast(msg, 'error');
+    tbody.innerHTML = `<tr><td colspan="${2 + PM_PHASES.length}" style="text-align:center;color:#ef4444;padding:24px;">`
+      + escapeHtml(msg) + `</td></tr>`;
+    return;
+  }
   tbody.innerHTML = "";
   (data.projects || []).forEach(prj => {
     const tr = document.createElement("tr");
@@ -53,10 +62,12 @@ async function pmLoad() {
       const cell = prj.cells[phase] || {status: "empty", start: null, end: null, count: 0};
       const td = document.createElement("td");
       td.style.background = PM_STATUS_COLOR[cell.status] || "transparent";
-      td.title = cell.start
-        ? `${pmStatusLabel(cell.status)}: ${cell.start} → ${cell.end} (${cell.count})`
+      const rangeText = cell.start && cell.end ? `${cell.start} → ${cell.end}`
+        : cell.start || cell.end || null;
+      td.title = rangeText
+        ? `${pmStatusLabel(cell.status)}: ${rangeText} (${cell.count})`
         : pmStatusLabel(cell.status);
-      td.textContent = cell.start ? `${cell.start} → ${cell.end}` : "—";
+      td.textContent = rangeText || "—";
       tr.appendChild(td);
     });
     tbody.appendChild(tr);

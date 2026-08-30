@@ -70,6 +70,7 @@ window.MF_I18N = {
   'post_monitor.status.planned':     {it: 'Pianificata',  en: 'Planned',      fr: 'Planifiée',    de: 'Geplant',      es: 'Planificada'},
   'post_monitor.status.in_progress': {it: 'In corso',     en: 'In progress',  fr: 'En cours',     de: 'Läuft',        es: 'En curso'},
   'post_monitor.status.done':        {it: 'Completata',   en: 'Done',         fr: 'Terminée',     de: 'Abgeschlossen', es: 'Completada'},
+  'post_monitor.error.load':          {it: 'Errore caricamento griglia Post Monitor', en: 'Error loading Post Monitor grid', fr: 'Erreur de chargement de la grille Post Monitor', de: 'Fehler beim Laden des Post-Monitor-Rasters', es: 'Error al cargar la cuadrícula de Post Monitor'},
 
   // ── Media Library (feat/media-library Fase A) ─────
   'media.title':        {it: 'Media Library',    en: 'Media Library',    fr: 'Médiathèque',       de: 'Media Library',      es: 'Biblioteca Media'},

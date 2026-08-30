@@ -31,6 +31,13 @@ _PHASE_KEYWORDS = [
     ("audio_mix", ("mix", "doppiaggio", "premix")),
 ]
 
+# "Montaggio" da solo e' editing video (vince editing nell'ordine sopra), ma
+# qualificato come lavorazione audio ("Montaggio audio/dialoghi/suono") va
+# classificato audio_mix. Controllato PRIMA del loop ordinato sotto, cosi'
+# non serve toccare le keyword di editing (che devono restare intatte per
+# non rompere il "montaggio" video semplice).
+_AUDIO_MONTAGGIO_PHRASES = ("montaggio audio", "montaggio dialoghi", "montaggio suono")
+
 
 def _lavorazione_label(booking) -> str:
     """Testo lavorazione del booking: JCL.description se agganciata,
@@ -48,6 +55,8 @@ def _booking_phase(booking) -> Optional[str]:
     label = _lavorazione_label(booking).lower()
     if not label:
         return None
+    if any(phrase in label for phrase in _AUDIO_MONTAGGIO_PHRASES):
+        return "audio_mix"
     for phase, keywords in _PHASE_KEYWORDS:
         if any(kw in label for kw in keywords):
             return phase
