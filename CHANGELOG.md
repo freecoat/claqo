@@ -1,5 +1,14 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.287 — Post Monitor: fix allineamento Gantt + sigle fase in Griglia (30 ago 2026)
+
+Matteo: "problemi di allineamento griglia nella visualizzazione Gantt" + "voglio più dettaglio" sulla Griglia.
+
+- Gantt: le etichette progetto (colonna sinistra) restavano ancorate in alto invece di centrarsi sull'intero blocco quando un progetto ha più fasi impilate (stack:true) — planning.css centra `.vis-inner` ma non forza `.vis-label` a riempire l'altezza assegnata da vis-timeline (nel suo contesto originale i gruppi hanno quasi sempre 1 riga, il bug non si vedeva). Fix scoped a `#pm-gantt`, planning.html invariato.
+- Griglia: cella con una sola fase attiva ora mostra la sigla (CNF/VFX/COL/MIX/...) invece di solo colore pieno — leggibile senza hover. Nuove chiavi i18n `post_monitor.phase_short.*` (5 lingue). Celle multi-fase restano striping + tooltip (spazio insufficiente per più sigle).
+
+**Test**: 15/15 `test_post_monitor.py` verdi. Smoke browser: allineamento Gantt verificato visivamente, sigle in griglia confermate su più progetti.
+
 ## v3.5.0-alpha.172.286 — Post Monitor: Griglia a settimane, filtri, drawer progetto (30 ago 2026)
 
 Matteo, sul Gantt: "ombra sullo sfondo che non corrisponde alla griglia" — chrome di default vis-timeline (chiaro) contro sfondo scuro pagina; fix: riuso `planning.css` (tema scuro completo gia' scritto per la stessa libreria in `planning.html`), nessun CSS nuovo da scrivere.

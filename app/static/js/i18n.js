@@ -66,6 +66,16 @@ window.MF_I18N = {
   'post_monitor.phase.vfx':        {it: 'VFX',        en: 'VFX',       fr: 'VFX',        de: 'VFX',         es: 'VFX'},
   'post_monitor.phase.color':      {it: 'Color',      en: 'Color',     fr: 'Étalonnage', de: 'Color',       es: 'Color'},
   'post_monitor.phase.audio_mix':  {it: 'Audio Mix',  en: 'Audio Mix', fr: 'Mixage',     de: 'Audiomischung', es: 'Mezcla de audio'},
+  // v3.5.0-alpha.172.287 — Sigle brevi (2-4 caratteri) per il testo dentro
+  // le celle-settimana della Griglia (Matteo: "voglio più dettaglio" —
+  // leggere la fase senza hover). Il nome completo di post_monitor.phase.*
+  // resta nel tooltip.
+  'post_monitor.phase_short.riprese':    {it: 'RIP', en: 'SHT', fr: 'TRN', de: 'DRH', es: 'ROD'},
+  'post_monitor.phase_short.editing':    {it: 'EDI', en: 'EDI', fr: 'MNT', de: 'SCH', es: 'EDI'},
+  'post_monitor.phase_short.conform':    {it: 'CNF', en: 'CNF', fr: 'CNF', de: 'CNF', es: 'CNF'},
+  'post_monitor.phase_short.vfx':        {it: 'VFX', en: 'VFX', fr: 'VFX', de: 'VFX', es: 'VFX'},
+  'post_monitor.phase_short.color':      {it: 'COL', en: 'COL', fr: 'ÉTA', de: 'COL', es: 'COL'},
+  'post_monitor.phase_short.audio_mix':  {it: 'MIX', en: 'MIX', fr: 'MIX', de: 'MIX', es: 'MIX'},
   'post_monitor.status.empty':       {it: '—',            en: '—',            fr: '—',            de: '—',            es: '—'},
   'post_monitor.status.planned':     {it: 'Pianificata',  en: 'Planned',      fr: 'Planifiée',    de: 'Geplant',      es: 'Planificada'},
   'post_monitor.status.in_progress': {it: 'In corso',     en: 'In progress',  fr: 'En cours',     de: 'Läuft',        es: 'En curso'},
