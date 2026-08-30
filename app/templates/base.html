@@ -100,6 +100,9 @@
         <a href="/planning" data-nav-id="planning" class="nav-item {% if active_page == 'planning' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="calendar-range"></i></span> <span data-i18n="nav.planning">Pianificazione</span>
         </a>
+        <a href="/post-monitor" data-nav-id="post_monitor" class="nav-item {% if active_page == 'post_monitor' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="layout-grid"></i></span> <span data-i18n="nav.post_monitor">Post Monitor</span>
+        </a>
         {% if can_assign_resources(_user) %}
         <a href="/team" data-nav-id="team" class="nav-item {% if active_page == 'team' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="users"></i></span> <span data-i18n="nav.team">Team</span>
