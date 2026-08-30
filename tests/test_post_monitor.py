@@ -137,3 +137,52 @@ def test_phase_status_done_all_done():
     ]
     result = post_monitor._phase_status(events, today=date(2026, 6, 1))
     assert result["status"] == "done"
+
+
+# ── grid_metrics: griglia progetti x fasi ──
+from app.context import set_tenant_id
+
+
+def test_grid_metrics_riprese_from_project_dates(db):
+    set_tenant_id(1)
+    prj = _project(db, code="PM-2", shoot_start=date(2026, 1, 1), shoot_end=date(2026, 1, 10))
+    grid = post_monitor.grid_metrics(db)
+    row = next(p for p in grid["projects"] if p["code"] == "PM-2")
+    assert row["cells"]["riprese"]["status"] == "done"  # entrambe passate rispetto a "oggi" reale
+    assert row["cells"]["editing"]["status"] == "empty"  # nessun booking
+
+
+def test_grid_metrics_phase_from_bookings(db):
+    set_tenant_id(1)
+    prj = _project(db, code="PM-3")
+    job = _job(db, prj)
+    jcl = _jcl(db, job, desc="Color grading HDR")
+    _booking(db, job, start=datetime(2026, 3, 1), end=datetime(2026, 3, 1, 8),
+             cost_line=jcl, execution=None)
+    grid = post_monitor.grid_metrics(db)
+    row = next(p for p in grid["projects"] if p["code"] == "PM-3")
+    assert row["cells"]["color"]["count"] == 1
+    assert row["cells"]["vfx"]["status"] == "empty"
+
+
+def test_grid_metrics_excludes_deleted_projects(db):
+    from app.models import Project
+    set_tenant_id(1)
+    prj = _project(db, code="PM-4")
+    prj.deleted_at = datetime.utcnow()
+    db.flush()
+    grid = post_monitor.grid_metrics(db)
+    assert not any(p["code"] == "PM-4" for p in grid["projects"])
+
+
+def test_grid_metrics_cancelled_booking_excluded(db):
+    from app.models import BookingStatus
+    set_tenant_id(1)
+    prj = _project(db, code="PM-5")
+    job = _job(db, prj)
+    jcl = _jcl(db, job, desc="VFX compositing")
+    _booking(db, job, start=datetime(2026, 3, 1), end=datetime(2026, 3, 1, 8),
+             cost_line=jcl, status=BookingStatus.cancelled)
+    grid = post_monitor.grid_metrics(db)
+    row = next(p for p in grid["projects"] if p["code"] == "PM-5")
+    assert row["cells"]["vfx"]["status"] == "empty"

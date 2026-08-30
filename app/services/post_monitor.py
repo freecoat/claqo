@@ -89,3 +89,87 @@ def _phase_status(events: list, *, today: Optional[date] = None) -> dict:
         "end": max_end.isoformat(),
         "count": len(events),
     }
+
+
+def grid_metrics(db) -> dict:
+    """Griglia progetti (righe) x 6 fasi macro (colonne) per /post-monitor.
+
+    Tenant-scoped (current_tenant_id()), progetti non cestinati, ordinati
+    per titolo (coerente con sal_metrics.matrix_metrics). Nessuna
+    migrazione: tutto derivato da Project/Job/Booking/JobCostLine esistenti.
+    """
+    from sqlalchemy.orm import joinedload
+    from app.models import Project, Job, Booking, BookingStatus
+    from app.context import current_tenant_id
+
+    tid = current_tenant_id()
+    today = date.today()
+
+    projects = (
+        db.query(Project)
+        .options(
+            joinedload(Project.client),
+            joinedload(Project.jobs).joinedload(Job.bookings).joinedload(Booking.cost_line),
+        )
+        .filter(Project.tenant_id == tid, Project.deleted_at.is_(None))
+        .order_by(Project.title)
+        .all()
+    )
+
+    rows = []
+    for prj in projects:
+        events_by_phase = {p: [] for p in PHASES if p != "riprese"}
+        for job in (prj.jobs or []):
+            for b in (job.bookings or []):
+                if b.status == BookingStatus.cancelled:
+                    continue
+                phase = _booking_phase(b)
+                if phase is None:
+                    continue
+                is_done = (b.execution_status is not None
+                           and b.execution_status.value == "done")
+                events_by_phase[phase].append(
+                    (b.start_datetime.date(), b.end_datetime.date(), is_done)
+                )
+
+        cells = {"riprese": _riprese_status(prj, today=today)}
+        for phase in PHASES:
+            if phase == "riprese":
+                continue
+            cells[phase] = _phase_status(events_by_phase[phase], today=today)
+
+        rows.append({
+            "id": prj.id,
+            "code": prj.code,
+            "title": prj.title,
+            "client": prj.client.name if prj.client else None,
+            "cells": cells,
+        })
+
+    return {"phases": PHASES, "projects": rows}
+
+
+def _riprese_status(project, *, today: Optional[date] = None) -> dict:
+    """Stato fase Riprese da Project.shoot_start/shoot_end diretti (nessun
+    booking coinvolto). Stessa quadripartizione di _phase_status ma senza
+    execution_status: solo confronto con oggi."""
+    if today is None:
+        today = date.today()
+    start = getattr(project, "shoot_start", None)
+    end = getattr(project, "shoot_end", None)
+    if start is None and end is None:
+        return {"status": "empty", "start": None, "end": None, "count": 0}
+    s = start.date() if isinstance(start, datetime) else start
+    e = end.date() if isinstance(end, datetime) else end
+    if e is not None and e < today:
+        status = "done"
+    elif s is not None and s > today:
+        status = "planned"
+    else:
+        status = "in_progress"
+    return {
+        "status": status,
+        "start": s.isoformat() if s else None,
+        "end": e.isoformat() if e else None,
+        "count": 1,
+    }
