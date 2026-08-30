@@ -16,6 +16,7 @@ from app.routers import (
     tech_sheets, team, admin_data, help as help_router,
     billing,
     planning_diag, planning_unavailabilities,
+    post_monitor,  # v3.5.0-alpha.172.279 — GLOBAL POST CALENDAR, stato avanzamento generico
     delivery_templates,
     suppliers as suppliers_router,
     overhead,  # v3.5.0-alpha.87 — Pozzo costi generici / Spese aziendali
@@ -2454,7 +2455,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.282", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.283", lifespan=lifespan)
 
 BASE_DIR = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
@@ -2858,6 +2859,7 @@ app.include_router(planning_diag.router)
 app.include_router(planning_unavailabilities.router)
 app.include_router(delivery_templates.router)
 app.include_router(finance.router)
+app.include_router(post_monitor.router)
 app.include_router(dam.router)
 app.include_router(agent_api.router)  # v3.5.0-alpha.172.210 (F1) — API facility-side per Claqo Agent
 app.include_router(storage_admin.router)  # v3.5.0-alpha.172.211 (F1) — Admin storage: volumi/agent/job/proposte

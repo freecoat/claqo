@@ -44,6 +44,7 @@ window.MF_I18N = {
   'nav.planning':            {it: 'Pianificazione',    en: 'Planning',          fr: 'Planification',    de: 'Planung'},
   'nav.team':                {it: 'Team',              en: 'Team',              fr: 'Équipe',           de: 'Team'},
   'nav.hours':               {it: 'Ore lavoro',        en: 'Work hours',        fr: 'Heures travail',   de: 'Arbeitszeiten'},
+  'nav.post_monitor':        {it: 'Post Monitor',      en: 'Post Monitor',     fr: 'Post Monitor',     de: 'Post Monitor',    es: 'Post Monitor'},
   'nav.my_hours':            {it: 'Le mie ore',        en: 'My hours',          fr: 'Mes heures',       de: 'Meine Stunden'},
   'nav.pricelist':           {it: 'Listino Prezzi',    en: 'Price List',        fr: 'Tarifs',           de: 'Preisliste'},
   'nav.quotes':              {it: 'Quotazioni',        en: 'Quotes',            fr: 'Devis',            de: 'Angebote'},
@@ -54,6 +55,22 @@ window.MF_I18N = {
   'nav.suppliers':           {it: 'Fornitori',         en: 'Suppliers',         fr: 'Fournisseurs',     de: 'Lieferanten'},
   'nav.overhead':            {it: 'Spese aziendali',   en: 'Overhead costs',    fr: 'Frais généraux',   de: 'Gemeinkosten'},
   'nav.dam':                 {it: 'Asset Library',     en: 'Asset Library',     fr: 'Médiathèque',      de: 'Asset-Bibliothek'},
+
+  // ── Post Monitor (GLOBAL POST CALENDAR) ───────────
+  'post_monitor.title':          {it: 'Post Monitor — Stato avanzamento progetti', en: 'Post Monitor — Project Status', fr: 'Post Monitor — État des projets', de: 'Post Monitor — Projektstatus', es: 'Post Monitor — Estado de proyectos'},
+  'post_monitor.col.project':    {it: 'Progetto',   en: 'Project',   fr: 'Projet',     de: 'Projekt',     es: 'Proyecto'},
+  'post_monitor.col.client':     {it: 'Cliente',    en: 'Client',    fr: 'Client',     de: 'Kunde',       es: 'Cliente'},
+  'post_monitor.phase.riprese':    {it: 'Riprese',    en: 'Shooting',  fr: 'Tournage',   de: 'Dreharbeiten', es: 'Rodaje'},
+  'post_monitor.phase.editing':    {it: 'Editing',    en: 'Editing',   fr: 'Montage',    de: 'Schnitt',     es: 'Edición'},
+  'post_monitor.phase.conform':    {it: 'Conform',    en: 'Conform',   fr: 'Conform',    de: 'Conform',     es: 'Conform'},
+  'post_monitor.phase.vfx':        {it: 'VFX',        en: 'VFX',       fr: 'VFX',        de: 'VFX',         es: 'VFX'},
+  'post_monitor.phase.color':      {it: 'Color',      en: 'Color',     fr: 'Étalonnage', de: 'Color',       es: 'Color'},
+  'post_monitor.phase.audio_mix':  {it: 'Audio Mix',  en: 'Audio Mix', fr: 'Mixage',     de: 'Audiomischung', es: 'Mezcla de audio'},
+  'post_monitor.status.empty':       {it: '—',            en: '—',            fr: '—',            de: '—',            es: '—'},
+  'post_monitor.status.planned':     {it: 'Pianificata',  en: 'Planned',      fr: 'Planifiée',    de: 'Geplant',      es: 'Planificada'},
+  'post_monitor.status.in_progress': {it: 'In corso',     en: 'In progress',  fr: 'En cours',     de: 'Läuft',        es: 'En curso'},
+  'post_monitor.status.done':        {it: 'Completata',   en: 'Done',         fr: 'Terminée',     de: 'Abgeschlossen', es: 'Completada'},
+  'post_monitor.error.load':          {it: 'Errore caricamento griglia Post Monitor', en: 'Error loading Post Monitor grid', fr: 'Erreur de chargement de la grille Post Monitor', de: 'Fehler beim Laden des Post-Monitor-Rasters', es: 'Error al cargar la cuadrícula de Post Monitor'},
 
   // ── Media Library (feat/media-library Fase A) ─────
   'media.title':        {it: 'Media Library',    en: 'Media Library',    fr: 'Médiathèque',       de: 'Media Library',      es: 'Biblioteca Media'},

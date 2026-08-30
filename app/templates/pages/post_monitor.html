@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% set active_page = "post_monitor" %}
+
+{% block title %}Post Monitor — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="post_monitor.title">Post Monitor — Stato avanzamento progetti</span>{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="table-wrap">
+    <table id="pm-table">
+      <thead>
+        <tr>
+          <th data-i18n="post_monitor.col.project">Progetto</th>
+          <th data-i18n="post_monitor.col.client">Cliente</th>
+          <th data-i18n="post_monitor.phase.riprese">Riprese</th>
+          <th data-i18n="post_monitor.phase.editing">Editing</th>
+          <th data-i18n="post_monitor.phase.conform">Conform</th>
+          <th data-i18n="post_monitor.phase.vfx">VFX</th>
+          <th data-i18n="post_monitor.phase.color">Color</th>
+          <th data-i18n="post_monitor.phase.audio_mix">Audio Mix</th>
+        </tr>
+      </thead>
+      <tbody id="pm-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PM_PHASES = ["riprese", "editing", "conform", "vfx", "color", "audio_mix"];
+const PM_STATUS_COLOR = {
+  empty: "transparent",
+  planned: "rgba(150,150,150,0.25)",
+  in_progress: "rgba(98,114,245,0.35)",
+  done: "rgba(46,160,67,0.35)",
+};
+
+function pmStatusLabel(status) {
+  // mfT() gia' esistente in i18n.js: legge mf_lang da localStorage e
+  // traduce la key, fallback 'it' poi key letterale.
+  return mfT("post_monitor.status." + status);
+}
+
+async function pmLoad() {
+  const tbody = document.getElementById("pm-tbody");
+  let data;
+  try {
+    data = await api("GET", "/post-monitor/api/grid");
+  } catch (e) {
+    const msg = mfT("post_monitor.error.load");
+    toast(msg, 'error');
+    tbody.innerHTML = `<tr><td colspan="${2 + PM_PHASES.length}" style="text-align:center;color:#ef4444;padding:24px;">`
+      + escapeHtml(msg) + `</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = "";
+  (data.projects || []).forEach(prj => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${escapeHtml(prj.title)}</td><td>${escapeHtml(prj.client || "")}</td>`;
+    PM_PHASES.forEach(phase => {
+      const cell = prj.cells[phase] || {status: "empty", start: null, end: null, count: 0};
+      const td = document.createElement("td");
+      td.style.background = PM_STATUS_COLOR[cell.status] || "transparent";
+      const rangeText = cell.start && cell.end ? `${cell.start} → ${cell.end}`
+        : cell.start || cell.end || null;
+      td.title = rangeText
+        ? `${pmStatusLabel(cell.status)}: ${rangeText} (${cell.count})`
+        : pmStatusLabel(cell.status);
+      td.textContent = rangeText || "—";
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+}
+document.addEventListener("DOMContentLoaded", pmLoad);
+</script>
+{% endblock %}
