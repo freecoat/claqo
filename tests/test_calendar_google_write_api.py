@@ -184,9 +184,28 @@ def test_delete_google_event_404_when_already_gone_is_ok(client, monkeypatch):
     assert r.json()["ok"] is True
 
 
+def _all_app_paths(app):
+    """Tutti i path registrati sull'app (compat FastAPI >=0.146).
+
+    Dalla 0.146 i router inclusi sono oggetti lazy `_IncludedRouter` senza
+    `.path`; le route originali stanno in `original_router.routes`.
+    """
+    paths, stack = set(), list(app.routes)
+    while stack:
+        r = stack.pop()
+        p = getattr(r, "path", None)
+        if isinstance(p, str):
+            paths.add(p)
+        orig = getattr(r, "original_router", None)
+        nested = getattr(orig, "routes", None) if orig is not None else getattr(r, "routes", None)
+        if nested:
+            stack.extend(nested)
+    return paths
+
+
 def test_google_write_routes_registered(client):
     import app.main as main_mod
-    paths = {r.path for r in main_mod.app.routes if hasattr(r, "path")}
+    paths = _all_app_paths(main_mod.app)
     assert "/calendar/api/google-events/{calendar_id}/{event_id}" in paths
 
 

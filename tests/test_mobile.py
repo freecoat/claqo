@@ -10,9 +10,28 @@ def test_mobile_router_prefix_and_routes():
         assert p in paths
 
 
+def _all_app_paths(app):
+    """Tutti i path registrati sull'app (compat FastAPI >=0.146).
+
+    Dalla 0.146 i router inclusi sono oggetti lazy `_IncludedRouter` senza
+    `.path`; le route originali stanno in `original_router.routes`.
+    """
+    paths, stack = set(), list(app.routes)
+    while stack:
+        r = stack.pop()
+        p = getattr(r, "path", None)
+        if isinstance(p, str):
+            paths.add(p)
+        orig = getattr(r, "original_router", None)
+        nested = getattr(orig, "routes", None) if orig is not None else getattr(r, "routes", None)
+        if nested:
+            stack.extend(nested)
+    return paths
+
+
 def test_mobile_router_registered_in_app():
     import app.main as m
-    app_paths = {r.path for r in m.app.routes}
+    app_paths = _all_app_paths(m.app)
     assert any(p.startswith("/m") for p in app_paths)
 
 
