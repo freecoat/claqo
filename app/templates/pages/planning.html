@@ -15,6 +15,8 @@
      ridurre planning.html da 7377 -> 6710 righe e abilitare cache HTTP
      indipendente del CSS. Il blocco <style> originale era 668 righe. -->
 <link rel="stylesheet" href="/static/css/planning.css?v={{ app_version }}">
+<!-- v3.5.0-alpha.172.289 — Vista "Settimana" (prototipo) -->
+<link rel="stylesheet" href="/static/css/planning_week.css?v={{ app_version }}">
 <style>
   /* v3.5.0-alpha.79 — Polish timeline */
   /* Today line emphasizzata */
@@ -430,6 +432,7 @@
       <div class="pl-tab" data-view="todo">✓ Le mie</div>
       {% if user_is_elevated %}<div class="pl-tab" data-view="project">📂 Per progetto</div>{% endif %}
       <div class="pl-tab" data-view="storyboard">🎬 Storyboard</div>
+      <div class="pl-tab" data-view="week">🗓 Settimana</div>
       <div class="pl-tab" data-view="timeline">🧭 Timeline risorse</div>
       <div class="pl-tab" data-view="deliverables">📦 Deliverable</div>
     </div>
@@ -496,6 +499,24 @@
           <span id="sb-week-totals" class="text-sm text-muted" style="margin-left:auto;"></span>
         </div>
         <div id="sb-host"><div class="pl-empty">Caricamento storyboard…</div></div>
+      </div>
+    </div>
+
+    <!-- v3.5.0-alpha.172.289 — Vista "Settimana" (prototipo): griglia
+         risorse × giorni. Alternativa leggera a vis-timeline per il
+         planning settimanale. Logica in /static/js/planning_week.js. -->
+    <div class="pl-view" id="view-week">
+      <div class="card">
+        <div class="pw-toolbar">
+          <button class="btn btn-secondary btn-sm" onclick="pwNav(-7)" title="Settimana precedente">◀</button>
+          <button class="btn btn-secondary btn-sm" onclick="pwNav(0)">Oggi</button>
+          <button class="btn btn-secondary btn-sm" onclick="pwNav(7)" title="Settimana successiva">▶</button>
+          <span id="pw-week-label" class="pw-week-label"></span>
+          <label class="pw-check"><input type="checkbox" id="pw-hide-empty" onchange="pwTogglePrefs()"> Nascondi risorse vuote</label>
+          <label class="pw-check"><input type="checkbox" id="pw-hide-weekend" onchange="pwTogglePrefs()"> Nascondi weekend</label>
+          <span id="pw-totals" class="pw-totals"></span>
+        </div>
+        <div id="pw-host"><div class="pl-empty">Caricamento…</div></div>
       </div>
     </div>
 
@@ -1360,10 +1381,13 @@
 
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/vis-timeline@7.7.3/standalone/umd/vis-timeline-graph2d.min.js"></script>
+<!-- v3.5.0-alpha.172.289 — Vista "Settimana" (prototipo, vaniglia): definito
+     PRIMA dello script inline così setView(ACTIVE_VIEW) trova pwRender(). -->
+<script src="/static/js/planning_week.js?v={{ app_version }}"></script>
 <script>
 const ACTIVE_VIEW = {{ ('"' + active_view + '"')|safe }};
 const CURRENT_RESOURCE_ID = {{ current_resource_id if current_resource_id else 'null' }};
-const VALID_VIEWS = ['jobs','calendar','agenda','todo','project','storyboard','timeline','deliverables'];
+const VALID_VIEWS = ['jobs','calendar','agenda','todo','project','storyboard','week','timeline','deliverables'];
 // v3.5.0-alpha.10 — flag RBAC per nascondere prezzi/budget agli editor (operator)
 // e bloccare la creazione booking diretta. CAN_REQUEST_BOOKING è sempre true per
 // chi vede il planning (il flusso "richiesta booking" notifica producer/manager).
@@ -1752,7 +1776,7 @@ function setView(view) {
   try {
     const userSet = localStorage.getItem('pl-filters-collapsed-user-set') === '1';
     if (!userSet) {
-      const isVisualView = (view === 'calendar' || view === 'timeline');
+      const isVisualView = (view === 'calendar' || view === 'timeline' || view === 'week');
       setFiltersCollapsed(isVisualView, false);
     }
   } catch (_) {}
@@ -1872,6 +1896,7 @@ async function renderView(view) {
   if (view === 'todo') return renderTodo();
   if (view === 'project') return renderProjectView();
   if (view === 'storyboard') return renderStoryboard();
+  if (view === 'week') return pwRender();
   if (view === 'timeline') return renderTimeline();
   if (view === 'deliverables') return renderDeliverableHub();
 }

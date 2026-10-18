@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.289 — Planning: prototipo vista "Settimana" (griglia risorse × giorni) (18 ott 2026)
+
+Matteo: "il calendario delle pianificazioni è buggato e lento". Diagnosi: la "Timeline risorse" di `/planning` è vis-timeline (DOM items, stacking O(N²)) con ~9k righe di JS inline e dozzine di mitigazioni. Valutate le alternative (dhtmlx, FullCalendar Resource Timeline ~$500+/dev, Bryntum, refactor-only): su scelta di Matteo (opzione B) si parte da un **prototipo di vista custom**, in parallelo, senza toccare le viste esistenti.
+
+- **Nuovo tab "🗓 Settimana"** (`/planning/?view=week`): righe=risorse × colonne=giorni, micro-card booking (orario, `codice · lavorazione`, icona stato α.66.5, badge ⚠ cross-reparto / 🔒 lock fatturazione), totali ore per giorno/riga/settimana, nav settimana ◀ Oggi ▶, toggle "Nascondi risorse vuote"/"Nascondi weekend" (persistenti). Niente librerie: griglia CSS ricostruita in un singolo innerHTML; fetch windowed corretto (`from_date`/`to_date`).
+- **Drag&drop** (risorsa × giorno) su `PUT /api/booking-assignments/{id}` esistente: shift giorni (orari invariati) o riassegnazione risorsa; guardie ferie/malattia (hard block), festivo e cambio-reparto (confirm); slice-lock/409/422 delegati al wrapper `api()` globale. Click card → dettaglio booking esistente.
+- **Integrazione minima**: nuovi `static/js/planning_week.js` + `static/css/planning_week.css`; planning.html +~30 righe; planning.py VALID_VIEWS+1. Rimovibile in un colpo solo, zero modifiche alle viste attuali.
+- **Test**: 4 nuovi `test_planning_week_view.py` verdi. **Smoke browser reale verde** (copia DB via VACUUM INTO + utente clone admin — mai il DB vero): 30 risorse × 7 giorni, 50 booking/189.6h, drag ok (PUT 200, card spostata), drag in conflitto → 409 gestito con toast bloccante, 0 errori JS.
+
+Nota per dopo: `renderStoryboard()` invia `fp.from`/`fp.to`, ma l'endpoint `/planning/api/bookings` accetta solo `from_date`/`to_date` → lo storyboard carica tutto e filtra client-side (bug pre-esistente, non toccato in questa iterazione; la vista week fa il fetch windowed corretto).
+
+Nota env: 2 test di registrazione router (`test_mobile.py`, `test_calendar_google_write_api.py`) aggiornati per FastAPI ≥0.146 (i router inclusi sono ora oggetti lazy `_IncludedRouter` senza `.path`): fallivano in un venv creato da zero, non causati da questa iterazione.
+
 ## v3.5.0-alpha.172.288 — Post Monitor: sigle anche su celle multi-fase (30 ago 2026)
 
 Matteo: "alcuni task non riportano informazioni. Restano senza scritta" — erano le celle Griglia con 2+ fasi sovrapposte nella stessa settimana, prima solo striping senza testo (limite noto lasciato nel commit precedente). Ora la cella si divide in segmenti (uno per fase attiva), ciascuno col proprio colore + iniziale della sigla — 3 lettere non ci stanno in uno spazio diviso, l'iniziale resta leggibile e la sigla completa sta nel tooltip.

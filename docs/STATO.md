@@ -8,7 +8,33 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.283** — 30 agosto 2026 — Post Monitor: GLOBAL POST CALENDAR (`/post-monitor`)
+**v3.5.0-alpha.172.289** — 18 ottobre 2026 — Planning: prototipo vista "Settimana" (griglia risorse × giorni)
+
+### α.172.289 ✅ (18 ott, prototipo, main NON pushato — iterazione diretta con Matteo)
+
+Matteo: "il calendario delle pianificazioni è buggato e lento". Diagnosi: `/planning` combina FullCalendar ("Calendario") e vis-timeline ("Timeline risorse", ~9k righe JS inline in planning.html con dozzine di mitigazioni anti-freeze). Valutate 5 alternative: dhtmlx (licenza GPL/commerciale, migrazione alta), vista custom, FullCalendar Resource Timeline (licenza premium ~$500+/dev — esclusa), Bryntum (troppo caro — escluso), refactor-only (non risolve il limite strutturale O(N²) dello stacking vis-timeline). **Scelta di Matteo: opzione B — prototipo vista custom, in parallelo, senza toccare l'esistente.**
+
+- **Vista "🗓 Settimana"** (`/planning/?view=week`): righe=risorse, colonne=7 giorni (lun→dom), card booking con orario, `codice · lavorazione`, icona stato (canonica α.66.5) + badge cross-reparto/lock fatturazione. Totali ore per giorno/risorsa/settimana. Toggle "Nascondi risorse vuote"/"Nascondi weekend" persistenti. Fetch windowed `from_date`/`to_date` corretto (lo storyboard invia `from`/`to` che l'endpoint ignora → carica-tutto + filtro client-side: bug pre-esistente annotato, non toccato).
+- **Drag&drop HTML5** granularità (risorsa × giorno): shift giorni a orari invariati, o riassegnazione risorsa, via `PUT /planning/api/booking-assignments/{id}` esistente. Guardie: ferie/malattia hard (rifiuto), festivo e cambio-reparto (confirm); errori server delegati al wrapper `api()` globale (slice-lock con conferma+retry, 409 conflitto con toast bloccante). Click card → modal booking esistente.
+- **File**: nuovi `app/static/js/planning_week.js` + `app/static/css/planning_week.css`; planning.html +~30 righe (link CSS, script, tab, container, 3 dispatch); planning.py `VALID_VIEWS`+1. Rimozione = mezza giornata.
+- **Test**: 4 nuovi `test_planning_week_view.py` verdi. Suite completa: **1519 passed, 0 failed** — include il fix di compatibilità FastAPI ≥0.146 su 2 test di registrazione router che fallivano in un venv creato da zero (vedi nota in CHANGELOG).
+- **Smoke browser reale** (porta 8010, copia DB via `VACUUM INTO` in temp + utente clone admin — DB reale MAI toccato): griglia con dati veri (30 risorse × 7 giorni, 50 booking / 189.6h), drag con esito verde (PUT 200, card spostata, UI riallineata al refetch), drag su conflitto (409 → toast bloccante "Operazione bloccata", nessuna modifica dati), navigazione settimana, 0 errori JS.
+
+**Prossimo step**: **smoke Matteo** su `/planning/?view=week` (Mac) per decidere la direzione (vista custom vs timeline) e raccogliere i mancanti (es. resize durata, drag con orario preciso, colonne multi-settimana). Il prototipo resta isolato e removibile; nessun'altra vista toccata.
+
+### α.172.284-288 ✅ (30 ago, sera, main NON pushato — iterazione diretta con Matteo dopo lo smoke del pomeriggio su α.172.283)
+
+Il primo giro di Post Monitor (α.172.283, griglia righe=fasi/colonne=progetti) non bastava: mancava un vero asse tempo. Round di fix iterativi con Matteo:
+
+- **α.284**: redesign griglia fedele al foglio Excel (righe=fasi, colonne=progetti, celle colore pieno) — poi superato da α.286.
+- **α.285**: vista **Gantt** aggiunta (toggle Griglia/Gantt), riusa `vis-timeline` già vendorizzato per `planning.html`.
+- **α.286**: Griglia riprogettata — righe=**progetti**, colonne=**settimane ISO reali** (bucketizzate client-side dagli stessi start/end di cella, nessun nuovo endpoint). Filtri Clienti/Progetti (multi-select con ricerca) condivisi tra le due viste. Drawer laterale dettaglio progetto (click su riga/barra) con info generali+quotazioni+budget, riusa `GET /projects/api/{id}` esistente. Backend: `+client_id` in `grid_metrics`.
+- **α.287**: fix ombra Gantt (chrome default vis-timeline chiaro su sfondo scuro — riuso `planning.css`, già scritto per la stessa libreria). Fix allineamento label Gantt (centrate in alto invece che sul blocco fasi impilate — planning.css non forzava l'altezza `.vis-label`, fix scoped a `#pm-gantt`). Sigle fase (CNF/VFX/COL/...) nelle celle Griglia a singola fase.
+- **α.288**: sigle anche su celle Griglia con 2+ fasi sovrapposte nella stessa settimana (prima solo striping senza testo) — cella divisa in segmenti colorati con iniziale sigla.
+
+**Test**: 15/15 `test_post_monitor.py` verdi lungo tutta l'iterazione. Smoke browser ripetuto ad ogni fix (login reale, screenshot, console pulita).
+
+**Prossimo step**: smoke Matteo completo su Mac (righe/colonne/filtri/drawer/Gantt) prima di considerare la pagina chiusa. `main` locale non pushato (vedi nota sotto su volume dati reali cliente).
 
 ### α.172.283 ✅ (30 ago, ramo `worktree-feat-post-monitor` NON mergiato/pushato — 6 task via subagent-driven-development, questo task chiude il piano)
 

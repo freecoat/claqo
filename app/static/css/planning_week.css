@@ -1,0 +1,154 @@
+/* Claqo — planning_week.css
+ * v3.5.0-alpha.172.289 — Vista "Settimana" (prototipo).
+ *
+ * Griglia risorse × giorni della vista #view-week di /planning.
+ * Caricata SOLO da planning.html (dopo planning.css) — rimovibile in
+ * un colpo solo: link nel template + questo file + static/js/planning_week.js.
+ *
+ * Convenzioni: variabili tema di planning.css (--bg-elev, --bg3, --border,
+ * --text/2/3, accent #6272f5). Nessuna animazione pesante (coerente con
+ * target "vista leggera" vs vis-timeline).
+ */
+
+/* ── Toolbar ─────────────────────────────────────────────────── */
+#view-week .pw-toolbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+#view-week .pw-week-label {
+  font-weight: 600; font-size: 13px; margin-left: 6px; color: var(--text, #eee);
+  white-space: nowrap;
+}
+#view-week .pw-check {
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  font-size: 12px; color: var(--text2, #aaa); user-select: none;
+}
+#view-week .pw-check input { cursor: pointer; }
+#view-week .pw-totals {
+  margin-left: auto; font-size: 12px; color: var(--text3, #888);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* ── Scroll container + griglia ──────────────────────────────── */
+#pw-host {
+  overflow: auto;
+  max-height: calc(100vh - 250px);
+  border: 1px solid var(--border, #2a2e3d);
+  border-radius: 8px;
+  background: var(--bg-elev, #1a1d29);
+}
+.pw-grid {
+  display: grid;
+  grid-template-columns: 210px repeat(var(--pw-cols, 7), minmax(130px, 1fr));
+  min-width: max-content;
+}
+
+/* Header (sticky top) */
+.pw-corner {
+  position: sticky; top: 0; left: 0; z-index: 4;
+  background: var(--bg3, #22253a); border-right: 1px solid var(--border, #2a2e3d);
+  border-bottom: 1px solid var(--border, #2a2e3d);
+  padding: 7px 10px; font-size: 11px; font-weight: 600; color: var(--text3, #888);
+  text-transform: uppercase; letter-spacing: .5px;
+}
+.pw-hcell {
+  position: sticky; top: 0; z-index: 3;
+  background: var(--bg3, #22253a); border-right: 1px solid var(--border, #2a2e3d);
+  border-bottom: 1px solid var(--border, #2a2e3d);
+  padding: 5px 8px; font-size: 11px; color: var(--text2, #aaa);
+}
+.pw-hcell.is-weekend { background: #1d2133; }
+.pw-hcell.is-today { box-shadow: inset 0 -2px 0 #6272f5; }
+.pw-h-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.pw-h-day { font-weight: 700; color: var(--text, #eee); font-size: 12px; }
+.pw-h-hours { font-variant-numeric: tabular-nums; color: var(--text3, #888); font-size: 11px; }
+.pw-h-mon { color: var(--text3, #888); font-size: 10px; text-transform: capitalize; }
+
+/* Colonna risorse (sticky left) */
+.pw-rlabel {
+  position: sticky; left: 0; z-index: 2;
+  background: var(--bg-elev, #1a1d29);
+  border-right: 1px solid var(--border, #2a2e3d);
+  border-bottom: 1px solid var(--border, #2a2e3d);
+  padding: 6px 10px; display: flex; align-items: center; gap: 6px;
+  min-height: 54px;
+}
+.pw-res-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+.pw-res-name {
+  font-size: 12px; color: var(--text, #eee); font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto;
+}
+.pw-res-hours {
+  font-size: 11px; color: var(--text3, #888); font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+
+/* Celle giorno */
+.pw-cell {
+  min-height: 54px; padding: 3px; display: flex; flex-direction: column; gap: 3px;
+  border-right: 1px solid var(--border, #2a2e3d);
+  border-bottom: 1px solid var(--border, #2a2e3d);
+  background: var(--bg-elev, #1a1d29);
+  min-width: 0;
+}
+.pw-cell.is-weekend { background: #181c2b; }
+.pw-cell.is-today { background: rgba(98, 114, 245, 0.05); }
+/* Ferie/malattia (hard block): pattern rosso; drop rifiutato lato JS. */
+.pw-cell.is-blocked {
+  background: repeating-linear-gradient(45deg,
+    rgba(244, 63, 94, 0.09) 0 6px, transparent 6px 12px);
+}
+/* Festività (soft): pattern ambra; drop con conferma. */
+.pw-cell.is-holiday {
+  background: repeating-linear-gradient(45deg,
+    rgba(245, 158, 11, 0.07) 0 6px, transparent 6px 12px);
+}
+.pw-cell.pw-over {
+  outline: 2px dashed #6272f5; outline-offset: -2px;
+  background: rgba(98, 114, 245, 0.10);
+}
+
+/* ── Card booking ────────────────────────────────────────────── */
+.pw-card {
+  border: 1px solid var(--border, #2a2e3d);
+  border-left: 3px solid #64748b;
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 11px; line-height: 1.3;
+  background: var(--bg3, #22253a);
+  cursor: grab; user-select: none;
+  min-width: 0;
+}
+.pw-card:hover { border-color: #6272f5; border-left-color: #6272f5; }
+.pw-card:active { cursor: grabbing; }
+.pw-card.pw-dragging { opacity: .45; }
+
+/* Stato (canonica α.66.5): bordo sinistro semantico */
+.pw-card.pw-st-tentative  { border-left-style: dashed; border-left-color: #94a3b8; }
+.pw-card.pw-st-confirmed  { border-left-color: #6272f5; }
+.pw-card.pw-st-in_progress{ border-left-color: #fb923c; }
+.pw-card.pw-st-done       { border-left-color: #22c55e; background: rgba(34, 197, 94, 0.07); }
+.pw-card.pw-st-not_done   {
+  border-left-color: #ef4444; background: rgba(239, 68, 68, 0.08);
+}
+.pw-card.pw-st-cancelled  { border-left-color: #64748b; opacity: .55; text-decoration: line-through; }
+/* Badge persistenti (come timeline) */
+.pw-card.pw-cross { box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.55); }
+.pw-card.pw-lock  { box-shadow: inset 3px 0 0 rgba(168, 85, 247, 0.8); }
+.pw-card.pw-cross.pw-lock { box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.55), inset 3px 0 0 rgba(168, 85, 247, 0.8); }
+
+.pw-c-top {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 4px;
+  color: var(--text2, #aaa); font-variant-numeric: tabular-nums; font-size: 10px;
+}
+.pw-c-time { white-space: nowrap; }
+.pw-c-ic { white-space: nowrap; }
+.pw-c-txt {
+  color: var(--text, #eee);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 100%;
+}
+.pw-c-code { color: var(--text3, #888); font-weight: 600; }
+
+/* Light mode: niente exotica (coerente con planning.css) */
+[data-light="on"] .pw-card { transition: none; }

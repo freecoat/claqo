@@ -150,7 +150,7 @@ def _tpl():
 
 # ── Pagine HTML ───────────────────────────────────────────────────────
 
-VALID_VIEWS = ("jobs", "calendar", "agenda", "todo", "project", "storyboard", "timeline")
+VALID_VIEWS = ("jobs", "calendar", "agenda", "todo", "project", "storyboard", "week", "timeline")
 
 
 # v3.5.0-alpha.66.14.2: alias verso il singleton in app.services.auth.
