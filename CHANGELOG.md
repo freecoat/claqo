@@ -1,5 +1,21 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.290 — Performance: librerie pesanti on-demand in locale + planning.html da 552 KB a 90 KB (18 ott 2026)
+
+Matteo: "gli zoom e le altre visualizzazioni sono ancora attive... su altre macchine meno performanti e con meno memoria non funziona". Misurato prima di agire: FullCalendar 282 KB caricata da `base.html` su **ogni pagina** (e doppia su /calendar: 6.1.11 globale + 6.1.15 di pagina), vis-timeline 569 KB scaricata a **ogni apertura di /planning** anche senza aprire la Timeline, planning.html = 552 KB con ~9.700 righe di JS inline non cacheabile. Approvato da Matteo: Fase 1 (librerie on-demand) + Fase 2 (estrazione JS), con librerie servite **in locale** sul server.
+
+- **Librerie in locale** (`app/static/vendor/`, niente più CDN): `fullcalendar-6.1.15.min.js` (integrità verificata all'import: hash SHA-384 identico all'ex SRI), `vis-timeline-graph2d-7.7.3.min.js` + `.css`. Funzionano anche senza internet. Bonus: /calendar non scarica più due FullCalendar.
+- **FullCalendar fuori da `base.html`** (−282 KB su ogni pagina): on-demand in `renderCalendar()` (placeholder "⏳ Caricamento…", errore gestito con messaggio nel riquadro), statica in `/calendar`; Post Monitor punta agli stessi file locali (lì il Gantt è la pagina).
+- **vis-timeline on-demand**: rimosso lo `<script>` da planning.html; `renderTimeline()` carica la libreria locale al primo ingresso reale nella vista (guard: se la vista non è aperta — es. refresh da mutazione in background — nessun download). CSS vis statico in locale, stessa posizione in head (cascata invariata).
+- **planning.html dimagrito**: 9.677 righe di JS **puro** (zero tag Jinja, verificato con assert) estratte in `static/js/planning_page.js`: 552 KB → 90 KB. Restano inline solo costanti/seed Jinja. Ordine di esecuzione identico (planning_week.js → costanti → planning_page.js). Secondo accesso: planning_page.js da cache (304, ~300 B).
+- **Helper** `mfEnsureScript()` in global.js: promise memoizzata, retry su errore.
+- **Test**: nuovo `tests/test_web_assets_local.py` (4 test: vendor serviti, planning snello e senza CDN, planning_page.js statico con loader, /calendar locale). Suite completa: **1523 passed, 0 failed**.
+- **Smoke browser reale** (porta 8010, copia DB — DB reale mai toccato): /planning senza CDN né librerie pesanti al primo load (18 richieste, zero a jsdelivr/cdnjs); Timeline → solo vis locale (769 ms, 50 item); Calendario → solo FullCalendar locale (50 eventi); deep-link `?view=timeline` al boot ok; /calendar e Post Monitor da vendor locale; cache al secondo load; console 0 errori.
+
+Nota per dopo: restano su CDN solo SortableJS (3 pagine, ~44 KB) — candidato al prossimo giro per l'offline totale; l'app non ha gzip HTTP (valutabile, attenzione ai range/video). I seed inline del planning crescono col volume dati: se la pagina cresce ancora, valutarne lo spostamento su API.
+
+Nota log smoke (pre-esistente, NON collegata): `_backfill_resource_assignments()` (all'avvio) fallisce con `NOT NULL constraint failed: job_resource_assignments.created_at` — INSERT introdotto in α.111 senza `created_at`; su questo DB la ricostruzione assignment non avviene mai (try/except silenzioso). Fix da 1 riga, da decidere con Matteo.
+
 ## v3.5.0-alpha.172.289 — Planning: prototipo vista "Settimana" (griglia risorse × giorni) (18 ott 2026)
 
 Matteo: "il calendario delle pianificazioni è buggato e lento". Diagnosi: la "Timeline risorse" di `/planning` è vis-timeline (DOM items, stacking O(N²)) con ~9k righe di JS inline e dozzine di mitigazioni. Valutate le alternative (dhtmlx, FullCalendar Resource Timeline ~$500+/dev, Bryntum, refactor-only): su scelta di Matteo (opzione B) si parte da un **prototipo di vista custom**, in parallelo, senza toccare le viste esistenti.

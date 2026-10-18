@@ -784,6 +784,28 @@ async function api(method, url, body, options) {
   return resp.json();
 }
 
+// ── Caricamento on-demand librerie pesanti (v3.5.0-alpha.172.290) ──
+// FullCalendar e vis-timeline sono servite da /static/vendor (niente più CDN
+// su ogni pagina) e caricate solo quando l'utente apre davvero le viste che
+// le usano. La promise è memoizzata: chiamate concorrenti condividono lo
+// stesso caricamento; in caso di errore la cache si libera (retry possibile).
+window._mfScriptCache = window._mfScriptCache || {};
+function mfEnsureScript(src) {
+  if (window._mfScriptCache[src]) return window._mfScriptCache[src];
+  const p = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => resolve(s);
+    s.onerror = () => {
+      delete window._mfScriptCache[src];
+      reject(new Error('Impossibile caricare ' + src));
+    };
+    document.head.appendChild(s);
+  });
+  window._mfScriptCache[src] = p;
+  return p;
+}
+
 // ── HTML escape ───────────────────────────────────────────────
 function escapeHtml(s) {
   if (s == null) return '';

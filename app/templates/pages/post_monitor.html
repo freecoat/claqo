@@ -12,7 +12,7 @@
      di vis-timeline e' chiaro e "sporca" lo sfondo scuro della pagina con
      bande semitrasparenti che non corrispondono a nulla nel nostro CSS —
      riusarlo qui risolve, non serve reinventarlo. -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vis-timeline@7.7.3/styles/vis-timeline-graph2d.min.css">
+<link rel="stylesheet" href="/static/vendor/vis-timeline-graph2d-7.7.3.min.css">
 <link rel="stylesheet" href="/static/css/planning.css?v={{ app_version }}">
 {% endblock %}
 
@@ -644,5 +644,5 @@ function pmCloseDrawer() {
 
 document.addEventListener("DOMContentLoaded", pmLoad);
 </script>
-<script src="https://cdn.jsdelivr.net/npm/vis-timeline@7.7.3/standalone/umd/vis-timeline-graph2d.min.js"></script>
+<script src="/static/vendor/vis-timeline-graph2d-7.7.3.min.js"></script>
 {% endblock %}

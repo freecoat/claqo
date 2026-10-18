@@ -8,7 +8,17 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.289** — 18 ottobre 2026 — Planning: prototipo vista "Settimana" (griglia risorse × giorni)
+**v3.5.0-alpha.172.290** — 18 ottobre 2026 — Performance: librerie pesanti on-demand in locale; planning.html 552→90 KB
+
+### α.172.290 ✅ (18 ott, main NON pushato — iterazione diretta con Matteo)
+
+Matteo: "gli zoom e le altre visualizzazioni sono ancora attive... su altre meno performanti e con meno memoria non funziona". Misurazione: FullCalendar 282 KB in `base.html` su ogni pagina; vis-timeline 569 KB a ogni apertura di /planning; planning.html 552 KB con ~9.700 righe JS inline non cacheabile. **Approvato (con librerie in locale): Fase 1 — librerie on-demand; Fase 2 — estrazione JS.**
+
+- **Fase 1**: FullCalendar fuori da base.html e on-demand (`renderCalendar`), statica in /calendar (unica versione 6.1.15, integrità SRI verificata all'import); vis-timeline on-demand (`renderTimeline`, guard "solo se la vista è aperta") + CSS vis statico locale; Post Monitor punta agli stessi vendor. Nuovo helper `mfEnsureScript()` in global.js. Zero CDN per le due librerie → funzionano anche offline.
+- **Fase 2**: 9.677 righe di JS puro estratte in `static/js/planning_page.js` (zero Jinja — verificato): planning.html 552 → 90 KB, cacheabile al secondo accesso (304). Ordine di caricamento invariato.
+- **Verifica**: 4 nuovi test `test_web_assets_local.py`; suite completa **1523 passed, 0 failed**. Smoke browser (:8010, copia DB): /planning zero richieste CDN e librerie pesanti assenti al load; Timeline/Calendario caricano le locali al primo click (~0,8 s); cache al secondo load; deep-link `?view=timeline`; /calendar e Post Monitor locali; console 0 errori.
+
+**Prossimo step**: smoke Matteo (Settimana + sensazione di velocità sulle sue macchine); poi **Fase 3** — destino delle viste pesanti (Timeline/Calendario dietro "avanzate"/permessi se la Settimana copre il quotidiano). Follow-up minori: SortableJS ancora su CDN (~44 KB); valutare gzip HTTP; seed inline del planning che crescono col volume dati. **Nota pre-esistente** (dal log smoke, non collegata): `_backfill_resource_assignments()` fallisce all'avvio (`created_at` NOT NULL, fix da 1 riga) — decidere con Matteo.
 
 ### α.172.289 ✅ (18 ott, prototipo, main NON pushato — iterazione diretta con Matteo)
 
