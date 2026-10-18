@@ -8,7 +8,17 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.290** — 18 ottobre 2026 — Performance: librerie pesanti on-demand in locale; planning.html 552→90 KB
+**v3.5.0-alpha.172.291** — 18 ottobre 2026 — Timeline: fix saturazione memoria su Firefox (coalescing rebuild + padding proporzionale + tetto zoom 6 mesi)
+
+### α.172.291 ✅ (18 ott, main NON pushato — iterazione diretta con Matteo)
+
+Matteo dal performance monitor: su Chromium (Open Code) la memoria resta stabile al 40%; su Firefox "la memoria sale immediatamente al 45/50% e ad ogni zoomata fuori ci sono dei picchi, finché a un certo punto la memoria si satura completamente". **Diagnosi misurata** (heap snapshot Chromium + confronto per classi su 30+30 rebuild, rotellate simulate, vis 7.7.3, copia DB — DB reale mai toccato): **nessun anchor di retention residuo** (camminate heap: solo cicli chiusi, nessun path verso GC root; listener netti su window/document/#tl-host per rebuild: zero; `destroy()` di vis 7.7.3 completo nel sorgente). Retention reale trovata e corretta: i due handler one-shot arrow creati dentro `_doRenderTimeline` trattenevano lo scope della prima generazione (bookings/items/groupsDS + DOM etichette risorse). Nota metodo: il tab di smoke è in background (`document.hidden`) → V8 rimanda i major GC: lì `usedJSHeapSize` non distingue leak da GC differito (conferma finale da fare su tab visibile / Firefox). **La causa reale dei picchi è il churn**: coda render illimitata (una sola rotellata = 3 rebuild misurati, ~5 API call ciascuno), pad di prefetch fisso 45/10/3gg (ramo heatmap: fisso 3gg) → su viste di mesi il buffer era ~nullo: quasi ogni tacca di zoom-out oltre il bordo = rebuild completo (fetch + destroy + ricrea DOM). Su Firefox ogni rebuild costa 3-10× e i picchi si accumulano fino a saturazione.
+
+- **Fix**: (a) coalescing render — max 1 rebuild in corso + 1 in coda che fonde le richieste arrivate nel frattempo ("l'ultima vince"); (b) padding di prefetch proporzionale alla vista (~75% della vista, floor 45gg ≈ vista settimana, tetto 60gg; budget di dettaglio 250→600 item sulla finestra paddata; ramo heatmap allineato al pad proporzionale); (c) `zoomMax` = 180 giorni (prima: default vis 10.000 anni → osservate finestre reali di 2-3 anni); (d) handler mousemove/tooltip a livello modulo (`_tlHostTrackMouse`/`_tlTooltipHoverMove`).
+- **Test**: nuovo `tests/test_planning_timeline_rebuild_guard.py` (4 test statici di regressione); suite completa: **1527 passed, 0 failed** (10m 25s).
+- **Smoke** (porta 8010, copia DB): rotellata 20 passi zoom-out = **0 rebuild** (prima 3); burst → clamp esatto 180gg con 1 rebuild; stress 96 passi + 2 pan = **0 rebuild**; coalescing 5→2 rebuild; rebuild singolo 769 ms (386 item); console 0 errori.
+
+**Prossimo step**: verifica di Matteo su Firefox (memoria stabile durante zoom-out ripetuti?). Resta aperta la scelta **Fase 3** (Timeline/Calendario dietro "avanzate"/permessi). Follow-up minori invariati: SortableJS su CDN; gzip HTTP; backfill `created_at` (fix 1 riga).
 
 ### α.172.290 ✅ (18 ott, main NON pushato — iterazione diretta con Matteo)
 

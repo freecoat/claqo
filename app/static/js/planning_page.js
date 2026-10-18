@@ -5786,7 +5786,11 @@ function tlHasConflict(item, allItems) {
 // undo, filtro, drag finalize). Wrapper coda l'esecuzione: se uno è in volo,
 // il chiamante successivo aspetta. Più chiamate stacked si risolvono in
 // FIFO ordinato.
-let _tlRenderQueue = Promise.resolve();
+// v3.5.0-alpha.172.291 — Coalescing render (sostituisce _tlRenderQueue).
+// Stato: 1 rebuild in corso (_tlRendering) + al più 1 richiesta in coda che
+// fonde tutte quelle arrivate nel frattempo (_tlPendingRerender).
+let _tlRendering = false;
+let _tlPendingRerender = null; // { preserve: bool, resolvers: [] }
 // v3.5.0-alpha.172.69 — Modal milestone CRUD. Helpers `tlMilestoneNew/Edit/NewFromPicker`
 // pre-popolano i campi e aprono modal-milestone. Save → POST/PUT, Delete → DELETE.
 async function _msLoadProjectsSelect(selectedId) {
@@ -5899,6 +5903,18 @@ async function msModalDelete() {
   } catch (e) { toast(e.message || 'Errore eliminazione', 'error'); }
 }
 
+// v3.5.0-alpha.172.291 — Handler one-shot a livello modulo: prima erano
+// arrow function create dentro _doRenderTimeline e, per come V8 assegna i
+// contesti alle closure, trattenevano per sempre l'intero scope della PRIMA
+// generazione (bookings, items, groupsDS → DOM etichette risorse). Misurato
+// con heap snapshot: una generazione intera mai rilasciata per sessione.
+// Definirli fuori dallo scope elimina la retention a costo zero.
+function _tlHostTrackMouse(e) { window._tlLastMouse = {x: e.clientX, y: e.clientY}; }
+function _tlTooltipHoverMove(e) {
+  const tt = document.getElementById('tl-tooltip');
+  if (tt && tt.classList.contains('is-visible')) tlTooltipMove(e);
+}
+
 async function renderTimeline(preserveWindow=false) {
   // v3.5.0-alpha.172.290 — vis-timeline servita da /static/vendor: scaricata
   // solo al primo ingresso reale nella vista (prima: <script> CDN su ogni
@@ -5915,11 +5931,37 @@ async function renderTimeline(preserveWindow=false) {
       return;
     }
   }
-  const next = _tlRenderQueue.then(() => _doRenderTimeline(preserveWindow));
-  // Aggancia il prossimo turno: anche se _doRenderTimeline rigetta, la
-  // catena prosegue (catch swallowing per non incatenare errori).
-  _tlRenderQueue = next.catch(() => {});
-  return next;
+  // v3.5.0-alpha.172.291 — Coalescing: max 1 rebuild in corso + 1 in coda.
+  // Prima ogni chiamata si incatenava su _tlRenderQueue senza limite: durante
+  // pan/zoom veloci (e su Firefox, dove un rebuild dura secondi) la coda
+  // cresceva e ogni voce rifaceva fetch+destroy+ricrea DOM completo → picchi
+  // di memoria/CPU che si accumulavano fino a saturare il browser. Ora le
+  // richieste che arrivano durante un rebuild confluiscono in UNA sola
+  // (l'ultima vince) e vengono servite subito dopo, sul range corrente.
+  if (_tlRendering) {
+    const p = _tlPendingRerender || (_tlPendingRerender = { preserve: false, resolvers: [] });
+    if (preserveWindow) p.preserve = true;
+    return new Promise(res => p.resolvers.push(res));
+  }
+  _tlRendering = true;
+  return (async () => {
+    let preserve = preserveWindow;
+    let settleAfterNext = null; // resolver della coda, risolti DOPO il rebuild che li serve
+    try {
+      for (;;) {
+        try { await _doRenderTimeline(preserve); } catch (_) {}
+        if (settleAfterNext) { settleAfterNext(); settleAfterNext = null; }
+        const pend = _tlPendingRerender;
+        if (!pend) break;
+        _tlPendingRerender = null;
+        preserve = preserve || pend.preserve;
+        settleAfterNext = () => pend.resolvers.forEach(r => r());
+      }
+    } finally {
+      _tlRendering = false;
+      if (settleAfterNext) settleAfterNext();
+    }
+  })();
 }
 
 async function _doRenderTimeline(preserveWindow=false) {
@@ -5968,9 +6010,9 @@ async function _doRenderTimeline(preserveWindow=false) {
   // qualche riga sopra per lo stesso identico problema sul listener 'wheel'.
   if (!host._tlMousemoveBound) {
     host._tlMousemoveBound = true;
-    host.addEventListener('mousemove', e => {
-      window._tlLastMouse = {x: e.clientX, y: e.clientY};
-    });
+    // α.172.291: handler module-level (vedi _tlHostTrackMouse) per non
+    // trattenere lo scope di questa generazione (era l'anchor del leak).
+    host.addEventListener('mousemove', _tlHostTrackMouse);
   }
 
   // Cleanup listener Shift+drag precedente (versioni passate)
@@ -6011,6 +6053,22 @@ async function _doRenderTimeline(preserveWindow=false) {
   // resource_id, non per job_id) → la disabilitiamo qui per non rompere la
   // vista, restava altrimenti silenziosamente vuota (bug segnalato).
   const TL_HEATMAP_THRESHOLD = 250;
+  // v3.5.0-alpha.172.291 — Budget per il fetch di DETTAGLIO sulla finestra
+  // paddata (più alto del solo-visibile: il pad proporzionale deve poter
+  // caricare il buffer di pan senza cadere sul tier minimo 3gg). Oltre questo
+  // → aggregazione heatmap.
+  const TL_DETAIL_LOAD_BUDGET = 600;
+  // v3.5.0-alpha.172.291 — Padding di prefetch PROPORZIONALE alla vista.
+  // Prima: tier fissi 45/10/3 con soglia 250, e nel ramo heatmap pad fisso
+  // 3gg → su viste ampie il buffer era ~nullo: quasi ogni tacca di zoom-out
+  // oltre il bordo scatenava un rebuild completo (misurato: 3 rebuild per
+  // una sola "rotellata"; su Firefox ogni rebuild costa secondi e i picchi
+  // di memoria si accumulano fino a saturare il browser). Ora il buffer è
+  // max(45gg — floor storico ≈ vista settimana, ~75% della vista) con tetto
+  // 60gg: la maggior parte di pan/zoom resta dentro la finestra caricata.
+  const _spanDays = Math.max(1, Math.round((_tlBaseWin.end - _tlBaseWin.start) / 86400000));
+  const _padWide = Math.min(60, Math.max(45, Math.round(_spanDays * 0.75)));
+  const _padTiers = [_padWide, 10, 3];
   const _heatmapEligible = (window._tlGroupBy !== 'project');
   window._tlHeatmapMode = false;
   let bookings = [];
@@ -6025,7 +6083,7 @@ async function _doRenderTimeline(preserveWindow=false) {
   if (_userSetDate) {
     qs = buildQS();
   } else if (!_heatmapEligible || window._tlForceDetail) {
-    const pad = window._tlForceDetail ? 3 : 45;
+    const pad = window._tlForceDetail ? 3 : _padWide;
     _tlLoadedFrom = new Date(_tlBaseWin.start); _tlLoadedFrom.setDate(_tlLoadedFrom.getDate() - pad);
     _tlLoadedTo = new Date(_tlBaseWin.end); _tlLoadedTo.setDate(_tlLoadedTo.getDate() + pad);
     _tlLoadedPad = pad;
@@ -6042,9 +6100,9 @@ async function _doRenderTimeline(preserveWindow=false) {
     if (_estCount > TL_HEATMAP_THRESHOLD) {
       window._tlHeatmapMode = true;
       window._tlHeatmapBucketDays = 7;
-      _tlLoadedFrom = new Date(_tlBaseWin.start); _tlLoadedFrom.setDate(_tlLoadedFrom.getDate() - 3);
-      _tlLoadedTo = new Date(_tlBaseWin.end); _tlLoadedTo.setDate(_tlLoadedTo.getDate() + 3);
-      _tlLoadedPad = 3;
+      _tlLoadedFrom = new Date(_tlBaseWin.start); _tlLoadedFrom.setDate(_tlLoadedFrom.getDate() - _padWide);
+      _tlLoadedTo = new Date(_tlBaseWin.end); _tlLoadedTo.setDate(_tlLoadedTo.getDate() + _padWide);
+      _tlLoadedPad = _padWide;
       const hmQs = buildQS({
         from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString(),
         bucket_days: window._tlHeatmapBucketDays,
@@ -6063,14 +6121,18 @@ async function _doRenderTimeline(preserveWindow=false) {
     } else {
       // Sotto soglia sulla vista, ma il buffer di pan (padding) potrebbe
       // comunque essere denso: tier decrescenti finché il fetch resta leggero.
-      for (const pad of [45, 10, 3]) {
+      // α.172.291: tier proporzionali (_padWide/10/3) e budget più alto per il
+      // DETTAGLIO caricato (600 vs 250): il buffer di pan resta largo e la
+      // maggior parte di zoom-out non scatena rebuild. Oltre il budget la
+      // finestra visibile sarebbe comunque > soglia heatmap → aggregata.
+      for (const pad of _padTiers) {
         const f = new Date(_tlBaseWin.start); f.setDate(f.getDate() - pad);
         const t = new Date(_tlBaseWin.end); t.setDate(t.getDate() + pad);
-        if (pad === 3) { _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()}); break; }
+        if (pad === _padTiers[_padTiers.length - 1]) { _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()}); break; }
         try {
           const cQs2 = buildQS({from_date: f.toISOString(), to_date: t.toISOString()});
           const cRes2 = await api('GET', '/planning/api/bookings/count' + (cQs2 ? '?'+cQs2 : ''));
-          if (((cRes2 && cRes2.count) || 0) <= TL_HEATMAP_THRESHOLD) {
+          if (((cRes2 && cRes2.count) || 0) <= TL_DETAIL_LOAD_BUDGET) {
             _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()});
             break;
           }
@@ -6273,6 +6335,13 @@ async function _doRenderTimeline(preserveWindow=false) {
     stack: !_lightMode,
     showCurrentTime: true,
     zoomable: true,
+    // v3.5.0-alpha.172.291 — Tetto allo zoom-out (6 mesi). Prima il limite
+    // era quello di vis-timeline (10.000 anni!): uscendo con la rotella la
+    // finestra visibile arrivava a 2-3 ANNI → fetch di tutto lo storico +
+    // DOM/heatmap in crescita a ogni rebuild (su Firefox: saturazione
+    // memoria). 6 mesi coprono l'uso reale; il fetch resta limitato per
+    // costruzione (vista ≤180gg + padding ≤60gg per lato).
+    zoomMax: 180 * 86400000,
     // v3.5.0-alpha.162 — Fix conflitto zoom+scroll su wheel rotella.
     // Pre-α.162: wheel default = zoom, ma horizontalScroll:true reagiva pure
     // → simultaneo zoom + scroll. Ora zoom richiede Ctrl, wheel solo = scroll naturale.
@@ -6597,11 +6666,10 @@ async function _doRenderTimeline(preserveWindow=false) {
   const _tlHostEl = document.getElementById('tl-host');
   if (_tlHostEl && !_tlHostEl._tlTooltipHoverBound) {
     _tlHostEl._tlTooltipHoverBound = true;
-    _tlHostEl.addEventListener('mousemove', (e) => {
-      const tt = document.getElementById('tl-tooltip');
-      if (tt && tt.classList.contains('is-visible')) tlTooltipMove(e);
-    });
-    _tlHostEl.addEventListener('mouseleave', () => tlTooltipHide());
+    // α.172.291: handler module-level (vedi _tlTooltipHoverMove) per non
+    // trattenere lo scope di questa generazione.
+    _tlHostEl.addEventListener('mousemove', _tlTooltipHoverMove);
+    _tlHostEl.addEventListener('mouseleave', tlTooltipHide);
   }
 
   // v3.5.0-alpha.170 — Single click su label risorsa apre popover dettaglio.
