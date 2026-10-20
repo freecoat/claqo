@@ -9,6 +9,10 @@ barra per cella con gradient progetti, densità valutata anche con filtro data
 manuale, heatmap aggregata in "Per progetto", refresh in-place incrementale
 senza destroy/ricrea di vis-timeline.
 
+α.172.293: la densità viene valutata anche sul CARICO reale (vista+pad), non
+solo sui visibili: una vista mese da 248 assegnazioni visibili caricava 373
+booking con pad 10 e su Firefox il working set arrivava a ~4,6 GB prima del GC.
+
 Il file JS è statico: si verifica per stringhe chiave, stesso approccio
 di test_web_assets_local.py. Il backend heatmap è verificato per la griglia
 bucket stabile.
@@ -136,6 +140,22 @@ def test_budget_dettaglio_proporzionale():
     txt = _js_text()
     assert "const budget = Math.min(TL_DETAIL_LOAD_BUDGET, Math.max(250, Math.round(spanDays * 15)));" in txt
     assert "<= budget" in txt
+
+
+def test_densita_valutata_sul_carico_reale():
+    txt = _js_text()
+    # Fast-path sulla finestra visibile invariato.
+    assert "if (_visWin && _estCount > TL_HEATMAP_THRESHOLD)" in txt
+    # Il picker espone il count anche per l'ultimo tier (prima usciva senza).
+    assert "const isLast = i === tiers.length - 1;" in txt
+    assert "return { start: w.start, end: w.end, pad, count };" in txt
+    assert "if (i === tiers.length - 1) return { start: w.start, end: w.end, pad };" not in txt
+    # Il render aggrega se il carico reale (vista+pad) supera la soglia.
+    assert "picked.count != null && picked.count > TL_HEATMAP_THRESHOLD" in txt
+    assert "_heatmapLoaded = await loadHeatmapView(picked.count);" in txt
+    assert "const loadHeatmapView = async (densityCount) =>" in txt
+    # Il dettaglio resta disponibile sotto soglia (14gg: 91 item).
+    assert "if (!_heatmapLoaded) {" in txt
 
 
 def test_zoom_arma_refresh_per_granularita_e_modo():

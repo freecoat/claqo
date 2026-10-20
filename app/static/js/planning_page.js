@@ -6002,13 +6002,24 @@ async function tlPickDetailWindow(baseWin, bounds, padTiers) {
       bounds
     );
     if (!w) return null;
-    if (i === tiers.length - 1) return { start: w.start, end: w.end, pad };
+    const isLast = i === tiers.length - 1;
+    let count = null;
     try {
       const qs = buildQS({ from_date: w.start.toISOString(), to_date: w.end.toISOString() });
       const c = await api('GET', '/planning/api/bookings/count' + (qs ? '?' + qs : ''));
-      if (((c && c.count) || 0) <= budget) return { start: w.start, end: w.end, pad };
+      count = (c && c.count) || 0;
     } catch (_) {
-      return { start: w.start, end: w.end, pad };
+      // Conteggio non disponibile: usa questo tier ma senza count affidabile.
+      // Il chiamante resterà in dettaglio (comportamento storico).
+      return { start: w.start, end: w.end, pad, count: null };
+    }
+    // v3.5.0-alpha.172.293 — Anche l'ultimo tier espone il count: serve al
+    // render per decidere heatmap sul carico REALE (vista+pad), non sui soli
+    // item visibili. Prima l'ultimo tier usciva senza conteggio e una vista
+    // mese da 248 visibili caricava 373 booking in dettaglio (Firefox:
+    // working set fino a ~4,6 GB prima del GC).
+    if (isLast || count <= budget) {
+      return { start: w.start, end: w.end, pad, count };
     }
   }
   return null;
@@ -6385,6 +6396,50 @@ async function _doRenderTimeline(preserveWindow=false) {
 
   const _visWin = _tlClampWindow(_tlBaseWin.start, _tlBaseWin.end, _dateBounds);
 
+  // v3.5.0-alpha.172.293 — Helper unico per la vista aggregata. Prima il
+  // blocco heatmap esisteva solo nel ramo "visibile denso"; ora serve anche
+  // quando è denso il CARICO con padding (mese: 248 visibili → 373 booking
+  // caricati). Tenerlo in un solo punto evita divergenze tra i due trigger.
+  const loadHeatmapView = async (densityCount) => {
+    const w = _tlClampWindow(
+      new Date(new Date(_tlBaseWin.start).getTime() - _padWide * 86400000),
+      new Date(new Date(_tlBaseWin.end).getTime() + _padWide * 86400000),
+      _dateBounds
+    );
+    if (!w) return false;
+    // v3.5.0-alpha.172.292 — Heatmap anche in vista "Per progetto", dove
+    // prima era disabilitata per design: una vista multi-mese Per progetto
+    // caricava 1.519 item di dettaglio (1.119 nel DOM, render 2 s). Ora le
+    // righe aggregate per progetto diventano una riga per progetto e una
+    // barra per bucket; il drill-down su una cella riporta al dettaglio job.
+    window._tlHeatmapMode = true;
+    window._tlHeatmapBucketDays = _bucketDays;
+    _tlLoadedFrom = w.start; _tlLoadedTo = w.end; _tlLoadedPad = _padWide;
+    const hmQs = buildQS({
+      from_date: w.start.toISOString(), to_date: w.end.toISOString(),
+      bucket_days: _bucketDays,
+    });
+    let hmRows = [];
+    try { hmRows = await api('GET', '/planning/api/bookings/heatmap?' + hmQs); } catch (_) {}
+    window._tlHeatmapRows = hmRows;
+    window._tlBookings = [];
+    if (window._tlGroupBy === 'project') {
+      const built = tlBuildProjectHeatmap(hmRows, _bucketDays);
+      items = built.items;
+      window._tlHeatmapGroups = built.groups;
+    } else {
+      items = tlBuildHeatmapItems(hmRows, _bucketDays);
+    }
+    if (!window._tlHeatmapToastShown) {
+      window._tlHeatmapToastShown = true;
+      if (typeof toast === 'function') {
+        const _modeLbl = window._tlGroupBy === 'project' ? 'per progetto ' : '';
+        toast(`📊 Periodo denso (${densityCount || 0} lavorazioni): vista aggregata ${_modeLbl}a ${_bucketDays} giorni. Clicca una cella per il dettaglio.`, 'info', 7000);
+      }
+    }
+    return true;
+  };
+
   if (window._tlForceDetail) {
     window._tlForceDetail = false; // one-shot: consumato, torna auto-detect al prossimo render
     const w = _tlClampWindow(
@@ -6397,7 +6452,8 @@ async function _doRenderTimeline(preserveWindow=false) {
       qs = buildQS({from_date: w.start.toISOString(), to_date: w.end.toISOString()});
     }
   } else {
-    // Densità valutata sulla finestra VISIBILE (decisione dettaglio vs heatmap).
+    // Densità valutata sulla finestra VISIBILE per il fast-path: una settimana
+    // densa deve comunque aggregare subito, senza prima scegliere il padding.
     let _estCount = 0;
     if (_visWin) {
       try {
@@ -6407,55 +6463,31 @@ async function _doRenderTimeline(preserveWindow=false) {
       } catch (_) {}
     }
 
+    let _heatmapLoaded = false;
     if (_visWin && _estCount > TL_HEATMAP_THRESHOLD) {
-      // v3.5.0-alpha.172.292 — Heatmap anche in vista "Per progetto", dove
-      // prima era disabilitata per design: una vista multi-mese Per progetto
-      // caricava 1.519 item di dettaglio (1.119 nel DOM, render 2 s). Ora le
-      // righe aggregate per progetto diventano una riga per progetto e una
-      // barra per bucket; il drill-down su una cella riporta al dettaglio job.
-      window._tlHeatmapMode = true;
-      window._tlHeatmapBucketDays = _bucketDays;
-      const w = _tlClampWindow(
-        new Date(new Date(_tlBaseWin.start).getTime() - _padWide * 86400000),
-        new Date(new Date(_tlBaseWin.end).getTime() + _padWide * 86400000),
-        _dateBounds
-      );
-      if (w) {
-        _tlLoadedFrom = w.start; _tlLoadedTo = w.end; _tlLoadedPad = _padWide;
-        const hmQs = buildQS({
-          from_date: w.start.toISOString(), to_date: w.end.toISOString(),
-          bucket_days: _bucketDays,
-        });
-        let hmRows = [];
-        try { hmRows = await api('GET', '/planning/api/bookings/heatmap?' + hmQs); } catch (_) {}
-        window._tlHeatmapRows = hmRows;
-        window._tlBookings = [];
-        if (window._tlGroupBy === 'project') {
-          const built = tlBuildProjectHeatmap(hmRows, _bucketDays);
-          items = built.items;
-          window._tlHeatmapGroups = built.groups;
-        } else {
-          items = tlBuildHeatmapItems(hmRows, _bucketDays);
-        }
-        if (!window._tlHeatmapToastShown) {
-          window._tlHeatmapToastShown = true;
-          if (typeof toast === 'function') {
-            const _modeLbl = window._tlGroupBy === 'project' ? 'per progetto ' : '';
-            toast(`📊 Periodo denso (${_estCount} lavorazioni): vista aggregata ${_modeLbl}a ${_bucketDays} giorni. Clicca una cella per il dettaglio.`, 'info', 7000);
-          }
-        }
-      }
-    } else {
+      _heatmapLoaded = await loadHeatmapView(_estCount);
+    }
+    if (!_heatmapLoaded) {
       // Sotto soglia sulla vista, ma il buffer di pan (padding) potrebbe
       // comunque essere denso: tier decrescenti finché il fetch resta leggero.
       // α.172.291: tier proporzionali (_padWide/10/3) e budget più alto per il
       // DETTAGLIO caricato (600 vs 250): il buffer di pan resta largo e la
-      // maggior parte di zoom-out non scatena rebuild. Oltre il budget la
-      // finestra visibile sarebbe comunque > soglia heatmap → aggregata.
+      // maggior parte di zoom-out non scatena rebuild.
       const picked = await tlPickDetailWindow(_tlBaseWin, _dateBounds, _padTiers);
       if (picked) {
-        _tlLoadedFrom = picked.start; _tlLoadedTo = picked.end; _tlLoadedPad = picked.pad;
-        qs = buildQS({from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString()});
+        // v3.5.0-alpha.172.293 — La soglia va valutata anche sul CARICO
+        // REALE, non solo sui visibili: marzo 2026 ha 248 assegnazioni
+        // visibili ma il pad 10 ne carica 373; su Firefox il dettaglio
+        // portava il working set a ~4,6 GB prima del GC, con UI lenta.
+        // Se il carico supera la soglia si aggrega subito; il drill-down
+        // su una cella resta disponibile per il dettaglio puntuale.
+        if (picked.count != null && picked.count > TL_HEATMAP_THRESHOLD) {
+          _heatmapLoaded = await loadHeatmapView(picked.count);
+        }
+        if (!_heatmapLoaded) {
+          _tlLoadedFrom = picked.start; _tlLoadedTo = picked.end; _tlLoadedPad = picked.pad;
+          qs = buildQS({from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString()});
+        }
       }
     }
   }

@@ -1,5 +1,16 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.293 — Timeline: densità sul carico reale (fix picco memoria Firefox) (20 ott 2026)
+
+Dopo α.172.292 la vista a due mesi era stabile in heatmap, ma una vista **mese** restava in dettaglio: marzo 2026 ha 248 assegnazioni visibili (sotto la soglia 250) ma il pad 10 ne caricava 373 booking. Su Firefox 157 headed/visibile il working set del tree browser passava da ~1,0 GB a **4,66 GB** dopo ~6 s (poi GC a ~1,4 GB): memoria quasi piena, UI lenta. La soglia era valutata solo sulla finestra visibile, non sul carico reale.
+
+- **`tlPickDetailWindow` espone il `count` anche per l'ultimo tier** (prima l'ultimo tier usciva senza conteggio), così il render conosce il carico effettivo vista+pad.
+- **Decisione heatmap anche sul carico reale**: se `picked.count > TL_HEATMAP_THRESHOLD` si aggrega subito, senza caricare il dettaglio. Il fast-path sulla finestra visibile resta (una settimana densa aggrega subito); una vista 14gg sotto soglia resta dettaglio.
+- **Helper unico `loadHeatmapView`** per il ramo visibile-denso e il nuovo ramo carico-denso: niente duplicazione del builder (resource e "Per progetto"), toast e riferimenti `_tlHeatmap*` coerenti.
+- **Misure Firefox 157** (copia DB, tab visibile, Playwright headed; working set del tree Playwright: baseline ~1,0 GB): marzo 166 item/89 DOM, **1,35 GB stabile**, render 396 ms (prima 373 item/334 DOM, **4,66 GB di picco**, render 1.175 ms); febbraio 131/46, **1,25 GB**, 293 ms (prima 267/211, 2,50 GB di picco, 618 ms); Feb+Mar 120/87, **1,25 GB**; vista 14gg 91/56, **1,34 GB**, dettaglio preservato.
+- **Test**: 1 nuovo test statico α.172.293 (picker con count sull'ultimo tier, soglia sul carico reale, helper unico); suite completa **1538 passed**.
+- Commit locale su main, **non pushato**. DB reale non toccato (suite isolata su copia temporanea).
+
 ## v3.5.0-alpha.172.292 — Timeline: heatmap adattiva multi-mese + refresh in-place incrementale (20 ott 2026)
 
 Dopo α.172.291 restavano picchi e freeze su Firefox nella vista a più mesi, durante zoom e pan. Riprodotto su copia DB (il DB reale non viene usato in scrittura dai test dopo il fix di isolamento) misurando rebuild, item, nodi DOM e tempi. Cause isolate: (a) rebuild completo di vis-timeline a ogni ~schermata di pan; (b) con filtro data manuale il controllo densità veniva saltato → dettaglio sull'intero periodo (2.357 item, 1.119 nodi DOM, ~4,2 s); (c) heatmap disattivata in "Per progetto"; (d) una cella = un item per progetto, con troppi item/DOM.

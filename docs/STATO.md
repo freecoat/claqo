@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.292** — 20 ottobre 2026 — Timeline: heatmap adattiva multi-mese + refresh in-place incrementale (e isolamento test dal DB reale)
+**v3.5.0-alpha.172.293** — 20 ottobre 2026 — Timeline: densità sul carico reale (fix picco memoria Firefox)
+
+### α.172.293 ✅ (20 ott, main NON pushato — iterazione diretta con Matteo)
+
+Dopo α.172.292 la vista a due mesi era stabile in heatmap, ma la vista **mese** restava in dettaglio: marzo 2026 = 248 assegnazioni visibili (sotto soglia 250) ma 373 booking caricati con pad 10. Su Firefox 157 headed/visibile il working set passava da ~1,0 GB a **4,66 GB** dopo ~6 s, poi scendeva a ~1,4 GB: memoria quasi piena e UI lenta. **Fix**: `tlPickDetailWindow` restituisce il `count` anche per l'ultimo tier; il render valuta la soglia anche sul carico reale (`picked.count > 250`) e usa un helper unico `loadHeatmapView` per aggregare subito. Fast-path sulla finestra visibile invariato; 14gg sotto soglia resta dettaglio; drill-down su cella invariato.
+
+**Misure Firefox 157** (copia DB, tab visibile): marzo 166 item/89 DOM, **1,35 GB stabile**, render 396 ms (prima 373/334, **4,66 GB di picco**, 1.175 ms); febbraio 131/46, **1,25 GB**, 293 ms (prima 267/211, 2,50 GB, 618 ms); Feb+Mar 120/87, **1,25 GB**; 14gg 91/56, **1,34 GB** (dettaglio preservato). Baseline Playwright ~1,0 GB.
+
+**Prossimo step**: validazione di Matteo su Firefox con DB reale e tab visibile, in particolare vista mese e drill-down da cella; se stabile, chiudere α.172.293. Follow-up non approvati invariati: backfill created_at, SortableJS CDN, gzip, micro-fix 500 openapi.
 
 ### α.172.292 ✅ (20 ott, main NON pushato — iterazione diretta con Matteo)
 
