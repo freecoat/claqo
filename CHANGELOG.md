@@ -1,5 +1,25 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.292 — Timeline: heatmap adattiva multi-mese + refresh in-place incrementale (20 ott 2026)
+
+Dopo α.172.291 restavano picchi e freeze su Firefox nella vista a più mesi, durante zoom e pan. Riprodotto su copia DB (il DB reale non viene usato in scrittura dai test dopo il fix di isolamento) misurando rebuild, item, nodi DOM e tempi. Cause isolate: (a) rebuild completo di vis-timeline a ogni ~schermata di pan; (b) con filtro data manuale il controllo densità veniva saltato → dettaglio sull'intero periodo (2.357 item, 1.119 nodi DOM, ~4,2 s); (c) heatmap disattivata in "Per progetto"; (d) una cella = un item per progetto, con troppi item/DOM.
+
+- **Bucket adattivi 7/14/28gg** in base allo span visibile, con griglia stabile ancorata al lunedì `2020-01-06` lato backend (prima `origin = from_date`: ogni pan spostava i confini e cambiava tutti gli id). Id celle stabili → aggiornamento incrementale possibile.
+- **Una sola barra per cella**, con gradienti CSS multi-progetto e tooltip con il dettaglio; niente più item sovrapposti per progetto.
+- **Densità sempre valutata**: il filtro data manuale ora è un limite esterno (clamp), non un bypass della soglia heatmap.
+- **Heatmap aggregata anche in "Per progetto"**, con group id stabili per label (`ph-<label>`); background/timbrature nascosti in heatmap e visibili nel drill-down.
+- **Refresh in-place incrementale** su `rangechanged`: `tlRefreshInPlace()` aggiorna solo le celle entrate/uscite (`remove`/`add`/`update`), senza `destroy()`/ricreazione di vis. Fallback al render completo solo per i casi non coperti (dettaglio "Per progetto", cambio granularità, zoom-out denso).
+- **Budget dettaglio proporzionale** alla vista (15 item/giorno, min 250, max 600): una vista da 14gg usa pad 10 (~91 item) invece di 567.
+- **Zoom**: se cambia il bucket o si torna da dettaglio a vista densa, il refresh viene armato anche dentro il buffer; guardia anti-loop ai bordi del filtro manuale; guardia su `redraw()` dopo destroy.
+- **Test isolation**: la suite pytest ora lavora su una copia temporanea del DB (backup API SQLite) creata prima di importare l'app. Durante la verifica è emerso che alcuni test API (KDM/cinema/progetti) scrivevano su `mediaflow.db` via `TestClient(app)`/`SessionLocal()`: DB reale ripristinato byte-per-byte dal baseline read-only e verificato (SHA256, `integrity_check`, conteggi). Nessun dato reale perduto.
+- **Test**: 10 nuovi test statici α.172.292 + griglia backend; suite completa **1537 passed**.
+
+Misure Chromium (copia smoke): trimestre 174 item/125 DOM/1.118 nodi, render 396–441 ms (prima 517/364, 650–823 ms); 2–3 pan: 0 rebuild, refresh 156–443 ms; filtro 1 anno 174/125, 371–459 ms (prima 2.357/1.119, ~4,2 s); progetto trimestre 88/60, 292–345 ms; dettaglio 14gg 91 item, pan 190–321 ms.
+
+Misure Firefox 157 con tab **visibile** (Playwright headed): trimestre 174/125/1.118, render iniziale 1.179 ms; 2 pan da 55gg: 1 solo rebuild (quello iniziale), refresh 214/156 ms, rAF max gap 56 ms; filtro 1 anno 174/125, 364 ms; progetto 88/60, 292 ms; dettaglio 14gg 91→132 item, refresh 190 ms; 0 errori applicativi (solo font esterni non raggiungibili nell'ambiente di test).
+
+Commit locale su main, **non pushato**. DB reale non committato (`.gitignore`).
+
 ## v3.5.0-alpha.172.291 — Timeline: fix "memoria saturata" su Firefox (coalescing rebuild + padding proporzionale + tetto zoom 6 mesi) (18 ott 2026)
 
 Matteo (dal performance monitor): "in Chromium (Open Code) la memoria resta stabile al 40%; in Firefox sale subito al 45/50% e ad ogni zoomata fuori ci sono picchi, finché si satura completamente; dopo la chiusura forzata ci vuole molto tempo per ripristinare" (su macchine deboli: blocco quasi totale). Diagnosi con strumenti reali su copia DB (DB reale MAI toccato): heap snapshot Chromium con confronto per classi (prima/dopo 30 + 30 rebuild), rotellate simulate in pagina, lettura del vendor vis 7.7.3.

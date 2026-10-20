@@ -1012,7 +1012,13 @@ async def bookings_heatmap(
             job_label[jid] = pcode or ptitle or f"Job {jid}"
 
     bucket_span = timedelta(days=max(1, bucket_days))
-    origin = from_date
+    # v3.5.0-alpha.172.292 — Griglia bucket STABILE e allineata al lunedì.
+    # Prima origin = from_date: ogni pan spostava i confini dei bucket, quindi
+    # tutti gli id heatmap cambiavano e il refresh in-place doveva ricreare
+    # l'intero DataSet (~200-700 item). Con un'origine fissa (lunedì
+    # 2020-01-06) i bucket sovrapposti mantengono lo stesso id: il pan può
+    # aggiungere/rimuovere solo le celle entrate/uscite.
+    origin = datetime(2020, 1, 6)  # Monday
     buckets: dict[tuple, dict] = {}
     for resource_id_val, start_dt, end_dt, job_id_val in rows:
         s = max(start_dt, from_date)
@@ -1025,10 +1031,9 @@ async def bookings_heatmap(
         # bucket riceve solo le ore che gli competono, evita di gonfiare la
         # heatmap sommando l'intera durata nel bucket iniziale.
         cursor = s
-        idx0 = int((s - origin) / bucket_span)
+        # Floor division (gestisce anche date pre-2020) e bucket_start <= s.
+        idx0 = (s - origin) // bucket_span
         bucket_start = origin + idx0 * bucket_span
-        if bucket_start > s:
-            bucket_start -= bucket_span
         while cursor < e:
             bucket_end = bucket_start + bucket_span
             slice_end = min(bucket_end, e)

@@ -3914,11 +3914,12 @@ function tlSetResourceLabelStyle(preset) {
 // visiva, non un vincolo contrattuale (CCNL/overtime restano calcolati altrove).
 function tlBuildHeatmapItems(rows, bucketDays) {
   const capacityHours = bucketDays * 8;
-  // v3.5.0-alpha.172.280 — Richiesto da Matteo: progetti SEPARATI nella cella
-  // risorsa, non accorpati in un unico blocco con testo di breakdown. Ogni
-  // progetto che contribuisce ore nella settimana diventa un segmento
-  // affiancato (larghezza proporzionale alle ore), colore stabile per
-  // progetto (stesso _tlHashColor usato nei tint della vista "Per progetto").
+  // v3.5.0-alpha.172.292 — UNA barra vis per cella risorsa×bucket. Prima ogni
+  // progetto nella cella diventava un item separato (α.172.280): su una vista
+  // Trimestre erano 517 item invece di 279, cioè ~2x DOM e rebuild. I progetti
+  // restano distinguibili come segmenti affiancati, ma dentro un unico item
+  // reso con `linear-gradient` (colore stabile da _tlHashColor, larghezza
+  // proporzionale alle ore). Il dettaglio progetto/ore resta nel tooltip.
   const cells = new Map();
   for (const r of (rows || [])) {
     const key = r.resource_id + '|' + r.bucket_start;
@@ -3936,30 +3937,36 @@ function tlBuildHeatmapItems(rows, bucketDays) {
   const MIN_SEG_FRACTION = 0.06; // segmento minimo leggibile anche se poche ore
   for (const c of cells.values()) {
     c.byProject.sort((a, b) => b.hours - a.hours);
-    const bucketStartMs = new Date(c.bucket_start + 'T00:00:00').getTime();
-    let cursorMs = bucketStartMs;
     const n = c.byProject.length;
-    c.byProject.forEach((proj, idx) => {
-      const isLast = idx === n - 1;
-      const rawFraction = c.hours > 0 ? (proj.hours / c.hours) : (1 / n);
-      const fraction = Math.max(rawFraction, MIN_SEG_FRACTION);
-      const segMs = isLast ? (bucketStartMs + bucketSpanMs - cursorMs) : Math.round(fraction * bucketSpanMs);
-      const segStart = new Date(cursorMs);
-      const segEnd = new Date(Math.min(cursorMs + segMs, bucketStartMs + bucketSpanMs));
-      const projPct = Math.max(0, Math.min(1, proj.hours / capacityHours));
+    // Normalizza i pesi (min 6% ciascuno) a 100%: evita overflow del gradiente
+    // quando ci sono molti progetti con poche ore.
+    const weights = c.byProject.map(p => Math.max(c.hours > 0 ? p.hours / c.hours : 1 / n, MIN_SEG_FRACTION));
+    const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
+    let acc = 0;
+    const stops = c.byProject.map((proj, i) => {
+      const from = (acc / totalWeight) * 100;
+      acc += weights[i];
+      const to = (acc / totalWeight) * 100;
       const bg = (typeof _tlHashColor === 'function') ? _tlHashColor(proj.label) : '#6272f5';
-      items.push({
-        id: 'hm-' + c.resource_id + '-' + c.bucket_start + '-' + idx,
-        group: c.resource_id,
-        start: segStart.toISOString(), end: segEnd.toISOString(),
-        type: 'range',
-        className: 'tl-heat-cell',
-        content: `<div style="line-height:1.1;"><b>${Math.round(proj.hours)}h</b><div style="font-size:8.5px; opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(proj.label)}</div></div>`,
-        title: `${escapeHtml(proj.label)}: ${Math.round(proj.hours)}h (${Math.round(projPct*100)}% capacità settimana)\nSettimana del ${c.bucket_start} · totale risorsa ${Math.round(c.hours)}h\nClicca per il dettaglio`,
-        style: `background:${bg}; opacity:0.88; border:1px solid rgba(255,255,255,0.25); color:#fff; font-weight:700; text-align:center; border-radius:3px;`,
-        _heat: { resource_id: c.resource_id, bucket_start: c.bucket_start, bucket_days: bucketDays },
-      });
-      cursorMs += segMs;
+      return `${bg} ${from.toFixed(2)}% ${to.toFixed(2)}%`;
+    });
+    const bucketStartMs = new Date(c.bucket_start + 'T00:00:00').getTime();
+    const breakdown = c.byProject.map(p => `${escapeHtml(p.label)}: ${Math.round(p.hours)}h`).join('\n');
+    const projPct = Math.max(0, Math.min(1, c.hours / capacityHours));
+    const singleLabel = n === 1
+      ? `<div style="font-size:8.5px; opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.byProject[0].label)}</div>`
+      : '';
+    items.push({
+      id: 'hm-' + c.resource_id + '-' + c.bucket_start,
+      group: c.resource_id,
+      start: new Date(bucketStartMs).toISOString(),
+      end: new Date(bucketStartMs + bucketSpanMs).toISOString(),
+      type: 'range',
+      className: 'tl-heat-cell',
+      content: `<div style="line-height:1.1;"><b>${Math.round(c.hours)}h</b>${singleLabel}</div>`,
+      title: `${breakdown}\nTotale risorsa ${Math.round(c.hours)}h (${Math.round(projPct * 100)}% capacità ${bucketDays}gg)\nPeriodo dal ${c.bucket_start} (${bucketDays}gg)\nClicca per il dettaglio`,
+      style: `background:linear-gradient(90deg, ${stops.join(', ')}); opacity:0.88; border:1px solid rgba(255,255,255,0.25); color:#fff; font-weight:700; text-align:center; border-radius:3px;`,
+      _heat: { resource_id: c.resource_id, bucket_start: c.bucket_start, bucket_days: bucketDays },
     });
   }
   return items;
@@ -5915,6 +5922,314 @@ function _tlTooltipHoverMove(e) {
   if (tt && tt.classList.contains('is-visible')) tlTooltipMove(e);
 }
 
+// v3.5.0-alpha.172.292 — Timeline multi-mese: aggregazione adattiva e refresh
+// in-place. Misure su copia DB reale (Chromium, vista Trimestre lug-ott 2026):
+// heatmap settimanale = 364 item visibili, rebuild 650-823 ms; "Per progetto"
+// = 1.119 item nel DOM, rebuild 1,9-2,4 s; filtro data manuale = 2.357 item
+// caricati, 1.119 nel DOM, render 4,2 s. Su Firefox debole questi numeri
+// diventano blocchi di secondi + churn DOM ad ogni pan/zoom (memoria saturata).
+// Contromisure: bucket più larghi sulle viste ampie (meno celle), una sola
+// barra per cella (progetti resi come gradiente CSS, non item separati),
+// densità valutata anche con filtro data manuale, aggregazione "Per progetto",
+// e aggiornamento del DataSet senza destroy/ricrea di vis-timeline.
+const TL_HEATMAP_THRESHOLD = 250;
+const TL_DETAIL_LOAD_BUDGET = 600;
+
+// Larghezza bucket heatmap: 7gg fino a 45gg di vista, 14gg fino a 120gg,
+// 28gg (4 settimane) oltre. Tiene il numero di celle visibili ~<=8-9 per
+// risorsa: con 28 risorse attive significa ~200-250 celle invece delle 364
+// settimanali. 28 (e non 30) perché la griglia backend è ancorata al lunedì
+// 2020-01-06: 7/14/28 sono multipli esatti di settimana, quindi i bucket
+// restano stabili su qualunque finestra (id stabili → refresh incrementale).
+function tlHeatmapBucketDays(spanDays) {
+  const d = Math.max(1, Math.round(Number(spanDays) || 1));
+  if (d <= 45) return 7;
+  if (d <= 120) return 14;
+  return 28;
+}
+
+// Pad di prefetch proporzionale (~75% della vista, floor 45gg = vista
+// settimana, tetto 60gg). Estratto per riusarlo nel refresh in-place.
+function tlTimelinePadDays(_spanDays) {
+  return Math.min(60, Math.max(45, Math.round(_spanDays * 0.75)));
+}
+
+// Limiti data impostati a mano nella sidebar (input date `f-from`/`f-to`).
+// Devono valere come limite ESTERNO della finestra fetch, non come unica
+// finestra: prima il ramo `_userSetDate` caricava tutto il periodo in
+// dettaglio saltando del tutto il controllo densità/heatmap.
+function _tlDateBoundsFromFilters() {
+  const fp = getFilterParams();
+  const parse = (v, endOfDay) => {
+    if (!v) return null;
+    const s = String(v);
+    const iso = s.length === 10 ? s + (endOfDay ? 'T23:59:59' : 'T00:00:00') : s;
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? null : d;
+  };
+  return { from: parse(fp.from_date, false), to: parse(fp.to_date, true) };
+}
+
+// Intersezione [start,end] ∩ filtri data. Ritorna null se non c'è overlap
+// (in quel caso il chiamante evita il fetch e mostra la vista vuota).
+function _tlClampWindow(start, end, bounds) {
+  const b = bounds || _tlDateBoundsFromFilters();
+  let s = new Date(start), e = new Date(end);
+  if (b.from && s.getTime() < b.from.getTime()) s = new Date(b.from);
+  if (b.to && e.getTime() > b.to.getTime()) e = new Date(b.to);
+  if (!(e.getTime() > s.getTime())) return null;
+  return { start: s, end: e };
+}
+
+// Sceglie il pad di dettaglio con la stessa logica a tier decrescenti del
+// render iniziale (pad proporzionale -> 10gg -> 3gg), fermandosi al primo che
+// resta sotto il budget. Usato sia dal render sia dal refresh in-place, così il
+// pan non ricarica mai una finestra più densa del previsto.
+// v3.5.0-alpha.172.292 — Budget PROPORZIONALE alla vista (15 item/giorno,
+// minimo 250, tetto 600): una vista da 2 settimane non deve caricare 100gg di
+// dati (567 item misurati) solo perché sotto il vecchio tetto fisso 600. Così
+// resta in dettaglio leggero (pad 10 → ~91 item) e su Firefox non rianima
+// centinaia di item per un pan di pochi giorni.
+async function tlPickDetailWindow(baseWin, bounds, padTiers) {
+  const tiers = (padTiers && padTiers.length) ? padTiers : [10, 3];
+  const spanDays = Math.max(1, Math.round((new Date(baseWin.end) - new Date(baseWin.start)) / 86400000));
+  const budget = Math.min(TL_DETAIL_LOAD_BUDGET, Math.max(250, Math.round(spanDays * 15)));
+  for (let i = 0; i < tiers.length; i++) {
+    const pad = tiers[i];
+    const w = _tlClampWindow(
+      new Date(new Date(baseWin.start).getTime() - pad * 86400000),
+      new Date(new Date(baseWin.end).getTime() + pad * 86400000),
+      bounds
+    );
+    if (!w) return null;
+    if (i === tiers.length - 1) return { start: w.start, end: w.end, pad };
+    try {
+      const qs = buildQS({ from_date: w.start.toISOString(), to_date: w.end.toISOString() });
+      const c = await api('GET', '/planning/api/bookings/count' + (qs ? '?' + qs : ''));
+      if (((c && c.count) || 0) <= budget) return { start: w.start, end: w.end, pad };
+    } catch (_) {
+      return { start: w.start, end: w.end, pad };
+    }
+  }
+  return null;
+}
+
+// v3.5.0-alpha.172.292 — Heatmap "Per progetto": una riga per progetto (le
+// righe API sono già aggregate per progetto × bucket, senza job_id) e una
+// barra per bucket. Prima la vista "Per progetto" non era eleggibile alla
+// heatmap e caricava 1.519 item di dettaglio su 210gg (1.119 nel DOM).
+// Il drill-down su una cella forza il dettaglio sul singolo bucket, dove
+// tornano le righe job della vista Per progetto.
+function tlBuildProjectHeatmap(rows, bucketDays) {
+  const bucketSpanMs = bucketDays * 86400000;
+  const cells = new Map();
+  for (const r of (rows || [])) {
+    const label = r.project_label || 'Interno';
+    const key = label + '|' + r.bucket_start;
+    let c = cells.get(key);
+    if (!c) { c = { label, bucket_start: r.bucket_start, hours: 0, count: 0 }; cells.set(key, c); }
+    c.hours += r.hours || 0;
+    c.count += r.count || 0;
+  }
+  const labels = Array.from(new Set(Array.from(cells.values()).map(c => c.label)))
+    .sort((a, b) => a.localeCompare(b, 'it', { sensitivity: 'base' }));
+  // v3.5.0-alpha.172.292 — Group id STABILE per etichetta progetto (non più
+  // indice progressivo): così su pan il set di group resta invariato e gli
+  // item sovrapposti mantengono lo stesso id → aggiornamento incrementale.
+  const groupIdOf = (label) => 'ph-' + encodeURIComponent(label);
+  const groups = labels.map((label, i) => ({
+    id: groupIdOf(label),
+    order: i,
+    content: `<b>${escapeHtml(label)}</b>`,
+    className: 'tl-heat-project',
+  }));
+  const items = [];
+  for (const c of cells.values()) {
+    const startMs = new Date(c.bucket_start + 'T00:00:00').getTime();
+    items.push({
+      id: 'hm-' + groupIdOf(c.label) + '-' + c.bucket_start,
+      group: groupIdOf(c.label),
+      start: new Date(startMs).toISOString(),
+      end: new Date(startMs + bucketSpanMs).toISOString(),
+      type: 'range',
+      className: 'tl-heat-cell',
+      content: `<div style="line-height:1.1;text-align:center;"><b>${Math.round(c.hours)}h</b></div>`,
+      title: `${escapeHtml(c.label)}: ${Math.round(c.hours)}h (${c.count} lavorazioni)\nPeriodo dal ${c.bucket_start} (${bucketDays}gg)\nClicca per il dettaglio`,
+      style: `background:${_tlHashColor(c.label)}; opacity:0.88; border:1px solid rgba(255,255,255,0.25); color:#fff; font-weight:700; border-radius:3px;`,
+      _heat: { project_label: c.label, bucket_start: c.bucket_start, bucket_days: bucketDays },
+    });
+  }
+  return { items, groups };
+}
+
+// Refresh heatmap in-place: nessun tlInstance.destroy(), nessuna nuova istanza
+// vis/Hammer. Sostituisce solo gli item 'hm-' con quelli della nuova finestra
+// (i background/milestone restano), aggiorna i group solo in modalità
+// Per progetto (dove possono comparire/scomparire progetti).
+async function _tlRefreshHeatmapInPlace() {
+  if (!window._tlHeatmapMode || !tlInstance || !window._tlItemsDS) return false;
+  const inst = tlInstance;
+  const win = inst.getWindow();
+  const spanDays = Math.max(1, Math.round((new Date(win.end) - new Date(win.start)) / 86400000));
+  const padDays = tlTimelinePadDays(spanDays);
+  const bucketDays = tlHeatmapBucketDays(spanDays);
+  const bucketChanged = window._tlHeatmapBucketDays !== bucketDays;
+  const w = _tlClampWindow(
+    new Date(new Date(win.start).getTime() - padDays * 86400000),
+    new Date(new Date(win.end).getTime() + padDays * 86400000),
+    _tlDateBoundsFromFilters()
+  );
+  if (!w) return false;
+  // v3.5.0-alpha.172.292 — Se la finestra calcolata è la stessa già caricata
+  // non serve rifetchare (evita refresh inutili da micro-rangechanged).
+  if (window._tlLoadedFrom && window._tlLoadedTo && window._tlHeatmapBucketDays === bucketDays) {
+    const dFrom = Math.abs(w.start.getTime() - new Date(window._tlLoadedFrom).getTime());
+    const dTo = Math.abs(w.end.getTime() - new Date(window._tlLoadedTo).getTime());
+    if (dFrom < 3600000 && dTo < 3600000) return true;
+  }
+  const qs = buildQS({ from_date: w.start.toISOString(), to_date: w.end.toISOString(), bucket_days: bucketDays });
+  const rows = await api('GET', '/planning/api/bookings/heatmap?' + qs);
+  if (tlInstance !== inst || !window._tlItemsDS) return false;
+  let newItems = [];
+  let newGroups = null;
+  if (window._tlGroupBy === 'project') {
+    const built = tlBuildProjectHeatmap(rows, bucketDays);
+    newItems = built.items;
+    newGroups = built.groups;
+  } else {
+    newItems = tlBuildHeatmapItems(rows, bucketDays);
+  }
+  const ds = window._tlItemsDS;
+  const oldHeat = ds.get().filter(it => it && typeof it.id === 'string' && it.id.startsWith('hm-'));
+  const oldById = new Map(oldHeat.map(it => [it.id, it]));
+  const newById = new Map(newItems.map(it => [it.id, it]));
+  let groupsChanged = false;
+  if (newGroups) {
+    const gds = window._tlGroupsDS;
+    if (gds) {
+      const next = window._tlMilestoneGroup ? [window._tlMilestoneGroup, ...newGroups] : newGroups;
+      const oldIds = gds.getIds().slice().sort().join('|');
+      const newIds = next.map(g => g.id).slice().sort().join('|');
+      if (oldIds !== newIds) { gds.clear(); gds.add(next); groupsChanged = true; }
+    }
+    window._tlHeatmapGroups = newGroups;
+  }
+  if (bucketChanged || groupsChanged) {
+    // Granularità (zoom) o set di progetti cambiato: sostituzione completa.
+    // Evento raro e comunque limitato a poche decine/centinaia di celle.
+    if (oldHeat.length) ds.remove(oldHeat.map(it => it.id));
+    if (newItems.length) ds.add(newItems);
+  } else {
+    // v3.5.0-alpha.172.292 — Aggiornamento INCREMENTALE: il pan aggiunge/
+    // rimuove solo le celle entrate/uscite dalla finestra. Prima clear+add
+    // ricreava tutti i ~200 item (443 ms misurati); così il costo scende al
+    // delta (~50-70 celle). `toUpdate` copre i bucket di bordo le cui ore
+    // cambiano perché la finestra fetch li taglia in modo diverso.
+    const toRemove = oldHeat.filter(it => !newById.has(it.id)).map(it => it.id);
+    const toAdd = newItems.filter(it => !oldById.has(it.id));
+    const toUpdate = newItems.filter(it => {
+      const old = oldById.get(it.id);
+      if (!old) return false;
+      return old.start !== it.start || old.end !== it.end ||
+             old.content !== it.content || old.title !== it.title || old.group !== it.group;
+    });
+    if (toRemove.length) ds.remove(toRemove);
+    if (toAdd.length) ds.add(toAdd);
+    if (toUpdate.length) ds.update(toUpdate);
+  }
+  window._tlHeatmapRows = rows;
+  window._tlHeatmapBucketDays = bucketDays;
+  window._tlLoadedFrom = w.start;
+  window._tlLoadedTo = w.end;
+  window._tlLoadedPad = padDays;
+  return true;
+}
+
+// Refresh dettaglio in-place (solo vista Risorsa: in Per progetto i group
+// dipendono dai job caricati, quindi si passa dal render completo). Mantiene
+// background/timbrature/milestone già presenti e sostituisce solo gli item
+// booking ('aN'). Evita il destroy/ricrea di vis su ogni pan.
+async function _tlRefreshDetailInPlace() {
+  if (window._tlHeatmapMode || window._tlGroupBy === 'project' || !tlInstance || !window._tlItemsDS) return false;
+  const inst = tlInstance;
+  const win = inst.getWindow();
+  const spanDays = Math.max(1, Math.round((new Date(win.end) - new Date(win.start)) / 86400000));
+  const bounds = _tlDateBoundsFromFilters();
+  // v3.5.0-alpha.172.292 — Se nel frattempo la vista è tornata densa (es.
+  // zoom-out dopo un drill-down da heatmap), non restare in dettaglio: il
+  // render completo rivaluta la soglia e passa all'aggregazione.
+  const visW = _tlClampWindow(win.start, win.end, bounds);
+  if (visW) {
+    try {
+      const vQs = buildQS({ from_date: visW.start.toISOString(), to_date: visW.end.toISOString() });
+      const vRes = await api('GET', '/planning/api/bookings/count' + (vQs ? '?' + vQs : ''));
+      if (((vRes && vRes.count) || 0) > TL_HEATMAP_THRESHOLD) return false;
+    } catch (_) {}
+  }
+  const picked = await tlPickDetailWindow(win, bounds, [tlTimelinePadDays(spanDays), 10, 3]);
+  if (!picked) return false;
+  // Stessa finestra già caricata → niente da rifetchare.
+  if (window._tlLoadedFrom && window._tlLoadedTo) {
+    const dFrom = Math.abs(picked.start.getTime() - new Date(window._tlLoadedFrom).getTime());
+    const dTo = Math.abs(picked.end.getTime() - new Date(window._tlLoadedTo).getTime());
+    if (dFrom < 3600000 && dTo < 3600000) return true;
+  }
+  const qs = buildQS({ from_date: picked.start.toISOString(), to_date: picked.end.toISOString() });
+  let fetched = await api('GET', '/planning/api/bookings' + (qs ? '?' + qs : ''));
+  if (tlInstance !== inst || !window._tlItemsDS) return false;
+  fetched = filterBookingsByTimeRange(fetched, getTimeRangeFilter());
+  fetched = filterBookingsHideNotDone(fetched);
+  fetched = filterBookingsByState(fetched);
+  let newItems = fetched.map(tlBookingToItem).filter(i => i.group);
+  newItems = tlFilterItemsByLavorazione(newItems, fetched);
+  const bArr = window._tlBookingsArr;
+  if (bArr) { bArr.length = 0; bArr.push(...fetched); }
+  window._tlBookings = bArr || fetched;
+  const iArr = window._tlItemsArr;
+  if (iArr) { iArr.length = 0; iArr.push(...newItems); }
+  // v3.5.0-alpha.172.292 — Incrementale anche nel dettaglio: gli assignment
+  // sovrapposti mantengono lo stesso id ('aN'), quindi si rimuovono solo quelli
+  // usciti e si aggiungono solo quelli entrati. Background/timbrature/
+  // milestone restano intatti.
+  const ds = window._tlItemsDS;
+  const oldBook = ds.get().filter(it => it && (it.booking_id || (typeof it.id === 'string' && it.id.startsWith('a'))));
+  const oldById = new Map(oldBook.map(it => [it.id, it]));
+  const newById = new Map(newItems.map(it => [it.id, it]));
+  const toRemove = oldBook.filter(it => !newById.has(it.id)).map(it => it.id);
+  const toAdd = newItems.filter(it => !oldById.has(it.id));
+  const toUpdate = newItems.filter(it => {
+    const old = oldById.get(it.id);
+    if (!old) return false;
+    return old.start !== it.start || old.end !== it.end ||
+           old.content !== it.content || old.title !== it.title || old.group !== it.group;
+  });
+  if (toRemove.length) ds.remove(toRemove);
+  if (toAdd.length) ds.add(toAdd);
+  if (toUpdate.length) ds.update(toUpdate);
+  window._tlLoadedFrom = picked.start;
+  window._tlLoadedTo = picked.end;
+  window._tlLoadedPad = picked.pad;
+  return true;
+}
+
+async function tlRefreshInPlace() {
+  if (typeof _tlRendering !== 'undefined' && _tlRendering) return false;
+  if (window._tlInPlaceBusy) { window._tlInPlacePending = true; return true; }
+  window._tlInPlaceBusy = true;
+  try {
+    return window._tlHeatmapMode ? await _tlRefreshHeatmapInPlace() : await _tlRefreshDetailInPlace();
+  } finally {
+    window._tlInPlaceBusy = false;
+    // Se durante il fetch è arrivato un altro rangechanged, riesegui sul
+    // window aggiornato: altrimenti l'ultima vista potrebbe restare senza
+    // dati al bordo (il timer successivo è già stato consumato).
+    if (window._tlInPlacePending) {
+      window._tlInPlacePending = false;
+      try { await tlRefreshInPlace(); } catch (_) { renderTimeline(true); }
+    }
+  }
+}
+
 async function renderTimeline(preserveWindow=false) {
   // v3.5.0-alpha.172.290 — vis-timeline servita da /static/vendor: scaricata
   // solo al primo ingresso reale nella vista (prima: <script> CDN su ogni
@@ -6032,8 +6347,6 @@ async function _doRenderTimeline(preserveWindow=false) {
   // finestra visibile + padding (stesso pattern già usato per
   // ferie/timbrature qui sotto) e la ri-deriviamo su pan/zoom quando ci si
   // avvicina al bordo caricato (vedi tlMaybeRefetchWindow in rangechanged).
-  const _fpForDate = getFilterParams();
-  const _userSetDate = !!(_fpForDate.from_date || _fpForDate.to_date);
   const _tlBaseWin = savedWin || tlWindowFor(tlZoom, new Date());
   // v3.5.0-alpha.172.276 — Drill-down da cella heatmap: forza dettaglio ma
   // con padding minimo (era 45gg fissi anche qui → la vista dettaglio
@@ -6048,29 +6361,19 @@ async function _doRenderTimeline(preserveWindow=false) {
   // il padding per il prefetch è poi scelto a tier decrescenti (45→10→3gg)
   // fermandosi al primo tier che non fa esplodere il conteggio, così il
   // buffer di pan non trascina dentro mesi densi non richiesti.
-  // v3.5.0-alpha.172.277 — Vista "Per progetto" (tlRemapItemsForProjectMode)
-  // non è ancora cablata sull'aggregazione heatmap (items raggruppati per
-  // resource_id, non per job_id) → la disabilitiamo qui per non rompere la
-  // vista, restava altrimenti silenziosamente vuota (bug segnalato).
-  const TL_HEATMAP_THRESHOLD = 250;
-  // v3.5.0-alpha.172.291 — Budget per il fetch di DETTAGLIO sulla finestra
-  // paddata (più alto del solo-visibile: il pad proporzionale deve poter
-  // caricare il buffer di pan senza cadere sul tier minimo 3gg). Oltre questo
-  // → aggregazione heatmap.
-  const TL_DETAIL_LOAD_BUDGET = 600;
-  // v3.5.0-alpha.172.291 — Padding di prefetch PROPORZIONALE alla vista.
-  // Prima: tier fissi 45/10/3 con soglia 250, e nel ramo heatmap pad fisso
-  // 3gg → su viste ampie il buffer era ~nullo: quasi ogni tacca di zoom-out
-  // oltre il bordo scatenava un rebuild completo (misurato: 3 rebuild per
-  // una sola "rotellata"; su Firefox ogni rebuild costa secondi e i picchi
-  // di memoria si accumulano fino a saturare il browser). Ora il buffer è
-  // max(45gg — floor storico ≈ vista settimana, ~75% della vista) con tetto
-  // 60gg: la maggior parte di pan/zoom resta dentro la finestra caricata.
+  // v3.5.0-alpha.172.292 — Il controllo densità ora si applica SEMPRE, anche
+  // con filtro data manuale: prima `_userSetDate` lo saltava del tutto e
+  // caricava l'intero periodo in dettaglio (misurato: 2.357 item, 1.119 nel
+  // DOM, 4,2 s di render). Le date manuali sono un limite ESTERNO della
+  // finestra: fetch = vista±pad ∩ filtro.
   const _spanDays = Math.max(1, Math.round((_tlBaseWin.end - _tlBaseWin.start) / 86400000));
-  const _padWide = Math.min(60, Math.max(45, Math.round(_spanDays * 0.75)));
+  const _padWide = tlTimelinePadDays(_spanDays);
+  const _bucketDays = tlHeatmapBucketDays(_spanDays);
   const _padTiers = [_padWide, 10, 3];
-  const _heatmapEligible = (window._tlGroupBy !== 'project');
+  const _dateBounds = _tlDateBoundsFromFilters();
   window._tlHeatmapMode = false;
+  window._tlHeatmapGroups = null;
+  window._tlHeatmapRows = [];
   let bookings = [];
   let items = [];
   let _tlLoadedFrom = null, _tlLoadedTo = null;
@@ -6078,44 +6381,68 @@ async function _doRenderTimeline(preserveWindow=false) {
   // serve al margine anti-loop in rangechanged (vedi fix sotto: il margine
   // fisso 10gg era più largo del pad minimo 3gg → ogni render si credeva
   // "al bordo" e rifetchava all'infinito, timeline mai renderizzata).
-  let qs;
+  let qs = null;
 
-  if (_userSetDate) {
-    qs = buildQS();
-  } else if (!_heatmapEligible || window._tlForceDetail) {
-    const pad = window._tlForceDetail ? 3 : _padWide;
-    _tlLoadedFrom = new Date(_tlBaseWin.start); _tlLoadedFrom.setDate(_tlLoadedFrom.getDate() - pad);
-    _tlLoadedTo = new Date(_tlBaseWin.end); _tlLoadedTo.setDate(_tlLoadedTo.getDate() + pad);
-    _tlLoadedPad = pad;
-    qs = buildQS({from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString()});
+  const _visWin = _tlClampWindow(_tlBaseWin.start, _tlBaseWin.end, _dateBounds);
+
+  if (window._tlForceDetail) {
+    window._tlForceDetail = false; // one-shot: consumato, torna auto-detect al prossimo render
+    const w = _tlClampWindow(
+      new Date(new Date(_tlBaseWin.start).getTime() - 3 * 86400000),
+      new Date(new Date(_tlBaseWin.end).getTime() + 3 * 86400000),
+      _dateBounds
+    );
+    if (w) {
+      _tlLoadedFrom = w.start; _tlLoadedTo = w.end; _tlLoadedPad = 3;
+      qs = buildQS({from_date: w.start.toISOString(), to_date: w.end.toISOString()});
+    }
   } else {
     // Densità valutata sulla finestra VISIBILE (decisione dettaglio vs heatmap).
     let _estCount = 0;
-    try {
-      const cQs = buildQS({from_date: _tlBaseWin.start.toISOString(), to_date: _tlBaseWin.end.toISOString()});
-      const cRes = await api('GET', '/planning/api/bookings/count' + (cQs ? '?'+cQs : ''));
-      _estCount = (cRes && cRes.count) || 0;
-    } catch (_) {}
+    if (_visWin) {
+      try {
+        const cQs = buildQS({from_date: _visWin.start.toISOString(), to_date: _visWin.end.toISOString()});
+        const cRes = await api('GET', '/planning/api/bookings/count' + (cQs ? '?'+cQs : ''));
+        _estCount = (cRes && cRes.count) || 0;
+      } catch (_) {}
+    }
 
-    if (_estCount > TL_HEATMAP_THRESHOLD) {
+    if (_visWin && _estCount > TL_HEATMAP_THRESHOLD) {
+      // v3.5.0-alpha.172.292 — Heatmap anche in vista "Per progetto", dove
+      // prima era disabilitata per design: una vista multi-mese Per progetto
+      // caricava 1.519 item di dettaglio (1.119 nel DOM, render 2 s). Ora le
+      // righe aggregate per progetto diventano una riga per progetto e una
+      // barra per bucket; il drill-down su una cella riporta al dettaglio job.
       window._tlHeatmapMode = true;
-      window._tlHeatmapBucketDays = 7;
-      _tlLoadedFrom = new Date(_tlBaseWin.start); _tlLoadedFrom.setDate(_tlLoadedFrom.getDate() - _padWide);
-      _tlLoadedTo = new Date(_tlBaseWin.end); _tlLoadedTo.setDate(_tlLoadedTo.getDate() + _padWide);
-      _tlLoadedPad = _padWide;
-      const hmQs = buildQS({
-        from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString(),
-        bucket_days: window._tlHeatmapBucketDays,
-      });
-      let hmRows = [];
-      try { hmRows = await api('GET', '/planning/api/bookings/heatmap?' + hmQs); } catch (_) {}
-      window._tlHeatmapRows = hmRows;
-      window._tlBookings = [];
-      items = tlBuildHeatmapItems(hmRows, window._tlHeatmapBucketDays);
-      if (!window._tlHeatmapToastShown) {
-        window._tlHeatmapToastShown = true;
-        if (typeof toast === 'function') {
-          toast(`📊 Periodo denso (${_estCount} lavorazioni): vista aggregata per settimana. Clicca una cella per il dettaglio.`, 'info', 7000);
+      window._tlHeatmapBucketDays = _bucketDays;
+      const w = _tlClampWindow(
+        new Date(new Date(_tlBaseWin.start).getTime() - _padWide * 86400000),
+        new Date(new Date(_tlBaseWin.end).getTime() + _padWide * 86400000),
+        _dateBounds
+      );
+      if (w) {
+        _tlLoadedFrom = w.start; _tlLoadedTo = w.end; _tlLoadedPad = _padWide;
+        const hmQs = buildQS({
+          from_date: w.start.toISOString(), to_date: w.end.toISOString(),
+          bucket_days: _bucketDays,
+        });
+        let hmRows = [];
+        try { hmRows = await api('GET', '/planning/api/bookings/heatmap?' + hmQs); } catch (_) {}
+        window._tlHeatmapRows = hmRows;
+        window._tlBookings = [];
+        if (window._tlGroupBy === 'project') {
+          const built = tlBuildProjectHeatmap(hmRows, _bucketDays);
+          items = built.items;
+          window._tlHeatmapGroups = built.groups;
+        } else {
+          items = tlBuildHeatmapItems(hmRows, _bucketDays);
+        }
+        if (!window._tlHeatmapToastShown) {
+          window._tlHeatmapToastShown = true;
+          if (typeof toast === 'function') {
+            const _modeLbl = window._tlGroupBy === 'project' ? 'per progetto ' : '';
+            toast(`📊 Periodo denso (${_estCount} lavorazioni): vista aggregata ${_modeLbl}a ${_bucketDays} giorni. Clicca una cella per il dettaglio.`, 'info', 7000);
+          }
         }
       }
     } else {
@@ -6125,18 +6452,10 @@ async function _doRenderTimeline(preserveWindow=false) {
       // DETTAGLIO caricato (600 vs 250): il buffer di pan resta largo e la
       // maggior parte di zoom-out non scatena rebuild. Oltre il budget la
       // finestra visibile sarebbe comunque > soglia heatmap → aggregata.
-      for (const pad of _padTiers) {
-        const f = new Date(_tlBaseWin.start); f.setDate(f.getDate() - pad);
-        const t = new Date(_tlBaseWin.end); t.setDate(t.getDate() + pad);
-        if (pad === _padTiers[_padTiers.length - 1]) { _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()}); break; }
-        try {
-          const cQs2 = buildQS({from_date: f.toISOString(), to_date: t.toISOString()});
-          const cRes2 = await api('GET', '/planning/api/bookings/count' + (cQs2 ? '?'+cQs2 : ''));
-          if (((cRes2 && cRes2.count) || 0) <= TL_DETAIL_LOAD_BUDGET) {
-            _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()});
-            break;
-          }
-        } catch (_) { _tlLoadedFrom = f; _tlLoadedTo = t; _tlLoadedPad = pad; qs = buildQS({from_date: f.toISOString(), to_date: t.toISOString()}); break; }
+      const picked = await tlPickDetailWindow(_tlBaseWin, _dateBounds, _padTiers);
+      if (picked) {
+        _tlLoadedFrom = picked.start; _tlLoadedTo = picked.end; _tlLoadedPad = picked.pad;
+        qs = buildQS({from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString()});
       }
     }
   }
@@ -6145,8 +6464,9 @@ async function _doRenderTimeline(preserveWindow=false) {
   window._tlLoadedPad = _tlLoadedPad;
 
   if (!window._tlHeatmapMode) {
-    window._tlForceDetail = false; // one-shot: consumato, torna auto-detect al prossimo render
-    bookings = await api('GET', '/planning/api/bookings'+(qs?'?'+qs:''));
+    bookings = qs
+      ? await api('GET', '/planning/api/bookings' + (qs ? '?' + qs : ''))
+      : [];
     // alpha.38: filtro fascia oraria client-side (non gestito dal backend per
     // evitare strftime SQL platform-specific)
     bookings = filterBookingsByTimeRange(bookings, getTimeRangeFilter());
@@ -6253,7 +6573,15 @@ async function _doRenderTimeline(preserveWindow=false) {
   }
 
   const win = savedWin || tlWindowFor(tlZoom, new Date());
-  const groups = tlBuildGroups(bookings, win.start, win.end);
+  // v3.5.0-alpha.172.292 — In heatmap "Per progetto" i group arrivano dalle
+  // righe aggregate (una riga per progetto), non dai booking: in questa
+  // modalità `bookings` è vuoto (nessun fetch di dettaglio).
+  let groups;
+  if (window._tlHeatmapMode && window._tlGroupBy === 'project') {
+    groups = (window._tlHeatmapGroups || []).slice();
+  } else {
+    groups = tlBuildGroups(bookings, win.start, win.end);
+  }
   if (!groups.length) {
     host.innerHTML = '<div class="pl-empty">Nessuna risorsa con i filtri attuali</div>';
     return;
@@ -6270,7 +6598,11 @@ async function _doRenderTimeline(preserveWindow=false) {
   // background items + punch items per performance. Trace mostra che
   // questi sono moltiplicati × risorse × giorni → con 20+ risorse + zoom
   // mese diventano 600+ items extra che vis-timeline deve layoutare.
-  const _hideBg = (window._tlGroupBy === 'project') || tlIsLightMode();
+  // v3.5.0-alpha.172.292 — In heatmap aggregata (multi-mese) niente background:
+  // ferie/timbrature moltiplicate × risorse × giorni aggiungono centinaia di
+  // item e DOM churn proprio nella vista che deve restare leggera. Restano
+  // visibili nel dettaglio (drill-down su una cella).
+  const _hideBg = (window._tlGroupBy === 'project') || tlIsLightMode() || window._tlHeatmapMode;
   // v3.5.0-alpha.172.69 — Milestone progetto: range che occupa il giorno intero
   // (start 00:00 → end 23:59:59 stesso giorno). Color custom dal modal milestone.
   // Toggle visibilità via checkbox toolbar (tl-show-milestones).
@@ -6315,6 +6647,12 @@ async function _doRenderTimeline(preserveWindow=false) {
   } catch (e) {
     console.warn('milestones fetch fail', e);
   }
+  // v3.5.0-alpha.172.292 — Riferimenti canonici per il refresh in-place.
+  // Gli handler (onMoving, tooltip, rangechanged) chiudono su questi array:
+  // mutandoli in place il refresh non lascia closure con dati vecchi.
+  window._tlBookingsArr = bookings;
+  window._tlItemsArr = items;
+  window._tlMilestoneGroup = milestoneGroup;
   const itemsDS = new vis.DataSet(_hideBg ? [...items, ...milestoneItems] : [...items, ...bgItems, ...punchItems, ...milestoneItems]);
   // v3.5.0-alpha.172.78 (Bundle A4) — Esponi itemsDS globalmente. Pre-fix:
   // i tre helper tlIncrementalRefresh/Remove/RemoveAssignments accedevano
@@ -6328,6 +6666,7 @@ async function _doRenderTimeline(preserveWindow=false) {
   }
 
   const groupsDS = new vis.DataSet(groups);
+  window._tlGroupsDS = groupsDS;
   // v3.5.0-alpha.46.2: light mode disable stack (O(N²) → freeze Chrome 30+ items zoom mese)
   const _lightMode = tlIsLightMode();
   tlInstance = window._tlInstance = new vis.Timeline(host, itemsDS, groupsDS, {
@@ -6898,12 +7237,39 @@ async function _doRenderTimeline(preserveWindow=false) {
       // Margine ora è una frazione del pad effettivo, sempre < pad.
       const _pad = window._tlLoadedPad || 45;
       const marginMs = Math.min(10, Math.max(1, _pad * 0.4)) * 86400000;
-      const nearEdge = (visStart.getTime() - marginMs < window._tlLoadedFrom.getTime())
-                     || (visEnd.getTime() + marginMs > window._tlLoadedTo.getTime());
-      if (nearEdge) {
+      // v3.5.0-alpha.172.292 — Con filtro data manuale la finestra caricata è
+      // clampata al filtro: se la vista è già arrivata al limite del filtro non
+      // c'è nulla da caricare oltre. Senza questo controllo il margine
+      // risulterebbe sempre superato → refresh in loop (stessa classe del bug
+      // α.172.278). Il refresh si arma solo dal lato ancora estendibile.
+      const _nb = _tlDateBoundsFromFilters();
+      const _canLeft = !_nb.from || visStart.getTime() > _nb.from.getTime();
+      const _canRight = !_nb.to || visEnd.getTime() < _nb.to.getTime();
+      const nearEdge = (_canLeft && (visStart.getTime() - marginMs < window._tlLoadedFrom.getTime()))
+                     || (_canRight && (visEnd.getTime() + marginMs > window._tlLoadedTo.getTime()));
+      const spanDaysNow = Math.max(1, Math.round(Math.abs(visEnd - visStart) / 86400000));
+      // v3.5.0-alpha.172.292 — Lo zoom può restare DENTRO il buffer caricato
+      // (quindi nearEdge=false) ma richiedere comunque un cambio di
+      // granularità (14→28gg) o il ritorno a heatmap dopo un drill-down.
+      // In quei casi il refresh in-place è a no-op se nulla cambia, quindi
+      // possiamo armarlo senza rischio di loop.
+      const bucketNeeded = window._tlHeatmapMode &&
+        tlHeatmapBucketDays(spanDaysNow) !== window._tlHeatmapBucketDays;
+      const modeCheck = !window._tlHeatmapMode && spanDaysNow > 45;
+      if (nearEdge || bucketNeeded || modeCheck) {
         clearTimeout(window._tlRefetchTimer);
-        window._tlRefetchTimer = setTimeout(() => {
-          renderTimeline(true); // preserveWindow: ricentra fetch sulla vista corrente
+        // v3.5.0-alpha.172.292 — Niente destroy/ricrea di vis-timeline ad ogni
+        // schermata di pan: aggiorna solo il DataSet (heatmap adattiva oppure
+        // dettaglio risorsa). Il render completo resta come fallback per i casi
+        // non coperti (es. Per progetto in dettaglio, dove i group dipendono
+        // dai job caricati). Il refresh preserva la vista corrente.
+        window._tlRefetchTimer = setTimeout(async () => {
+          try {
+            const ok = await tlRefreshInPlace();
+            if (!ok) renderTimeline(true);
+          } catch (_) {
+            renderTimeline(true);
+          }
         }, 400);
       }
     }
@@ -6915,6 +7281,11 @@ async function _doRenderTimeline(preserveWindow=false) {
     // movimenti minimi durante pan continuo) + throttle 500ms (era 150).
     const prefs = (typeof tlPrefsLoad === 'function') ? tlPrefsLoad() : { heatmap: false };
     if (!prefs.heatmap) return;
+    // v3.5.0-alpha.172.292 — In modalità aggregata (heatmap multi-mese) i group
+    // sono già quelli giusti (risorse o progetti) e `bookings` è vuoto: non
+    // ricostruire i group risorsa, altrimenti in "Per progetto" si perdono le
+    // righe progetto.
+    if (window._tlHeatmapMode) return;
     const winNow = tlInstance.getWindow();
     const sIso = (props.start || winNow.start).toISOString();
     const eIso = (props.end || winNow.end).toISOString();
@@ -9722,8 +10093,11 @@ function setFiltersCollapsed(collapsed, persist=true) {
   document.getElementById('pl-toggle-label').textContent = collapsed ? 'Mostra filtri' : 'Nascondi filtri';
   if (persist) localStorage.setItem(FILTERS_LS_KEY, collapsed ? '1' : '0');
   // Refresh timeline se attiva (cambio largo richiede redisegno)
-  if (tlInstance) setTimeout(() => tlInstance.redraw(), 200);
-  if (calInstance) setTimeout(() => calInstance.updateSize(), 200);
+  // v3.5.0-alpha.172.292 — Guard dentro il timeout: il render può distruggere
+  // e ricreare l'istanza nei 200ms successivi; il riferimento globale può
+  // essere null quando il timer scatta (TypeError su .redraw, visto in smoke).
+  if (tlInstance) setTimeout(() => { if (tlInstance) tlInstance.redraw(); }, 200);
+  if (calInstance) setTimeout(() => { if (calInstance) calInstance.updateSize(); }, 200);
 }
 document.getElementById('pl-toggle-filters').addEventListener('click', () => {
   const collapsed = !document.getElementById('pl-shell').classList.contains('filters-collapsed');

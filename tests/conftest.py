@@ -2,11 +2,60 @@
 
 DB in-memory SQLite per test isolato. Ricreato per ogni test.
 Tenant fixture id=1 default (allineato a CURRENT_TENANT).
+
+v3.5.0-alpha.172.292 — Isolamento dal DB reale:
+prima i test API che usano `TestClient(app)` / `SessionLocal()` scrivevano
+direttamente su `mediaflow.db` (artefatti KDM/cinema/progetti). Ora la suite
+lavora su una copia temporanea del DB, creata con la backup API SQLite prima
+di importare `app`.
 """
+import os
+import shutil
+import sqlite3
+import tempfile
+from pathlib import Path
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
-from app.models.models import Base
+
+_ROOT = Path(__file__).resolve().parent.parent
+_REAL_DB = _ROOT / "mediaflow.db"
+_TMP_DIR = Path(tempfile.mkdtemp(prefix="claqo_pytest_"))
+_TEST_DB = _TMP_DIR / "mediaflow_test.db"
+
+if _REAL_DB.exists():
+    try:
+        _src = sqlite3.connect(f"file:{_REAL_DB.as_posix()}?mode=ro", uri=True)
+        _dst = sqlite3.connect(_TEST_DB)
+        try:
+            _src.backup(_dst)
+        finally:
+            _dst.close()
+            _src.close()
+    except Exception as exc:  # pragma: no cover - difensivo
+        shutil.rmtree(_TMP_DIR, ignore_errors=True)
+        raise RuntimeError(
+            f"Impossibile creare il DB di test isolato da {_REAL_DB}: {exc}"
+        ) from exc
+
+# Deve essere impostato PRIMA di importare app.config/app.database: l'engine
+# globale e SessionLocal useranno la copia, mai il DB reale.
+os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB.as_posix()}"
+
+from app.models.models import Base  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _cleanup_test_database():
+    """Alla fine della sessione chiude l'engine e rimuove la copia temporanea."""
+    yield
+    try:
+        from app.database import engine
+        engine.dispose()
+    except Exception:
+        pass
+    shutil.rmtree(_TMP_DIR, ignore_errors=True)
 
 
 @pytest.fixture

@@ -8,7 +8,17 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.291** — 18 ottobre 2026 — Timeline: fix saturazione memoria su Firefox (coalescing rebuild + padding proporzionale + tetto zoom 6 mesi)
+**v3.5.0-alpha.172.292** — 20 ottobre 2026 — Timeline: heatmap adattiva multi-mese + refresh in-place incrementale (e isolamento test dal DB reale)
+
+### α.172.292 ✅ (20 ott, main NON pushato — iterazione diretta con Matteo)
+
+Dopo α.172.291 restavano picchi/freeze su Firefox nel multi-mese durante zoom/pan. **Diagnosi misurata** su copia DB: rebuild completo di vis a ogni schermata di pan; con filtro data manuale la soglia densità veniva saltata (2.357 item/1.119 nodi, ~4,2 s); heatmap assente in "Per progetto"; una cella = un item per progetto. **Fix**: bucket adattivi 7/14/28gg su griglia stabile lunedì 2020-01-06 (id celle stabili), una barra per cella con gradienti CSS, densità sempre valutata, heatmap aggregata per progetto, refresh in-place incrementale (remove/add/update del delta, niente destroy), budget dettaglio proporzionale (15 item/gg, min 250, max 600), refresh armato su cambio bucket/ritorno da drill-down, guardie anti-loop ai bordi filtro e su `redraw()`.
+
+**Misure Chromium** (copia smoke): trimestre 174 item/125 DOM/1.118 nodi, render 396–441 ms (prima 517/364, 650–823 ms); pan 2–3 schermate: 0 rebuild, refresh 156–443 ms; filtro 1 anno 174/125, 371–459 ms (prima 2.357/1.119, ~4,2 s); progetto trimestre 88/60; dettaglio 14gg 91 item, pan 190–321 ms. **Firefox 157, tab visibile** (Playwright headed): trimestre 174/125/1.118, render iniziale 1.179 ms; 2 pan 55gg: 1 rebuild (iniziale), refresh 214/156 ms, rAF max gap 56 ms; filtro 1 anno 174/125, 364 ms; progetto 88/60, 292 ms; dettaglio 14gg 91→132 item, refresh 190 ms; 0 errori applicativi.
+
+**Test isolation / DB reale**: la suite pytest scriveva artefatti KDM/cinema/progetto in `mediaflow.db` tramite `TestClient(app)`/`SessionLocal()`. Aggiunto in `tests/conftest.py` il copy-on-session su directory temporanea (backup API SQLite) prima di importare l'app; `DATABASE_URL` punta alla copia e viene rimossa a fine sessione. DB reale **ripristinato byte-per-byte** dal baseline read-only (`mediaflow_realcopy_ro.db`), verificato SHA256 `B8664E53…`, `integrity_check` ok, 1.232 booking/2.357 assegnazioni/38 risorse/19 progetti/2 utenti; backup della versione contaminata conservato in `%TEMP%\opencode\claqo_smoke`. Suite completa **1537 passed** con DB reale invariato.
+
+**Prossimo step**: validazione finale di Matteo su Firefox con DB reale e tab visibile; valutare Fase 3 (ulteriore riduzione render iniziale / lazy groups) solo dopo conferma. Follow-up non approvati: backfill created_at, SortableJS CDN, gzip, micro-fix 500 openapi.
 
 ### α.172.291 ✅ (18 ott, main NON pushato — iterazione diretta con Matteo)
 
