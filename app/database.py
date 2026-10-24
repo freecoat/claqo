@@ -2,7 +2,7 @@
 MediaFlow — sessione database (SQLAlchemy 2.0 async-ready).
 Supporta SQLite per sviluppo locale e PostgreSQL per produzione.
 """
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from app.config import settings
 
@@ -14,6 +14,16 @@ engine = create_engine(
     connect_args={"check_same_thread": False} if "sqlite" in str(settings.database_url) else {},
     echo=(settings.app_env == "development"),
 )
+
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_connection, _record):
+        # FK enforcement: SQLite le ignora di default. busy_timeout evita
+        # "database is locked" immediati con più richieste concorrenti.
+        cur = dbapi_connection.cursor()
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.execute("PRAGMA busy_timeout=10000")
+        cur.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
