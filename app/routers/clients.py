@@ -184,7 +184,7 @@ async def list_clients(db: Session = Depends(get_db)):
     ]
 
 
-@router.get("/api/{client_id}")
+@router.get("/api/{client_id:int}")
 async def get_client(client_id: int, db: Session = Depends(get_db)):
     c = db.query(Client).options(joinedload(Client.projects)).filter(
         Client.id == client_id, Client.tenant_id == current_tenant_id()

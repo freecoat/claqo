@@ -1064,7 +1064,10 @@ async def get_quote(quote_id: int, db: Session = Depends(get_db)):
     q = db.query(Quote).options(
         joinedload(Quote.client), joinedload(Quote.project),
         joinedload(Quote.lines).joinedload(QuoteLine.price_item).joinedload(PriceItem.category),
-    ).filter(Quote.id == quote_id).first()
+    ).filter(
+        Quote.id == quote_id,
+        Quote.tenant_id == current_tenant_id(),
+    ).first()
     if not q:
         raise HTTPException(404, "Quotazione non trovata")
     return {

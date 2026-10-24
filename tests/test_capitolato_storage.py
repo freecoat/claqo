@@ -24,7 +24,7 @@ def test_sweep_removes_orphan_keeps_referenced(tmp_path, monkeypatch, db):
     os.utime(orphan, (old, old))
     os.utime(kept, (old, old))
     db.add(DeliveryTemplate(tenant_id=1, code="K", name="Kept",
-                            source_document_path="data/capitolato_uploads/kept.pdf"))
+                            source_document_path=str(kept)))
     db.commit()
     removed = cs.sweep_capitolato_uploads(db, max_age_h=24)
     assert removed == 1

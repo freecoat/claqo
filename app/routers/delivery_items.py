@@ -20,7 +20,6 @@ from typing import Optional
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Form, Request
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
@@ -37,7 +36,6 @@ from app.services.naming_resolver import normalize_naming_convention
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["delivery_items"])
-templates_engine = Jinja2Templates(directory="app/templates")
 
 RequireEdit = Depends(requires_permission("manage_settings_global"))
 
@@ -45,7 +43,11 @@ RequireEdit = Depends(requires_permission("manage_settings_global"))
 @router.get("/settings/delivery-taxonomy", response_class=HTMLResponse)
 async def delivery_taxonomy_page(request: Request):
     """Pagina UI admin per gestire taxonomy delivery."""
-    return templates_engine.TemplateResponse(
+    # Usa l'engine condiviso: base.html richiede i global RBAC registrati in
+    # app.main (can_view_finance, has_permission, ...). Un Jinja2Templates
+    # locale renderebbe la pagina 500 proprio nel browser.
+    from app.main import templates
+    return templates.TemplateResponse(
         "pages/delivery_taxonomy.html", {"request": request},
     )
 
@@ -146,7 +148,7 @@ async def list_items(tid: int, db: Session = Depends(get_db)):
     return {"items": [_serialize_item(it) for it in items]}
 
 
-@router.get("/delivery-items/api/{iid}")
+@router.get("/delivery-items/api/{iid:int}")
 async def get_item(iid: int, db: Session = Depends(get_db)):
     it = (
         db.query(DeliveryItem)
@@ -1040,6 +1042,53 @@ def _coerce_field(model_cls, field_name: str, raw_value: str):
     return str(s)
 
 
+# Le rotte statiche export/import DEVONO precedere /{kind}, altrimenti
+# "export.json" e "import" vengono interpretati come kind e shadowate.
+@router.get("/delivery-taxonomy/api/export.json", dependencies=[RequireEdit])
+async def export_taxonomy(db: Session = Depends(get_db)):
+    """Esporta TUTTA la taxonomy custom del tenant (no preset globali) come JSON."""
+    out = {"tenant_id": current_tenant_id(), "exported_at": None, "entities": {}}
+    out["exported_at"] = now_utc().isoformat()
+    for kind, Model in _ENTITY_MAP.items():
+        rows = (
+            db.query(Model)
+            .filter(Model.tenant_id == current_tenant_id())
+            .order_by(Model.sort_order, Model.id)
+            .all()
+        )
+        out["entities"][kind] = [_serialize_taxonomy(r, kind) for r in rows]
+    return out
+
+
+@router.post("/delivery-taxonomy/api/import", dependencies=[RequireEdit])
+async def import_taxonomy(request: Request, db: Session = Depends(get_db)):
+    """Importa taxonomy JSON (formato export). Crea solo record nuovi (name unique).
+    Body: `{"entities": {"packages": [...], ...}}`"""
+    body = await request.json()
+    entities = body.get("entities") or {}
+    stats = {"created": 0, "skipped": 0}
+    for kind, items in entities.items():
+        Model = _ENTITY_MAP.get(kind)
+        if not Model:
+            continue
+        existing = {r.name for r in db.query(Model.name).filter(
+            Model.tenant_id == current_tenant_id()
+        ).all()}
+        for it in items or []:
+            name = (it.get("name") or "").strip()
+            if not name or name in existing:
+                stats["skipped"] += 1
+                continue
+            kwargs = {"tenant_id": current_tenant_id(), "name": name, "is_preset_global": False}
+            for f in _EXTRA_FIELDS.get(kind, []) + ["description", "sort_order"]:
+                if f in it and it[f] is not None:
+                    kwargs[f] = it[f]
+            db.add(Model(**kwargs))
+            stats["created"] += 1
+    db.commit()
+    return {"ok": True, **stats}
+
+
 @router.get("/delivery-taxonomy/api/{kind}")
 async def list_taxonomy_entity(kind: str, db: Session = Depends(get_db)):
     """Lista record di una entity taxonomy (preset globali + tenant-owned attivi)."""
@@ -1128,52 +1177,6 @@ async def delete_taxonomy_entity(
     rec.is_active = False
     db.commit()
     return {"ok": True, "id": rec_id}
-
-
-@router.get("/delivery-taxonomy/api/export.json", dependencies=[RequireEdit])
-async def export_taxonomy(db: Session = Depends(get_db)):
-    """Esporta TUTTA la taxonomy custom del tenant (no preset globali) come JSON."""
-    out = {"tenant_id": current_tenant_id(), "exported_at": None, "entities": {}}
-    from datetime import datetime as _dt
-    out["exported_at"] = now_utc().isoformat()
-    for kind, Model in _ENTITY_MAP.items():
-        rows = (
-            db.query(Model)
-            .filter(Model.tenant_id == current_tenant_id())
-            .order_by(Model.sort_order, Model.id)
-            .all()
-        )
-        out["entities"][kind] = [_serialize_taxonomy(r, kind) for r in rows]
-    return out
-
-
-@router.post("/delivery-taxonomy/api/import", dependencies=[RequireEdit])
-async def import_taxonomy(request: Request, db: Session = Depends(get_db)):
-    """Importa taxonomy JSON (formato export). Crea solo record nuovi (name unique).
-    Body: `{"entities": {"packages": [...], ...}}`"""
-    body = await request.json()
-    entities = body.get("entities") or {}
-    stats = {"created": 0, "skipped": 0}
-    for kind, items in entities.items():
-        Model = _ENTITY_MAP.get(kind)
-        if not Model:
-            continue
-        existing = {r.name for r in db.query(Model.name).filter(
-            Model.tenant_id == current_tenant_id()
-        ).all()}
-        for it in items or []:
-            name = (it.get("name") or "").strip()
-            if not name or name in existing:
-                stats["skipped"] += 1
-                continue
-            kwargs = {"tenant_id": current_tenant_id(), "name": name, "is_preset_global": False}
-            for f in _EXTRA_FIELDS.get(kind, []) + ["description", "sort_order"]:
-                if f in it and it[f] is not None:
-                    kwargs[f] = it[f]
-            db.add(Model(**kwargs))
-            stats["created"] += 1
-    db.commit()
-    return {"ok": True, **stats}
 
 
 # ── AI extract (re-parse capitolato → materialize items) ────
@@ -1401,17 +1404,13 @@ async def delete_audio_preset(pid: int, db: Session = Depends(get_db)):
 # ── Head extraction (v3.5.0-alpha.172.128) ────────────────────
 
 def _resolve_capitolato_path(tpl):
-    """File sorgente del capitolato: source_document_path se esiste, altrimenti
-    per nome in docs/capitolati_esempio/. Ritorna Path o None."""
-    if tpl.source_document_path:
-        p = Path(tpl.source_document_path)
-        if p.is_file():
-            return p
-    if tpl.source_document_name:
-        cand = Path("docs/capitolati_esempio") / tpl.source_document_name
-        if cand.is_file():
-            return cand
-    return None
+    """File sorgente del capitolato, con guardia anti-traversal.
+
+    Delega a capitolato_storage.resolve_capitolato_path: upload persistito
+    dentro UPLOAD_DIR oppure nome semplice nel corpus. Ritorna Path o None.
+    """
+    from app.services.capitolato_storage import resolve_capitolato_path
+    return resolve_capitolato_path(tpl)
 
 
 @router.post("/delivery-templates/api/{tid}/extract-head", dependencies=[RequireEdit])

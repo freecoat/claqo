@@ -74,17 +74,25 @@ def test_parse_returns_parse_engine_label(client_admin):
 
 
 def test_save_persists_source_path(client_admin):
+    from app.services import capitolato_storage as cs
+    cs.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    uploaded = cs.UPLOAD_DIR / "abc.pdf"
+    uploaded.write_bytes(b"%PDF fake")
     r = client_admin.post("/delivery-templates/api/save", data={
         "code": "PARAMOUNT-X", "name": "Paramount X", "version": "1.0",
-        "source_document_path": "data/capitolato_uploads/abc.pdf",
+        "source_document_path": str(uploaded),
     })
     assert r.status_code in (200, 201), r.text
     tid = r.json().get("id")
-    # rilegge dal DB via list endpoint
-    lst = client_admin.get("/delivery-templates/api/list").json()
-    row = [t for t in lst if t.get("id") == tid][0]
-    assert row.get("source_document_path") == "data/capitolato_uploads/abc.pdf" \
-        or row.get("code") == "PARAMOUNT-X"  # source_document_path may not be in list dict
+    detail = client_admin.get(f"/delivery-templates/api/{tid}").json()
+    assert detail.get("source_document_path") == str(uploaded)
+
+
+def test_taxonomy_page_uses_shared_template_context(client_admin):
+    """La pagina estende base.html e richiede i global RBAC condivisi."""
+    r = client_admin.get("/settings/delivery-taxonomy")
+    assert r.status_code == 200, r.text
+    assert "Import JSON" in r.text
 
 
 def test_reparse_404_without_source(client_admin):
@@ -96,20 +104,16 @@ def test_reparse_404_without_source(client_admin):
     assert rr.status_code == 404
 
 
-def test_reparse_404_on_path_traversal(client_admin):
-    """source_document_path outside UPLOAD_DIR raises ValueError in
-    read_capitolato_text → endpoint must return 404, not 500."""
-    # Create template with a path that resolves outside the upload dir
+def test_save_rejects_path_traversal(client_admin):
+    """source_document_path outside UPLOAD_DIR è rifiutato già al save."""
     r = client_admin.post("/delivery-templates/api/save", data={
         "code": "TRAVERSAL", "name": "Traversal Test", "version": "1.0",
         "source_document_path": "../../etc/passwd",
     })
-    assert r.status_code in (200, 201), r.text
-    tid = r.json()["id"]
-    rr = client_admin.post(f"/delivery-templates/api/{tid}/reparse")
-    assert rr.status_code == 404, (
-        f"Expected 404 for path traversal, got {rr.status_code}: {rr.text}"
-    )
+    assert r.status_code == 400, r.text
+    # nessun template deve essere stato creato
+    lst = client_admin.get("/delivery-templates/api/list").json()
+    assert not any(t.get("code") == "TRAVERSAL" for t in lst)
 
 
 def test_save_is_fast_no_synchronous_extract(client_admin, monkeypatch):
@@ -120,9 +124,13 @@ def test_save_is_fast_no_synchronous_extract(client_admin, monkeypatch):
     def _must_not_be_called(*a, **k):
         raise AssertionError("parse_delivery_items_v2 NON deve girare dentro /api/save")
     monkeypatch.setattr(dip, "parse_delivery_items_v2", _must_not_be_called)
+    from app.services import capitolato_storage as cs
+    cs.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    uploaded = cs.UPLOAD_DIR / "x.pdf"
+    uploaded.write_bytes(b"%PDF fake")
     r = client_admin.post("/delivery-templates/api/save", data={
         "code": "FASTX", "name": "Fast X", "version": "1.0",
-        "source_document_path": "data/capitolato_uploads/x.pdf"})
+        "source_document_path": str(uploaded)})
     assert r.status_code in (200, 201), r.text
     body = r.json()
     assert body.get("items_extracted") == 0

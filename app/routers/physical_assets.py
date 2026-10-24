@@ -387,7 +387,7 @@ async def get_physical_asset_deliverables(asset_id: int, db: Session = Depends(g
     return out
 
 
-@router.get("/api/{asset_id}")
+@router.get("/api/{asset_id:int}")
 async def get_physical_asset(asset_id: int, db: Session = Depends(get_db)):
     a = db.query(PhysicalAsset).filter(
         PhysicalAsset.id == asset_id,

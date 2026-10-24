@@ -48,8 +48,12 @@ def audit(db):
     pkg = _ids(db, M.Package); cont = _ids(db, M.Container)
     vcod = _ids(db, M.VideoCodec); res = _ids(db, M.Resolution)
     frate = _ids(db, M.FrameRate); mix = _ids(db, M.AudioMixType)
+    mixstd = _ids(db, M.MixStandard); acodec = _ids(db, M.AudioCodec)
     chcfg = _ids(db, M.AudioChannelConfig)
     price = _ids(db, M.PriceItem)
+    job_deliverable_ids = {
+        r.id for r in db.execute(select(M.JobDeliverable.id)).scalars().all()
+    }
 
     # ── Templates ──
     seen_codes = {}
@@ -58,7 +62,7 @@ def audit(db):
         if not (t.code or "").strip():
             add("ERROR", sc, "code vuoto")
         else:
-            seen_codes.setdefault(t.code, []).append(t.id)
+            seen_codes.setdefault((t.tenant_id, t.code), []).append(t.id)
         if not (t.broadcaster or "").strip():
             add("INFO", sc, "broadcaster vuoto")
         # TC template-level (fps ignoto → structural)
@@ -73,10 +77,14 @@ def audit(db):
             pid = si.get("price_item_id") if isinstance(si, dict) else None
             if pid and pid not in price:
                 add("WARN", sc, f"suggested_items price_item_id {pid} inesistente")
-    for code, idl in seen_codes.items():
+    for (tenant, code), idl in seen_codes.items():
         active = [i for i in idl if tpls[i].is_active]
         if len(active) > 1:
-            add("ERROR", f"code={code}", f"code duplicato fra template attivi: {active}")
+            add(
+                "ERROR",
+                f"tenant={tenant} code={code}",
+                f"code duplicato fra template attivi: {active}",
+            )
 
     tpl_item_count = {}
     for it in items:
@@ -158,15 +166,33 @@ def audit(db):
             add("WARN", f"tpl#{tid} code={code}", f"AudioConfigPreset code duplicato: {idl}")
 
     # ── AudioTrackSpec ──
+    # Una traccia appartiene a ESATTAMENTE uno tra DeliveryItem (capitolato)
+    # e JobDeliverable (override planning). Il vecchio audit assumeva sempre
+    # delivery_item_id e segnalava come dangling le tracce job-owned.
     item_ids = {it.id for it in items}
     for tr in tracks:
         sc = f"track#{tr.id}"
-        if tr.delivery_item_id not in item_ids:
+        has_item = tr.delivery_item_id is not None
+        has_job = tr.job_deliverable_id is not None
+        if has_item == has_job:
+            add(
+                "ERROR", sc,
+                "deve avere esattamente un parent tra delivery_item_id e "
+                f"job_deliverable_id (item={tr.delivery_item_id}, "
+                f"job={tr.job_deliverable_id})",
+            )
+        if has_item and tr.delivery_item_id not in item_ids:
             add("ERROR", sc, f"delivery_item_id {tr.delivery_item_id} dangling")
+        if has_job and tr.job_deliverable_id not in job_deliverable_ids:
+            add("ERROR", sc, f"job_deliverable_id {tr.job_deliverable_id} dangling")
         if tr.channel_config_id and tr.channel_config_id not in chcfg:
             add("ERROR", sc, f"channel_config_id {tr.channel_config_id} dangling")
         if tr.mix_type_id and tr.mix_type_id not in mix:
             add("ERROR", sc, f"mix_type_id {tr.mix_type_id} dangling")
+        if tr.mix_standard_id and tr.mix_standard_id not in mixstd:
+            add("ERROR", sc, f"mix_standard_id {tr.mix_standard_id} dangling")
+        if tr.audio_codec_id and tr.audio_codec_id not in acodec:
+            add("ERROR", sc, f"audio_codec_id {tr.audio_codec_id} dangling")
         if tr.sample_rate_hz and tr.sample_rate_hz not in (44100, 48000, 96000, 192000):
             add("INFO", sc, f"sample_rate_hz inusuale: {tr.sample_rate_hz}")
         if tr.bit_depth and tr.bit_depth not in (16, 24, 32):

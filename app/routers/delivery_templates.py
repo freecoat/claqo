@@ -20,6 +20,7 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import HTMLResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import DeliveryTemplate, PriceItem, PriceCategory
@@ -87,6 +88,36 @@ def _preset_dict(p) -> dict:
         "sort_order": p.sort_order,
         "is_active": p.is_active,
     }
+
+
+def _template_code_taken(db: Session, code: str, exclude_id: int | None = None) -> bool:
+    """True se il code è già usato nel tenant, inclusi i soft-deleted.
+
+    Il vincolo UNIQUE SQLite non è partial: ignorare i deleted produrrebbe un
+    IntegrityError al commit.
+    """
+    q = (
+        db.query(DeliveryTemplate.id)
+        .execution_options(include_deleted=True)
+        .filter(
+            DeliveryTemplate.tenant_id == current_tenant_id(),
+            DeliveryTemplate.code == code,
+        )
+    )
+    if exclude_id is not None:
+        q = q.filter(DeliveryTemplate.id != exclude_id)
+    return q.first() is not None
+
+
+def _unique_template_code(db: Session, base: str, suffix: str) -> str:
+    """Genera base+suffix, base+suffix2… evitando i code già presi."""
+    base = (base or "TEMPLATE").strip().upper()[:44]
+    candidate = f"{base}{suffix}"
+    n = 2
+    while _template_code_taken(db, candidate):
+        candidate = f"{base}{suffix}{n}"
+        n += 1
+    return candidate[:50]
 
 
 def _slug_code_from_name(name: str) -> str:
@@ -311,7 +342,8 @@ async def parse_batch_pending(request: Request, db: Session = Depends(get_db),
     # Lista file + esclude quelli già parsati
     existing_names = {
         t.source_document_name for t in db.query(DeliveryTemplate.source_document_name).filter(
-            DeliveryTemplate.source_document_name.isnot(None)
+            DeliveryTemplate.tenant_id == current_tenant_id(),
+            DeliveryTemplate.source_document_name.isnot(None),
         ).all() if t.source_document_name
     }
     processed = []
@@ -352,12 +384,9 @@ async def parse_batch_pending(request: Request, db: Session = Depends(get_db),
                 # Inline save (no helper esterno). Replica pattern create_template.
                 code = (result.get("code") or "").strip().upper() or f"AI-{fpath.stem[:30]}".upper()
                 name = (result.get("name") or "").strip() or fpath.stem
-                # Skip se code esiste già (idempotente)
-                existing_code = db.query(DeliveryTemplate).filter(
-                    DeliveryTemplate.tenant_id == current_tenant_id(),
-                    DeliveryTemplate.code == code,
-                ).first()
-                if existing_code:
+                # Skip se il code esiste già, inclusi i soft-deleted (il
+                # vincolo UNIQUE SQLite non è partial).
+                if _template_code_taken(db, code):
                     skipped.append({"file": fpath.name, "reason": f"code '{code}' già esistente"})
                     continue
                 try:
@@ -634,16 +663,14 @@ def _import_one_template(db: Session, data: dict) -> dict:
     if not code or not name:
         return {"status": "error", "code": code or "?", "error": "code/name mancante"}
 
-    def _code_taken(c: str) -> bool:
-        return db.query(DeliveryTemplate).execution_options(
-            include_deleted=True
-        ).filter(
-            DeliveryTemplate.tenant_id == current_tenant_id(),
-            DeliveryTemplate.code == c,
-        ).first() is not None
+    try:
+        from app.services.capitolato_storage import normalize_source_reference
+        _, source_name = normalize_source_reference(None, data.get("source_document_name"))
+    except ValueError as e:
+        return {"status": "error", "code": code, "error": str(e)}
 
     final_code, n = code, 1
-    while _code_taken(final_code):
+    while _template_code_taken(db, final_code):
         n += 1
         final_code = f"{code}-IMP" if n == 2 else f"{code}-IMP{n - 1}"
     renamed = final_code != code
@@ -670,7 +697,7 @@ def _import_one_template(db: Session, data: dict) -> dict:
         archive_specs=_blk("archive_specs"),
         metadata_requirements=_blk("metadata_requirements"),
         suggested_items=items if isinstance(items, list) and items else None,
-        source_document_name=data.get("source_document_name"),
+        source_document_name=source_name,
         ai_generated=bool(data.get("ai_generated", False)),
         ai_confidence=data.get("ai_confidence"),
         default_tc_start=data.get("default_tc_start"),
@@ -778,7 +805,15 @@ async def import_templates_zip(file: UploadFile = File(...), db: Session = Depen
                 payloads = data if isinstance(data, list) else [data]
                 for p in payloads:
                     if isinstance(p, dict):
-                        results.append(_import_one_template(db, p))
+                        try:
+                            with db.begin_nested():
+                                results.append(_import_one_template(db, p))
+                        except IntegrityError as e:
+                            results.append({
+                                "status": "error",
+                                "code": (p.get("code") or "?"),
+                                "error": f"vincolo DB: {str(e)[:180]}",
+                            })
     except zipfile.BadZipFile:
         raise HTTPException(400, "Il file non è un archivio ZIP valido")
     db.commit()
@@ -788,7 +823,7 @@ async def import_templates_zip(file: UploadFile = File(...), db: Session = Depen
 
 # v3.5.0-alpha.128 — get_template spostato DOPO sample-files/parse-sample
 # per evitare path conflict con /api/{template_id} che catturava "sample-files".
-@router.get("/api/{template_id}")
+@router.get("/api/{template_id:int}")
 async def get_template(template_id: int, db: Session = Depends(get_db)):
     t = db.query(DeliveryTemplate).filter(
         DeliveryTemplate.id == template_id,
@@ -825,23 +860,27 @@ async def export_template_json(template_id: int, db: Session = Depends(get_db)):
 @router.post("/api/{template_id}/duplicate", dependencies=[RequireEditSettings])
 async def duplicate_template(template_id: int, db: Session = Depends(get_db)):
     """Duplica un DeliveryTemplate esistente. Il duplicato:
-    - eredita tutti gli 8 blocchi (deepcopy)
-    - code += '-copy', name += ' (copia)'
+    - eredita tutti gli 8 blocchi (deepcopy) + TC/timeline default
+    - copia gli AudioConfigPreset del template
+    - code univoco '-copy'/'-copy2'…, name += ' (copia)'
     - ai_generated=False (è una manipolazione manuale)
-    - source_document_name=None (non eredita link a file sorgente)
+    - source_document_name/path=None (non eredita link al file sorgente)
     - is_active=True
     """
     import copy
+    from app.models.models import AudioConfigPreset
+
     src = db.query(DeliveryTemplate).filter(
         DeliveryTemplate.id == template_id,
         DeliveryTemplate.tenant_id == current_tenant_id(),
     ).first()
     if not src:
         raise HTTPException(404, "Template sorgente non trovato")
+
     new = DeliveryTemplate(
         tenant_id=current_tenant_id(),
-        code=(src.code or "TEMPLATE") + "-copy",
-        name=(src.name or "Senza nome") + " (copia)",
+        code=_unique_template_code(db, src.code or "TEMPLATE", "-copy"),
+        name=((src.name or "Senza nome") + " (copia)")[:255],
         broadcaster=src.broadcaster,
         description=src.description,
         version=src.version,
@@ -854,13 +893,45 @@ async def duplicate_template(template_id: int, db: Session = Depends(get_db)):
         archive_specs=copy.deepcopy(src.archive_specs) if src.archive_specs else None,
         metadata_requirements=copy.deepcopy(src.metadata_requirements) if src.metadata_requirements else None,
         suggested_items=copy.deepcopy(src.suggested_items) if src.suggested_items else None,
+        default_tc_start=src.default_tc_start,
+        default_program_start=src.default_program_start,
+        default_timeline_segments=(
+            copy.deepcopy(src.default_timeline_segments)
+            if src.default_timeline_segments else None
+        ),
         ai_generated=False,
         ai_confidence=None,
         source_document_name=None,
+        source_document_path=None,
         is_active=True,
     )
     db.add(new)
-    db.commit()
+    try:
+        db.flush()
+        presets = (
+            db.query(AudioConfigPreset)
+            .filter(
+                AudioConfigPreset.delivery_template_id == src.id,
+                AudioConfigPreset.tenant_id == current_tenant_id(),
+            )
+            .order_by(AudioConfigPreset.sort_order, AudioConfigPreset.id)
+            .all()
+        )
+        for p in presets:
+            db.add(AudioConfigPreset(
+                tenant_id=current_tenant_id(),
+                delivery_template_id=new.id,
+                code=p.code,
+                name=p.name,
+                description=p.description,
+                track_layout=copy.deepcopy(p.track_layout) if p.track_layout else None,
+                sort_order=p.sort_order,
+                is_active=p.is_active,
+            ))
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(409, f"Impossibile duplicare il template: {str(e)[:180]}")
     db.refresh(new)
     return _dt_dict(new)
 
@@ -1023,12 +1094,16 @@ async def save_template(
     if not code or not name:
         raise HTTPException(400, "code e name sono obbligatori")
 
-    existing = db.query(DeliveryTemplate).filter(
-        DeliveryTemplate.tenant_id == current_tenant_id(),
-        DeliveryTemplate.code == code,
-    ).first()
-    if existing:
+    if _template_code_taken(db, code):
         raise HTTPException(409, f"Esiste già un template con code='{code}'")
+
+    from app.services.capitolato_storage import normalize_source_reference
+    try:
+        source_document_path, source_document_name = normalize_source_reference(
+            source_document_path, source_document_name,
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
     t = DeliveryTemplate(
         tenant_id=current_tenant_id(),
@@ -1052,7 +1127,11 @@ async def save_template(
         ai_confidence=ai_confidence,
     )
     db.add(t)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(409, f"Esiste già un template con code='{code}': {str(e)[:160]}")
     db.refresh(t)
 
     result = _dt_dict(t)
@@ -1119,8 +1198,18 @@ async def update_template(
         except json.JSONDecodeError as e:
             raise HTTPException(400, f"JSON malformato suggested_items: {e}")
 
-    if code is not None: t.code = code.strip().upper()
-    if name is not None: t.name = name.strip()
+    if code is not None:
+        new_code = code.strip().upper()
+        if not new_code:
+            raise HTTPException(400, "code non può essere vuoto")
+        if _template_code_taken(db, new_code, exclude_id=t.id):
+            raise HTTPException(409, f"Esiste già un template con code='{new_code}'")
+        t.code = new_code
+    if name is not None:
+        new_name = name.strip()
+        if not new_name:
+            raise HTTPException(400, "name non può essere vuoto")
+        t.name = new_name
     if broadcaster is not None: t.broadcaster = (broadcaster.strip() or None)
     if version is not None: t.version = version.strip() or "1.0"
     if description is not None: t.description = (description.strip() or None)
@@ -1156,7 +1245,11 @@ async def update_template(
         except ValueError as e:
             raise HTTPException(422, f"timeline segment {e}")
         t.default_timeline_segments = v if v else None
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(409, f"Conflitto di unicità sul template: {str(e)[:180]}")
     db.refresh(t)
     return _dt_dict(t)
 
@@ -1326,6 +1419,8 @@ async def create_quote_from_deliverables(
     deliverables_json: str = Form(...),   # JSON array {description, detail, quantity, unit, section, price_item_id?, unit_price?}
     valid_until: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
+    delivery_template_id: Optional[int] = Form(None),
+    source_document_name: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
     """v3.5.0-alpha.95 — Genera una Quote BOZZA con N QuoteLine partendo
@@ -1337,11 +1432,39 @@ async def create_quote_from_deliverables(
     from app.models import Quote, QuoteLine, QuoteStatus, Project, PriceLevel
     from datetime import date as _date
 
+    def _as_int(value):
+        try:
+            return int(value) if value not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+
+    def _as_float(value, default=0.0):
+        try:
+            return float(value) if value not in (None, "") else default
+        except (TypeError, ValueError):
+            return default
+
     p = db.query(Project).filter(
         Project.id == project_id, Project.tenant_id == current_tenant_id(),
     ).first()
     if not p:
         raise HTTPException(404, f"Project {project_id} non trovato")
+
+    tpl = None
+    if delivery_template_id is not None:
+        tpl = db.query(DeliveryTemplate).filter(
+            DeliveryTemplate.id == delivery_template_id,
+            DeliveryTemplate.tenant_id == current_tenant_id(),
+        ).first()
+        if not tpl:
+            raise HTTPException(404, f"DeliveryTemplate {delivery_template_id} non trovato")
+
+    from app.services.capitolato_storage import normalize_source_reference
+    try:
+        _, source_name = normalize_source_reference(None, source_document_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
     try:
         deliverables = json.loads(deliverables_json)
     except json.JSONDecodeError as e:
@@ -1375,6 +1498,8 @@ async def create_quote_from_deliverables(
         issue_date=issue,
         valid_until=valid,
         notes=(notes or "").strip() or None,
+        generated_from_deliverables=True,
+        source_document_name=source_name,
     )
     db.add(q); db.flush()
 
@@ -1383,44 +1508,77 @@ async def create_quote_from_deliverables(
     for d in deliverables:
         if not isinstance(d, dict):
             continue
-        desc = (d.get("description") or "").strip()
+        desc = str(d.get("description") or "").strip()
         if not desc:
             continue
-        section = (d.get("section") or "A").upper()[:5]
+        section = (str(d.get("section") or "A").strip().upper() or "A")[:5]
         section_counters[section] = section_counters.get(section, 0) + 1
         position = f"{section}.{section_counters[section]}"
+
+        pid = _as_int(d.get("price_item_id"))
+        pi = None
+        if pid is not None:
+            pi = db.query(PriceItem).filter(
+                PriceItem.id == pid,
+                PriceItem.tenant_id == current_tenant_id(),
+            ).first()
+            if not pi:
+                pid = None
+
         unit_price = d.get("unit_price")
-        pid = d.get("price_item_id")
         # Se non override esplicito e c'è price_item, eredita prezzo listino
-        if (unit_price is None or unit_price == "") and pid:
-            pi = db.query(PriceItem).filter(PriceItem.id == int(pid)).first()
-            if pi and pi.price_list is not None:
-                unit_price = pi.price_list
-        try:
-            unit_price = float(unit_price) if unit_price is not None else 0.0
-        except (TypeError, ValueError):
-            unit_price = 0.0
-        qty = float(d.get("quantity") or 1.0)
+        if (unit_price is None or unit_price == "") and pi and pi.price_list is not None:
+            unit_price = pi.price_list
+        unit_price = _as_float(unit_price, 0.0)
+        qty = _as_float(d.get("quantity"), 1.0)
+
+        item_id = _as_int(d.get("delivery_item_id"))
+        if item_id is not None:
+            item_q = db.query(DeliveryItem.id).filter(
+                DeliveryItem.id == item_id,
+                DeliveryItem.tenant_id == current_tenant_id(),
+            )
+            if tpl is not None:
+                item_q = item_q.filter(DeliveryItem.delivery_template_id == tpl.id)
+            if item_q.first() is None:
+                item_id = None
+
         total = round(qty * unit_price, 2)
         line = QuoteLine(
             quote_id=q.id,
-            price_item_id=int(pid) if pid else None,
+            price_item_id=pid,
             section=section,
             position=position,
             description=desc[:255],
-            detail=(d.get("detail") or None),
+            detail=(str(d.get("detail")).strip() if d.get("detail") else None),
             quantity=qty,
-            unit=(d.get("unit") or "pc")[:20],
+            unit=(str(d.get("unit") or "pc").strip() or "pc")[:20],
             price_level=PriceLevel.list_price,
             unit_price=unit_price,
             total=total,
-            category_override=(d.get("category") or None),
+            category_override=(str(d.get("category")).strip() if d.get("category") else None),
             source_hint="capitolato_ai_import",
-            section_label=(d.get("section_label") or None),
+            section_label=(str(d.get("section_label")).strip() if d.get("section_label") else None),
+            delivery_template_id=tpl.id if tpl is not None else None,
+            delivery_item_id=item_id,
         )
         db.add(line)
         lines_created += 1
-    db.commit()
+
+    if lines_created == 0:
+        db.rollback()
+        raise HTTPException(400, "Nessuna riga valida nei deliverables")
+    try:
+        db.flush()
+        q = db.query(Quote).filter(
+            Quote.id == q.id, Quote.tenant_id == current_tenant_id(),
+        ).first()
+        from app.routers.quotes import _recalc_quote
+        _recalc_quote(q)
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(409, f"Conflitto nella creazione quote: {str(e)[:180]}")
     db.refresh(q)
     return {
         "quote_id": q.id,
@@ -1445,7 +1603,7 @@ async def import_page(request: Request, db: Session = Depends(get_db)):
     )
 
 
-@router.delete("/api/{template_id}", dependencies=[RequireEditSettings])
+@router.delete("/api/{template_id:int}", dependencies=[RequireEditSettings])
 async def delete_template(template_id: int, db: Session = Depends(get_db)):
     t = db.query(DeliveryTemplate).filter(
         DeliveryTemplate.id == template_id,

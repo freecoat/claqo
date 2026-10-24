@@ -15,6 +15,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -706,22 +707,52 @@ async def create_quote_from_deliverables(
     db: Session = Depends(get_db),
 ):
     data = await request.json()
+    from app.context import current_tenant_id
+    from app.models.models import DeliveryItem, DeliveryTemplate
+    from app.services.capitolato_storage import normalize_source_reference
 
-    project_id = data.get("project_id")
-    project = db.query(Project).filter(Project.id == project_id).first()
+    def _as_int(value):
+        try:
+            return int(value) if value not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+
+    def _as_float(value, default=0.0):
+        try:
+            return float(value) if value not in (None, "") else default
+        except (TypeError, ValueError):
+            return default
+
+    tenant_id = current_tenant_id()
+    project_id = _as_int(data.get("project_id"))
+    if project_id is None:
+        raise HTTPException(400, "project_id non valido")
+    project = db.query(Project).filter(
+        Project.id == project_id, Project.tenant_id == tenant_id,
+    ).first()
     if not project:
         raise HTTPException(404, "Progetto non trovato")
 
     from datetime import date as date_type
     proj_info = data.get("project_info", {}) or {}
+    try:
+        issue_date = date_type.fromisoformat(str(data.get("issue_date") or ""))
+    except ValueError:
+        raise HTTPException(400, "issue_date mancante o non valida (YYYY-MM-DD)")
+
+    try:
+        _, source_name = normalize_source_reference(
+            None, data.get("source_document_name"),
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
     # v3.5.0-alpha.172.82 (Bundle F7) — number opzionale: se vuoto usa
     # naming convention NumberingConfig tenant-scope (allinea AI capitolato
     # al pattern di tutte le altre quote, niente hardcode Q-2026-NNN).
-    number = (data.get("number") or "").strip()
+    number = str(data.get("number") or "").strip()
     if not number:
         from app.services.numbering import gen_doc_code
-        from app.context import current_tenant_id
         # v3.5.0-alpha.172.85 fix: Client non ha attributo `code`, solo `name`.
         # Per i pattern che usano {CLIENT_CODE} si usa il nome sanitizzato
         # (primi 12 char uppercase senza spazi). Se serve un vero codice
@@ -729,39 +760,91 @@ async def create_quote_from_deliverables(
         client_code = None
         if project.client_id:
             from app.models import Client as _Client
-            cli = db.query(_Client).filter(_Client.id == project.client_id).first()
+            cli = db.query(_Client).filter(
+                _Client.id == project.client_id,
+                _Client.tenant_id == tenant_id,
+            ).first()
             if cli and cli.name:
                 import re as _re
                 client_code = _re.sub(r"\s+", "", cli.name)[:12].upper() or None
         number, _seq = gen_doc_code(
-            db, "quote", tenant_id=current_tenant_id(),
+            db, "quote", tenant_id=tenant_id,
             project_code=project.code, client_code=client_code,
         )
 
     quote = Quote(
+        tenant_id=tenant_id,
         number=number,
         project_id=project_id,
         client_id=project.client_id,
-        title=data.get("title") or project.title,
-        issue_date=date_type.fromisoformat(data["issue_date"]),
+        title=str(data.get("title") or project.title or "").strip()[:255],
+        issue_date=issue_date,
         production_material=proj_info.get("shooting_format"),
         length_minutes=proj_info.get("length_minutes"),
         fps=proj_info.get("fps"),
         delivery_format=proj_info.get("delivery_format"),
         generated_from_deliverables=True,
-        source_document_name=data.get("source_document_name"),
+        source_document_name=source_name,
         notes=data.get("notes"),
     )
+    if not quote.title:
+        raise HTTPException(400, "Titolo quotazione mancante")
     db.add(quote); db.flush()
 
     sort_order = 0
-    for d in data.get("deliverables", []):
-        section = d.get("section", "A")
+    lines_created = 0
+    deliverables = data.get("deliverables", [])
+    if not isinstance(deliverables, list):
+        raise HTTPException(400, "deliverables deve essere una lista")
+    for d in deliverables:
+        if not isinstance(d, dict):
+            continue
+        desc = str(d.get("description") or "").strip()
+        if not desc:
+            continue
+        section = (str(d.get("section") or "A").strip().upper() or "A")[:20]
         sort_order += 10
-        position = d.get("position") or f"{section}.{sort_order // 10}"
-        unit_price = d.get("matched_unit_price") or d.get("unit_price", 0) or 0
-        quantity = d.get("quantity", 1)
+        position = str(d.get("position") or f"{section}.{sort_order // 10}")[:20]
+
+        pid = _as_int(d.get("matched_price_item_id") or d.get("price_item_id"))
+        pi = None
+        if pid is not None:
+            pi = db.query(PriceItem).filter(
+                PriceItem.id == pid, PriceItem.tenant_id == tenant_id,
+            ).first()
+            if not pi:
+                pid = None
+
+        unit_price = d.get("matched_unit_price")
+        if unit_price in (None, ""):
+            unit_price = d.get("unit_price")
+        if unit_price in (None, "") and pi is not None:
+            unit_price = pi.price_list
+        unit_price = _as_float(unit_price, 0.0)
+        quantity = _as_float(d.get("quantity"), 1.0)
         total = round(quantity * unit_price, 2)
+
+        template_id = _as_int(
+            d.get("delivery_template_id") or data.get("delivery_template_id")
+        )
+        if template_id is not None:
+            tpl = db.query(DeliveryTemplate.id).filter(
+                DeliveryTemplate.id == template_id,
+                DeliveryTemplate.tenant_id == tenant_id,
+            ).first()
+            if tpl is None:
+                template_id = None
+
+        item_id = _as_int(d.get("delivery_item_id"))
+        if item_id is not None:
+            item_q = db.query(DeliveryItem.id).filter(
+                DeliveryItem.id == item_id,
+                DeliveryItem.tenant_id == tenant_id,
+            )
+            if template_id is not None:
+                item_q = item_q.filter(DeliveryItem.delivery_template_id == template_id)
+            if item_q.first() is None:
+                item_id = None
 
         source_hint = None
         if d.get("match_reasoning") or d.get("notes"):
@@ -773,24 +856,36 @@ async def create_quote_from_deliverables(
 
         line = QuoteLine(
             quote_id=quote.id,
-            price_item_id=d.get("matched_price_item_id"),
+            price_item_id=pid,
             section=section, position=position,
-            description=d.get("description", ""),
-            detail=d.get("detail"),
-            quantity=quantity, unit=d.get("unit", "day"),
+            description=desc,
+            detail=(str(d.get("detail")).strip() if d.get("detail") else None),
+            quantity=quantity, unit=(str(d.get("unit") or "day").strip() or "day"),
             price_level=PriceLevel.list_price,
             unit_price=unit_price,
             total=total,
             sort_order=sort_order,
             source_hint=source_hint,
+            delivery_template_id=template_id,
+            delivery_item_id=item_id,
         )
         db.add(line)
+        lines_created += 1
 
-    db.flush()
-    from app.routers.quotes import _recalc_quote
-    quote = db.query(Quote).filter(Quote.id == quote.id).first()
-    _recalc_quote(quote)
-    db.commit()
+    if lines_created == 0:
+        db.rollback()
+        raise HTTPException(400, "Nessuna riga valida nei deliverables")
+    try:
+        db.flush()
+        from app.routers.quotes import _recalc_quote
+        quote = db.query(Quote).filter(
+            Quote.id == quote.id, Quote.tenant_id == tenant_id,
+        ).first()
+        _recalc_quote(quote)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Numero quotazione già esistente per il tenant")
     db.refresh(quote)
 
     return {"ok": True, "quote_id": quote.id, "quote_number": quote.number}

@@ -25,39 +25,115 @@ def save_capitolato_upload(file_bytes: bytes, filename: str) -> str:
     return f"data/capitolato_uploads/{name}"
 
 
+def _upload_root() -> Path:
+    return UPLOAD_DIR.resolve()
+
+
+def _is_inside_upload(resolved: Path) -> bool:
+    base = _upload_root()
+    return resolved == base or base in resolved.parents
+
+
+def _persisted_path(rel_path: str) -> Path | None:
+    """Risolve un path persistito solo se è un file dentro UPLOAD_DIR."""
+    if not rel_path:
+        return None
+    try:
+        resolved = Path(rel_path).resolve()
+    except (OSError, ValueError):
+        return None
+    if not _is_inside_upload(resolved) or not resolved.is_file():
+        return None
+    return resolved
+
+
+def _validate_source_name(name: str | None) -> str | None:
+    """Valida un nome di file del corpus (niente separatori o traversal)."""
+    if name is None:
+        return None
+    if not isinstance(name, str):
+        raise ValueError("source_document_name non valido")
+    name = name.strip()
+    if not name:
+        return None
+    if "\x00" in name or "/" in name or "\\" in name or name in (".", ".."):
+        raise ValueError("source_document_name non valido")
+    if Path(name).name != name:
+        raise ValueError("source_document_name non valido")
+    return name
+
+
+def normalize_source_reference(
+    rel_path: str | None, name: str | None,
+) -> tuple[str | None, str | None]:
+    """Normalizza/valida i riferimenti al documento sorgente prima del save.
+
+    `source_document_path` deve stare dentro UPLOAD_DIR; `source_document_name`
+    deve essere un semplice nome file (niente path traversal). Non richiede che
+    il file esista: il save può precedere la materializzazione su disco.
+    """
+    rel_path = (rel_path or "").strip() or None
+    if rel_path:
+        try:
+            resolved = Path(rel_path).resolve()
+        except (OSError, ValueError):
+            raise ValueError("source_document_path non valido")
+        if not _is_inside_upload(resolved):
+            raise ValueError("source_document_path fuori dalla directory upload")
+    return rel_path, _validate_source_name(name)
+
+
+def _read_persisted_bytes(rel_path: str) -> bytes | None:
+    """Legge bytes da un file dentro UPLOAD_DIR; None se non valido/mancante."""
+    p = _persisted_path(rel_path)
+    if p is None:
+        return None
+    try:
+        return p.read_bytes()
+    except OSError:
+        return None
+
+
 def read_capitolato_text(rel_path: str) -> str:
     from app.services.deliverables_parser import extract_text_from_file
     p = Path(rel_path)
-    base = UPLOAD_DIR.resolve()
     try:
         resolved = p.resolve()
     except OSError:
         raise ValueError(f"Path non valido: {rel_path}")
-    if base not in resolved.parents and resolved != base:
+    if not _is_inside_upload(resolved):
         raise ValueError(f"Path outside upload dir: {rel_path}")
-    if not p.exists():
+    if not resolved.is_file():
         raise FileNotFoundError(rel_path)
-    return extract_text_from_file(p.read_bytes(), p.name)
+    return extract_text_from_file(resolved.read_bytes(), resolved.name)
 
 
-def _read_persisted_bytes(rel_path: str) -> bytes | None:
-    """Reads bytes from a file inside UPLOAD_DIR, applying path-traversal guard.
-    Returns None if the path is missing, outside UPLOAD_DIR, or invalid.
+def resolve_capitolato_path(template) -> Path | None:
+    """Path del documento sorgente, con guardia anti-traversal su entrambi i rami.
+
+    Priorità: upload persistito -> corpus docs/capitolati_esempio/.
     """
+    rel_path = getattr(template, "source_document_path", None)
+    if rel_path:
+        p = _persisted_path(rel_path)
+        if p is not None:
+            return p
+
+    name = getattr(template, "source_document_name", None)
     try:
-        p = Path(rel_path)
-        base = UPLOAD_DIR.resolve()
-        try:
-            resolved = p.resolve()
-        except OSError:
-            return None
-        if base not in resolved.parents and resolved != base:
-            return None
-        if not p.exists():
-            return None
-        return p.read_bytes()
-    except Exception:
+        safe_name = _validate_source_name(name)
+    except ValueError:
         return None
+    if safe_name:
+        corpus_dir = CORPUS_DIR.resolve()
+        try:
+            candidate = (corpus_dir / safe_name).resolve()
+            candidate.relative_to(corpus_dir)
+        except (ValueError, OSError):
+            return None
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def resolve_capitolato_source(template) -> tuple[bytes, str] | None:
@@ -68,53 +144,58 @@ def resolve_capitolato_source(template) -> tuple[bytes, str] | None:
       3. None if neither is available.
     Path-traversal guard applied to both branches.
     """
-    # Branch 1: persisted upload
-    rel_path = getattr(template, "source_document_path", None)
-    if rel_path:
-        data = _read_persisted_bytes(rel_path)
-        if data is not None:
-            return (data, Path(rel_path).name)
-
-    # Branch 2: corpus fallback
-    name = getattr(template, "source_document_name", None)
-    if name:
-        _corpus_dir = CORPUS_DIR
-        try:
-            candidate = (_corpus_dir / name).resolve()
-            # Guard: must be inside corpus dir
-            candidate.relative_to(_corpus_dir.resolve())
-        except (ValueError, OSError):
-            return None
-        if candidate.is_file():
-            return (candidate.read_bytes(), name)
-
-    return None
+    path = resolve_capitolato_path(template)
+    if path is None:
+        return None
+    try:
+        return (path.read_bytes(), path.name)
+    except OSError:
+        return None
 
 
 def sweep_capitolato_uploads(db, max_age_h: int = 24) -> int:
     """Elimina i file più vecchi di max_age_h non referenziati da template.
-    Best-effort: errori loggati, non sollevati."""
+
+    Fail-closed: se non riusciamo a leggere i riferimenti dal DB, non
+    cancelliamo nulla (prima un errore query diventava set() → purge dei file
+    ancora referenziati). Errori di I/O sono loggati, non sollevati.
+    """
     from app.models.models import DeliveryTemplate
     if not UPLOAD_DIR.exists():
         return 0
     try:
-        referenced = {
-            r[0] for r in db.query(DeliveryTemplate.source_document_path)
+        rows = (
+            db.query(DeliveryTemplate.source_document_path)
             .execution_options(include_deleted=True)
-            .filter(DeliveryTemplate.source_document_path.isnot(None)).all()
-        }
+            .filter(DeliveryTemplate.source_document_path.isnot(None))
+            .all()
+        )
     except Exception as e:
-        logger.warning(f"sweep: query referenced fallita: {e}")
-        referenced = set()
-    cutoff = time.time() - max_age_h * 3600
-    removed = 0
-    for f in UPLOAD_DIR.iterdir():
-        if not f.is_file():
-            continue
-        rel = f"data/capitolato_uploads/{f.name}"
-        if rel in referenced:
+        logger.warning("sweep: query referenced fallita, nessun file eliminato: %s", e)
+        return 0
+
+    referenced: set[Path] = set()
+    for (value,) in rows:
+        if not value:
             continue
         try:
+            referenced.add(Path(value).resolve())
+        except (OSError, ValueError):
+            continue
+
+    cutoff = time.time() - max_age_h * 3600
+    removed = 0
+    try:
+        candidates = list(UPLOAD_DIR.iterdir())
+    except OSError as e:
+        logger.warning("sweep: lettura UPLOAD_DIR fallita: %s", e)
+        return 0
+    for f in candidates:
+        try:
+            if not f.is_file():
+                continue
+            if f.resolve() in referenced:
+                continue
             if f.stat().st_mtime < cutoff:
                 f.unlink()
                 removed += 1
