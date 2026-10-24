@@ -61,6 +61,17 @@ def test_purge_cascade_removes_target_keeps_survivor(db):
     assert res["job_deliverables"] >= 1
 
 
+def test_purge_cascade_removes_audio_tracks_of_deliverables(db):
+    _seed(db)
+    _exec(db, f"INSERT INTO delivery_audio_track_specs (id,job_deliverable_id,track_label,sort_order,is_optional,created_at,updated_at) VALUES (961,951,'Mix',0,0,{CREATED},{CREATED})")
+    _exec(db, f"INSERT INTO delivery_audio_track_specs (id,job_deliverable_id,track_label,sort_order,is_optional,created_at,updated_at) VALUES (962,993,'Mix',0,0,{CREATED},{CREATED})")
+    db.flush()
+    res = _purge_project_dependents(db, project_id=99, job_ids=[88], quote_ids=[77], jcl_ids=[66])
+    assert _count(db, "SELECT COUNT(*) FROM delivery_audio_track_specs WHERE id=961") == 0
+    assert _count(db, "SELECT COUNT(*) FROM delivery_audio_track_specs WHERE id=962") == 1
+    assert res["delivery_audio_track_specs"] == 1
+
+
 def test_purge_cascade_empty_safe(db):
     # Nessun dipendente → nessun errore, conteggi 0.
     res = _purge_project_dependents(db, project_id=12345, job_ids=[], quote_ids=[], jcl_ids=[])

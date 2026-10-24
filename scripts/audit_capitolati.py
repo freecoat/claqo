@@ -51,9 +51,7 @@ def audit(db):
     mixstd = _ids(db, M.MixStandard); acodec = _ids(db, M.AudioCodec)
     chcfg = _ids(db, M.AudioChannelConfig)
     price = _ids(db, M.PriceItem)
-    job_deliverable_ids = {
-        r.id for r in db.execute(select(M.JobDeliverable.id)).scalars().all()
-    }
+    job_deliverable_ids = set(db.execute(select(M.JobDeliverable.id)).scalars().all())
 
     # ── Templates ──
     seen_codes = {}

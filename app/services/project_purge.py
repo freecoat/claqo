@@ -247,6 +247,12 @@ def hard_delete_project(
             JOIN jobs j ON j.id = d.job_id WHERE j.project_id = :pid
         )
     """, pid=pid)
+    _run("delivery_audio_track_specs", """
+        DELETE FROM delivery_audio_track_specs WHERE job_deliverable_id IN (
+            SELECT d.id FROM job_deliverables d
+            JOIN jobs j ON j.id = d.job_id WHERE j.project_id = :pid
+        )
+    """, pid=pid)
     _run("job_deliverables", """
         DELETE FROM job_deliverables WHERE job_id IN (
             SELECT id FROM jobs WHERE project_id = :pid

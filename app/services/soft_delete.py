@@ -555,6 +555,8 @@ def _purge_project_dependents(db: Session, project_id: int, job_ids: list[int],
     out["billing_batch_lines"] = dele("billing_batch_lines", bw, bp)
     out["jcl_billed_slices"] = dele("jcl_billed_slices", f"({jw}) OR ({iw})", {**jp, **ip})
     out["deliverable_billed_slices"] = dele("deliverable_billed_slices", f"({dw}) OR ({bbw})", {**dp, **bbp})
+    # tracce audio override per-consegna: prima del padre job_deliverables
+    out["delivery_audio_track_specs"] = dele("delivery_audio_track_specs", dw, dp)
     # figli advance
     out["adv_consumptions"] = dele("advance_payment_consumptions", f"({aw}) OR ({iw}) OR ({bbw})", {**ap, **ip, **bbp})
     out["adv_allocations"] = dele("advance_payment_allocations", f"({aw}) OR ({jw})", {**ap, **jp})
