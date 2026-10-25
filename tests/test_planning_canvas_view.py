@@ -114,6 +114,21 @@ def test_canvas_js_has_no_jinja(client_admin):
     assert "{{" not in src and "{%" not in src
 
 
+def test_canvas_js_reports_fetch_failures(client_admin):
+    """Regressione α.172.294: con il fetch in errore la vista restava muta —
+    niente barre E niente righe, indistinguibile da "non c'è lavoro". Ora
+    disegna comunque le righe e mostra il motivo, col caso 404 (processo
+    server più vecchio del codice su disco) chiamato per nome."""
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    assert "_pcPaintNotice" in src
+    assert "bookings/compact non trovato" in src
+    assert "Nessun booking in questo periodo" in src
+    # nel ramo di errore si passa comunque da _pcIngest: righe dal seed
+    catch_block = src.split("} catch (e) {", 1)[1].split("return;", 1)[0]
+    assert "_pcIngest(" in catch_block
+    assert "st.loadedFrom = st.loadedTo = null" in catch_block
+
+
 # ── Endpoint compatto ──────────────────────────────────────────────────
 
 def _seed_booking(session, *, start, end, resources=(1,), state=None, tenant=1):

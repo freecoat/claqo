@@ -52,6 +52,7 @@ window._pcState = {
   bound: false,
   hideEmpty: false,
   colorBy: 'resource',  // 'resource' | 'state' | 'project'
+  error: null,         // messaggio da mostrare sul canvas (fetch fallito)
 };
 
 // Altezze/metriche in CSS px (il canvas è poi scalato per devicePixelRatio).
@@ -277,10 +278,22 @@ async function pcRender(force) {
     unav = Array.isArray(res[1]) ? res[1] : [];
   } catch (e) {
     st.busy = false;
-    _pcSetStatus('Errore: ' + ((e && e.message) || e));
+    const status = e && (e.status || e.code);
+    // 404 sull'endpoint compatto = quasi sempre skew fra codice su disco e
+    // processo in esecuzione: i template Jinja si ricaricano da soli, il
+    // codice Python no. Senza questo messaggio la vista sembrava solo vuota.
+    st.error = (status === 404)
+      ? 'Endpoint /planning/api/bookings/compact non trovato: il server in esecuzione è una versione precedente. Riavvialo.'
+      : ('Caricamento fallito: ' + ((e && e.message) || e));
+    // Righe comunque, così si distingue "errore" da "nessun booking".
+    _pcIngest({ b: [], bk: {}, t0: Date.now(), step: 60000 }, [], wFrom, wTo);
+    st.loadedFrom = st.loadedTo = null;   // il prossimo giro riprova davvero
+    _pcSetStatus(st.error);
+    _pcInvalidate();
     return;
   }
 
+  st.error = null;
   _pcIngest(payload, unav, wFrom, wTo);
   st.busy = false;
   if (st.pending) { st.pending = false; return pcRender(true); }
@@ -491,6 +504,7 @@ function _pcPaint() {
   _pcPaintHeader(ctx, T);
   _pcPaintGutter(ctx, T);
   _pcPaintScrollbar(ctx, T);
+  _pcPaintNotice(ctx, T);
   _pcUpdateStatusBar();
 }
 
@@ -834,6 +848,42 @@ function _pcPaintScrollbar(ctx, T) {
   ctx.fill();
 }
 
+// Banner su due casi che altrimenti si vedrebbero identici: fetch fallito e
+// finestra senza lavoro pianificato.
+function _pcPaintNotice(ctx, T) {
+  const st = window._pcState;
+  const L = st._layout;
+  const empty = !st.error && st.bars.length === 0;
+  if (!st.error && !empty) return;
+  const msg = st.error || 'Nessun booking in questo periodo.';
+  const w = Math.min(L.plotW - 40, 560);
+  const x = L.plotX + (L.plotW - w) / 2;
+  const y = L.plotY + 24;
+
+  ctx.save();
+  ctx.font = '12px system-ui, -apple-system, Segoe UI, sans-serif';
+  const words = String(msg).split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? line + ' ' + word : word;
+    if (ctx.measureText(next).width > w - 28 && line) { lines.push(line); line = word; }
+    else line = next;
+  }
+  if (line) lines.push(line);
+
+  const h = 20 + lines.length * 17;
+  ctx.fillStyle = st.error ? 'rgba(127,29,29,0.94)' : 'rgba(22,26,43,0.94)';
+  _pcRoundRect(ctx, x, y, w, h, 6);
+  ctx.fill();
+  ctx.strokeStyle = st.error ? '#ef4444' : T.border;
+  ctx.stroke();
+  ctx.fillStyle = st.error ? '#fecaca' : T.text2;
+  ctx.textBaseline = 'middle';
+  lines.forEach((ln, i) => ctx.fillText(ln, x + 14, y + 18 + i * 17));
+  ctx.restore();
+}
+
 function _pcSetStatus(msg) {
   const el = document.getElementById('pc-status');
   if (el) el.textContent = msg;
@@ -846,6 +896,7 @@ function _pcUpdateStatusBar() {
     const f = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' });
     lbl.textContent = `${f(st.from)} – ${f(st.to)}`;
   }
+  if (st.error) return;          // il messaggio d'errore resta in chiaro
   const rows = _pcVisibleRows();
   const visible = st._drawn || 0;
   _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${rows.length} risorse`);
