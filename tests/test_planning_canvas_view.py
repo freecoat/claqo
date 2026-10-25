@@ -1,0 +1,236 @@
+"""tests/test_planning_canvas_view.py — Vista "Timeline (canvas)" (α.172.294).
+
+Due blocchi:
+- integrazione pagina: ?view=canvas accettato, markup/asset presenti, la vista
+  vis-timeline resta al suo posto (convivenza, non sostituzione);
+- endpoint `/planning/api/bookings/compact`: forma del payload colonnare,
+  coerenza con `/api/bookings` sugli stessi filtri, flag e lane.
+"""
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def client_admin(monkeypatch):
+    """TestClient admin su DB :memory: isolato (stesso pattern di
+    tests/test_planning_week_view.py)."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.models.models import Base
+    from app.models import User, Role
+    import app.database as database
+    import app.main as main_mod
+    from app.services.auth import create_access_token
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+        future=True,
+    )
+    Base.metadata.create_all(engine)
+    TestSession = sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
+
+    monkeypatch.setattr(database, "engine", engine)
+    monkeypatch.setattr(database, "SessionLocal", TestSession)
+
+    session = TestSession()
+    admin_role = Role(
+        tenant_id=1, code="admin", name="Admin",
+        permissions=["manage_roles"], is_system=True, is_active=True,
+    )
+    session.add(admin_role)
+    session.flush()
+    admin = User(
+        tenant_id=1, email="admin@test.local", full_name="Admin Test",
+        hashed_password="x", role_id=admin_role.id, is_active=True,
+    )
+    session.add(admin)
+    session.commit()
+
+    from app.database import get_db
+
+    def _override_get_db():
+        yield session
+
+    main_mod.app.dependency_overrides[get_db] = _override_get_db
+    token = create_access_token({"sub": admin.email, "tid": 1})
+    try:
+        with TestClient(main_mod.app, headers={"Cookie": f"access_token={token}"}) as c:
+            c._session = session
+            yield c
+    finally:
+        main_mod.app.dependency_overrides.pop(get_db, None)
+        session.close()
+        engine.dispose()
+
+
+# ── Integrazione pagina ────────────────────────────────────────────────
+
+def test_canvas_view_renders(client_admin):
+    r = client_admin.get("/planning/?view=canvas")
+    assert r.status_code == 200
+    html = r.text
+    assert 'data-view="canvas"' in html
+    assert 'id="view-canvas"' in html
+    assert 'id="pc-host"' in html
+    assert "pcNav(-1)" in html
+    assert "planning_canvas.js" in html
+    assert "planning_canvas.css" in html
+
+
+def test_canvas_view_is_active_view(client_admin):
+    r = client_admin.get("/planning/?view=canvas")
+    assert 'const ACTIVE_VIEW = "canvas"' in r.text
+
+
+def test_vis_timeline_view_still_present(client_admin):
+    """La canvas affianca, non sostituisce: finché non è validata sul campo
+    la vista vis-timeline deve restare raggiungibile."""
+    r = client_admin.get("/planning/?view=timeline")
+    assert r.status_code == 200
+    assert 'id="view-timeline"' in r.text
+    assert 'data-view="timeline"' in r.text
+
+
+def test_canvas_assets_served(client_admin):
+    for path, needle in (
+        ("/static/js/planning_canvas.js", "function pcRender"),
+        ("/static/css/planning_canvas.css", "#pc-host"),
+    ):
+        r = client_admin.get(path)
+        assert r.status_code == 200, path
+        assert needle in r.text, path
+
+
+def test_canvas_js_has_no_jinja(client_admin):
+    """Il file è statico e cacheabile: nessun placeholder di template."""
+    src = (
+        client_admin.get("/static/js/planning_canvas.js").text
+    )
+    assert "{{" not in src and "{%" not in src
+
+
+# ── Endpoint compatto ──────────────────────────────────────────────────
+
+def _seed_booking(session, *, start, end, resources=(1,), state=None, tenant=1):
+    from app.models import models as m
+
+    res_ids = []
+    for rid in resources:
+        r = session.get(m.Resource, rid)
+        if not r:
+            r = m.Resource(id=rid, tenant_id=tenant, name=f"Risorsa {rid}",
+                           type=m.ResourceType.person, is_active=True)
+            session.add(r)
+            session.flush()
+        res_ids.append(r.id)
+
+    b = m.Booking(
+        tenant_id=tenant, kind=m.BookingKind.project,
+        start_datetime=start, end_datetime=end,
+    )
+    if state is not None:
+        b.state = state
+    session.add(b)
+    session.flush()
+    for rid in res_ids:
+        session.add(m.BookingAssignment(
+            booking_id=b.id, resource_id=rid,
+            start_datetime=start, end_datetime=end,
+        ))
+    session.commit()
+    return b
+
+
+def test_compact_payload_shape(client_admin):
+    s = client_admin._session
+    start = datetime(2026, 7, 6, 9, 0)
+    _seed_booking(s, start=start, end=start + timedelta(hours=4), resources=(1,))
+
+    r = client_admin.get(
+        "/planning/api/bookings/compact"
+        "?from_date=2026-07-01T00:00:00&to_date=2026-07-31T23:59:59"
+    )
+    assert r.status_code == 200
+    d = r.json()
+    assert set(d) == {"t0", "step", "states", "count", "b", "bk"}
+    assert d["count"] == 1
+    row = d["b"][0]
+    assert len(row) == 7                      # aid,bid,rid,s,e,stato,flags
+    assert row[2] == 1                        # resource_id
+    # s/e sono unità da t0, non epoch: 4 ore = 240 minuti
+    assert row[4] - row[3] == 240
+    assert d["states"][row[5]] in {
+        "tentative", "confirmed", "in_progress", "done", "not_done",
+    }
+    assert str(row[1]) in {str(k) for k in d["bk"]}
+
+
+def test_compact_matches_full_endpoint_count(client_admin):
+    """Stessa finestra, stessi filtri → stesso numero di assegnazioni.
+    I due endpoint condividono `_apply_booking_filters` proprio per questo."""
+    s = client_admin._session
+    start = datetime(2026, 8, 3, 10, 0)
+    _seed_booking(s, start=start, end=start + timedelta(hours=2), resources=(1, 2))
+    _seed_booking(s, start=start + timedelta(days=40),
+                  end=start + timedelta(days=40, hours=2), resources=(1,))
+
+    qs = "from_date=2026-08-01T00:00:00&to_date=2026-08-31T23:59:59"
+    full = client_admin.get(f"/planning/api/bookings?{qs}").json()
+    comp = client_admin.get(f"/planning/api/bookings/compact?{qs}").json()
+    assert comp["count"] == len(full) == 2
+    assert {row[0] for row in comp["b"]} == {it["assignment_id"] for it in full}
+
+
+def test_compact_respects_resource_filter(client_admin):
+    s = client_admin._session
+    start = datetime(2026, 9, 7, 9, 0)
+    _seed_booking(s, start=start, end=start + timedelta(hours=1), resources=(1, 2))
+
+    qs = "from_date=2026-09-01T00:00:00&to_date=2026-09-30T23:59:59"
+    d = client_admin.get(f"/planning/api/bookings/compact?{qs}&resource_id=2").json()
+    assert d["count"] == 1
+    assert d["b"][0][2] == 2
+
+
+def test_compact_empty_window_is_valid_payload(client_admin):
+    d = client_admin.get(
+        "/planning/api/bookings/compact"
+        "?from_date=2030-01-01T00:00:00&to_date=2030-01-31T23:59:59"
+    ).json()
+    assert d["count"] == 0
+    assert d["b"] == []
+    assert d["bk"] == {}
+    assert isinstance(d["t0"], int)
+
+
+def test_compact_group_size_counts_all_resources(client_admin):
+    s = client_admin._session
+    start = datetime(2026, 10, 5, 9, 0)
+    b = _seed_booking(s, start=start, end=start + timedelta(hours=3), resources=(1, 2, 3))
+    d = client_admin.get(
+        "/planning/api/bookings/compact"
+        "?from_date=2026-10-01T00:00:00&to_date=2026-10-31T23:59:59"
+    ).json()
+    assert d["count"] == 3
+    assert d["bk"][str(b.id)]["n"] == 3
+
+
+def test_compact_payload_is_much_smaller_than_full(client_admin):
+    """Il senso dell'endpoint: stessa informazione utile al disegno, una
+    frazione dei byte. Soglia prudente (3×) per non legare il test a un
+    rapporto esatto; in misura reale è ~12×."""
+    s = client_admin._session
+    base = datetime(2026, 11, 2, 9, 0)
+    for i in range(30):
+        _seed_booking(s, start=base + timedelta(days=i % 20, hours=i % 6),
+                      end=base + timedelta(days=i % 20, hours=(i % 6) + 2),
+                      resources=(1 + (i % 3),))
+    qs = "from_date=2026-11-01T00:00:00&to_date=2026-11-30T23:59:59"
+    full = client_admin.get(f"/planning/api/bookings?{qs}")
+    comp = client_admin.get(f"/planning/api/bookings/compact?{qs}")
+    assert len(comp.content) * 3 < len(full.content)

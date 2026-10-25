@@ -150,7 +150,8 @@ def _tpl():
 
 # ── Pagine HTML ───────────────────────────────────────────────────────
 
-VALID_VIEWS = ("jobs", "calendar", "agenda", "todo", "project", "storyboard", "week", "timeline")
+VALID_VIEWS = ("jobs", "calendar", "agenda", "todo", "project", "storyboard",
+               "week", "timeline", "canvas")
 
 
 # v3.5.0-alpha.66.14.2: alias verso il singleton in app.services.auth.
@@ -1051,49 +1052,22 @@ async def bookings_heatmap(
     return list(buckets.values())
 
 
-@router.get("/api/bookings")
-async def list_bookings(
-    job_id: Optional[str] = None,
-    resource_id: Optional[str] = None,
-    from_date: Optional[datetime] = None,
-    to_date: Optional[datetime] = None,
-    kind: Optional[BookingKind] = None,
-    client_id: Optional[str] = None,
-    project_id: Optional[str] = None,
-    department_id: Optional[str] = None,
-    status: Optional[BookingStatus] = None,
-    job_cost_line_id: Optional[str] = None,  # v3.5.0-alpha.171.7 (TL-3)
-    # v3.5.0-alpha.172.21 — Filtro booking_id CSV per refresh incrementale UI.
-    # Permette al client di re-fetch solo i booking touched dopo mutate senza
-    # ricaricare l'intera timeline.
-    booking_id: Optional[str] = None,
-    # v3.5.0-alpha.171.7 (TL-5) — ricerca testuale; UI invia "q=..."
-    search_q: Optional[str] = Query(None, alias="q"),
-    db: Session = Depends(get_db),
+def _apply_booking_filters(
+    qry,
+    *,
+    job_id=None, resource_id=None, from_date=None, to_date=None, kind=None,
+    client_id=None, project_id=None, department_id=None, status=None,
+    job_cost_line_id=None, booking_id=None, search_q=None,
 ):
-    """Lista assignments come items per la timeline.
-    Ogni booking con N risorse → N items distinti (group=resource_id),
-    legati allo stesso booking_id via extendedProps.
+    """v3.5.0-alpha.172.294 — Filtri condivisi sulle query di BookingAssignment.
 
-    v3.4.47 — Tutti i filtri id (job/resource/client/project/department)
-    accettano comma-separated (`?resource_id=1,3,5`). Compatibile single.
-
-    v3.5.0-alpha.171.7 (Sprint 3 TL-3+TL-5):
-    - `job_cost_line_id` (CSV): filtra per lavorazione (JCL). Subfiltro
-      naturale di progetto/job. Permette "mostrami solo i booking di
-      Production management del progetto X".
-    - `q` (testo libero): ricerca full-text su `Booking.notes`,
-      `JobCostLine.description`, `PriceItem.name`, `Job.code`/`Job.title`,
-      `Resource.name`/`Resource.role`. Case-insensitive LIKE.
+    Estratto da `list_bookings` perché ora serve anche a `/api/bookings/compact`
+    (payload colonnare per la timeline canvas): due endpoint che filtrano in modo
+    diverso sulla stessa finestra darebbero due timeline diverse. `qry` deve già
+    avere il join su Booking e il filtro tenant.
     """
     from app.models import PriceItem  # locale per evitare import cycle
-    qry = db.query(BookingAssignment).options(
-        joinedload(BookingAssignment.resource),
-        joinedload(BookingAssignment.booking).joinedload(Booking.job).joinedload(Job.project),
-        joinedload(BookingAssignment.booking).joinedload(Booking.cost_line).joinedload(JobCostLine.price_item),
-    ).join(Booking, BookingAssignment.booking_id == Booking.id).filter(
-        Booking.tenant_id == current_tenant_id(),
-    )
+
     job_ids = _parse_id_list(job_id)
     resource_ids = _parse_id_list(resource_id)
     client_ids = _parse_id_list(client_id)
@@ -1150,9 +1124,219 @@ async def list_bookings(
                 _func.lower(Resource.role).like(search),
             ))
         )
-    # Riassegno alias storico `q` (queryset) per il resto della funzione
-    # che usa `q.all()` / `q.filter(...)` post-filtri principali.
-    q = qry
+    return qry
+
+
+# v3.5.0-alpha.172.294 — Stati canonici della barra, nell'ordine usato come
+# indice nel payload compatto. Allineato a BookingState (α.66.5).
+_COMPACT_STATES = ("tentative", "confirmed", "in_progress", "done", "not_done")
+
+# Bit del campo `fl` (flags) di ogni riga compatta.
+COMPACT_FLAG_CROSS_DEPT = 1
+COMPACT_FLAG_SLICE_LOCK = 2
+COMPACT_FLAG_INTERNAL = 4
+
+
+@router.get("/api/bookings/compact")
+async def list_bookings_compact(
+    job_id: Optional[str] = None,
+    resource_id: Optional[str] = None,
+    from_date: Optional[datetime] = None,
+    to_date: Optional[datetime] = None,
+    kind: Optional[BookingKind] = None,
+    client_id: Optional[str] = None,
+    project_id: Optional[str] = None,
+    department_id: Optional[str] = None,
+    status: Optional[BookingStatus] = None,
+    job_cost_line_id: Optional[str] = None,
+    booking_id: Optional[str] = None,
+    search_q: Optional[str] = Query(None, alias="q"),
+    db: Session = Depends(get_db),
+):
+    """v3.5.0-alpha.172.294 — Payload colonnare per la timeline canvas.
+
+    Stessi filtri di `/api/bookings` (via `_apply_booking_filters`), ma una
+    forma pensata per disegnare: una riga = un array di numeri, i testi stanno
+    una volta sola nella mappa `bk` per booking. Misurato su finestra
+    mese+pad45 (1.216 assegnazioni): `/api/bookings` 1,17 MB → qui ~75 KB,
+    ~12 KB con gzip. Il dettaglio per il modal/tooltip resta su
+    `/api/bookings?booking_id=` (una chiamata, solo quando serve).
+
+    Formato:
+      t0    epoch ms della base temporale
+      step  ms per unità (60000 = minuto); s/e sono interi da t0
+      states  elenco stati, lo stato di riga è l'indice
+      b     [[assignment_id, booking_id, resource_id, s, e, stato, flags], …]
+      bk    {booking_id: {l: etichetta, p: project_id, c: client_id,
+                          d: department_id lavorazione, n: n° risorse}}
+    """
+    qry = db.query(BookingAssignment).options(
+        joinedload(BookingAssignment.resource),
+        joinedload(BookingAssignment.booking).joinedload(Booking.job),
+        joinedload(BookingAssignment.booking).joinedload(Booking.cost_line).joinedload(JobCostLine.price_item),
+    ).join(Booking, BookingAssignment.booking_id == Booking.id).filter(
+        Booking.tenant_id == current_tenant_id(),
+    )
+    q = _apply_booking_filters(
+        qry,
+        job_id=job_id, resource_id=resource_id, from_date=from_date,
+        to_date=to_date, kind=kind, client_id=client_id, project_id=project_id,
+        department_id=department_id, status=status,
+        job_cost_line_id=job_cost_line_id, booking_id=booking_id,
+        search_q=search_q,
+    )
+    assignments = q.all()
+
+    # Base temporale: il minimo degli start, troncato all'ora. Senza una base
+    # i delta sarebbero epoch pieni (13 cifre) su ogni riga.
+    if assignments:
+        t0_dt = min(a.start_datetime for a in assignments).replace(
+            minute=0, second=0, microsecond=0
+        )
+    else:
+        t0_dt = from_date or now_utc()
+    t0_ms = int(t0_dt.timestamp() * 1000)
+    STEP = 60000  # minuto
+
+    from collections import Counter
+    sizes: Counter = Counter()
+    bids = list({a.booking_id for a in assignments})
+    if bids:
+        for row in db.query(BookingAssignment.booking_id).filter(
+            BookingAssignment.booking_id.in_(bids)
+        ).all():
+            sizes[row[0]] += 1
+
+    # Slice lock: stessa pre-fetch di list_bookings (niente N+1).
+    from app.models import JCLBilledSlice
+    jcl_ids_set = {
+        a.booking.job_cost_line_id for a in assignments
+        if a.booking and a.booking.job_cost_line_id
+    }
+    slices_by_jcl: dict[int, list] = {}
+    if jcl_ids_set:
+        for sl in db.query(JCLBilledSlice).filter(
+            JCLBilledSlice.job_cost_line_id.in_(jcl_ids_set)
+        ).all():
+            slices_by_jcl.setdefault(sl.job_cost_line_id, []).append(sl)
+
+    def _units(dt) -> int:
+        return int((dt.timestamp() * 1000 - t0_ms) // STEP)
+
+    rows = []
+    bk: dict[int, dict] = {}
+    for a in assignments:
+        b = a.booking
+        if not b:
+            continue
+        state = b.state.value if hasattr(b.state, "value") else (b.state or "confirmed")
+        try:
+            st_idx = _COMPACT_STATES.index(state)
+        except ValueError:
+            st_idx = 1  # confirmed
+
+        flags = 0
+        cl_dept = (
+            b.cost_line.price_item.department_id
+            if (b.cost_line and b.cost_line.price_item) else None
+        )
+        cross = (
+            b.cost_line and b.cost_line.price_item
+            and not getattr(b.cost_line.price_item, "cross_dept", False)
+            and cl_dept is not None
+            and a.resource and a.resource.department_id is not None
+            and cl_dept != a.resource.department_id
+        )
+        if cross:
+            flags |= COMPACT_FLAG_CROSS_DEPT
+        if b.status != BookingStatus.tentative and b.job_cost_line_id:
+            a_start, a_end = a.start_datetime.date(), a.end_datetime.date()
+            for sl in slices_by_jcl.get(b.job_cost_line_id, []):
+                if sl.period_start <= a_end and sl.period_end >= a_start:
+                    flags |= COMPACT_FLAG_SLICE_LOCK
+                    break
+        kind_v = b.kind.value if hasattr(b.kind, "value") else b.kind
+        if kind_v and str(kind_v).startswith("internal_"):
+            flags |= COMPACT_FLAG_INTERNAL
+
+        rows.append([
+            a.id, b.id, a.resource_id,
+            _units(a.start_datetime), _units(a.end_datetime),
+            st_idx, flags,
+        ])
+
+        if b.id not in bk:
+            job = b.job
+            label = (b.cost_line.description if b.cost_line else None) or b.notes or ""
+            bk[b.id] = {
+                "l": (label or "")[:120],
+                "j": job.code if job else None,
+                "p": job.project_id if job else None,
+                "c": job.client_id if job else None,
+                "d": cl_dept,
+                "n": sizes.get(b.id, 1),
+            }
+
+    return {
+        "t0": t0_ms,
+        "step": STEP,
+        "states": list(_COMPACT_STATES),
+        "count": len(rows),
+        "b": rows,
+        "bk": bk,
+    }
+
+
+@router.get("/api/bookings")
+async def list_bookings(
+    job_id: Optional[str] = None,
+    resource_id: Optional[str] = None,
+    from_date: Optional[datetime] = None,
+    to_date: Optional[datetime] = None,
+    kind: Optional[BookingKind] = None,
+    client_id: Optional[str] = None,
+    project_id: Optional[str] = None,
+    department_id: Optional[str] = None,
+    status: Optional[BookingStatus] = None,
+    job_cost_line_id: Optional[str] = None,  # v3.5.0-alpha.171.7 (TL-3)
+    # v3.5.0-alpha.172.21 — Filtro booking_id CSV per refresh incrementale UI.
+    # Permette al client di re-fetch solo i booking touched dopo mutate senza
+    # ricaricare l'intera timeline.
+    booking_id: Optional[str] = None,
+    # v3.5.0-alpha.171.7 (TL-5) — ricerca testuale; UI invia "q=..."
+    search_q: Optional[str] = Query(None, alias="q"),
+    db: Session = Depends(get_db),
+):
+    """Lista assignments come items per la timeline.
+    Ogni booking con N risorse → N items distinti (group=resource_id),
+    legati allo stesso booking_id via extendedProps.
+
+    v3.4.47 — Tutti i filtri id (job/resource/client/project/department)
+    accettano comma-separated (`?resource_id=1,3,5`). Compatibile single.
+
+    v3.5.0-alpha.171.7 (Sprint 3 TL-3+TL-5):
+    - `job_cost_line_id` (CSV): filtra per lavorazione (JCL). Subfiltro
+      naturale di progetto/job. Permette "mostrami solo i booking di
+      Production management del progetto X".
+    - `q` (testo libero): ricerca full-text su `Booking.notes`,
+      `JobCostLine.description`, `PriceItem.name`, `Job.code`/`Job.title`,
+      `Resource.name`/`Resource.role`. Case-insensitive LIKE.
+    """
+    qry = db.query(BookingAssignment).options(
+        joinedload(BookingAssignment.resource),
+        joinedload(BookingAssignment.booking).joinedload(Booking.job).joinedload(Job.project),
+        joinedload(BookingAssignment.booking).joinedload(Booking.cost_line).joinedload(JobCostLine.price_item),
+    ).join(Booking, BookingAssignment.booking_id == Booking.id).filter(
+        Booking.tenant_id == current_tenant_id(),
+    )
+    q = _apply_booking_filters(
+        qry,
+        job_id=job_id, resource_id=resource_id, from_date=from_date,
+        to_date=to_date, kind=kind, client_id=client_id, project_id=project_id,
+        department_id=department_id, status=status,
+        job_cost_line_id=job_cost_line_id, booking_id=booking_id,
+        search_q=search_q,
+    )
     assignments = q.all()
     # Cardinalità gruppo per ciascun booking_id (per badge "1/N")
     booking_ids = list({a.booking_id for a in assignments})

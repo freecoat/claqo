@@ -2455,7 +2455,16 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.293", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.294", lifespan=lifespan)
+
+# v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
+# compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
+# chiaro a ogni cold load, e /planning/api/bookings su una finestra mese+pad
+# misura 1,17 MB di JSON (1.216 item). minimum_size=1024 lascia stare le
+# risposte piccole (il costo CPU non si ripaga sotto il KB).
+from fastapi.middleware.gzip import GZipMiddleware
+
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 BASE_DIR = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")

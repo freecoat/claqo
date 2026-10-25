@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/static/css/planning.css?v={{ app_version }}">
 <!-- v3.5.0-alpha.172.289 — Vista "Settimana" (prototipo) -->
 <link rel="stylesheet" href="/static/css/planning_week.css?v={{ app_version }}">
+<link rel="stylesheet" href="/static/css/planning_canvas.css?v={{ app_version }}">
 <style>
   /* v3.5.0-alpha.79 — Polish timeline */
   /* Today line emphasizzata */
@@ -435,6 +436,7 @@
       <div class="pl-tab" data-view="storyboard">🎬 Storyboard</div>
       <div class="pl-tab" data-view="week">🗓 Settimana</div>
       <div class="pl-tab" data-view="timeline">🧭 Timeline risorse</div>
+      <div class="pl-tab" data-view="canvas" title="Timeline su canvas: DOM costante, nessuna soglia di densità">⚡ Timeline (canvas)</div>
       <div class="pl-tab" data-view="deliverables">📦 Deliverable</div>
     </div>
 
@@ -535,6 +537,50 @@
           <span id="proj-view-counter" class="text-sm text-muted"></span>
         </div>
         <div id="proj-view-host"><div class="pl-empty">Seleziona un progetto per vederne i booking.</div></div>
+      </div>
+    </div>
+
+    <!-- v3.5.0-alpha.172.294 — Timeline su canvas. Convive con la vista
+         vis-timeline qui sotto finché non è validata sul campo: stessa
+         sorgente dati (filtri sidebar), payload colonnare, DOM costante.
+         Logica in /static/js/planning_canvas.js. -->
+    <div class="pl-view" id="view-canvas">
+      <div class="card">
+        <div class="pc-toolbar">
+          <div class="btn-group">
+            <button class="btn btn-ghost btn-sm" onclick="pcNav(-1)" title="Indietro">◀</button>
+            <button class="btn btn-ghost btn-sm" onclick="pcToday()">Oggi</button>
+            <button class="btn btn-ghost btn-sm" onclick="pcNav(1)" title="Avanti">▶</button>
+          </div>
+          <select id="pc-zoom" class="form-select" data-no-search="true"
+                  onchange="pcZoomPreset(this.value)"
+                  style="height:30px; padding:2px 8px; font-size:12px; width:auto;">
+            <option value="day">Giorno</option>
+            <option value="week">Settimana</option>
+            <option value="twoweeks" selected>2 settimane</option>
+            <option value="month">Mese</option>
+            <option value="quarter">Trimestre</option>
+          </select>
+          <span id="pc-range-label" class="pc-range-label"></span>
+          <span style="display:inline-flex; align-items:center; gap:6px;">
+            <span class="text-sm text-muted">Colore</span>
+            <select id="pc-color-by" class="form-select" data-no-search="true"
+                    onchange="pcSetColorBy(this.value)"
+                    style="height:30px; padding:2px 8px; font-size:12px; width:auto;">
+              <option value="resource">Risorsa</option>
+              <option value="state">Stato</option>
+              <option value="project">Progetto</option>
+            </select>
+          </span>
+          <label class="pc-check"><input type="checkbox" id="pc-hide-empty" onchange="pcToggleHideEmpty()"> Nascondi risorse vuote</label>
+          <span id="pc-status" class="pc-status"></span>
+        </div>
+        <div id="pc-host"></div>
+        <div class="pc-legend">
+          <span><b>Rotella</b> scorri · <b>Ctrl+rotella</b> zoom · <b>Shift+rotella</b> scorri nel tempo</span>
+          <span><b>Trascina</b> sul vuoto per spostare la vista, su una barra per spostare il booking</span>
+          <span><b>Click</b> apre il booking</span>
+        </div>
       </div>
     </div>
 
@@ -1387,10 +1433,13 @@
 <!-- v3.5.0-alpha.172.289 — Vista "Settimana" (prototipo, vaniglia): definito
      PRIMA dello script inline così setView(ACTIVE_VIEW) trova pwRender(). -->
 <script src="/static/js/planning_week.js?v={{ app_version }}"></script>
+<!-- v3.5.0-alpha.172.294 — Vista "Timeline (canvas)": come sopra, deve
+     esistere prima dello script inline (setView(ACTIVE_VIEW) → pcRender). -->
+<script src="/static/js/planning_canvas.js?v={{ app_version }}"></script>
 <script>
 const ACTIVE_VIEW = {{ ('"' + active_view + '"')|safe }};
 const CURRENT_RESOURCE_ID = {{ current_resource_id if current_resource_id else 'null' }};
-const VALID_VIEWS = ['jobs','calendar','agenda','todo','project','storyboard','week','timeline','deliverables'];
+const VALID_VIEWS = ['jobs','calendar','agenda','todo','project','storyboard','week','timeline','canvas','deliverables'];
 // v3.5.0-alpha.10 — flag RBAC per nascondere prezzi/budget agli editor (operator)
 // e bloccare la creazione booking diretta. CAN_REQUEST_BOOKING è sempre true per
 // chi vede il planning (il flusso "richiesta booking" notifica producer/manager).

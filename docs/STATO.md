@@ -8,7 +8,28 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.293** — 20 ottobre 2026 — Timeline: densità sul carico reale (fix picco memoria Firefox)
+**v3.5.0-alpha.172.294** — 25 ottobre 2026 — Timeline su canvas (vista parallela), export Excel capitolati, gzip
+
+### α.172.294 ✅ (25 ott, main NON pushato — iterazione diretta con Matteo)
+
+Matteo: "la timeline di questo progetto non è efficace, la RAM si riempie molto rapidamente e siamo ancora scarichi". Più: export Excel dei capitolati e controllo dei dati.
+
+**Diagnosi misurata** (copia del DB reale: 1.232 booking / 2.357 assegnazioni / 30 risorse). Il limite non è una regressione ma la struttura: `/planning/api/bookings` pesa ~1 KB per assegnazione (mese+pad45 = **1,17 MB**, di cui sul mese ~60% sono nomi di campo ripetuti); ogni barra è una stringa HTML inserita come innerHTML da vis (4-6 nodi DOM) ricostruita a ogni rebuild, con stacking O(N²); nessuna compressione HTTP (1,06 MB di JS in chiaro). Soprattutto: **verificato in browser che a mese e trimestre la timeline attuale entra in heatmap** (27 e 20 celle aggregate) — il dettaglio non è più raggiungibile dove serve.
+
+**Fatto**:
+- **gzip** (`GZipMiddleware`, soglia 1 KB): payload planning 18-24× più piccolo, statici ~3,6×.
+- **Vista "⚡ Timeline (canvas)"** su `?view=canvas`, **in parallelo** a quella esistente (che resta intatta): endpoint colonnare `/planning/api/bookings/compact` (59-64× più leggero, filtri condivisi via `_apply_booking_filters`), rendering su canvas con DOM costante a 2 nodi, righe virtualizzate, lane precalcolate, zoom/pan come solo ridisegno. Drag per spostare (tempo e risorsa) con le stesse guardie della vista Settimana, click → modal booking.
+- **Misure Chrome su copia reale**: luglio 2026 (mese più carico) = 814 assegnazioni caricate, **381 barre disegnate in dettaglio**, paint 9,8 ms (p95 10,5), heap **26 MB**, DOM 2 nodi; 40 pan = 1 solo fetch, heap invariato; 0 errori console. Trimestre: 921 caricate, 216 disegnate, 27 MB.
+- **Export Excel capitolati**: `GET /delivery-templates/api/export-xlsx`, workbook a 6 fogli con tassonomia risolta in nomi e blocchi JSON appiattiti; bottoni in toolbar e per riga; i18n 5 lingue.
+- **Controllo capitolati**: audit 0 ERROR / 14 WARN; nuovo `scripts/fix_capitolati_data.py` (dry-run di default) per colorspace contraddittori, capitolati vuoti e collegamento al listino.
+- **Test**: +38 nuovi (gzip 5, canvas 11, xlsx 11, fix capitolati 11).
+
+**Prossimo step**: prova di Matteo sulla vista canvas **su Firefox** con il DB reale, confronto diretto con "🧭 Timeline risorse" sugli stessi periodi. Se convince: portare sulla canvas le funzioni che oggi vivono solo sulla vista vis (resize della barra, selezione multipla/ROI, menu contestuale, copia-incolla, undo/redo, raggruppamento per progetto), poi rimuovere vis-timeline (556 KB) e ~3.500 righe di mitigazioni.
+
+**Decisioni aperte per Matteo**:
+- le 10 voci RAI UHDTV con `Rec.2020 PQ` + `hdr_format=SDR`: sono HDR (PQ) o SDR Rec.2020? Lo script le tocca solo con `--assume`.
+- PARAMOUNT-SCRIPTED-EP-V3 ha 21 voci su 21 scollegate dal listino: il matcher senza AI configurata dà suggerimenti deboli (verificati a mano), meglio collegarle dall'UI o configurare un provider AI prima.
+- archiviare EXAMPLE-THEATRICAL (demo) e NBCU-LONGFORM-UHD-HDR10 (vuoto)?
 
 ### α.172.293 ✅ (20 ott, main NON pushato — iterazione diretta con Matteo)
 

@@ -770,6 +770,45 @@ async def export_templates_zip(ids: str = "", db: Session = Depends(get_db)):
     )
 
 
+@router.get("/api/export-xlsx")
+async def export_templates_xlsx(ids: str = "", db: Session = Depends(get_db)):
+    """v3.5.0-alpha.172.294 — Esporta i capitolati come workbook Excel.
+
+    `ids` = CSV di id (es. "1,3,5"); vuoto = tutti gli attivi del tenant.
+    Differenza con export-zip: lo ZIP/JSON serve al round-trip tra installazioni
+    Claqo, questo serve alla lettura umana (tassonomia risolta in nomi, blocchi
+    JSON appiattiti, un foglio per livello). Read-only.
+    """
+    from fastapi.responses import Response
+    from app.services.capitolati_xlsx import build_capitolati_xlsx
+
+    q = db.query(DeliveryTemplate).filter(
+        DeliveryTemplate.tenant_id == current_tenant_id(),
+    )
+    id_list = [int(x) for x in ids.split(",") if x.strip().isdigit()]
+    if id_list:
+        q = q.filter(DeliveryTemplate.id.in_(id_list))
+    else:
+        q = q.filter(DeliveryTemplate.is_active == True)  # noqa: E712
+    templates = q.order_by(DeliveryTemplate.code).all()
+    if not templates:
+        raise HTTPException(404, "Nessun capitolato da esportare")
+
+    content = build_capitolati_xlsx(db, templates)
+    stamp = now_utc().strftime("%Y%m%d")
+    if len(templates) == 1:
+        base = (templates[0].code or f"capitolato-{templates[0].id}")
+        base = base.replace("/", "-").replace(" ", "_")
+        fn = f"capitolato-{base}-{stamp}.xlsx"
+    else:
+        fn = f"capitolati-{len(templates)}-{stamp}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fn}"'},
+    )
+
+
 @router.post("/api/import-zip", dependencies=[RequireEditSettings])
 async def import_templates_zip(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """Importa capitolati da uno ZIP (prodotto da export-zip, o singoli .json

@@ -10,6 +10,8 @@
   <button class="btn btn-ghost btn-sm" onclick="openDiffTemplatesModal()" title="Confronta 2 template affiancati">⚖ Diff template</button>
   <!-- v3.5.0-alpha.172.143 — export/import capitolati in ZIP (multi) -->
   <button class="btn btn-ghost btn-sm" id="btn-export-zip" onclick="exportSelectedZip()" title="Esporta in ZIP i capitolati selezionati (o tutti gli attivi se nessuna selezione)">📦 Esporta ZIP<span id="sel-count-badge" style="margin-left:4px;"></span></button>
+  <!-- v3.5.0-alpha.172.294 — export Excel (multi o singolo) -->
+  <button class="btn btn-ghost btn-sm" id="btn-export-xlsx" onclick="exportSelectedXlsx()" title="Esporta in Excel i capitolati selezionati (o tutti gli attivi se nessuna selezione)">📊 <span data-i18n="dt.export_xlsx">Esporta Excel</span><span id="sel-count-badge-xlsx" style="margin-left:4px;"></span></button>
   <button class="btn btn-ghost btn-sm" onclick="document.getElementById('zip-import-input').click()" title="Importa capitolati da un archivio ZIP (export-zip o singoli .json)">📥 Importa ZIP</button>
   <input type="file" id="zip-import-input" accept=".zip,application/zip" style="display:none" onchange="importZip(this)">
   <!-- v3.5.0-alpha.172.204 — crea capitolato vuoto da zero (poi apre l'editor completo) -->
@@ -135,6 +137,8 @@
             <button class="btn btn-ghost btn-sm js-rename-tpl" data-tid="{{ t.id }}" data-code="{{ t.code }}" data-name="{{ t.name }}" title="Rinomina (code + nome)">✏️</button>
             <!-- v3.5.0-alpha.132 (Fase 5 QoL) — export JSON + duplica -->
             <a class="btn btn-ghost btn-sm" href="/delivery-templates/api/{{ t.id }}/export-json" target="_blank" title="Esporta come JSON">⬇</a>
+            <!-- v3.5.0-alpha.172.294 — export Excel del singolo capitolato -->
+            <button class="btn btn-ghost btn-sm" onclick="exportOneXlsx({{ t.id }})" title="Esporta questo capitolato in Excel">📊</button>
             <button class="btn btn-ghost btn-sm" onclick="duplicateTemplate({{ t.id }}, '{{ t.code|e }}')" title="Duplica come bozza modificabile">📋</button>
             {% if t.source_document_path %}
             <button class="btn btn-ghost btn-sm" onclick="dtReparse({{ t.id }})" data-i18n="dt.reparse" title="Ri-analizza da documento originale">Ri-analizza</button>
@@ -3612,6 +3616,9 @@ function updateSelCount() {
   const n = _checkedTemplateIds().length;
   const badge = document.getElementById('sel-count-badge');
   if (badge) badge.textContent = n ? ` (${n})` : '';
+  // v3.5.0-alpha.172.294 — stesso contatore sul bottone Excel
+  const badgeX = document.getElementById('sel-count-badge-xlsx');
+  if (badgeX) badgeX.textContent = n ? ` (${n})` : '';
   // sincronizza il check "seleziona tutti"
   const all = document.getElementById('dt-select-all');
   if (all) {
@@ -3630,6 +3637,46 @@ function toggleSelectAll(cb) {
   });
   updateSelCount();
 }
+// v3.5.0-alpha.172.294 — download via fetch+blob condiviso da ZIP ed Excel.
+// window.location.href partiva 2 volte su alcune configurazioni (audit bug #1),
+// quindi si passa sempre da blob + <a download> temporaneo.
+async function dtDownloadFile(url, fallbackName, errLabel) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.detail || ('HTTP ' + r.status));
+    }
+    const blob = await r.blob();
+    const dispo = r.headers.get('Content-Disposition') || '';
+    const m = dispo.match(/filename="?([^"]+)"?/);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = m ? m[1] : fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  } catch (e) {
+    toast(e.message || errLabel, 'error');
+  }
+}
+
+async function exportSelectedXlsx() {
+  const ids = _checkedTemplateIds();
+  let url = '/delivery-templates/api/export-xlsx';
+  if (ids.length) {
+    url += '?ids=' + encodeURIComponent(ids.join(','));
+  } else if (!confirm(mfT('dt.export_xlsx_all_confirm'))) {
+    return;
+  }
+  await dtDownloadFile(url, 'capitolati.xlsx', mfT('dt.export_xlsx_error'));
+}
+
+async function exportOneXlsx(id) {
+  await dtDownloadFile('/delivery-templates/api/export-xlsx?ids=' + id,
+                       'capitolato.xlsx', mfT('dt.export_xlsx_error'));
+}
+
 async function exportSelectedZip() {
   const ids = _checkedTemplateIds();
   let url = '/delivery-templates/api/export-zip';

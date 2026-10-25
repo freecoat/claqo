@@ -371,7 +371,8 @@ function setView(view) {
   try {
     const userSet = localStorage.getItem('pl-filters-collapsed-user-set') === '1';
     if (!userSet) {
-      const isVisualView = (view === 'calendar' || view === 'timeline' || view === 'week');
+      const isVisualView = (view === 'calendar' || view === 'timeline'
+                            || view === 'week' || view === 'canvas');
       setFiltersCollapsed(isVisualView, false);
     }
   } catch (_) {}
@@ -493,6 +494,7 @@ async function renderView(view) {
   if (view === 'storyboard') return renderStoryboard();
   if (view === 'week') return pwRender();
   if (view === 'timeline') return renderTimeline();
+  if (view === 'canvas') { pcInitPrefs(); return pcRender(); }
   if (view === 'deliverables') return renderDeliverableHub();
 }
 

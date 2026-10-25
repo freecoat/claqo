@@ -1,5 +1,71 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.294 — Timeline su canvas (vista parallela), export Excel capitolati, gzip (25 ott 2026)
+
+Matteo: "la timeline di questo progetto non è efficace, la RAM su Firefox e Chrome si riempie molto rapidamente e siamo ancora scarichi: ci saranno decine di task alla settimana, centinaia al mese". Più la richiesta di esportare i capitolati in Excel e di controllarne i dati.
+
+### Diagnosi (misure sul DB reale in copia: 1.232 booking / 2.357 assegnazioni / 30 risorse)
+
+- **Payload**: `/planning/api/bookings` pesa ~1 KB per assegnazione — settimana 96 KB, mese 457 KB, **mese+pad45 1,17 MB** (1.216 item), anno 2,2 MB. Sul mese i **nomi dei campi** valgono ~275 KB dei 457 totali (40 chiavi ripetute 463 volte) e `notes` da solo è il 26% dei valori.
+- **DOM**: `tlBookingToItem` costruisce per ogni barra una stringa HTML (icona stato, badge n/m, ⚠ cross-reparto, 🔒 lock) più un tooltip multiriga; vis la inserisce come innerHTML → 4-6 nodi per barra, ricostruiti da zero a ogni rebuild, con stacking O(N²).
+- **Funzionalità persa**: la soglia dettaglio è `min(600, max(250, giorni×15))`. Verificato in browser sul DB reale: a **mese e trimestre la vista timeline entra in heatmap** (`_tlHeatmapMode=true`, 27 e 20 celle aggregate). Il dettaglio non è più raggiungibile proprio dove serve, e con 2-3× il volume ci finirà anche la vista a 2 settimane.
+- **Compressione**: nessun middleware. 1,06 MB di JS (planning_page 480 KB + vis 556 KB) e ogni risposta API viaggiavano in chiaro.
+
+### Compressione HTTP (vale per tutte le viste)
+
+- `GZipMiddleware` con `minimum_size=1024`. Misurato: payload planning **18-24×** più piccolo (mese 457 → 26 KB, mese+pad 1,17 MB → 60 KB, anno 2,2 MB → 94 KB), asset statici ~3,6× (planning_page 480 → 135 KB, vis 556 → 156 KB).
+- 5 test nuovi (`tests/test_http_gzip.py`): middleware registrato, soglia 1 KB, gzip solo se il client lo accetta, risposte piccole non compresse.
+
+### Vista "⚡ Timeline (canvas)" — in parallelo, non sostitutiva
+
+Nuova vista `/planning/?view=canvas` accanto a quella esistente, stesso schema del prototipo "Settimana" (α.172.289): si valida sul campo, poi si decide. La vista vis-timeline resta intatta e raggiungibile (test di regressione dedicato).
+
+- **`GET /planning/api/bookings/compact`** — payload colonnare: una riga = `[assignment_id, booking_id, resource_id, start, end, stato, flags]` con tempi in minuti da una base `t0`; i testi stanno una volta sola nella mappa `bk` per booking. Misurato: **59-64× più piccolo** del payload pieno (mese+pad45 1,17 MB → 95 KB, 20 KB con gzip). I filtri sono gli stessi di `/api/bookings` perché entrambi passano dal nuovo `_apply_booking_filters` (estratto da `list_bookings`, nessun cambio di comportamento).
+- **`app/static/js/planning_canvas.js`** — rendering su `<canvas>`: DOM costante (2 nodi: canvas + tooltip), righe virtualizzate verticalmente, ricerca binaria per riga sull'asse tempo, lane precalcolate una volta per le sovrapposizioni (niente stacking a ogni frame), ridisegno su rAF. Nessun `destroy()`, nessun rebuild: pan e zoom dentro al buffer sono solo ridisegno.
+- **Interazioni**: rotella = scorrimento, Ctrl/⌘+rotella = zoom sul cursore, Shift+rotella = pan temporale, trascinamento sul vuoto = pan, sulla barra = spostamento (tempo e/o risorsa), click = modal booking. Guardie identiche alla vista Settimana: ferie/malattia blocco hard, festivo e cambio reparto con conferma; l'autorità resta il server (409 → toast bloccante).
+- **Il filtro data della sidebar è un limite esterno** (vista±pad ∩ filtro), non la finestra: la lezione di α.172.292 nasce già applicata.
+- **Niente soglia di densità**: il dettaglio si vede a qualunque zoom.
+
+**Misure in browser reale** (Chrome, copia del DB reale, porta 8010):
+
+| vista | assegnazioni caricate | barre disegnate | paint mediano | heap JS |
+|---|---|---|---|---|
+| settimana | 202 | 20 | 3,4 ms | 25 MB |
+| 2 settimane | 202 | 48 | 5,0 ms | 26 MB |
+| mese | 314 | 118 | 11,3 ms | 25 MB |
+| trimestre | 921 | 216 | 6,4 ms | 27 MB |
+| **luglio 2026** (mese più carico) | **814** | **381** | 9,8 ms (p95 10,5) | 26 MB |
+
+40 pan consecutivi dentro al buffer: **1 solo fetch**, heap invariato a 26 MB, DOM fermo a 2 nodi, 0 errori in console. Negli stessi punti la vista vis-timeline mostra invece l'heatmap aggregata (mese: 27 celle; trimestre: 20).
+
+Smoke funzionale sulla copia: hover con tooltip, click → "Dettaglio booking" corretto, drag +1 giorno → `PUT` 200 e barra spostata, drag su slot occupato → 409 con toast "Operazione bloccata" e nessuna modifica.
+
+- 11 test nuovi (`tests/test_planning_canvas_view.py`): integrazione pagina, asset statici, nessun Jinja nel JS, forma del payload compatto, parità di conteggio con `/api/bookings`, filtro risorsa, finestra vuota, group size, rapporto di dimensione.
+
+### Export Excel dei capitolati
+
+- **`GET /delivery-templates/api/export-xlsx?ids=`** (vuoto = tutti gli attivi) → workbook a 6 fogli: `Capitolati`, `Voci di consegna` (26 colonne), `Tracce audio`, `Preset audio`, `Specifiche` (gli 8 blocchi JSON appiattiti in righe blocco/campo/valore), `Timeline TC`. FK della tassonomia risolte in nomi: è pensato per chi non usa Claqo, a differenza di export-zip che serve al round-trip.
+- UI: **📊 Esporta Excel** in toolbar (rispetta la selezione, stesso badge del bottone ZIP) e **📊** per riga sul singolo capitolato; download via fetch+blob condiviso con l'export ZIP. i18n in 5 lingue.
+- Misure sulla copia reale: 14 capitolati attivi = 155 KB (233 righe voci, 415 tracce, 1.315 righe di specifiche); singolo A24 = 22 KB; `ids` inesistente → 404.
+- 11 test nuovi (`tests/test_capitolati_export_xlsx.py`), incluso quello che fissa l'inizio dati a riga 5 (`freeze_panes` via `ws.cell()` materializzava una riga fantasma).
+
+### Controllo capitolati + script di manutenzione
+
+`scripts/audit_capitolati.py` sulla copia: **0 ERROR, 14 WARN, 1 INFO**, documenti sorgente tutti presenti. Dal controllo di completezza (229 voci attive su 14 capitolati):
+
+- 12 voci con `color_space` wide/HDR (Rec.2020 PQ) ma `hdr_format=SDR` — 10 RAI UHDTV, 2 NBCU;
+- 61 voci (27%) ancora in `pending_review`;
+- **PARAMOUNT-SCRIPTED-EP-V3: 21 voci su 21 senza collegamento al listino** (unico capitolato attivo scollegato: da lì non si quota);
+- 2 capitolati attivi senza voci (EXAMPLE-THEATRICAL demo, NBCU-LONGFORM-UHD-HDR10 doppione vuoto); 4 capitolati NBCU attivi che si sovrappongono;
+- copertura campi: 93% senza package, 97% senza timeline segments, 73% senza aspect ratio, ~45-52% senza codec/risoluzione/fps, 22% senza tracce audio.
+
+Nuovo **`scripts/fix_capitolati_data.py`** (dry-run di default, `--apply` richiede `--backup`, DB reale protetto da `--allow-real-db`): `colorspace` corregge solo le voci il cui nome dice "SDR" e si ferma sulle ambigue finché non arriva `--assume sdr|hdr`; `templates` archivia i capitolati attivi senza voci e segnala le sovrapposizioni per emittente senza toccarle; `pricelist` propone i collegamenti al listino col matcher esistente (euristico senza AI configurata — i suggerimenti vanno letti prima di applicarli). 11 test nuovi.
+
+### Note
+
+- Commit locale su main, **non pushato**. DB reale mai aperto in scrittura: audit, misure e smoke girano tutti su copie (backup API SQLite).
+- Il server locale su :8000 gira senza `--reload`: va riavviato per vedere le novità.
+
 ## v3.5.0-alpha.172.293 — Timeline: densità sul carico reale (fix picco memoria Firefox) (20 ott 2026)
 
 Dopo α.172.292 la vista a due mesi era stabile in heatmap, ma una vista **mese** restava in dettaglio: marzo 2026 ha 248 assegnazioni visibili (sotto la soglia 250) ma il pad 10 ne caricava 373 booking. Su Firefox 157 headed/visibile il working set del tree browser passava da ~1,0 GB a **4,66 GB** dopo ~6 s (poi GC a ~1,4 GB): memoria quasi piena, UI lenta. La soglia era valutata solo sulla finestra visibile, non sul carico reale.
