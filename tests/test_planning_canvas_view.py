@@ -197,6 +197,33 @@ def test_canvas_toolbar_has_look_controls(client_admin):
             assert lang in line, (key, lang)
 
 
+def test_canvas_repaints_on_app_theme_change(client_admin):
+    """α.172.297 — regressione segnalata da Matteo: cambiando tema/font
+    dell'app la canvas restava coi vecchi colori fino al reload."""
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    assert "new MutationObserver(() => pcLookChanged())" in src
+    assert "attributeFilter: ['class', 'style']" in src
+    assert "window.addEventListener('storage'" in src
+
+
+def test_canvas_resize_handles(client_admin):
+    """α.172.297 — fase 5: resize dal bordo, stesse guardie dello
+    spostamento, undo condiviso, Esc annulla."""
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    assert "mode: 'resize'" in src
+    assert "function _pcEdgeAt(" in src
+    body = src.split("async function _pcCommitResize(d)", 1)[1].split("\n}\n", 1)[0]
+    assert "_pcIsBlockedHard(" in body
+    assert "/planning/api/booking-assignments/" in body
+    assert "type: 'update_assignment'" in body
+    assert "function _pcOverlaps(" in src
+    assert "ev.key !== 'Escape' || !st.drag" in src
+    i18n = client_admin.get("/static/js/i18n.js").text
+    line = next(l for l in i18n.splitlines() if "'plan.canvas.legend_resize'" in l)
+    for lang in ("it:", "en:", "fr:", "de:", "es:"):
+        assert lang in line, lang
+
+
 def test_canvas_js_reports_fetch_failures(client_admin):
     """Regressione α.172.294: con il fetch in errore la vista restava muta —
     niente barre E niente righe, indistinguibile da "non c'è lavoro". Ora

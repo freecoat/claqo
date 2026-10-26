@@ -23,7 +23,8 @@
  *     RESOURCES_SEED, DEPARTMENTS_SEED (tutti con guardia: degrade, no crash).
  *
  * Interazioni: wheel = scroll verticale, ctrl/⌘+wheel = zoom sul cursore,
- * shift+wheel = pan orizzontale, drag su vuoto = pan, drag su barra = sposta
+ * shift+wheel = pan orizzontale, drag su vuoto = pan, drag su barra = sposta,
+ * drag sul bordo = resize (α.172.297; Esc annulla il trascinamento)
  * (risorsa e/o tempo; la selezione intera se la barra è selezionata),
  * click = seleziona (Ctrl aggiunge, Shift intervallo), Shift+drag o tasto S =
  * area, doppio click = modal booking, tasto destro = menu. Selezione, bulk,
@@ -1021,6 +1022,12 @@ function _pcPaintBars(ctx, T) {
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
+      // Maniglie di resize al passaggio del mouse (.vis-drag-left/right).
+      if (hovered && bw >= 14 && !st.drag) {
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fillRect(x1 + 3, by + 7, 2, H - 14);
+        ctx.fillRect(x1 + bw - 5, by + 7, 2, H - 14);
+      }
 
       // Selezione: anello bianco + alone indigo (.vis-item.vis-selected).
       // Le altre righe dello stesso booking: contorno indigo (tl-link-highlight).
@@ -1401,16 +1408,19 @@ function _pcBarAt(px, py) {
   // Fuori dalla fascia verticale della barra (margini della riga): niente hit.
   const off = _pcBarOffset(row, lane);
   if (yIn - L.tops[idx] < off - 2 || yIn - L.tops[idx] > off + PC_BAR_H + 2) return null;
-  const ms = L.msOf(px);
+  // Vince la barra che contiene il punto; la tolleranza (±2px, minimo 4px di
+  // larghezza) vale solo se nessuna lo contiene: con due barre che si
+  // toccano, il bordo condiviso apparterrebbe altrimenti alla prima.
+  let near = null;
   for (let k = _pcFirstIndex(arr, st.from.getTime()); k < arr.length; k++) {
     const b = arr[k];
     if (b.s > L.msOf(px + 40)) break;
     if ((b.lane || 0) !== lane) continue;
-    // Tolleranza: una barra sotto i 4px resterebbe altrimenti incliccabile.
     const x1 = L.xOf(b.s), x2 = L.xOf(b.e);
-    if (px >= x1 - 2 && px <= Math.max(x2, x1 + 4) + 2) return { bar: b, row, rowIndex: idx };
+    if (px >= x1 && px < x2) return { bar: b, row, rowIndex: idx };
+    if (!near && px >= x1 - 2 && px <= Math.max(x2, x1 + 4) + 2) near = { bar: b, row, rowIndex: idx };
   }
-  return null;
+  return near;
 }
 
 function _pcRowAtY(py) {
@@ -1495,7 +1505,7 @@ function _pcBind() {
     const hit = _pcBarAt(x, y);
     const prev = st.hover;
     st.hover = hit ? hit.bar : null;
-    cv.style.cursor = hit ? 'grab'
+    cv.style.cursor = hit ? (_pcEdgeAt(hit.bar, x) ? 'ew-resize' : 'grab')
       : (x > PC_GUTTER_W ? (st.areaMode ? 'cell' : 'crosshair') : (_pcHeaderAtY(y) ? 'pointer' : 'default'));
     if ((prev && prev.aid) !== (st.hover && st.hover.aid)) {
       _pcInvalidate();
@@ -1539,7 +1549,14 @@ function _pcBind() {
     }
     const hit = _pcBarAt(x, y);
     const mods = { add: ev.ctrlKey || ev.metaKey, range: ev.shiftKey };
-    if (hit) {
+    const edge = hit ? _pcEdgeAt(hit.bar, x) : null;
+    if (hit && edge) {
+      // Fase 5 — resize: si muove solo il bordo afferrato, sulla barra singola.
+      st.drag = {
+        mode: 'resize', edge, bar: hit.bar, row: hit.row,
+        x0: x, y0: y, moved: false, s: hit.bar.s, e: hit.bar.e,
+      };
+    } else if (hit) {
       st.drag = {
         mode: 'bar', bar: hit.bar, row: hit.row, mods,
         x0: x, y0: y, moved: false, dMs: 0, targetRow: hit.row,
@@ -1583,7 +1600,11 @@ function _pcBind() {
     st.drag = null;
     const cvEl = document.getElementById('pc-canvas');
     if (cvEl) cvEl.style.cursor = 'default';
-    if (d.mode === 'bar') {
+    _pcTooltip(null);
+    if (d.mode === 'resize') {
+      if (d.moved) _pcCommitResize(d);
+      else _pcClickSelect(d.bar, {});
+    } else if (d.mode === 'bar') {
       if (!d.moved) {
         _pcClickSelect(d.bar, d.mods);
       } else if (st.sel.has(d.bar.aid) && st.sel.size > 1) {
@@ -1598,6 +1619,20 @@ function _pcBind() {
     }
     _pcInvalidate();
   });
+
+  // Esc durante un trascinamento/resize: annulla senza salvare. In cattura
+  // su window, prima della tastiera condivisa (che con Esc azzererebbe la
+  // selezione).
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !st.drag) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    st.drag = null;
+    _pcTooltip(null);
+    const cvEl = document.getElementById('pc-canvas');
+    if (cvEl) cvEl.style.cursor = 'default';
+    _pcInvalidate();
+  }, true);
 
   // Tasto S = modalità area (stessa scorciatoia della vista vis).
   window.addEventListener('keydown', (ev) => {
@@ -1615,6 +1650,22 @@ function _pcBind() {
   window.addEventListener('resize', () => _pcInvalidate());
   // Riprende la pulsazione "in corso" quando la scheda torna visibile.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) _pcInvalidate(); });
+
+  // α.172.297 — Tema, font e scala dell'app cambiano solo classi/stile su
+  // <html> (setTheme/setFont/scala UI): i colori del canvas sono letti dalle
+  // CSS variables e messi in cache, quindi senza questo restavano i vecchi
+  // fino al reload (segnalato da Matteo).
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(() => pcLookChanged())
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+  }
+  // Stesse preferenze cambiate da un'altra scheda (es. Impostazioni aperte a
+  // parte): riallinea tema/font della pagina e ridisegna.
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === 'mf_theme' && typeof applyTheme === 'function') applyTheme();
+    else if (ev.key === 'mf_font' && typeof applyFont === 'function') applyFont();
+    else if (ev.key === 'mf_tl_prefs' || ev.key === 'mf_tl_res_label_style') pcLookChanged();
+  });
 
   // Ridisegno quando il contenitore cambia taglia (sidebar filtri che si apre
   // e chiude): senza questo il canvas resta alla vecchia larghezza. L'host è
@@ -1652,9 +1703,34 @@ function _pcDragMove(ev, x, y) {
     return;
   }
 
-  // Drag barra: snap a 15 minuti sotto i 3 giorni di vista, al giorno sopra.
   const perPx = _pcSpanMs() / L.plotW;
   const rawMs = dx * perPx;
+  const cv = document.getElementById('pc-canvas');
+
+  if (d.mode === 'resize') {
+    // Snap del bordo su orari puliti: 15 min fino a 3 giorni di vista, 1 ora
+    // fino a un mese, poi giorno intero (relativo, per non finire sulla
+    // mezzanotte UTC). Durata minima 15 minuti.
+    const days = _pcSpanMs() / 86400000;
+    const MIN = 15 * 60000;
+    const orig = d.edge === 'l' ? d.bar.s : d.bar.e;
+    let v;
+    if (days > 31) v = orig + Math.round(rawMs / 86400000) * 86400000;
+    else {
+      const q = days <= 3 ? MIN : 3600000;
+      v = Math.round((orig + rawMs) / q) * q;
+    }
+    if (d.edge === 'l') { d.s = Math.min(v, d.bar.e - MIN); d.e = d.bar.e; }
+    else { d.e = Math.max(v, d.bar.s + MIN); d.s = d.bar.s; }
+    if (cv) cv.style.cursor = 'ew-resize';
+    const clash = _pcOverlaps(d.bar.rid, d.s, d.e, d.bar.aid);
+    _pcDragTip(ev, d.s, d.e, _pcIsBlockedHard(d.bar.rid, d.s, d.e) ? '⛔ ferie/malattia'
+      : (clash ? '⚠ si sovrappone a un altro booking' : ''));
+    _pcInvalidate();
+    return;
+  }
+
+  // Drag barra: snap a 15 minuti sotto i 3 giorni di vista, al giorno sopra.
   const snap = (_pcSpanMs() / 86400000 <= 3) ? 15 * 60000 : 86400000;
   d.dMs = Math.round(rawMs / snap) * snap;
   // Selezione multipla: si sposta solo nel tempo (il cambio risorsa di N
@@ -1662,9 +1738,52 @@ function _pcDragMove(ev, x, y) {
   const multi = st.sel.has(d.bar.aid) && st.sel.size > 1;
   const tgt = multi ? null : _pcRowAtY(y);
   d.targetRow = tgt || d.row;
-  const cv = document.getElementById('pc-canvas');
   if (cv) cv.style.cursor = 'grabbing';
+  const extra = multi ? `${st.sel.size} barre`
+    : (d.targetRow !== d.row ? '→ ' + d.targetRow.name : '');
+  _pcDragTip(ev, d.bar.s + d.dMs, d.bar.e + d.dMs, extra);
   _pcInvalidate();
+}
+
+// Sovrapposizione con un'altra barra della stessa risorsa (barre caricate):
+// è il conflitto che il server rifiuta con 409, mostrato prima del rilascio
+// come il tl-conflict di vis.
+function _pcOverlaps(rid, s, e, exceptAid) {
+  for (const b of (window._pcState.byRow.get(rid) || [])) {
+    if (b.aid !== exceptAid && b.s < e && b.e > s) return true;
+  }
+  return false;
+}
+
+// Bordo afferrabile per il resize: ±6px dal bordo, solo su barre di almeno
+// 14px (sotto, tutta la barra serve per spostarla). Mai in paste-mode.
+function _pcEdgeAt(bar, x) {
+  const L = window._pcState._layout;
+  if (!L || window._tlPasteMode) return null;
+  const x1 = L.xOf(bar.s), x2 = L.xOf(bar.e);
+  if (x2 - x1 < 14) return null;
+  if (Math.abs(x - x1) <= 6) return 'l';
+  if (Math.abs(x - x2) <= 6) return 'r';
+  return null;
+}
+
+// Orario durante trascinamento e resize (come #tl-drag-overlay di vis):
+// riusa il nodo del tooltip.
+function _pcDragTip(ev, s, e, extra) {
+  const tip = document.getElementById('pc-tip');
+  if (!tip) return;
+  const sd = new Date(s), ed = new Date(e);
+  const sameDay = _pcDayKey(sd) === _pcDayKey(ed);
+  const hm = d => _pcPad2(d.getHours()) + ':' + _pcPad2(d.getMinutes());
+  const day = d => d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+  const h = (e - s) / 3600000;
+  const dur = h >= 24 ? `${Math.floor(h / 24)}g ${+(h % 24).toFixed(2)}h` : `${+h.toFixed(2)}h`;
+  const esc = s2 => String(s2).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  tip.innerHTML = `<div class="pc-tip-title">${esc(day(sd))} ${hm(sd)} → ${sameDay ? '' : esc(day(ed)) + ' '}${hm(ed)}</div>`
+    + `<div class="pc-tip-row pc-tip-dur">${esc(dur)}</div>`
+    + (extra ? `<div class="pc-tip-row pc-tip-badges">${esc(extra)}</div>` : '');
+  tip.hidden = false;
+  _pcTooltipMove(ev);
 }
 
 // Il ghost è disegnato subito dopo il frame corrente: niente DOM, solo un
@@ -1673,6 +1792,26 @@ function _pcPaintDragGhost(ctx) {
   const st = window._pcState;
   const d = st.drag;
   const L = st._layout;
+  if (d && d.mode === 'resize' && d.moved && L) {
+    const idx = _pcRowIndex(d.bar.rid);
+    if (idx < 0) return;
+    const y = L.plotY + L.tops[idx] - st.scrollY + _pcBarOffset(L.rows[idx], d.bar.lane);
+    const blocked = _pcIsBlockedHard(d.bar.rid, d.s, d.e) || _pcOverlaps(d.bar.rid, d.s, d.e, d.bar.aid);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX, L.plotY, L.plotW, L.plotH);
+    ctx.clip();
+    _pcRoundRect(ctx, L.xOf(d.s), y, Math.max(3, L.xOf(d.e) - L.xOf(d.s)), PC_BAR_H, PC_BAR_R);
+    ctx.fillStyle = blocked ? 'rgba(239,68,68,0.35)' : 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = blocked ? '#ef4444' : '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    return;
+  }
   if (!d || d.mode !== 'bar' || !d.moved || !L) return;
   const multi = st.sel.has(d.bar.aid) && st.sel.size > 1;
   // Ghost alla lane originale della barra, sulla riga di destinazione.
@@ -1855,6 +1994,49 @@ async function _pcCommitMove(d) {
     }
   } finally {
     pcRender(true);   // refetch: l'autorità è il server
+  }
+}
+
+// Fase 5 — resize: stesse guardie dello spostamento sul nuovo intervallo
+// (ferie/malattia blocco, festivo conferma solo se il resize ne aggiunge
+// uno), PUT sull'assegnazione e voce di undo `update_assignment`.
+async function _pcCommitResize(d) {
+  const st = window._pcState;
+  const bar = d.bar;
+  if (d.s === bar.s && d.e === bar.e) return;
+  if (_pcIsBlockedHard(bar.rid, d.s, d.e)) {
+    _pcToast('Risorsa non disponibile in quei giorni (ferie/malattia).', 'error');
+    return _pcInvalidate();
+  }
+  const newHol = [];
+  for (let t = _pcStartOfDay(new Date(d.s)); t.getTime() < d.e; t = _pcAddDays(t, 1)) {
+    const k = _pcDayKey(t);
+    const inOld = t.getTime() < bar.e && _pcAddDays(t, 1).getTime() > bar.s;
+    if (st.holidays.has(k) && !inOld) newHol.push(t);
+  }
+  if (newHol.length && !confirm('Il nuovo orario include un giorno festivo ('
+      + newHol[0].toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
+      + '). Continuare?')) return _pcInvalidate();
+
+  const fd = new FormData();
+  fd.append('start_datetime', _pcFmtLocalInput(new Date(d.s)));
+  fd.append('end_datetime', _pcFmtLocalInput(new Date(d.e)));
+  try {
+    await api('PUT', '/planning/api/booking-assignments/' + bar.aid, fd);
+    const h = (d.e - d.s) / 3600000;
+    const label = 'Durata ' + (+h.toFixed(2)) + 'h';
+    if (typeof tlPushUndo === 'function') {
+      tlPushUndo({ type: 'update_assignment', assignment_id: bar.aid,
+                   prev: { start: bar.s, end: bar.e, resource_id: bar.rid } }, label);
+    } else {
+      _pcToast(label, 'success');
+    }
+  } catch (err) {
+    if (!(err && err._toastShown)) {
+      _pcToast('Ridimensionamento non riuscito: ' + ((err && err.message) || err), 'error');
+    }
+  } finally {
+    pcRender(true);
   }
 }
 
@@ -2222,7 +2404,7 @@ function _pcTooltip(hit, ev) {
     + `<div class="pc-tip-row">${esc(fmt(b.s))} → ${esc(fmt(b.e))} · ${hours.toFixed(1)}h</div>`
     + `<div class="pc-tip-row pc-tip-state">${esc(PC_STATE_GLYPH[b.st] || '')} ${esc(b.st)}</div>`
     + (badges.length ? `<div class="pc-tip-row pc-tip-badges">${esc(badges.join(' · '))}</div>` : '')
-    + '<div class="pc-tip-hint">Click seleziona · doppio click apre · trascina per spostare · tasto destro: menu</div>';
+    + '<div class="pc-tip-hint">Click seleziona · doppio click apre · trascina per spostare · bordi: durata · tasto destro: menu</div>';
   tip.hidden = false;
   _pcTooltipMove(ev);
 }

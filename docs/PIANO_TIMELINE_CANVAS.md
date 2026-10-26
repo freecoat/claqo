@@ -6,7 +6,8 @@
 > stato riportato sulla canvas (preferenze ⚙ e stile label condivisi, barre,
 > stati, reparti, asse): la tabella della sezione 2 descrive il look canvas
 > PRIMA di quel giro ed è superata. Dalla fase 7 fatti reparti + ordine
-> risorse. Restano 5 (resize), 6, 7 (per progetto), 8, 9.
+> risorse. In α.172.297 **fase 5 fatta** (resize). Restano 6, 7 (per
+> progetto), 8, 9.
 > Contesto: la vista `⚡ Timeline (canvas)` (`?view=canvas`) convive con
 > `🧭 Timeline risorse` (vis-timeline). Questo documento è l'inventario di cosa
 > fa oggi la vista vis e il piano per portarlo sulla canvas.

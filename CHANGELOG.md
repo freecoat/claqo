@@ -1,5 +1,26 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.297 — Timeline canvas: resize dal bordo, tema dal vivo (26 ott 2026)
+
+### Fix — il look non seguiva il cambio di tema
+
+Matteo: "il look non si aggiorna da solo dopo averlo aggiornato nel sistema: bisogna ricaricare la pagina". La canvas legge i colori dalle CSS variables del tema e li tiene in cache; il selettore tema/font/scala in alto cambia solo classi e stile su `<html>` e nessuno avvisava la canvas. Ora un `MutationObserver` su `<html>` (class, style) ridisegna, e un listener `storage` riallinea tema, font e preferenze ⚙ cambiati da un'altra scheda. Verificato: tema Sand applicato senza reload, nessun ridisegno a vuoto a riposo.
+
+### Fase 5 — resize
+
+- **Trascina il bordo** di una barra (±6px, barre da 14px in su; cursore `ew-resize`, maniglie visibili al passaggio come `.vis-drag-left/right`).
+- Snap del bordo: 15 min fino a 3 giorni di vista, 1 ora fino a un mese, giorno intero oltre. Durata minima 15 min.
+- **Orario durante il trascinamento** (inizio → fine, durata), anche per lo spostamento normale e di gruppo: come `#tl-drag-overlay` di vis.
+- Ghost tratteggiato; **rosso se il nuovo intervallo cade su ferie/malattia o si sovrappone a un altro booking della risorsa** (il 409 del server, visto prima del rilascio come `tl-conflict` di vis).
+- Al rilascio: blocco ferie/malattia, conferma se il resize aggiunge un festivo, `PUT /booking-assignments/{id}`, voce di undo condivisa (Ctrl+Z).
+- **Esc** durante trascinamento o resize annulla senza salvare.
+
+### Fix — hit-test su barre che si toccano
+
+Con due barre contigue, il bordo condiviso apparteneva sempre alla prima (tolleranza ±2px): afferrando l'inizio della seconda si spostava/allungava la precedente. Ora vince la barra che contiene il punto; la tolleranza vale solo nel vuoto.
+
+**Verifica**: Chromium su copia del DB: resize sinistro +60 min salvato → Ctrl+Z ripristina; Esc a metà resize non salva; allungamento sopra un'altra barra segnalato in rosso e rifiutato dal server (409); tema cambiato dal vivo. 0 errori JS. +2 test.
+
 ## v3.5.0-alpha.172.296 — Timeline canvas: il look della vista vis (26 ott 2026)
 
 Matteo: "vorrei che i look che abbiamo definito venissero riportati nel canvas". La canvas aveva un linguaggio suo (barre piatte, banda 3px, colonna risorse senza reparti). Ora ha lo stesso aspetto di `🧭 Timeline risorse` e legge **le stesse preferenze**: un cambio nel pannello ⚙ o nello stile label vale per entrambe le viste.

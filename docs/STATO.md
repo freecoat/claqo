@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.296** — 26 ottobre 2026 — Timeline canvas: il look della vista vis
+**v3.5.0-alpha.172.297** — 26 ottobre 2026 — Timeline canvas: resize dal bordo, tema dal vivo
+
+### α.172.297 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
+
+Matteo ha approvato il look ("Perfetto") con una nota: cambiando tema nell'app la canvas non si aggiornava senza reload → fix con `MutationObserver` su `<html>` + listener `storage`. **Fase 5 fatta**: resize dal bordo con snap, orario durante trascinamento/resize, ghost rosso su ferie o sovrapposizione, Esc annulla, undo condiviso. Fix hit-test sulle barre contigue. Dettagli in CHANGELOG.
+
+**Prossimo step**: fase 6 — sfondi ferie/malattia sulle righe, timbrature (⚙ "Mostra timbrature"), riga ⭐ Milestones. Poi 7 (vista per progetto) e 8 (contorno).
 
 ### α.172.296 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
 
