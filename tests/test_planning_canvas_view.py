@@ -254,6 +254,63 @@ def test_canvas_backgrounds_and_milestones(client_admin):
             assert lang in line, (key, lang)
 
 
+def test_lavorazione_filter_categories(client_admin):
+    """α.172.299 — "Tipo lavorazione": prima match per sottostringa del valore
+    dell'<option> (14% delle assegnazioni reali fuori da ogni categoria). Ora
+    termini per categoria, a inizio parola, e la voce "altro"."""
+    src = client_admin.get("/static/js/planning_page.js").text
+    terms = src.split("const TL_LAVORAZIONE_TERMS = {", 1)[1].split("};", 1)[0]
+    for t in ("'qc'", "'dnx'", "'h264'", "'imf'", "'download'", "'kdm'"):
+        assert t in terms, t
+    assert "selected.includes('altro')" in src
+    html = client_admin.get("/planning/?view=canvas").text
+    assert '<option value="altro"' in html
+
+
+def test_canvas_applies_sidebar_filters(client_admin):
+    """α.172.299 — la canvas applica "Tipo lavorazione" e, soprattutto,
+    riscarica quando cambiano i filtri (prima ridisegnava i dati vecchi)."""
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    assert "tlLavorazioneMatches(" in src
+    assert "function _pcFilterSig()" in src
+    assert "sig === st.filterSig" in src
+
+
+def test_canvas_project_grouping(client_admin):
+    """α.172.299 — fase 7: vista "Per progetto" sulla canvas, stessa
+    preferenza della vista vis."""
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    assert "function pcSetGroupBy(" in src
+    assert "mf_tl_groupby" in src
+    assert "function _pcProjectRows()" in src
+    assert "st.byJob" in src
+    html = client_admin.get("/planning/?view=canvas").text
+    toolbar = html.split('id="view-canvas"', 1)[1].split('id="pc-host"', 1)[0]
+    assert 'id="pc-groupby"' in toolbar
+    i18n = client_admin.get("/static/js/i18n.js").text
+    for key in ("plan.canvas.by_resource", "plan.canvas.by_project", "plan.lav.other"):
+        line = next(l for l in i18n.splitlines() if f"'{key}'" in l)
+        for lang in ("it:", "en:", "fr:", "de:", "es:"):
+            assert lang in line, (key, lang)
+
+
+def test_compact_label_is_first_notes_line(client_admin):
+    """Senza JCL l'etichetta è la prima riga delle note (come vis): il resto è
+    testo libero che rompeva filtro e colori per lavorazione."""
+    s = client_admin._session
+    start = datetime(2026, 12, 7, 9, 0)
+    b = _seed_booking(s, start=start, end=start + timedelta(hours=2), resources=(1,))
+    b.notes = "QC\nmail del cliente: rivedere il rullo 3"
+    s.commit()
+    d = client_admin.get(
+        "/planning/api/bookings/compact"
+        "?from_date=2026-12-01T00:00:00&to_date=2026-12-31T23:59:59"
+    ).json()
+    meta = d["bk"][str(b.id)]
+    assert meta["l"] == "QC"
+    assert "ji" in meta
+
+
 def test_canvas_js_reports_fetch_failures(client_admin):
     """Regressione α.172.294: con il fetch in errore la vista restava muta —
     niente barre E niente righe, indistinguibile da "non c'è lavoro". Ora

@@ -7,7 +7,8 @@
 > stati, reparti, asse): la tabella della sezione 2 descrive il look canvas
 > PRIMA di quel giro ed è superata. Dalla fase 7 fatti reparti + ordine
 > risorse. In α.172.297 **fase 5 fatta** (resize), in α.172.298 **fase 6**
-> (ferie, timbrature, milestone). Restano 7 (per progetto), 8, 9.
+> (ferie, timbrature, milestone), in α.172.299 **fase 7** (per progetto).
+> Restano 8, 9.
 > Contesto: la vista `⚡ Timeline (canvas)` (`?view=canvas`) convive con
 > `🧭 Timeline risorse` (vis-timeline). Questo documento è l'inventario di cosa
 > fa oggi la vista vis e il piano per portarlo sulla canvas.

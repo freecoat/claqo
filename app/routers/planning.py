@@ -1267,9 +1267,14 @@ async def list_bookings_compact(
 
         if b.id not in bk:
             job = b.job
-            label = (b.cost_line.description if b.cost_line else None) or b.notes or ""
+            # α.172.299 — senza JCL l'etichetta è la PRIMA riga delle note
+            # (come _tlNotesLabel in vis): il resto è testo libero e rompeva
+            # il filtro "Tipo lavorazione" e il colore per lavorazione.
+            notes_label = (b.notes or "").split("\n", 1)[0].strip()
+            label = (b.cost_line.description if b.cost_line else None) or notes_label
             bk[b.id] = {
                 "l": (label or "")[:120],
+                "ji": job.id if job else None,
                 "j": job.code if job else None,
                 # α.172.296 — titolo job: la barra canvas mostra lo stesso
                 # testo della vista vis (job · lavorazione).

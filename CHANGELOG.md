@@ -1,5 +1,29 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.299 — Timeline canvas: vista per progetto, filtri che funzionano (26 ott 2026)
+
+### Fix — "i filtri sulle categorie di lavorazione non funzionano bene" (Matteo)
+
+Tre cause, misurate sulla copia del DB reale (2.361 assegnazioni):
+
+1. **Categorie troppo letterali**: il match era la sottostringa del valore dell'`<option>`. 332 assegnazioni (14%) non entravano in nessuna categoria: "QC" non contiene "quality check", "dnx"/"H264"/"IMF" sono export, "Download" non contiene "upload", "KDM" va col DCP. Ora ogni categoria ha i suoi termini (`TL_LAVORAZIONE_TERMS`), cercati a inizio parola. Restano fuori 90 assegnazioni, che sono davvero altro (PROVINI, Formazione, CALL, riunioni): nuova voce **"Altro (non classificate)"** per vederle.
+2. **La canvas ignorava il filtro** "Tipo lavorazione": ora lo applica con la stessa funzione di vis.
+3. **La canvas ignorava QUALSIASI cambio di filtro** finché non si spostava la vista fuori dai dati già caricati: la sidebar la ridisegnava senza riscaricare. Ora una firma dei filtri forza il ricaricamento quando cambiano (reparto, progetto, risorsa, stato, lavorazione, date).
+
+Lato server l'etichetta lavorazione del payload compatto, per i booking senza JCL, è ora la **prima riga** delle note (come `_tlNotesLabel` in vis): il resto è testo libero (es. mail del cliente) che sporcava filtro e colori.
+
+### Fase 7 — vista "Per progetto"
+
+- Toggle **👥 Per risorsa / 🎬 Per progetto** nella toolbar canvas: stessa preferenza della vista vis (`mf_tl_groupby`), i bottoni delle due viste restano allineati.
+- Intestazione per progetto (colore del progetto, cliccabile per chiudere/aprire) e sotto una riga per job (titolo + codice, contatore booking·ore); ordine alfabetico. I booking senza job non compaiono, come in vis.
+- Barre colorate **per lavorazione** (stessa chiave di vis), testo "lavorazione · risorsa"; tooltip con la risorsa.
+- Trascinare sposta solo nel tempo (cambiare riga cambierebbe il job); resize, selezione, copia, menu e undo funzionano come per risorsa, con le guardie sulla risorsa vera della barra.
+- Doppio click o tasto destro sul vuoto di un job: nuova milestone del suo progetto (come vis). Incolla e "nuovo booking" restano nella vista per risorsa.
+- "Nascondi risorse vuote" e "Colore" disattivati in questa vista (non vi si applicano).
+- Payload compatto: campo `ji` (id job).
+
+**Verifica**: Chromium su copia del DB (luglio 2026): QC → 11 barre ("Quality Check", "QC"), Altro → 20 (CALL, Still, riunioni), rimozione filtro → 408 di nuovo, ognuno senza spostare la vista; vista per progetto 12 job / 86 barre a schermo, vista vis allineata. 0 errori JS. +4 test.
+
 ## v3.5.0-alpha.172.298 — Timeline canvas: ferie, timbrature, milestone (26 ott 2026)
 
 Fase 6 di `docs/PIANO_TIMELINE_CANVAS.md`. Stessi dati e stesso aspetto della vista vis.

@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.298** — 26 ottobre 2026 — Timeline canvas: ferie, timbrature, milestone
+**v3.5.0-alpha.172.299** — 26 ottobre 2026 — Timeline canvas: vista per progetto, filtri che funzionano
+
+### α.172.299 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
+
+Matteo: "procedi con la fase 7. Ho notato che i filtri sulle categorie di lavorazione non funzionano bene". **Fase 7 fatta** (toggle 👥/🎬, righe job sotto intestazioni progetto, colore per lavorazione). **Filtri**: categorie con sinonimi e confine di parola (non classificate 332 → 90, nuova voce "Altro"), la canvas applica "Tipo lavorazione" e soprattutto **riscarica quando cambia un filtro** (prima li ignorava tutti fino al pan fuori finestra). Dettagli in CHANGELOG.
+
+**Prossimo step — già concordato con Matteo**: **viste risorse salvate** ("solo Conforming", "solo Color", ...). Decisioni prese (26 ott): viste **personali con opzione "condividi col team"** sulla singola vista; una vista ricorda **solo le risorse**; viste automatiche per ruolo già pronte. Serve una tabella nuova (`planning_resource_views`: tenant, owner, name, resource_ids JSON, is_shared) con migrazione automatica, API CRUD, selettore nella sidebar valido per entrambe le timeline. Poi fase 8 (contorno).
 
 ### α.172.298 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
 

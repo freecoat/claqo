@@ -73,7 +73,24 @@ window._pcState = {
   msLanes: 0,
   showMs: true,        // toggle ⭐ Milestones
   tipKey: null,        // cosa mostra ora il tooltip (evita di ricostruirlo a ogni mousemove)
+  // Fase 7 (α.172.299) — vista "Per progetto"
+  groupBy: 'resource', // 'resource' | 'project' (stessa preferenza della vista vis)
+  byJob: new Map(),    // 'j<job_id>' -> barre ordinate per start (lane in b.plane)
+  jobRows: [],         // righe job: {id, job:true, ji, pid, name, role, projName, color, lanes}
 };
+
+// Barre di una riga e lane di una barra secondo il raggruppamento attivo:
+// per risorsa stanno in byRow/b.lane, per progetto in byJob/b.plane.
+function _pcRowBars(row) {
+  const st = window._pcState;
+  return (row.job ? st.byJob.get(row.id) : st.byRow.get(row.id)) || null;
+}
+function _pcLaneOf(b) {
+  return (window._pcState.groupBy === 'project' ? b.plane : b.lane) || 0;
+}
+function _pcRowKeyOf(b) {
+  return window._pcState.groupBy === 'project' ? b.prow : b.rid;
+}
 
 // Altezze/metriche in CSS px (il canvas è poi scalato per devicePixelRatio).
 // α.172.296 — allineate al look della vista vis: riga risorsa 48px minimo,
@@ -373,7 +390,13 @@ async function pcRender(force) {
   _pcEnsureCanvas(host);
   _pcBind();
 
-  if (!force && !_pcNeedsFetch()) { _pcInvalidate(); return; }
+  // α.172.299 — un cambio di filtri nella sidebar arriva qui senza `force`
+  // (setView → pcRender()): senza confrontare i filtri la canvas ridisegnava
+  // i dati già caricati e reparto/progetto/stato/lavorazione restavano
+  // ignorati finché il pan non usciva dalla finestra caricata.
+  const sig = _pcFilterSig();
+  if (!force && !_pcNeedsFetch() && sig === st.filterSig) { _pcInvalidate(); return; }
+  st.filterSig = sig;
   if (st.busy) { st.pending = true; return; }
   st.busy = true;
   _pcSetStatus('Caricamento…');
@@ -454,17 +477,33 @@ async function pcRender(force) {
   _pcInvalidate();
 }
 
+// Firma di tutti i filtri che cambiano cosa si scarica o cosa si tiene.
+function _pcFilterSig() {
+  const fp = (typeof getFilterParams === 'function') ? (getFilterParams() || {}) : {};
+  const stSel = document.getElementById('f-status');
+  return JSON.stringify([
+    fp,
+    stSel ? stSel.value : '',
+    (typeof _isHideNotDoneActive === 'function') && _isHideNotDoneActive(),
+    (typeof tlSelectedLavorazioni === 'function') ? tlSelectedLavorazioni() : [],
+  ]);
+}
+
 // Filtri che le altre viste applicano client-side dopo il fetch: "Stato
 // booking" (#f-status) e "nascondi non fatte". Qui agiscono sulle barre —
 // il payload compatto espone lo stato, quindi non serve il dettaglio.
-function _pcApplyClientFilters(bars) {
+// α.172.299 — anche "Tipo lavorazione" (prima la canvas lo ignorava): stessa
+// funzione di vis sull'etichetta del payload compatto.
+function _pcApplyClientFilters(bars, bk) {
   const sel = document.getElementById('f-status');
   const want = sel && sel.value ? sel.value : '';
   const hideNotDone = (typeof _isHideNotDoneActive === 'function') && _isHideNotDoneActive();
-  if (!want && !hideNotDone) return bars;
+  const lav = (typeof tlSelectedLavorazioni === 'function') ? tlSelectedLavorazioni() : [];
+  if (!want && !hideNotDone && !lav.length) return bars;
   return bars.filter(b => {
     if (want && b.st !== want) return false;
     if (hideNotDone && b.st === 'not_done') return false;
+    if (lav.length && !tlLavorazioneMatches((bk[b.bid] || {}).l || '', lav)) return false;
     return true;
   });
 }
@@ -488,8 +527,8 @@ function _pcIngest(payload, unav, wFrom, wTo, extras) {
       fl: r[6] || 0,
     };
   }
-  st.bars = _pcApplyClientFilters(bars);
   st.bk = payload.bk || {};
+  st.bars = _pcApplyClientFilters(bars, st.bk);
   st.loadedFrom = wFrom;
   st.loadedTo = wTo;
 
@@ -556,6 +595,50 @@ function _pcIngest(payload, unav, wFrom, wTo, extras) {
     const arr = byRow.get(row.id);
     row.lanes = arr ? (Math.max(...arr.map(b => b.lane)) + 1) : 1;
   }
+
+  // Fase 7 — righe per la vista "Per progetto": una per job (come vis), con
+  // lane proprie (più risorse sullo stesso job nello stesso momento). I
+  // booking senza job non hanno riga in questa vista, come in vis.
+  const byJob = new Map();
+  const jobRows = new Map();
+  const projs = (typeof PROJECTS_SEED !== 'undefined' && PROJECTS_SEED) ? PROJECTS_SEED : [];
+  for (const b of st.bars) {
+    const meta = st.bk[b.bid] || {};
+    if (!meta.ji) { b.prow = null; continue; }
+    const id = 'j' + meta.ji;
+    b.prow = id;
+    let row = jobRows.get(id);
+    if (!row) {
+      const proj = meta.p != null ? projs.find(x => x.id === meta.p) : null;
+      row = {
+        id, job: true, ji: meta.ji, pid: meta.p,
+        name: meta.t || meta.j || ('Job #' + meta.ji), role: meta.j || '',
+        projName: proj ? (proj.title || proj.code) : ('Progetto #' + meta.p),
+        projCode: proj ? proj.code : '',
+        color: _pcHashColor((proj && proj.code) || ('p' + (meta.p != null ? meta.p : 'X'))),
+        count: 0, hours: 0,
+      };
+      jobRows.set(id, row);
+    }
+    row.count += 1;
+    row.hours += Math.max(0, b.e - b.s) / 3600000;
+    let arr = byJob.get(id);
+    if (!arr) { arr = []; byJob.set(id, arr); }
+    arr.push(b);
+  }
+  for (const [id, arr] of byJob) {
+    arr.sort((a, b) => a.s - b.s);
+    const laneEnds = [];
+    for (const b of arr) {
+      let lane = 0;
+      while (lane < laneEnds.length && laneEnds[lane] > b.s) lane++;
+      laneEnds[lane] = b.e;
+      b.plane = lane;
+    }
+    jobRows.get(id).lanes = laneEnds.length || 1;
+  }
+  st.byJob = byJob;
+  st.jobRows = [...jobRows.values()];
 
   st.rows = rows;
   st.byRow = byRow;
@@ -644,6 +727,7 @@ function _pcEnsureCanvas(host) {
 // né drop. Il filtro reparto/risorsa della sidebar limita le righe come in vis.
 function _pcVisibleRows() {
   const st = window._pcState;
+  if (st.groupBy === 'project') return _pcProjectRows();
   let res = st.hideEmpty ? st.rows.filter(r => r.count > 0) : st.rows.slice();
   const fp = (typeof getFilterParams === 'function') ? (getFilterParams() || {}) : {};
   const deptIds = fp.department_id
@@ -662,6 +746,31 @@ function _pcVisibleRows() {
   for (const d of depts) pushGroup(d.id, d.name, d, res.filter(r => r.deptId === d.id));
   const known = new Set(depts.map(d => d.id));
   pushGroup(0, 'Senza reparto', null, res.filter(r => !r.deptId || !known.has(r.deptId)));
+  return out;
+}
+
+// Vista "Per progetto": intestazione per progetto (chiudibile, colore del
+// progetto) e sotto i suoi job. Ordine alfabetico di progetto e poi di codice
+// job: deterministico, non quello di arrivo dei dati.
+function _pcProjectRows() {
+  const st = window._pcState;
+  const byProj = new Map();
+  for (const r of st.jobRows) {
+    let g = byProj.get(r.pid);
+    if (!g) {
+      g = { hdr: true, proj: true, id: 'p' + r.pid, pid: r.pid, name: r.projName, code: r.projCode,
+            color: r.color, n: 0, jobs: [] };
+      byProj.set(r.pid, g);
+    }
+    g.jobs.push(r);
+    g.n++;
+  }
+  const cmp = (a, b) => String(a || '').localeCompare(String(b || ''), 'it', { sensitivity: 'base' });
+  const out = [];
+  for (const g of [...byProj.values()].sort((a, b) => cmp(a.name, b.name))) {
+    out.push(g);
+    if (!st.collapsed.has(g.id)) out.push(...g.jobs.sort((a, b) => cmp(a.role, b.role) || cmp(a.name, b.name)));
+  }
   return out;
 }
 
@@ -901,7 +1010,7 @@ function _pcPaintRows(ctx, T) {
     const hgt = _pcRowH(row);
     if (y + hgt < L.plotY || y > L.plotY + L.plotH) continue;   // fuori viewport
     if (row.hdr) {
-      const acc = _pcDeptAccent(look, row.dept);
+      const acc = row.proj ? _pcColorAccent(row.color) : _pcDeptAccent(look, row.dept);
       ctx.fillStyle = acc.tint + '0.05)';
       ctx.fillRect(L.plotX, y, L.plotW, hgt);
       ctx.fillStyle = acc.tint + '0.15)';
@@ -986,6 +1095,9 @@ function _pcPaintRowBackgrounds(ctx, row, y, hgt) {
 // "Progetto" usa la stessa palette/chiave di vis (codice progetto).
 function _pcBarColor(b, row) {
   const st = window._pcState;
+  // Vista "Per progetto": la riga è già il job, il colore distingue la
+  // lavorazione (stessa chiave di tlRemapItemsForProjectMode in vis).
+  if (st.groupBy === 'project') return _pcHashColor((st.bk[b.bid] || {}).l || 'Senza lavorazione');
   if (st.colorBy === 'state') {
     return { tentative: '#9ca3af', confirmed: '#6272f5', in_progress: '#fb923c',
              done: '#10b981', not_done: '#ef4444' }[b.st] || '#6272f5';
@@ -1053,7 +1165,7 @@ function _pcPaintBars(ctx, T) {
     const rowY = L.plotY + L.tops[i] - st.scrollY;
     const rowH = _pcRowH(row);
     if (rowY + rowH < L.plotY || rowY > L.plotY + L.plotH) continue;
-    const arr = st.byRow.get(row.id);
+    const arr = _pcRowBars(row);
     if (!arr || !arr.length) continue;
 
     for (let k = _pcFirstIndex(arr, fromMs); k < arr.length; k++) {
@@ -1063,7 +1175,7 @@ function _pcPaintBars(ctx, T) {
       const x1 = Math.max(L.plotX - 12, L.xOf(b.s));
       const x2 = Math.min(L.plotX + L.plotW + 12, L.xOf(b.e));
       const bw = Math.max(2, x2 - x1);
-      const by = Math.round(rowY + _pcBarOffset(row, b.lane));
+      const by = Math.round(rowY + _pcBarOffset(row, _pcLaneOf(b)));
       const meta = st.bk[b.bid] || {};
 
       const hovered = st.hover && st.hover.aid === b.aid;
@@ -1195,7 +1307,7 @@ function _pcPaintBars(ctx, T) {
         }
         ctx.font = itemFont;
         ctx.fillStyle = look.itemText;
-        const title = _pcBarTitle(meta);
+        const title = _pcBarTitle(meta, b);
         ctx.fillText(title, tx, ty);
         tx += ctx.measureText(title).width + 4;
         if (meta.n > 1 && b.gp && tx < innerR) {
@@ -1232,10 +1344,29 @@ function _pcPaintBars(ctx, T) {
 
 // Testo della barra come il titolo vis (job · lavorazione); senza job resta
 // l'etichetta o il codice.
-function _pcBarTitle(meta) {
+function _pcBarTitle(meta, b) {
+  // Per progetto il job è la riga: la barra dice cosa e chi.
+  if (b && window._pcState.groupBy === 'project') {
+    return (meta.l || 'Senza lavorazione') + ' · ' + _pcResName(b.rid);
+  }
   const head = meta.t || meta.j || '';
   if (head && meta.l) return head + ' · ' + meta.l;
   return head || meta.l || 'Booking';
+}
+
+function _pcResName(rid) {
+  const st = window._pcState;
+  if (!st._resNames || st._resNamesFor !== st.rows) {
+    st._resNames = new Map(st.rows.map(r => [r.id, r.name]));
+    st._resNamesFor = st.rows;
+  }
+  return st._resNames.get(rid) || ('Risorsa #' + rid);
+}
+
+// Accent di un'intestazione colorata da un hex (progetto), stesso schema di
+// _pcDeptAccent.
+function _pcColorAccent(hex) {
+  return { line: hex, text: hex, tint: _pcRgba(hex, 1).replace(/,1\)$/, ',') };
 }
 
 // Tratteggio 45° rosso di "non fatto" (repeating-linear-gradient di
@@ -1346,7 +1477,7 @@ function _pcPaintGutter(ctx, T) {
     if (y + hgt < L.plotY || y > L.plotY + L.plotH) continue;
 
     if (row.hdr) {
-      const acc = _pcDeptAccent(look, row.dept);
+      const acc = row.proj ? _pcColorAccent(row.color) : _pcDeptAccent(look, row.dept);
       const g = ctx.createLinearGradient(0, 0, W, 0);
       g.addColorStop(0, acc.tint + '0.30)');
       g.addColorStop(0.7, acc.tint + '0.10)');
@@ -1361,7 +1492,8 @@ function _pcPaintGutter(ctx, T) {
       ctx.fillStyle = acc.text;
       ctx.font = look.font(10, 400);
       ctx.fillText(closed ? '▶' : '▼', 10, y + hgt / 2);
-      ctx.font = look.font(17, 800);
+      // Reparto 17px come vis; i titoli progetto sono lunghi: 14px.
+      ctx.font = look.font(row.proj ? 14 : 17, 800);
       _pcClippedText(ctx, row.name, 24, y + hgt / 2, W - 32 - (closed ? 26 : 0));
       if (closed) {
         ctx.font = look.font(11, 600);
@@ -1619,7 +1751,8 @@ function _pcUpdateStatusBar() {
   const nRes = L ? L.rows.reduce((n, r) => n + (r.hdr ? 0 : 1), 0) : 0;
   const visible = st._drawn || 0;
   const sel = st.sel.size ? ` · ${st.sel.size} selezionat${st.sel.size === 1 ? 'a' : 'e'}` : '';
-  _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${nRes} risorse${sel}`);
+  const unit = st.groupBy === 'project' ? 'job' : 'risorse';
+  _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${nRes} ${unit}${sel}`);
 }
 
 // ── Hit-test e interazioni ──────────────────────────────────────────────────
@@ -1637,7 +1770,7 @@ function _pcBarAt(px, py) {
   if (idx < 0) return null;
   const row = L.rows[idx];
   if (row.hdr) return null;
-  const arr = st.byRow.get(row.id);
+  const arr = _pcRowBars(row);
   if (!arr) return null;
   const lane = _pcLaneAt(row, yIn - L.tops[idx]);
   // Fuori dalla fascia verticale della barra (margini della riga): niente hit.
@@ -1650,7 +1783,7 @@ function _pcBarAt(px, py) {
   for (let k = _pcFirstIndex(arr, st.from.getTime()); k < arr.length; k++) {
     const b = arr[k];
     if (b.s > L.msOf(px + 40)) break;
-    if ((b.lane || 0) !== lane) continue;
+    if (_pcLaneOf(b) !== lane) continue;
     const x1 = L.xOf(b.s), x2 = L.xOf(b.e);
     if (px >= x1 && px < x2) return { bar: b, row, rowIndex: idx };
     if (!near && px >= x1 - 2 && px <= Math.max(x2, x1 + 4) + 2) near = { bar: b, row, rowIndex: idx };
@@ -1730,7 +1863,8 @@ function _pcBind() {
     const { x, y } = _pcCanvasPos(ev);
     if (st.drag) return _pcDragMove(ev, x, y);
     if (window._tlPasteMode) {
-      const row = (x > PC_GUTTER_W) ? _pcRowAtY(y) : null;
+      // Si incolla su una risorsa: nella vista "Per progetto" le righe sono job.
+      const row = (x > PC_GUTTER_W && st.groupBy !== 'project') ? _pcRowAtY(y) : null;
       st.pasteAt = row ? { ms: st._layout.msOf(x), rid: row.id } : null;
       cv.style.cursor = row ? 'copy' : 'default';
       _pcTooltip(null);
@@ -1802,6 +1936,10 @@ function _pcBind() {
     if (window._tlPasteMode) {
       const row = _pcRowAtY(y);
       if (!row) return;
+      if (row.job) {
+        _pcToast('Per incollare scegli una risorsa: passa a 👥 Per risorsa.', 'info');
+        return;
+      }
       ev.preventDefault();
       const target = _pcPasteTarget(st._layout.msOf(x));
       Promise.resolve(typeof tlPasteAt === 'function' ? tlPasteAt(target, row.id) : null)
@@ -1848,7 +1986,13 @@ function _pcBind() {
       return;
     }
     const row = _pcRowAtY(y);
-    if (row && typeof tlbOpen === 'function') tlbOpen(row.id, new Date(st._layout.msOf(x)));
+    // Vista "Per progetto": doppio click sul vuoto di un job = nuova milestone
+    // del suo progetto (come vis); per risorsa = nuovo booking.
+    if (row && row.job) {
+      if (typeof tlMilestoneNew === 'function') {
+        tlMilestoneNew(row.pid, row.projCode || '#' + row.pid, _pcNoonAt(st._layout.msOf(x)));
+      }
+    } else if (row && typeof tlbOpen === 'function') tlbOpen(row.id, new Date(st._layout.msOf(x)));
   });
 
   cv.addEventListener('contextmenu', (ev) => {
@@ -2005,7 +2149,7 @@ function _pcDragMove(ev, x, y) {
   // Selezione multipla: si sposta solo nel tempo (il cambio risorsa di N
   // barre di risorse diverse non ha un significato univoco).
   const multi = st.sel.has(d.bar.aid) && st.sel.size > 1;
-  const tgt = multi ? null : _pcRowAtY(y);
+  const tgt = (multi || st.groupBy === 'project') ? null : _pcRowAtY(y);
   d.targetRow = tgt || d.row;
   if (cv) cv.style.cursor = 'grabbing';
   const extra = multi ? `${st.sel.size} barre`
@@ -2063,9 +2207,9 @@ function _pcPaintDragGhost(ctx) {
   const d = st.drag;
   const L = st._layout;
   if (d && d.mode === 'resize' && d.moved && L) {
-    const idx = _pcRowIndex(d.bar.rid);
+    const idx = _pcRowIndex(_pcRowKeyOf(d.bar));
     if (idx < 0) return;
-    const y = L.plotY + L.tops[idx] - st.scrollY + _pcBarOffset(L.rows[idx], d.bar.lane);
+    const y = L.plotY + L.tops[idx] - st.scrollY + _pcBarOffset(L.rows[idx], _pcLaneOf(d.bar));
     const blocked = _pcIsBlockedHard(d.bar.rid, d.s, d.e) || _pcOverlaps(d.bar.rid, d.s, d.e, d.bar.aid);
     ctx.save();
     ctx.beginPath();
@@ -2086,8 +2230,9 @@ function _pcPaintDragGhost(ctx) {
   const multi = st.sel.has(d.bar.aid) && st.sel.size > 1;
   // Ghost alla lane originale della barra, sulla riga di destinazione.
   const ghosts = multi
-    ? [...st.sel.values()].map(b => ({ b, rid: b.rid, lane: (st.byAid.get(b.aid) || b).lane || 0 }))
-    : [{ b: d.bar, rid: d.targetRow.id, lane: d.targetRow === d.row ? (d.bar.lane || 0) : 0 }];
+    ? [...st.sel.values()].map(b => { const full = st.byAid.get(b.aid) || b;
+        return { b, rid: _pcRowKeyOf(full), lane: _pcLaneOf(full) }; })
+    : [{ b: d.bar, rid: d.targetRow.id, lane: d.targetRow === d.row ? _pcLaneOf(d.bar) : 0 }];
   ctx.save();
   ctx.beginPath();
   ctx.rect(L.plotX, L.plotY, L.plotW, L.plotH);
@@ -2211,15 +2356,18 @@ function _pcIsBlockedHard(rid, sMs, eMs) {
 async function _pcCommitMove(d) {
   const st = window._pcState;
   const bar = d.bar;
-  const sameRow = d.targetRow.id === bar.rid;
+  // Nella vista "Per progetto" la riga è il job: la barra resta sulla sua
+  // risorsa (targetRow === row), cambia solo l'orario.
+  const sameRow = d.targetRow === d.row || d.targetRow.id === bar.rid;
   if (!d.dMs && sameRow) return;
+  const tgtRid = sameRow ? bar.rid : d.targetRow.id;
 
   const ns = new Date(bar.s + d.dMs);
   const ne = new Date(bar.e + d.dMs);
   const tgtDay = _pcDayKey(ns);
 
   // Guardia 1 — ferie/malattia sulla risorsa di destinazione: blocco hard.
-  if (st.hard.has(d.targetRow.id + '|' + tgtDay)) {
+  if (st.hard.has(tgtRid + '|' + tgtDay)) {
     _pcToast('Risorsa non disponibile in questo giorno (ferie/malattia).', 'error');
     return pcRender(true);
   }
@@ -2341,9 +2489,10 @@ function _pcClickSelect(bar, mods) {
   const st = window._pcState;
   mods = mods || {};
   const a = st.selAnchor;
-  if (mods.range && a && a.rid === bar.rid) {
+  if (mods.range && a && _pcRowKeyOf(a) === _pcRowKeyOf(bar)) {
     const lo = Math.min(a.s, bar.s), hi = Math.max(a.s, bar.s);
-    for (const b of (st.byRow.get(bar.rid) || [])) {
+    const rowBars = st.groupBy === 'project' ? st.byJob.get(bar.prow) : st.byRow.get(bar.rid);
+    for (const b of (rowBars || [])) {
       if (b.s >= lo && b.s <= hi) st.sel.set(b.aid, _pcSelEntry(b));
     }
   } else if (mods.add || mods.range) {
@@ -2369,11 +2518,11 @@ function _pcAreaSelect(d) {
     const rowY = L.plotY + L.tops[i] - st.scrollY;
     const rowH = _pcRowH(L.rows[i]);
     if (rowY + rowH < y1 || rowY > y2) continue;
-    const arr = st.byRow.get(L.rows[i].id);
+    const arr = _pcRowBars(L.rows[i]);
     if (!arr) continue;
     for (const b of arr) {
       if (b.e < msA || b.s > msB) continue;
-      const by = rowY + _pcBarOffset(L.rows[i], b.lane);
+      const by = rowY + _pcBarOffset(L.rows[i], _pcLaneOf(b));
       if (by + PC_BAR_H < y1 || by > y2) continue;
       st.sel.set(b.aid, _pcSelEntry(b));
     }
@@ -2509,6 +2658,17 @@ async function _pcContextMenu(ev, x, y) {
     const row = _pcRowAtY(y);
     if (!row) return;
     const ms = L.msOf(x);
+    if (row.job) {
+      // Riga job (vista "Per progetto"): niente booking/incolla senza risorsa.
+      const c = await tlContextMenu(ev.clientX, ev.clientY, [
+        { label: '⭐ Nuova milestone per ' + (row.projCode || row.projName) + '…', value: 'ms' },
+        { label: '✕ Annulla', value: null },
+      ]);
+      if (c === 'ms' && typeof tlMilestoneNew === 'function') {
+        tlMilestoneNew(row.pid, row.projCode || '#' + row.pid, _pcNoonAt(ms));
+      }
+      return;
+    }
     const clip = window._tlClipboard || [];
     const menu = [{ label: '+ Nuovo booking qui…', value: 'new' }];
     if (clip.length) menu.push({ label: `📋  Incolla qui (${clip.length})`, value: 'paste' });
@@ -2688,7 +2848,7 @@ function _pcTooltip(hit, ev) {
 
   tip.innerHTML =
     `<div class="pc-tip-title">${esc(meta.j ? meta.j + ' · ' : '')}${esc(meta.l || 'Booking')}</div>`
-    + `<div class="pc-tip-row">${esc(hit.row.name)}</div>`
+    + `<div class="pc-tip-row">${esc(_pcResName(b.rid))}${hit.row.job ? ' · ' + esc(meta.l || '') : ''}</div>`
     + `<div class="pc-tip-row">${esc(fmt(b.s))} → ${esc(fmt(b.e))} · ${hours.toFixed(1)}h</div>`
     + `<div class="pc-tip-row pc-tip-state">${esc(PC_STATE_GLYPH[b.st] || '')} ${esc(b.st)}</div>`
     + (badges.length ? `<div class="pc-tip-row pc-tip-badges">${esc(badges.join(' · '))}</div>` : '')
@@ -2797,6 +2957,34 @@ function pcSetColorBy(mode) {
   _pcInvalidate();
 }
 
+// Fase 7 — 👥 Per risorsa / 🎬 Per progetto. Stessa preferenza della vista
+// vis (mf_tl_groupby): si allineano anche i suoi bottoni, così passando da
+// una timeline all'altra il raggruppamento resta quello scelto.
+function pcSetGroupBy(mode) {
+  const st = window._pcState;
+  st.groupBy = mode === 'project' ? 'project' : 'resource';
+  try { localStorage.setItem('mf_tl_groupby', st.groupBy); } catch (_) {}
+  window._tlGroupBy = st.groupBy;
+  if (typeof _tlApplyGroupByAttr === 'function') _tlApplyGroupByAttr(st.groupBy);
+  document.querySelectorAll('#tl-groupby button, #pc-groupby button').forEach(b => {
+    b.classList.toggle('active', b.dataset.groupby === st.groupBy);
+  });
+  _pcSyncGroupByControls();
+  st.scrollY = 0;
+  _pcSelSet([]);
+  _pcInvalidate();
+}
+
+// "Nascondi risorse vuote" e "Colore" non valgono per progetto (righe = job
+// con almeno una barra, colore = lavorazione): disattivati per non mentire.
+function _pcSyncGroupByControls() {
+  const proj = window._pcState.groupBy === 'project';
+  for (const id of ['pc-hide-empty', 'pc-color-by']) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = proj;
+  }
+}
+
 function pcToggleHideEmpty() {
   const cb = document.getElementById('pc-hide-empty');
   window._pcState.hideEmpty = !!(cb && cb.checked);
@@ -2811,7 +2999,12 @@ function pcInitPrefs() {
     st.colorBy = localStorage.getItem('pc-color-by') || 'resource';
     st.collapsed = new Set(JSON.parse(localStorage.getItem('pc-collapsed') || '[]'));
     st.showMs = localStorage.getItem('pc-show-ms') !== '0';
+    st.groupBy = localStorage.getItem('mf_tl_groupby') === 'project' ? 'project' : 'resource';
   } catch (_) { /* localStorage negato: default */ }
+  document.querySelectorAll('#pc-groupby button').forEach(b => {
+    b.classList.toggle('active', b.dataset.groupby === st.groupBy);
+  });
+  _pcSyncGroupByControls();
   const msCb = document.getElementById('pc-show-ms');
   if (msCb) msCb.checked = st.showMs;
   st.look = null;   // il tema o le preferenze ⚙ possono essere cambiati altrove

@@ -4380,20 +4380,68 @@ function _tlLavorazioneLabel(p) {
 // vedi _tlLavorazioneLabel). Nessun round-trip server: i dati sono già
 // scaricati, il "tipo" non è una tabella DB ma testo derivato.
 function tlFilterItemsByLavorazione(items, bookings) {
-  const sel = document.getElementById('f-lavorazione');
-  if (!sel) return items;
-  const selected = Array.from(sel.selectedOptions).map(o => o.value.toLowerCase());
+  const selected = tlSelectedLavorazioni();
   if (!selected.length) return items;
   const aToLabel = new Map();
   for (const b of bookings) {
     const p = b.extendedProps || {};
-    if (b.assignment_id) aToLabel.set(b.assignment_id, _tlLavorazioneLabel(p).toLowerCase());
+    if (b.assignment_id) aToLabel.set(b.assignment_id, _tlLavorazioneLabel(p));
   }
   return items.filter(it => {
     if (!it.assignment_id) return true; // milestone/altri item non-booking sempre visibili
-    const lbl = aToLabel.get(it.assignment_id) || '';
-    return selected.some(kw => lbl.includes(kw));
+    return tlLavorazioneMatches(aToLabel.get(it.assignment_id) || '', selected);
   });
+}
+
+// α.172.299 — Categorie del filtro "Tipo lavorazione". Prima il match era la
+// sottostringa del valore dell'<option>: sulla copia del DB reale il 14%
+// delle assegnazioni (332/2361) non entrava in nessuna categoria — "QC" non
+// contiene "quality check", "dnx"/"H264"/"IMF" sono export, "Download" non
+// contiene "upload", "KDM" va col DCP. Ora ogni categoria ha i suoi termini,
+// cercati a inizio parola (così "qc" non scatta dentro un'altra parola e
+// "conform" prende "Conforming"), e "altro" raccoglie quello che resta.
+const TL_LAVORAZIONE_TERMS = {
+  'color':           ['color', 'grading', 'trimpass'],
+  'conform':         ['conform'],
+  'finishing':       ['finishing'],
+  'quality check':   ['quality check', 'qc'],
+  'data management': ['data management'],
+  'dcp':             ['dcp', 'kdm', 'dkdm'],
+  'vfx':             ['vfx'],
+  'export':          ['export', 'dnx', 'h264', 'h.264', 'mp4', 'prores', 'imf', 'mxf'],
+  'upload':          ['upload', 'download', 'mediashuttle', 'aspera', 'wetransfer'],
+  'proiezione':      ['proiezion'],
+  'editing':         ['editing', 'avid', 'montaggio'],
+  'mix':             ['mix', 'sound', 'audio'],
+  'dailies':         ['dailies'],
+  'delivery':        ['delivery', 'consegna'],
+};
+
+function tlSelectedLavorazioni() {
+  const sel = document.getElementById('f-lavorazione');
+  return sel ? Array.from(sel.selectedOptions).map(o => o.value.toLowerCase()) : [];
+}
+
+function _tlLavTermHit(lbl, term) {
+  let i = lbl.indexOf(term);
+  while (i >= 0) {
+    if (i === 0 || !/[a-z0-9]/.test(lbl[i - 1])) return true;
+    i = lbl.indexOf(term, i + 1);
+  }
+  return false;
+}
+
+function tlLavorazioneCategories(label) {
+  const lbl = String(label || '').toLowerCase();
+  return Object.keys(TL_LAVORAZIONE_TERMS)
+    .filter(cat => TL_LAVORAZIONE_TERMS[cat].some(t => _tlLavTermHit(lbl, t)));
+}
+
+function tlLavorazioneMatches(label, selected) {
+  if (!selected || !selected.length) return true;
+  const cats = tlLavorazioneCategories(label);
+  if (!cats.length) return selected.includes('altro');
+  return selected.some(s => cats.includes(s));
 }
 
 function tlBuildProjectGroups(bookings) {

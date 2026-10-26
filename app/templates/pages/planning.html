@@ -321,6 +321,7 @@
         <option value="mix">Sound / Mix</option>
         <option value="dailies">Dailies</option>
         <option value="delivery">Delivery</option>
+        <option value="altro" data-i18n="plan.lav.other">Altro (non classificate)</option>
       </select>
     </div>
 
@@ -562,6 +563,13 @@
             <option value="quarter">Trimestre</option>
           </select>
           <span id="pc-range-label" class="pc-range-label"></span>
+          <!-- α.172.299 — fase 7: stesso raggruppamento della vista vis -->
+          <div class="btn-group" id="pc-groupby">
+            <button class="btn btn-secondary btn-sm active" data-groupby="resource" onclick="pcSetGroupBy('resource')"
+                    data-i18n="plan.canvas.by_resource_title" data-i18n-attr="title" title="Raggruppa per risorsa">👥 <span data-i18n="plan.canvas.by_resource">Per risorsa</span></button>
+            <button class="btn btn-secondary btn-sm" data-groupby="project" onclick="pcSetGroupBy('project')"
+                    data-i18n="plan.canvas.by_project_title" data-i18n-attr="title" title="Raggruppa per progetto: una riga per job, colore per lavorazione">🎬 <span data-i18n="plan.canvas.by_project">Per progetto</span></button>
+          </div>
           <span style="display:inline-flex; align-items:center; gap:6px;">
             <span class="text-sm text-muted">Colore</span>
             <select id="pc-color-by" class="form-select" data-no-search="true"
