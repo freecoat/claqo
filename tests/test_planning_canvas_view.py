@@ -224,6 +224,36 @@ def test_canvas_resize_handles(client_admin):
         assert lang in line, lang
 
 
+def test_canvas_backgrounds_and_milestones(client_admin):
+    """α.172.298 — fase 6: ferie/malattia/altro e timbrature dipinte sotto le
+    barre, riga ⭐ Milestones con lo stesso endpoint e modal della vista vis."""
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    # stessi endpoint di vis
+    assert "/hr/api/punches?" in src
+    assert "/projects/api/milestones-all?from_date=" in src
+    # timbrature solo con la preferenza ⚙, e refetch quando cambia
+    assert "show_punches !== false" in src
+    body = src.split("function pcLookChanged()", 1)[1].split("\n}\n", 1)[0]
+    assert "_pcPunchesPref()" in body
+    for kind in ("vacation:", "sick:", "other:"):
+        assert kind in src.split("const PC_UNAV_STYLE", 1)[1].split("};", 1)[0], kind
+    # blocco hard solo ferie/malattia approvate (come _blocking_hard di vis)
+    assert "u.kind !== 'vacation' && u.kind !== 'sick'" in src
+    # milestone: modal esistenti
+    for fn in ("tlMilestoneEdit(", "tlMilestoneNewFromPicker("):
+        assert fn in src, fn
+    html = client_admin.get("/planning/?view=canvas").text
+    assert 'id="pc-show-ms"' in html
+    page = client_admin.get("/static/js/planning_page.js").text
+    save = page.split("async function msModalSave()", 1)[1].split("\n}\n", 1)[0]
+    assert "PlanningView.refresh()" in save
+    i18n = client_admin.get("/static/js/i18n.js").text
+    for key in ("plan.canvas.milestones", "plan.canvas.milestones_title"):
+        line = next(l for l in i18n.splitlines() if f"'{key}'" in l)
+        for lang in ("it:", "en:", "fr:", "de:", "es:"):
+            assert lang in line, (key, lang)
+
+
 def test_canvas_js_reports_fetch_failures(client_admin):
     """Regressione α.172.294: con il fetch in errore la vista restava muta —
     niente barre E niente righe, indistinguibile da "non c'è lavoro". Ora

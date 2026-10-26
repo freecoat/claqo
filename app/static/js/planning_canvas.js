@@ -65,6 +65,14 @@ window._pcState = {
   pasteAt: null,       // {ms, rid} posizione del mouse in paste-mode
   look: null,          // cache delle preferenze ⚙ (vedi _pcLook)
   collapsed: new Set(),// id reparto chiusi (click sull'intestazione)
+  // Fase 6 (α.172.298) — sfondi e milestone
+  unav: new Map(),     // rid -> [{k, s, e, status, reason}] ferie/malattia/altro
+  punches: new Map(),  // rid -> [{s, e, k, label, h}] timbrature (⚙ Mostra timbrature)
+  punchesOn: null,     // valore della preferenza al momento del fetch
+  milestones: [],      // [{id, day, s, e, lane, m}] dalla /projects/api/milestones-all
+  msLanes: 0,
+  showMs: true,        // toggle ⭐ Milestones
+  tipKey: null,        // cosa mostra ora il tooltip (evita di ricostruirlo a ogni mousemove)
 };
 
 // Altezze/metriche in CSS px (il canvas è poi scalato per devicePixelRatio).
@@ -214,7 +222,13 @@ function _pcIsLightColor(c) {
 }
 
 function pcLookChanged() {
-  window._pcState.look = null;
+  const st = window._pcState;
+  st.look = null;
+  // ⚙ "Mostra timbrature" cambia i DATI da scaricare, non solo il disegno.
+  if (st.punchesOn !== null && st.punchesOn !== _pcPunchesPref()) {
+    if (!_pcPunchesPref()) { st.punches = new Map(); st.punchesOn = false; }
+    else { const host = document.getElementById('pc-host'); if (host && host.offsetParent) pcRender(true); }
+  }
   _pcInvalidate();
 }
 
@@ -397,14 +411,25 @@ async function pcRender(force) {
   uq.set('include_holidays', 'true');
   uq.set('include_weekends', 'false');
 
-  let payload = null, unav = [];
+  // Timbrature solo con ⚙ "Mostra timbrature" attivo (come vis); milestone
+  // solo col toggle ⭐. Un fetch fallito su questi due non blocca la vista.
+  const punchesOn = _pcPunchesPref();
+  const pq = new URLSearchParams({ from_date: _pcDayKey(wFrom), to_date: _pcDayKey(wTo) });
+  if (fp.resource_id) pq.set('resource_id', fp.resource_id);
+
+  let payload = null, unav = [], extras = {};
   try {
     const res = await Promise.all([
       api('GET', '/planning/api/bookings/compact?' + q.toString()),
       api('GET', '/planning/api/unavailabilities?' + uq.toString()).catch(() => []),
+      punchesOn ? api('GET', '/hr/api/punches?' + pq.toString()).catch(() => []) : Promise.resolve([]),
+      st.showMs ? api('GET', '/projects/api/milestones-all?from_date=' + _pcDayKey(wFrom)
+                         + '&to_date=' + _pcDayKey(wTo)).catch(() => []) : Promise.resolve([]),
     ]);
     payload = res[0];
     unav = Array.isArray(res[1]) ? res[1] : [];
+    extras = { punches: Array.isArray(res[2]) ? res[2] : [], milestones: Array.isArray(res[3]) ? res[3] : [],
+               punchesOn };
   } catch (e) {
     st.busy = false;
     const status = e && (e.status || e.code);
@@ -423,7 +448,7 @@ async function pcRender(force) {
   }
 
   st.error = null;
-  _pcIngest(payload, unav, wFrom, wTo);
+  _pcIngest(payload, unav, wFrom, wTo, extras);
   st.busy = false;
   if (st.pending) { st.pending = false; return pcRender(true); }
   _pcInvalidate();
@@ -446,7 +471,7 @@ function _pcApplyClientFilters(bars) {
 
 // Trasforma il payload colonnare nelle strutture di disegno. Qui si paga
 // l'unica allocazione per booking: dopo, pan/zoom non allocano più nulla.
-function _pcIngest(payload, unav, wFrom, wTo) {
+function _pcIngest(payload, unav, wFrom, wTo, extras) {
   const st = window._pcState;
   const t0 = payload.t0 || 0;
   const step = payload.step || 60000;
@@ -540,6 +565,7 @@ function _pcIngest(payload, unav, wFrom, wTo) {
   // Indisponibilità: ferie/malattia = blocco hard, festività = conferma.
   const hard = new Set();
   const holidays = new Set();
+  const unavByRow = new Map();
   for (const u of (unav || [])) {
     if (!u || !u.start_date || !u.end_date) continue;
     const s = _pcParseDayKey(u.start_date);
@@ -550,13 +576,48 @@ function _pcIngest(payload, unav, wFrom, wTo) {
       continue;
     }
     if (u.kind === 'weekend') continue;
+    // Sfondo sulla riga: tutte le indisponibilità della risorsa (anche in
+    // attesa, come vis); il blocco hard solo per ferie/malattia approvate.
+    if (u.resource_id) {
+      let a = unavByRow.get(u.resource_id);
+      if (!a) { a = []; unavByRow.set(u.resource_id, a); }
+      a.push({ k: u.kind, s: s.getTime(), e: _pcAddDays(e, 1).getTime(),
+               status: u.status || 'approved', reason: u.reason || '', sd: u.start_date, ed: u.end_date });
+    }
     if (u.status && u.status !== 'approved') continue;
+    if (u.kind !== 'vacation' && u.kind !== 'sick') continue;
     for (let d = new Date(s); d <= e; d = _pcAddDays(d, 1)) {
       hard.add(u.resource_id + '|' + _pcDayKey(d));
     }
   }
   st.hard = hard;
   st.holidays = holidays;
+  st.unav = unavByRow;
+
+  // Timbrature: intervalli chiusi per risorsa.
+  const ex = extras || {};
+  const punches = new Map();
+  for (const p of (ex.punches || [])) {
+    if (!p || !p.end_datetime || !p.resource_id) continue;
+    const s = new Date(p.start_datetime).getTime(), e = new Date(p.end_datetime).getTime();
+    if (!(e > s)) continue;
+    let a = punches.get(p.resource_id);
+    if (!a) { a = []; punches.set(p.resource_id, a); }
+    a.push({ s, e, k: p.kind || 'shift', label: p.kind_label || p.kind || 'turno', h: p.duration_h });
+  }
+  st.punches = punches;
+  st.punchesOn = !!ex.punchesOn;
+
+  // Milestone: un giorno intero ciascuna; più milestone nello stesso giorno
+  // vanno su lane diverse (l'altezza della banda dipende dal massimo).
+  const perDay = new Map();
+  st.milestones = (ex.milestones || []).filter(m => m && m.target_date).map(m => {
+    const d = _pcParseDayKey(m.target_date);
+    const lane = perDay.get(m.target_date) || 0;
+    perDay.set(m.target_date, lane + 1);
+    return { id: m.id, s: d.getTime(), e: _pcAddDays(d, 1).getTime(), lane, m };
+  });
+  st.msLanes = Math.max(1, ...perDay.values());
 }
 
 // ── Canvas, layout, paint ───────────────────────────────────────────────────
@@ -670,7 +731,8 @@ function _pcPaint() {
 
   const plotX = PC_GUTTER_W;
   const plotW = Math.max(10, w - plotX);
-  const plotY = PC_HEADER_H;
+  const msH = _pcMsBandH();
+  const plotY = PC_HEADER_H + msH;
   const plotH = Math.max(10, h - plotY);
   const t0 = st.from.getTime();
   const span = Math.max(1, st.to.getTime() - t0);
@@ -680,7 +742,7 @@ function _pcPaint() {
   const rows = _pcVisibleRows();
   const { tops, total } = _pcRowTops(rows);
   st.scrollY = Math.max(0, Math.min(st.scrollY, Math.max(0, total - plotH)));
-  st._layout = { plotX, plotW, plotY, plotH, rows, tops, total, xOf, msOf, w, h };
+  st._layout = { plotX, plotW, plotY, plotH, rows, tops, total, xOf, msOf, w, h, msH };
 
   _pcPaintBackground(ctx, T);
   _pcPaintRows(ctx, T);
@@ -691,6 +753,7 @@ function _pcPaint() {
   _pcPaintPastePreview(ctx);
   _pcPaintHeader(ctx, T);
   _pcPaintGutter(ctx, T);
+  _pcPaintMilestones(ctx, T);
   _pcPaintScrollbar(ctx, T);
   _pcPaintNotice(ctx, T);
   _pcUpdateStatusBar();
@@ -855,10 +918,68 @@ function _pcPaintRows(ctx, T) {
       ctx.fillStyle = look.ink(0.012);
       ctx.fillRect(L.plotX, y, L.plotW, hgt);
     }
+    _pcPaintRowBackgrounds(ctx, row, y, hgt);
     ctx.fillStyle = look.ink(0.04);
     ctx.fillRect(L.plotX, Math.round(y + hgt) - 1, L.plotW, 1);
   }
   ctx.restore();
+}
+
+// Fase 6 — sotto le barre, nella riga della risorsa:
+// - ferie / malattia / altro: tinta + tratteggio 45° (.tl-bg-vacation/sick/other);
+// - timbrature: ombra leggera verticale + linea punteggiata in basso, nel
+//   colore del tipo (turno verde, straordinario arancio, ...), come vis.
+const PC_UNAV_STYLE = {
+  vacation: { fill: 'rgba(98,114,245,0.12)', stripe: 'rgba(98,114,245,0.20)', icon: '🏖', label: 'Ferie' },
+  sick:     { fill: 'rgba(239,68,68,0.12)', stripe: 'rgba(239,68,68,0.20)', icon: '🏥', label: 'Malattia' },
+  other:    { fill: 'rgba(156,163,175,0.10)', stripe: 'rgba(156,163,175,0.18)', icon: '⏸', label: 'Non disponibile' },
+};
+const PC_PUNCH_COLORS = {
+  shift: '#10b981', overtime: '#fb923c', break: '#fbbf24', sick: '#f87171', leave: '#c084fc', idle: '#9ca3af',
+};
+
+function _pcStripePattern(ctx, color) {
+  const cache = window._pcStripes || (window._pcStripes = {});
+  if (cache[color] !== undefined) return cache[color];
+  const t = document.createElement('canvas');
+  t.width = t.height = 8;
+  const c = t.getContext('2d');
+  c.strokeStyle = color;
+  c.lineWidth = 2.8;   // 4px pieni su 8 di periodo, misurati in perpendicolare
+  c.beginPath();
+  for (const o of [-8, 0, 8]) { c.moveTo(o, 8); c.lineTo(o + 8, 0); }
+  c.stroke();
+  cache[color] = ctx.createPattern(t, 'repeat') || null;
+  return cache[color];
+}
+
+function _pcPaintRowBackgrounds(ctx, row, y, hgt) {
+  const st = window._pcState;
+  const L = st._layout;
+  const f = st.from.getTime(), t = st.to.getTime();
+  for (const u of (st.unav.get(row.id) || [])) {
+    if (u.e < f || u.s > t) continue;
+    const sty = PC_UNAV_STYLE[u.k] || PC_UNAV_STYLE.other;
+    const x1 = Math.max(L.plotX, L.xOf(u.s)), x2 = Math.min(L.plotX + L.plotW, L.xOf(u.e));
+    if (x2 <= x1) continue;
+    ctx.fillStyle = sty.fill;
+    ctx.fillRect(x1, y, x2 - x1, hgt);
+    const pat = _pcStripePattern(ctx, sty.stripe);
+    if (pat) { ctx.fillStyle = pat; ctx.fillRect(x1, y, x2 - x1, hgt); }
+  }
+  for (const p of (st.punches.get(row.id) || [])) {
+    if (p.e < f || p.s > t) continue;
+    const x1 = L.xOf(p.s), x2 = L.xOf(p.e);
+    if (x2 - x1 < 0.5) continue;
+    const c = PC_PUNCH_COLORS[p.k] || PC_PUNCH_COLORS.shift;
+    const g = ctx.createLinearGradient(0, y, 0, y + hgt);
+    g.addColorStop(0, _pcRgba(c, 0.063));
+    g.addColorStop(1, _pcRgba(c, 0.10));
+    ctx.fillStyle = g;
+    ctx.fillRect(x1, y, x2 - x1, hgt);
+    ctx.fillStyle = _pcRgba(c, 0.31);
+    for (let x = x1; x < x2; x += 3) ctx.fillRect(x, y + hgt - 2, 1, 1);
+  }
 }
 
 // Colore barra. "Risorsa" è il default di vis (b.color = colore risorsa);
@@ -1308,6 +1429,120 @@ function _pcPaintGutter(ctx, T) {
   ctx.fillRect(W, 0, 1, L.h);
 }
 
+// ── Fase 6: milestone ───────────────────────────────────────────────────────
+// Banda fissa sotto l'asse (non scorre con le righe), visibile col toggle
+// ⭐ Milestones. Altezza: 36px come la riga vis, una lane in più per ogni
+// milestone in più nello stesso giorno.
+
+const PC_MS_STATUS = {
+  done:     { c: '#22c55e', label: 'completata' },
+  missed:   { c: '#ef4444', label: 'scaduta' },
+  imminent: { c: '#EF9F27', label: 'imminente' },
+  pending:  { c: '#D85A30', label: 'in programma' },
+};
+
+function _pcMsBandH() {
+  const st = window._pcState;
+  return st.showMs ? Math.max(36, st.msLanes * 24 + 12) : 0;
+}
+
+function _pcMsColor(m) {
+  const clean = String(m.color || '').trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) return { c: '#' + clean, custom: true };
+  return { c: (PC_MS_STATUS[m.status] || PC_MS_STATUS.pending).c, custom: false };
+}
+
+function _pcMsRect(ms) {
+  const L = window._pcState._layout;
+  const x1 = L.xOf(ms.s) + 1, x2 = L.xOf(ms.e) - 1;
+  return { x: x1, y: PC_HEADER_H + 6 + ms.lane * 24, w: Math.max(12, x2 - x1), h: 20 };
+}
+
+function _pcPaintMilestones(ctx, T) {
+  const st = window._pcState;
+  const L = st._layout;
+  if (!L.msH) return;
+  const look = T.look;
+  const y0 = PC_HEADER_H + 1, h = L.msH - 1;
+  ctx.save();
+  ctx.fillStyle = look.bg;
+  ctx.fillRect(0, y0, L.w, h);
+  ctx.fillStyle = 'rgba(216,90,48,0.05)';
+  ctx.fillRect(0, y0, L.w, h);
+  ctx.textBaseline = 'middle';
+  ctx.font = look.font(12.5, 700);
+  ctx.fillStyle = look.labelText;
+  ctx.fillText('⭐ Milestones', 12, y0 + h / 2);
+
+  ctx.beginPath();
+  ctx.rect(L.plotX, y0, L.plotW, h);
+  ctx.clip();
+  const f = st.from.getTime(), t = st.to.getTime();
+  ctx.font = look.font(12, 600);
+  for (const ms of st.milestones) {
+    if (ms.e < f || ms.s > t) continue;
+    const r = _pcMsRect(ms);
+    const col = _pcMsColor(ms.m);
+    const hovered = st.tipKey === 'ms' + ms.id;
+    _pcRoundRect(ctx, r.x, r.y, r.w, r.h, 4);
+    ctx.fillStyle = _pcRgba(col.c, col.custom ? 0.15 : 0.16);
+    ctx.fill();
+    if (hovered) { ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill(); }
+    if (col.custom) {
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = col.c;
+      ctx.fillRect(r.x, r.y, 4, r.h);
+      ctx.restore();
+    } else {
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = col.c;
+      _pcRoundRect(ctx, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 4);
+      ctx.stroke();
+    }
+    // Il testo può uscire dal giorno verso destra (a zoom mese un giorno è
+    // stretto) ma non oltre l'inizio della milestone successiva sulla lane.
+    const next = st.milestones.find(o => o.lane === ms.lane && o.s > ms.s);
+    const limit = next ? L.xOf(next.s) - 4 : L.plotX + L.plotW;
+    const label = '⭐ ' + (ms.m.project_code || '#' + ms.m.project_id) + ' · ' + (ms.m.title || '');
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(r.x, r.y, Math.max(r.w, limit - r.x), r.h);
+    ctx.clip();
+    ctx.fillStyle = look.labelText;
+    ctx.fillText(label, r.x + (col.custom ? 8 : 6), r.y + r.h / 2 + 0.5);
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.fillStyle = look.ink(0.07);
+  ctx.fillRect(0, PC_HEADER_H + L.msH, L.w, 1);
+}
+
+function _pcMilestoneAt(px, py) {
+  const st = window._pcState;
+  const L = st._layout;
+  if (!L || !L.msH || px < L.plotX || py < PC_HEADER_H || py >= L.plotY) return null;
+  for (const ms of st.milestones) {
+    const r = _pcMsRect(ms);
+    if (px >= r.x - 2 && px <= r.x + r.w + 2 && py >= r.y && py <= r.y + r.h) return ms;
+  }
+  return null;
+}
+
+function _pcPunchesPref() {
+  try { return (typeof tlPrefsLoad === 'function') ? tlPrefsLoad().show_punches !== false : true; }
+  catch (_) { return true; }
+}
+
+function pcToggleMilestones() {
+  const cb = document.getElementById('pc-show-ms');
+  const st = window._pcState;
+  st.showMs = !cb || cb.checked;
+  try { localStorage.setItem('pc-show-ms', st.showMs ? '1' : '0'); } catch (_) {}
+  if (!st.showMs) { st.milestones = []; st.msLanes = 0; _pcInvalidate(); return; }
+  pcRender(true);
+}
+
 function _pcClippedText(ctx, text, x, y, maxW) {
   let s = String(text == null ? '' : text);
   if (ctx.measureText(s).width <= maxW) { ctx.fillText(s, x, y); return; }
@@ -1502,12 +1737,28 @@ function _pcBind() {
       _pcInvalidate();
       return;
     }
+    const ms = _pcMilestoneAt(x, y);
+    if (ms) {
+      if (st.hover) { st.hover = null; _pcInvalidate(); }
+      cv.style.cursor = 'pointer';
+      _pcShowTip('ms' + ms.id, _pcMilestoneTipHtml(ms.m), ev);
+      _pcInvalidate();
+      return;
+    }
     const hit = _pcBarAt(x, y);
     const prev = st.hover;
     st.hover = hit ? hit.bar : null;
-    cv.style.cursor = hit ? (_pcEdgeAt(hit.bar, x) ? 'ew-resize' : 'grab')
-      : (x > PC_GUTTER_W ? (st.areaMode ? 'cell' : 'crosshair') : (_pcHeaderAtY(y) ? 'pointer' : 'default'));
-    if ((prev && prev.aid) !== (st.hover && st.hover.aid)) {
+    if (!hit) {
+      // Nel vuoto: ferie/malattia o timbratura sotto il puntatore.
+      const bg = (x > PC_GUTTER_W) ? _pcBackgroundAt(x, y) : null;
+      cv.style.cursor = x > PC_GUTTER_W ? (st.areaMode ? 'cell' : 'crosshair') : (_pcHeaderAtY(y) ? 'pointer' : 'default');
+      if (prev) _pcInvalidate();
+      if (bg) _pcShowTip(bg.key, bg.html, ev);
+      else if (st.tipKey) { _pcTooltip(null); _pcInvalidate(); }
+      return;
+    }
+    cv.style.cursor = _pcEdgeAt(hit.bar, x) ? 'ew-resize' : 'grab';
+    if ((prev && prev.aid) !== hit.bar.aid || st.tipKey !== 'b' + hit.bar.aid) {
       _pcInvalidate();
       _pcTooltip(hit, ev);
     } else if (hit) {
@@ -1537,6 +1788,16 @@ function _pcBind() {
       return;
     }
     if (x < PC_GUTTER_W) return;
+    // Banda milestone: click su una milestone = modal di modifica (stesso di
+    // vis); il resto della banda non avvia pan né selezione.
+    if (st._layout && y >= PC_HEADER_H && y < st._layout.plotY) {
+      const ms = _pcMilestoneAt(x, y);
+      if (ms && typeof tlMilestoneEdit === 'function') {
+        _pcTooltip(null);
+        tlMilestoneEdit(ms.m);
+      }
+      return;
+    }
     _pcTooltip(null);
     if (window._tlPasteMode) {
       const row = _pcRowAtY(y);
@@ -1574,6 +1835,13 @@ function _pcBind() {
   cv.addEventListener('dblclick', (ev) => {
     const { x, y } = _pcCanvasPos(ev);
     if (x < PC_GUTTER_W || window._tlPasteMode) return;
+    // Doppio click nel vuoto della banda milestone: nuova milestone quel giorno.
+    if (st._layout && y >= PC_HEADER_H && y < st._layout.plotY) {
+      if (!_pcMilestoneAt(x, y) && typeof tlMilestoneNewFromPicker === 'function') {
+        tlMilestoneNewFromPicker(_pcNoonAt(st._layout.msOf(x)));
+      }
+      return;
+    }
     const hit = _pcBarAt(x, y);
     if (hit) {
       if (typeof todoOpenDetail === 'function') todoOpenDetail(Number(hit.bar.bid));
@@ -1588,6 +1856,7 @@ function _pcBind() {
     if (x < PC_GUTTER_W || y < PC_HEADER_H) return;
     ev.preventDefault();
     _pcTooltip(null);
+    if (st._layout && y < st._layout.plotY) { _pcMilestoneMenu(ev, x, y); return; }
     _pcContextMenu(ev, x, y);
   });
 
@@ -1783,6 +2052,7 @@ function _pcDragTip(ev, s, e, extra) {
     + `<div class="pc-tip-row pc-tip-dur">${esc(dur)}</div>`
     + (extra ? `<div class="pc-tip-row pc-tip-badges">${esc(extra)}</div>` : '');
   tip.hidden = false;
+  window._pcState.tipKey = 'drag';
   _pcTooltipMove(ev);
 }
 
@@ -2212,6 +2482,23 @@ async function _pcFullOf(bar) {
   return { all, it: all.find(x => Number(x.assignment_id) === bar.aid) || null };
 }
 
+// Tasto destro sulla banda milestone: modifica quella sotto il puntatore,
+// oppure nuova milestone in quel giorno (modal esistente di vis).
+async function _pcMilestoneMenu(ev, x, y) {
+  if (typeof tlContextMenu !== 'function') return;
+  const st = window._pcState;
+  const ms = _pcMilestoneAt(x, y);
+  const menu = [];
+  if (ms) menu.push({ label: '✏ Modifica milestone…', value: 'edit' });
+  menu.push({ label: '⭐ Nuova milestone qui…', value: 'new' });
+  menu.push({ label: '✕ Annulla', value: null });
+  const choice = await tlContextMenu(ev.clientX, ev.clientY, menu);
+  if (choice === 'edit' && typeof tlMilestoneEdit === 'function') tlMilestoneEdit(ms.m);
+  else if (choice === 'new' && typeof tlMilestoneNewFromPicker === 'function') {
+    tlMilestoneNewFromPicker(_pcNoonAt(st._layout.msOf(x)));
+  }
+}
+
 async function _pcContextMenu(ev, x, y) {
   const st = window._pcState;
   if (typeof tlContextMenu !== 'function') return;
@@ -2383,8 +2670,9 @@ function _pcRegisterView() {
 function _pcTooltip(hit, ev) {
   const tip = document.getElementById('pc-tip');
   if (!tip) return;
-  if (!hit) { tip.hidden = true; return; }
   const st = window._pcState;
+  if (!hit) { tip.hidden = true; st.tipKey = null; return; }
+  st.tipKey = 'b' + hit.bar.aid;
   const b = hit.bar;
   const meta = st.bk[b.bid] || {};
   const fmt = (ms) => new Date(ms).toLocaleString('it-IT',
@@ -2423,6 +2711,82 @@ function _pcTooltipMove(ev) {
   tip.style.top = y + 'px';
 }
 
+// Tooltip generico con chiave: si ricostruisce solo quando cambia l'oggetto
+// sotto il puntatore, altrimenti si sposta e basta.
+function _pcShowTip(key, html, ev) {
+  const st = window._pcState;
+  const tip = document.getElementById('pc-tip');
+  if (!tip) return;
+  if (st.tipKey !== key) {
+    tip.innerHTML = html;
+    st.tipKey = key;
+  }
+  tip.hidden = false;
+  _pcTooltipMove(ev);
+}
+
+function _pcEsc(s) {
+  if (typeof escapeHtml === 'function') return escapeHtml(String(s == null ? '' : s));
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function _pcFmtDay(iso) {
+  return _pcParseDayKey(iso).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function _pcMilestoneTipHtml(m) {
+  const sty = PC_MS_STATUS[m.status] || PC_MS_STATUS.pending;
+  return `<div class="pc-tip-title">⭐ ${_pcEsc(m.project_code || '#' + m.project_id)} · ${_pcEsc(m.title)}</div>`
+    + (m.project_title ? `<div class="pc-tip-row">${_pcEsc(m.project_title)}</div>` : '')
+    + `<div class="pc-tip-row">${_pcEsc(_pcFmtDay(m.target_date))} · ${_pcEsc(sty.label)}</div>`
+    + (m.description ? `<div class="pc-tip-row">${_pcEsc(String(m.description).slice(0, 200))}</div>` : '')
+    + '<div class="pc-tip-hint">Click per modificare</div>';
+}
+
+// Ferie/malattia o timbratura sotto il puntatore, nel vuoto di una riga.
+function _pcBackgroundAt(px, py) {
+  const st = window._pcState;
+  const L = st._layout;
+  if (!L || px < L.plotX || py < L.plotY) return null;
+  const row = _pcRowAtY(py);
+  if (!row) return null;
+  const ms = L.msOf(px);
+  for (const u of (st.unav.get(row.id) || [])) {
+    if (ms < u.s || ms >= u.e) continue;
+    const sty = PC_UNAV_STYLE[u.k] || PC_UNAV_STYLE.other;
+    const days = Math.round((u.e - u.s) / 86400000);
+    const range = u.sd === u.ed ? _pcFmtDay(u.sd) : `${_pcFmtDay(u.sd)} → ${_pcFmtDay(u.ed)} (${days} giorni)`;
+    return {
+      key: 'u' + row.id + u.s + u.k,
+      html: `<div class="pc-tip-title">${sty.icon} ${_pcEsc(sty.label)}</div>`
+        + `<div class="pc-tip-row">👤 ${_pcEsc(row.name)}</div>`
+        + `<div class="pc-tip-row">${_pcEsc(range)}</div>`
+        + (u.reason ? `<div class="pc-tip-row">📝 ${_pcEsc(u.reason)}</div>` : '')
+        + (u.status === 'pending' ? '<div class="pc-tip-row pc-tip-badges">⏳ In attesa di approvazione</div>' : ''),
+    };
+  }
+  for (const p of (st.punches.get(row.id) || [])) {
+    if (ms < p.s || ms >= p.e) continue;
+    const f = (t) => new Date(t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+    return {
+      key: 'p' + row.id + p.s,
+      html: `<div class="pc-tip-title">Timbratura · ${_pcEsc(p.label)}</div>`
+        + `<div class="pc-tip-row">👤 ${_pcEsc(row.name)}</div>`
+        + `<div class="pc-tip-row">${_pcEsc(f(p.s))} → ${_pcEsc(f(p.e))}${p.h != null ? ' · ⏱ ' + _pcEsc(p.h) + 'h' : ''}</div>`,
+    };
+  }
+  return null;
+}
+
+// Data a mezzogiorno del giorno sotto il puntatore: i modal milestone
+// tagliano la data con toISOString, e la mezzanotte locale diventerebbe il
+// giorno prima in UTC.
+function _pcNoonAt(ms) {
+  const d = _pcStartOfDay(new Date(ms));
+  d.setHours(12, 0, 0, 0);
+  return d;
+}
+
 // ── Toolbar ─────────────────────────────────────────────────────────────────
 
 function pcToday() { pcNav(0); }
@@ -2446,7 +2810,10 @@ function pcInitPrefs() {
     st.hideEmpty = localStorage.getItem('pc-hide-empty') === '1';
     st.colorBy = localStorage.getItem('pc-color-by') || 'resource';
     st.collapsed = new Set(JSON.parse(localStorage.getItem('pc-collapsed') || '[]'));
+    st.showMs = localStorage.getItem('pc-show-ms') !== '0';
   } catch (_) { /* localStorage negato: default */ }
+  const msCb = document.getElementById('pc-show-ms');
+  if (msCb) msCb.checked = st.showMs;
   st.look = null;   // il tema o le preferenze ⚙ possono essere cambiati altrove
   const ls = document.getElementById('pc-res-label-style');
   if (ls) {

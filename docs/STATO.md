@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.297** — 26 ottobre 2026 — Timeline canvas: resize dal bordo, tema dal vivo
+**v3.5.0-alpha.172.298** — 26 ottobre 2026 — Timeline canvas: ferie, timbrature, milestone
+
+### α.172.298 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
+
+**Fase 6 fatta**: ferie/malattia/altro e timbrature dipinte sotto le barre (stessi colori e tratteggi di vis, tooltip), banda ⭐ Milestones fissa sotto l'asse con toggle, click = modifica, doppio click / tasto destro = nuova. Guardia hard ora solo ferie/malattia approvate, come vis. Dettagli in CHANGELOG.
+
+**Prossimo step**: fase 7 — vista "Per progetto" sulla canvas (righe = job, colore per lavorazione, come vis). Poi fase 8 (contorno: vai a data, `?` scorciatoie, ⛶ finestra, contatore risorse, popover risorsa).
+
+**Note aperte**: ⚙ "Heatmap capacity" senza effetto sulla canvas (in vis è comunque rimossa da α.111.13).
 
 ### α.172.297 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
 

@@ -573,6 +573,8 @@
             </select>
           </span>
           <label class="pc-check"><input type="checkbox" id="pc-hide-empty" onchange="pcToggleHideEmpty()"> Nascondi risorse vuote</label>
+          <!-- α.172.298 — fase 6: riga milestone (stesso endpoint e modal di vis) -->
+          <label class="pc-check" data-i18n="plan.canvas.milestones_title" data-i18n-attr="title" title="Mostra/nascondi la riga ⭐ Milestones in cima alla timeline"><input type="checkbox" id="pc-show-ms" checked onchange="pcToggleMilestones()"> ⭐ <span data-i18n="plan.canvas.milestones">Milestones</span></label>
           <span class="pc-sep"></span>
           <button class="btn btn-ghost btn-sm" id="pc-undo-btn" onclick="tlPerformUndo()" disabled style="opacity:0.4;" title="Annulla (Ctrl+Z)">↶</button>
           <button class="btn btn-ghost btn-sm" id="pc-redo-btn" onclick="tlPerformRedo()" disabled style="opacity:0.4;" title="Ripeti (Ctrl+Y)">↷</button>

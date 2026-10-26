@@ -5943,7 +5943,9 @@ async function msModalSave() {
       toast('⭐ Milestone creata', 'success');
     }
     closeModal('modal-milestone');
-    if (typeof renderTimeline === 'function') renderTimeline(true);
+    // α.172.298 — refresh della vista attiva (anche la canvas mostra le milestone)
+    if (window.PlanningView) PlanningView.refresh();
+    else if (typeof renderTimeline === 'function') renderTimeline(true);
   } catch (e) { toast(e.message || 'Errore salvataggio milestone', 'error'); }
 }
 
@@ -5957,7 +5959,9 @@ async function msModalDelete() {
     await api('DELETE', `/projects/api/${projectId}/milestones/${id}`);
     toast('Milestone eliminata', 'success');
     closeModal('modal-milestone');
-    if (typeof renderTimeline === 'function') renderTimeline(true);
+    // α.172.298 — refresh della vista attiva (anche la canvas mostra le milestone)
+    if (window.PlanningView) PlanningView.refresh();
+    else if (typeof renderTimeline === 'function') renderTimeline(true);
   } catch (e) { toast(e.message || 'Errore eliminazione', 'error'); }
 }
 

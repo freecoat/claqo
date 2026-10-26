@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.298 — Timeline canvas: ferie, timbrature, milestone (26 ott 2026)
+
+Fase 6 di `docs/PIANO_TIMELINE_CANVAS.md`. Stessi dati e stesso aspetto della vista vis.
+
+- **Ferie / malattia / altro** sulla riga della risorsa, sotto le barre: tinta + tratteggio 45° nei colori di `.tl-bg-vacation/sick/other` (indigo, rosso, grigio). Le indisponibilità in attesa di approvazione si vedono (come in vis) ma non bloccano. Tooltip al passaggio: tipo, risorsa, periodo con numero di giorni, motivo, "in attesa".
+- **Timbrature** (⚙ "Mostra timbrature", default attivo): ombra verticale leggera e linea punteggiata in basso nel colore del tipo (turno verde, straordinario arancio, pausa ambra, malattia rosso, permesso viola). Stesso endpoint `/hr/api/punches`, scaricate solo con la preferenza attiva; cambiarla le scarica o le toglie senza ricaricare. Tooltip con orari e durata.
+- **⭐ Milestones**: banda fissa sotto l'asse (non scorre con le righe), toggle in toolbar ricordato. Pillola sul giorno con colore personalizzato (banda 4px) o di stato (completata verde, scaduta rossa, imminente ambra, in programma arancio); il testo prosegue verso destra fino alla milestone successiva. Più milestone nello stesso giorno vanno su righe diverse. Click = modal di modifica, doppio click o tasto destro sul vuoto = nuova milestone quel giorno (modal esistenti di vis). Dopo salvataggio/eliminazione si aggiorna la vista attiva, canvas o vis.
+- **Guardia hard allineata a vis**: bloccano lo spostamento solo ferie e malattia approvate (`_blocking_hard`); prima la canvas bloccava anche le indisponibilità "altro".
+- La data di una nuova milestone dalla canvas parte da mezzogiorno: il modal la taglia con `toISOString` e la mezzanotte locale sarebbe diventata il giorno prima.
+- i18n 5 lingue per il toggle.
+
+**Verifica**: Chromium su copia del DB: milestone creata col doppio click sulla banda (data corretta 4 giugno) → compare dopo il salvataggio, tooltip e click di modifica; ferie/malattia/altro e timbrature (iniettati lato client sulle righe visibili, il DB di prova ne ha solo su una risorsa nascosta) con tooltip; toggle ⭐ e timbrature senza reload. 0 errori JS. +1 test.
+
 ## v3.5.0-alpha.172.297 — Timeline canvas: resize dal bordo, tema dal vivo (26 ott 2026)
 
 ### Fix — il look non seguiva il cambio di tema
