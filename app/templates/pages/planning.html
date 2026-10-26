@@ -286,6 +286,21 @@
       <div class="fa-suggestions" data-fa-suggestions="resource"></div>
     </div>
 
+    <!-- α.172.300 — Viste risorse salvate: scegliere una vista imposta il
+         filtro Risorsa qui sopra (vale per tutte le viste di /planning). -->
+    <div class="form-group">
+      <label data-i18n="plan.rv.label">Vista risorse</label>
+      <div class="rv-row">
+        <select id="f-res-view" class="form-select" data-no-search="true" onchange="rvApply(this.value)">
+          <option value="" data-i18n="plan.rv.all">— Tutte le risorse —</option>
+        </select>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="rvOpenSave()"
+                data-i18n="plan.rv.save_title" data-i18n-attr="title" title="Salva le risorse selezionate come vista">💾</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="rv-del-btn" onclick="rvDelete()" disabled
+                data-i18n="plan.rv.delete_title" data-i18n-attr="title" title="Elimina la vista selezionata">🗑</button>
+      </div>
+    </div>
+
     <div class="form-group" data-pl-views="planning">
       <label>Stato booking</label>
       <select id="f-status" class="form-select" onchange="onFilterChange()">
@@ -1306,6 +1321,33 @@
 </div>
 
 <!-- v3.5.0-alpha.172.69 — Modal milestone CRUD (creazione + edit) -->
+<!-- α.172.300 — Salva vista risorse -->
+<div class="modal-overlay" id="modal-res-view">
+  <div class="modal" style="max-width:460px;">
+    <div class="modal-header">
+      <span class="modal-title" data-i18n="plan.rv.modal_title">💾 Salva vista risorse</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-res-view')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="text-sm text-muted" id="rv-count"></p>
+      <div class="form-group">
+        <label class="form-label" data-i18n="plan.rv.name">Nome *</label>
+        <input id="rv-name" class="form-input" maxlength="80" placeholder="es. Solo Conforming"
+               data-i18n="plan.rv.name_ph" data-i18n-attr="placeholder">
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+        <input id="rv-shared" type="checkbox">
+        <span class="text-sm" data-i18n="plan.rv.share">Condividi col team (la vedono tutti; la modifichi solo tu o un admin)</span>
+      </label>
+    </div>
+    <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;">
+      <button class="btn btn-secondary" onclick="closeModal('modal-res-view')" data-i18n="plan.rv.cancel">Annulla</button>
+      <button class="btn btn-secondary" id="rv-update-btn" onclick="rvSave(true)" style="display:none;"></button>
+      <button class="btn btn-primary" onclick="rvSave(false)" data-i18n="plan.rv.save_new">💾 Salva come nuova</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-milestone">
   <div class="modal" style="max-width:560px;">
     <div class="modal-header">
@@ -1471,6 +1513,8 @@
 <!-- v3.5.0-alpha.172.294 — Vista "Timeline (canvas)": come sopra, deve
      esistere prima dello script inline (setView(ACTIVE_VIEW) → pcRender). -->
 <script src="/static/js/planning_canvas.js?v={{ app_version }}"></script>
+<!-- α.172.300 — Viste risorse salvate (selettore nella sidebar filtri). -->
+<script src="/static/js/planning_resource_views.js?v={{ app_version }}"></script>
 <script>
 const ACTIVE_VIEW = {{ ('"' + active_view + '"')|safe }};
 const CURRENT_RESOURCE_ID = {{ current_resource_id if current_resource_id else 'null' }};

@@ -11,7 +11,7 @@ from app.models import (
     BookingStatus, BookingKind, BookingExecutionStatus, BookingPriority, BookingState,
     Resource, ResourceType, JobCostLine, Department, User,
     WorkingHoursPolicy, ResourceUnavailability, UnavailabilityKind, UnavailabilityStatus,
-    ResourcePreset, TimePunch, PunchKind,
+    ResourcePreset, PlanningResourceView, TimePunch, PunchKind,
 )
 
 
@@ -648,6 +648,171 @@ def _parse_id_list(value) -> Optional[list[int]]:
         except ValueError:
             continue
     return out or None
+
+
+# ── α.172.300 — Viste risorse salvate (personali / condivise col team) ──
+# Una vista è un elenco di risorse con un nome: applicarla dalla sidebar
+# imposta il filtro Risorsa, quindi vale per ogni vista di /planning. La
+# vede il proprietario e, se `is_shared`, tutto il tenant; la modifica o
+# cancella solo il proprietario o un admin.
+
+
+def _res_view_dict(v: PlanningResourceView, user, admin: bool) -> dict:
+    mine = v.owner_user_id == user.id
+    return {
+        "id": v.id,
+        "name": v.name,
+        "resource_ids": list(v.resource_ids or []),
+        "is_shared": bool(v.is_shared),
+        "mine": mine,
+        "can_edit": mine or admin,
+        "owner_name": (v.owner.full_name or v.owner.email) if v.owner else None,
+    }
+
+
+def _clean_view_resource_ids(db: Session, raw: Optional[str]) -> list:
+    """Solo risorse esistenti del tenant, senza duplicati, nell'ordine dato."""
+    ids = _parse_id_list(raw) or []
+    if not ids:
+        raise HTTPException(400, "Seleziona almeno una risorsa")
+    valid = {
+        r.id for r in db.query(Resource.id).filter(
+            Resource.tenant_id == current_tenant_id(), Resource.id.in_(ids),
+        )
+    }
+    out = []
+    for i in ids:
+        if i in valid and i not in out:
+            out.append(i)
+    if not out:
+        raise HTTPException(400, "Nessuna risorsa valida")
+    return out
+
+
+def _clean_view_name(name: Optional[str]) -> str:
+    n = (name or "").strip()
+    if not n:
+        raise HTTPException(400, "Il nome è obbligatorio")
+    if len(n) > 80:
+        raise HTTPException(400, "Nome troppo lungo (max 80 caratteri)")
+    return n
+
+
+def _get_editable_view(db: Session, view_id: int, user) -> PlanningResourceView:
+    from app.services.rbac import is_admin
+    v = db.query(PlanningResourceView).filter(
+        PlanningResourceView.id == view_id,
+        PlanningResourceView.tenant_id == current_tenant_id(),
+    ).first()
+    if not v or not (v.owner_user_id == user.id or v.is_shared):
+        raise HTTPException(404, "Vista non trovata")
+    if v.owner_user_id != user.id and not is_admin(user):
+        raise HTTPException(403, "Solo chi l'ha creata (o un admin) può modificarla")
+    return v
+
+
+@router.get("/api/resource-views")
+async def list_resource_views(request: Request, db: Session = Depends(get_db)):
+    """Le mie viste + quelle condivise dagli altri, in ordine alfabetico."""
+    from app.services.rbac import is_admin
+    user = current_user_optional(request)
+    if not user:
+        raise HTTPException(401, "Non autenticato")
+    admin = is_admin(user)
+    rows = (
+        db.query(PlanningResourceView)
+        .options(joinedload(PlanningResourceView.owner))
+        .filter(
+            PlanningResourceView.tenant_id == current_tenant_id(),
+            or_(PlanningResourceView.owner_user_id == user.id,
+                PlanningResourceView.is_shared.is_(True)),
+        ).all()
+    )
+    rows.sort(key=lambda v: (v.name or "").casefold())
+    return {"views": [_res_view_dict(v, user, admin) for v in rows]}
+
+
+@router.post("/api/resource-views")
+async def create_resource_view(
+    request: Request,
+    # Default vuoti: il messaggio di errore leggibile lo danno i _clean_*
+    # (con Form(...) FastAPI risponderebbe 422 senza spiegazione).
+    name: str = Form(""),
+    resource_ids: str = Form(""),
+    is_shared: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    from app.services.rbac import is_admin
+    user = current_user_optional(request)
+    if not user:
+        raise HTTPException(401, "Non autenticato")
+    name_clean = _clean_view_name(name)
+    # Nome unico fra le MIE viste (gli altri possono avere una "Color" loro).
+    dup = db.query(PlanningResourceView).filter(
+        PlanningResourceView.tenant_id == current_tenant_id(),
+        PlanningResourceView.owner_user_id == user.id,
+        func.lower(PlanningResourceView.name) == name_clean.lower(),
+    ).first()
+    if dup:
+        raise HTTPException(409, f"Hai già una vista chiamata '{name_clean}'")
+    v = PlanningResourceView(
+        tenant_id=current_tenant_id(),
+        owner_user_id=user.id,
+        name=name_clean,
+        resource_ids=_clean_view_resource_ids(db, resource_ids),
+        is_shared=str(is_shared or "").lower() in ("1", "true", "on", "yes"),
+    )
+    db.add(v)
+    db.commit()
+    db.refresh(v)
+    return _res_view_dict(v, user, is_admin(user))
+
+
+@router.put("/api/resource-views/{view_id}")
+async def update_resource_view(
+    view_id: int,
+    request: Request,
+    name: Optional[str] = Form(None),
+    resource_ids: Optional[str] = Form(None),
+    is_shared: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    from app.services.rbac import is_admin
+    user = current_user_optional(request)
+    if not user:
+        raise HTTPException(401, "Non autenticato")
+    v = _get_editable_view(db, view_id, user)
+    if name is not None:
+        name_clean = _clean_view_name(name)
+        dup = db.query(PlanningResourceView).filter(
+            PlanningResourceView.tenant_id == current_tenant_id(),
+            PlanningResourceView.owner_user_id == v.owner_user_id,
+            PlanningResourceView.id != v.id,
+            func.lower(PlanningResourceView.name) == name_clean.lower(),
+        ).first()
+        if dup:
+            raise HTTPException(409, f"Esiste già una vista chiamata '{name_clean}'")
+        v.name = name_clean
+    if resource_ids is not None:
+        v.resource_ids = _clean_view_resource_ids(db, resource_ids)
+    if is_shared is not None:
+        v.is_shared = str(is_shared).lower() in ("1", "true", "on", "yes")
+    db.commit()
+    db.refresh(v)
+    return _res_view_dict(v, user, is_admin(user))
+
+
+@router.delete("/api/resource-views/{view_id}")
+async def delete_resource_view(view_id: int, request: Request, db: Session = Depends(get_db)):
+    """Cancellazione fisica: è una preferenza di visualizzazione, non un dato
+    di business (stessa eccezione al soft delete di Department)."""
+    user = current_user_optional(request)
+    if not user:
+        raise HTTPException(401, "Non autenticato")
+    v = _get_editable_view(db, view_id, user)
+    db.delete(v)
+    db.commit()
+    return {"ok": True}
 
 
 # ── v3.4.50 — Resource presets (selezioni multiple) ─────────────────

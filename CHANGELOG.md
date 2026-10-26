@@ -1,5 +1,25 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.300 — Viste risorse salvate (27 ott 2026)
+
+Matteo: "sarebbe possibile salvare una configurazione di visualizzazione delle risorse (ad esempio solo conforming, solo color, solo finishing)". Decisioni (26 ott): viste **personali con opzione "condividi col team"**; una vista ricorda **solo le risorse**.
+
+- **Selettore "Vista risorse"** nella sidebar filtri, sotto il campo Risorsa:
+  - **Per ruolo**: una vista automatica per ogni ruolo presente fra le risorse (Color, Conforming, Data Management, Finishing, …), sempre aggiornata, niente da salvare.
+  - **Le mie viste** (👥 se condivisa) e **Condivise dal team** (con il nome di chi l'ha creata).
+- Scegliere una vista **imposta il filtro Risorsa** (i chip): vale per tutte le viste di /planning — tabella, calendario, settimana, timeline vis e canvas — e si vede subito quali risorse sono attive. Cambiando i chip a mano il selettore si riallinea da solo (mostra la vista corrispondente, altrimenti "tutte").
+- **💾** salva i chip attuali come nuova vista, oppure aggiorna quella selezionata se è tua; casella **"Condividi col team"**. **🗑** elimina la vista selezionata (solo se tua, o se sei admin).
+- Server: tabella `planning_resource_views` (creata da sola all'avvio da `create_all`, nessuno script), API `GET/POST/PUT/DELETE /planning/api/resource-views`. Le viste personali le vede solo il proprietario; quelle condivise tutto il tenant; modifica e cancellazione solo proprietario o admin. Nome unico fra le proprie viste; risorse inesistenti scartate. Cancellazione fisica (è una preferenza, non un dato di business). Distinto da `ResourcePreset`, che resta il gruppo di risorse da assegnare insieme nel modal booking.
+
+### Fix trovati strada facendo — il filtro Risorsa con più risorse
+
+Il campo Risorsa della sidebar è multi-selezione da tempo, ma alcune letture lo trattavano come una risorsa sola:
+- **vista vis**: `Number("3,5")` = NaN → con due o più risorse scelte **spariva ogni riga** ("Nessuna risorsa con i filtri attuali");
+- **ferie/festività** su vis, canvas e Settimana: l'endpoint accetta una risorsa, con un elenco rispondeva 422 e gli sfondi sparivano senza errore (ora con più risorse si scarica tutto e filtrano le righe; idem timbrature sulla canvas);
+- **canvas**: righe filtrate con lo stesso confronto numerico.
+
+**Verifica**: Chromium su copia del DB: vista "Conforming" → 7 risorse sulla canvas (226 assegnazioni); chip modificati a mano → selettore torna a "tutte"; salvata "Conforming ridotto" condivisa → selezionata, 🗑 attivo; "tutte" → 30 righe; vista salvata applicata e passaggio alla timeline vis → mostra esattamente le 3 risorse. 0 errori JS. +11 test (8 API: visibilità personale/condivisa, permessi staff/admin, validazione, ordine; 3 pagina/i18n/filtro CSV).
+
 ## v3.5.0-alpha.172.299 — Timeline canvas: vista per progetto, filtri che funzionano (26 ott 2026)
 
 ### Fix — "i filtri sulle categorie di lavorazione non funzionano bene" (Matteo)

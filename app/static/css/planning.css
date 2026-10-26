@@ -32,6 +32,9 @@
   .pl-view { display: none; }
   .pl-view.active { display: block; }
   .pl-empty { padding: 32px; text-align: center; color: var(--text3,#888); }
+  /* α.172.300 — selettore "Vista risorse" + 💾 🗑 nella sidebar filtri */
+  .rv-row { display: flex; gap: 4px; align-items: center; }
+  .rv-row select { flex: 1 1 auto; min-width: 0; }
   .agenda-day { margin-bottom: 18px; }
   .agenda-day-header { font-size: 12px; text-transform: uppercase; color: var(--text3); letter-spacing: 1px; padding: 6px 10px; background: var(--bg3,#22253a); border-radius: 4px 4px 0 0; }
   .agenda-evt { display: grid; grid-template-columns: 80px 1fr auto; gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--border); align-items: center; }

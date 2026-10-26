@@ -428,7 +428,8 @@ async function pcRender(force) {
   q.set('to_date', _pcFmtLocalInput(wTo) + ':00');
 
   const uq = new URLSearchParams();
-  if (fp.resource_id) uq.set('resource_id', fp.resource_id);
+  // α.172.300 — ferie/festività: l'endpoint accetta UNA risorsa (un elenco = 422).
+  if (fp.resource_id && !String(fp.resource_id).includes(',')) uq.set('resource_id', fp.resource_id);
   uq.set('from_date', _pcDayKey(wFrom));
   uq.set('to_date', _pcDayKey(wTo));
   uq.set('include_holidays', 'true');
@@ -438,7 +439,7 @@ async function pcRender(force) {
   // solo col toggle ⭐. Un fetch fallito su questi due non blocca la vista.
   const punchesOn = _pcPunchesPref();
   const pq = new URLSearchParams({ from_date: _pcDayKey(wFrom), to_date: _pcDayKey(wTo) });
-  if (fp.resource_id) pq.set('resource_id', fp.resource_id);
+  if (fp.resource_id && !String(fp.resource_id).includes(',')) pq.set('resource_id', fp.resource_id);
 
   let payload = null, unav = [], extras = {};
   try {
@@ -733,7 +734,9 @@ function _pcVisibleRows() {
   const deptIds = fp.department_id
     ? String(fp.department_id).split(',').map(s => Number(s.trim())).filter(Boolean) : [];
   if (deptIds.length) res = res.filter(r => deptIds.includes(r.deptId));
-  if (fp.resource_id) res = res.filter(r => r.id === Number(fp.resource_id));
+  // Filtro Risorsa multi (CSV), anche da una vista risorse salvata.
+  const resIds = fp.resource_id ? String(fp.resource_id).split(',').map(s => Number(s.trim())).filter(Boolean) : [];
+  if (resIds.length) res = res.filter(r => resIds.includes(r.id));
   if (typeof _tlApplyResourceOrder === 'function') res = _tlApplyResourceOrder(res);
 
   const depts = (typeof DEPARTMENTS_SEED !== 'undefined' && DEPARTMENTS_SEED) ? DEPARTMENTS_SEED : [];

@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.299** — 26 ottobre 2026 — Timeline canvas: vista per progetto, filtri che funzionano
+**v3.5.0-alpha.172.300** — 27 ottobre 2026 — Viste risorse salvate
+
+### α.172.300 ✅ (27 ott, main NON pushato — iterazione diretta con Matteo)
+
+**Viste risorse salvate** fatte come concordato: selettore "Vista risorse" nella sidebar (automatiche per ruolo + mie + condivise dal team), 💾 salva/aggiorna con "Condividi col team", 🗑 elimina; applicare una vista imposta il filtro Risorsa, quindi vale per tutte le viste. Tabella nuova `planning_resource_views` (creata da `create_all`). Fix collegati: il filtro Risorsa multi svuotava la timeline vis e faceva sparire ferie/festività (422). Dettagli in CHANGELOG.
+
+**Prossimo step**: Matteo prova viste salvate, vista per progetto e filtri lavorazione. Poi fase 8 della canvas (contorno: vai a data, `?` scorciatoie, ⛶ finestra, contatore risorse, popover risorsa).
 
 ### α.172.299 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
 

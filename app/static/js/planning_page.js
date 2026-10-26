@@ -461,6 +461,8 @@ function renderActiveFiltersBar() {
 
 function onFilterChange() {
   renderActiveFiltersBar();
+  // α.172.300 — il selettore "Vista risorse" segue i chip del filtro Risorsa.
+  if (typeof rvSync === 'function') rvSync();
   // Re-render vista attiva
   const active = document.querySelector('.pl-tab.active');
   if (active) setView(active.dataset.view);
@@ -4222,10 +4224,14 @@ function tlBuildResourceGroups(bookings, rangeStart, rangeEnd) {
   const deptIds = fp.department_id
     ? String(fp.department_id).split(',').map(s => Number(s.trim())).filter(Boolean)
     : [];
-  const resFilter = fp.resource_id ? Number(fp.resource_id) : null;
+  // α.172.300 — il filtro Risorsa è multi (CSV): con Number("3,5") = NaN
+  // spariva ogni riga appena si sceglievano due risorse o una vista risorse.
+  const resFilter = fp.resource_id
+    ? String(fp.resource_id).split(',').map(s => Number(s.trim())).filter(Boolean)
+    : [];
   let resources = RESOURCES_SEED.slice();
   if (deptIds.length) resources = resources.filter(r => deptIds.includes(r.dept));
-  if (resFilter) resources = resources.filter(r => r.id === resFilter);
+  if (resFilter.length) resources = resources.filter(r => resFilter.includes(r.id));
   // v3.5.0-alpha.84 — Performance: con >100 risorse senza filtro dept/risorsa,
   // auto-filtra solo le risorse con almeno 1 booking nel range visibile (era
   // sempre tutte = 500 row labels = scroll rotto).
@@ -4233,7 +4239,7 @@ function tlBuildResourceGroups(bookings, rangeStart, rangeEnd) {
   // Light ON = limite attivo (perf safety). Light OFF = mostra tutte le risorse.
   // Coerente con auto-enable Light al superare TL_LIGHT_AUTO_GROUPS (15).
   const _lightOn = (typeof tlIsLightMode === 'function') ? tlIsLightMode() : false;
-  if (!deptIds.length && !resFilter && _lightOn && resources.length > 100 && bookings && bookings.length) {
+  if (!deptIds.length && !resFilter.length && _lightOn && resources.length > 100 && bookings && bookings.length) {
     const bookedIds = new Set();
     for (const b of bookings) {
       const rid = b.extendedProps && b.extendedProps.resource_id;
@@ -6625,7 +6631,9 @@ async function _doRenderTimeline(preserveWindow=false) {
   const fmtD = d => d.toISOString().substring(0,10);
   let unavParams = `from_date=${fmtD(winFrom)}&to_date=${fmtD(winTo)}&include_holidays=true&include_weekends=false`;
   const fp = getFilterParams();
-  if (fp.resource_id) unavParams += `&resource_id=${fp.resource_id}`;
+  // α.172.300 — l'endpoint accetta UNA risorsa: con un elenco rispondeva 422 e
+  // ferie/festività sparivano. Con più risorse si scarica tutto e filtrano le righe.
+  if (fp.resource_id && !String(fp.resource_id).includes(',')) unavParams += `&resource_id=${fp.resource_id}`;
   let unavailabilities = [];
   try { unavailabilities = await api('GET', '/planning/api/unavailabilities?'+unavParams); } catch(_) {}
   window._tlUnavailabilities = unavailabilities;

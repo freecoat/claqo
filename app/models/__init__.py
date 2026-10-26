@@ -8,7 +8,7 @@ from app.models.models import (
     DeliveryItem,
     Resource, ResourceType, ResourceUnavailability, UnavailabilityKind, UnavailabilityStatus, WorkingHoursPolicy,
     Holiday, HolidayKind,
-    ResourcePreset,
+    ResourcePreset, PlanningResourceView,
     Client, ClientWork, Project, ProjectStatus, ProjectMilestone,
     Job, JobStatus, Booking, BookingAssignment, BookingChange, BookingStatus, BookingKind,
     BookingPriority, BookingExecutionStatus, BookingOvertimeStatus,

@@ -162,7 +162,8 @@ async function pwRender() {
   q.set('to_date', _pwDayKey(sunD) + 'T23:59:59');
 
   const uq = new URLSearchParams();
-  if (fp.resource_id) uq.set('resource_id', fp.resource_id);
+  // α.172.300 — ferie/festività: l'endpoint accetta UNA risorsa (un elenco = 422).
+  if (fp.resource_id && !String(fp.resource_id).includes(',')) uq.set('resource_id', fp.resource_id);
   uq.set('from_date', _pwDayKey(startD));
   uq.set('to_date', _pwDayKey(sunD));
   uq.set('include_holidays', 'true');

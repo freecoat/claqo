@@ -1663,6 +1663,30 @@ class ResourcePreset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
 
 
+class PlanningResourceView(Base):
+    """α.172.300 — Vista risorse salvata per la pianificazione ("solo
+    Conforming", "Reparto Color", ...). Applicarla imposta il filtro Risorsa
+    della sidebar, quindi vale per tutte le viste di /planning.
+
+    Diverso da ResourcePreset (gruppo di risorse da ASSEGNARE insieme in un
+    booking, condiviso da tutto il tenant): qui c'è un proprietario e la vista
+    è personale finché non viene condivisa col team (`is_shared`). La può
+    modificare/eliminare solo il proprietario o un admin.
+    """
+    __tablename__ = "planning_resource_views"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    owner_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    # Lista di Resource.id (JSON).
+    resource_ids: Mapped[list] = mapped_column(JSON, default=list)
+    is_shared: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+
+    owner = relationship("User", foreign_keys=[owner_user_id])
+
+
 class UnavailabilityKind(str, enum.Enum):
     vacation = "vacation"        # ferie
     sick = "sick"                # malattia
