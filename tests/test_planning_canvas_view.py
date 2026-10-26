@@ -114,6 +114,48 @@ def test_canvas_js_has_no_jinja(client_admin):
     assert "{{" not in src and "{%" not in src
 
 
+def test_canvas_registers_planning_view_adapter(client_admin):
+    """α.172.295 — fase 0 del piano: la canvas implementa il contratto
+    PlanningView, così bulk/undo/copia-incolla/menu sono codice condiviso."""
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    assert "PlanningView.register(" in src
+    for method in ("getSelection", "setSelection", "refresh", "bookingIdsOf",
+                   "assignmentsOfBookings", "snapshot", "getFullBookings",
+                   "getFullBookingsOf", "isBlockedHard", "snapMinutes", "hostEl"):
+        assert method in src, method
+    # i record pieni arrivano dal filtro booking_id, non da una cache vis
+    assert "/planning/api/bookings?booking_id=" in src
+
+
+def test_shared_timeline_code_goes_through_adapter(client_admin):
+    """Il codice condiviso non deve più leggere la selezione da vis."""
+    src = client_admin.get("/static/js/planning_page.js").text
+    assert "window.PlanningView = {" in src
+    for fn in ("function tlOpenBulkModal()", "async function tlBulkDeleteSelection()",
+               "function tlOnSelectionChange()"):
+        body = src.split(fn, 1)[1].split("\n}\n", 1)[0]
+        assert "_tlInstance.getSelection" not in body, fn
+        assert "PlanningView.active()" in body, fn
+    # la tastiera è attiva su qualunque vista registrata, non solo 'timeline'
+    assert "view.dataset.view !== 'timeline'" not in src
+
+
+def test_canvas_toolbar_has_selection_controls(client_admin):
+    r = client_admin.get("/planning/?view=canvas")
+    assert r.status_code == 200
+    for el_id in ("pc-undo-btn", "pc-redo-btn", "pc-area-btn", "pc-bulk-btn",
+                  "pc-bulk-delete-btn"):
+        assert f'id="{el_id}"' in r.text, el_id
+
+
+def test_canvas_i18n_keys_in_all_languages(client_admin):
+    src = client_admin.get("/static/js/i18n.js").text
+    for key in ("plan.canvas.area", "plan.canvas.legend_select", "plan.canvas.legend_copy"):
+        line = next(l for l in src.splitlines() if f"'{key}'" in l)
+        for lang in ("it:", "en:", "fr:", "de:", "es:"):
+            assert lang in line, (key, lang)
+
+
 def test_canvas_js_reports_fetch_failures(client_admin):
     """Regressione α.172.294: con il fetch in errore la vista restava muta —
     niente barre E niente righe, indistinguibile da "non c'è lavoro". Ora

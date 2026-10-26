@@ -107,3 +107,21 @@
   color: var(--text2);
   font-weight: 600;
 }
+
+/* α.172.295 — separatore toolbar e stato attivo del toggle "Area". */
+.pc-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+.pc-area-btn.active {
+  background: rgba(98, 114, 245, 0.18);
+  color: var(--indigo2, #7e8ef7);
+}
+
+#pc-host.tl-paste-mode {
+  outline: 1px dashed #fb923c;
+  outline-offset: -1px;
+}

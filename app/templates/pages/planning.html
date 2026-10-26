@@ -573,13 +573,20 @@
             </select>
           </span>
           <label class="pc-check"><input type="checkbox" id="pc-hide-empty" onchange="pcToggleHideEmpty()"> Nascondi risorse vuote</label>
+          <span class="pc-sep"></span>
+          <button class="btn btn-ghost btn-sm" id="pc-undo-btn" onclick="tlPerformUndo()" disabled style="opacity:0.4;" title="Annulla (Ctrl+Z)">↶</button>
+          <button class="btn btn-ghost btn-sm" id="pc-redo-btn" onclick="tlPerformRedo()" disabled style="opacity:0.4;" title="Ripeti (Ctrl+Y)">↷</button>
+          <button class="btn btn-ghost btn-sm pc-area-btn" id="pc-area-btn" onclick="pcToggleAreaMode()" aria-pressed="false" title="Selezione ad area (S) — oppure Shift+trascina sul vuoto">⬚ <span data-i18n="plan.canvas.area">Area</span></button>
+          <button class="btn btn-ghost btn-sm" id="pc-bulk-btn" onclick="tlOpenBulkModal()" disabled style="opacity:0.4;" title="Modifica in blocco i booking selezionati (richiede selezione attiva)">✏ Bulk</button>
+          <button class="btn btn-ghost btn-sm" id="pc-bulk-delete-btn" onclick="tlBulkDeleteSelection()" disabled style="opacity:0.4;" title="Elimina in blocco gli assignment selezionati (richiede selezione attiva)">🗑 Elimina</button>
           <span id="pc-status" class="pc-status"></span>
         </div>
         <div id="pc-host"></div>
         <div class="pc-legend">
           <span><b>Rotella</b> scorri · <b>Ctrl+rotella</b> zoom · <b>Shift+rotella</b> scorri nel tempo</span>
           <span><b>Trascina</b> sul vuoto per spostare la vista, su una barra per spostare il booking</span>
-          <span><b>Click</b> apre il booking</span>
+          <span data-i18n="plan.canvas.legend_select">Click seleziona · Ctrl+click aggiungi · Shift+click intervallo · Shift+trascina o S area · doppio click apre · tasto destro menu</span>
+          <span data-i18n="plan.canvas.legend_copy">Ctrl+C copia · Ctrl+V incolla il giorno dopo · Ctrl+Shift+V scegli dove · Ctrl+Z annulla · ←/→ ±15 min · Canc elimina</span>
         </div>
       </div>
     </div>

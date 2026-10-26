@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.294** — 25 ottobre 2026 — Timeline su canvas (vista parallela), export Excel capitolati, gzip
+**v3.5.0-alpha.172.295** — 26 ottobre 2026 — Timeline canvas: selezione multipla, copia/incolla, menu, undo
+
+### α.172.295 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
+
+Matteo ha provato la canvas: "funziona decisamente meglio! Molto molto meglio!" → avvio porting da `docs/PIANO_TIMELINE_CANVAS.md`. **Fatte le fasi 0-4**: adattatore `window.PlanningView` (vis e canvas implementano lo stesso contratto; bulk, undo/redo, copia/incolla, tastiera e menu sono codice condiviso), selezione multipla (click/Ctrl/Shift/area con Shift+trascina o tasto S), copia/incolla con anteprima nel paste-mode, menu contestuale, undo/redo su tutte le mutazioni della canvas. Extra dalla fase 5: frecce ±15 min e drag su tutta la selezione via `/multi-move` atomica. **Cambio di interazione**: sulla canvas il click singolo ora seleziona, il **doppio click apre** il booking (come vis). Dettagli in CHANGELOG.
+
+**Prossimo step**: uso reale di Matteo sulla canvas (fasi 0-4). Poi fasi 5-8 del piano: resize con maniglie, sfondi ferie/timbrature + milestone, raggruppamento per progetto e ordine risorse, contorno (vai a data, legenda, preferenze). Fase 9 (rimozione vis) solo su conferma.
+
+**Note aperte**: (a) Ctrl+V/paste di booking `kind=project` senza lavorazione (JCL) viene rifiutato dal server (400) — dati legacy, comportamento identico in vis; (b) ogni paste di booking con sole risorse non umane chiede conferma una volta per booking (422 SINGLE_TYPE_WARNING), fastidioso su paste multipli — da valutare un "conferma per tutti"; (c) la guardia ferie del paste-mode canvas conosce solo la finestra caricata.
 
 ### α.172.294 ✅ (25 ott, main NON pushato — iterazione diretta con Matteo)
 

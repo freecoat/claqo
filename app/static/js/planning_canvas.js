@@ -24,7 +24,11 @@
  *
  * Interazioni: wheel = scroll verticale, ctrl/⌘+wheel = zoom sul cursore,
  * shift+wheel = pan orizzontale, drag su vuoto = pan, drag su barra = sposta
- * (risorsa e/o tempo), click = modal booking. Stesse guardie della vista
+ * (risorsa e/o tempo; la selezione intera se la barra è selezionata),
+ * click = seleziona (Ctrl aggiunge, Shift intervallo), Shift+drag o tasto S =
+ * area, doppio click = modal booking, tasto destro = menu. Selezione, bulk,
+ * undo e copia/incolla passano dall'adattatore PlanningView (planning_page.js)
+ * e sono condivisi con la vista vis (α.172.295). Stesse guardie della vista
  * Settimana: ferie/malattia hard, festivo e cambio reparto con conferma;
  * l'autorità resta il server (409/422 gestiti dal wrapper api()).
  *
@@ -53,6 +57,11 @@ window._pcState = {
   hideEmpty: false,
   colorBy: 'resource',  // 'resource' | 'state' | 'project'
   error: null,         // messaggio da mostrare sul canvas (fetch fallito)
+  byAid: new Map(),    // assignment_id -> barra (lookup selezione/adattatore)
+  sel: new Map(),      // assignment_id -> {aid,bid,rid,s,e,st} selezionati
+  selAnchor: null,     // ultima barra cliccata (Shift+click = intervallo)
+  areaMode: false,     // tasto S / bottone ⬚: drag sul vuoto = area
+  pasteAt: null,       // {ms, rid} posizione del mouse in paste-mode
 };
 
 // Altezze/metriche in CSS px (il canvas è poi scalato per devicePixelRatio).
@@ -227,6 +236,7 @@ async function pcRender(force) {
     st.from = new Date(now - span * 0.3);
     st.to = new Date(now + span * 0.7);
   }
+  _pcRegisterView();
   _pcEnsureCanvas(host);
   _pcBind();
 
@@ -391,6 +401,8 @@ function _pcIngest(payload, unav, wFrom, wTo) {
 
   st.rows = rows;
   st.byRow = byRow;
+  st.byAid = new Map(st.bars.map(b => [b.aid, b]));
+  _pcSelReconcile(wFrom, wTo);
 
   // Indisponibilità: ferie/malattia = blocco hard, festività = conferma.
   const hard = new Set();
@@ -501,6 +513,8 @@ function _pcPaint() {
   _pcPaintRows(ctx, T);
   _pcPaintBars(ctx, T);
   _pcPaintDragGhost(ctx);
+  _pcPaintArea(ctx);
+  _pcPaintPastePreview(ctx);
   _pcPaintHeader(ctx, T);
   _pcPaintGutter(ctx, T);
   _pcPaintScrollbar(ctx, T);
@@ -678,11 +692,17 @@ function _pcPaintBars(ctx, T) {
       const by = rowY + (b.lane || 0) * PC_ROW_H + (PC_ROW_H - PC_BAR_H) / 2;
 
       const hovered = st.hover && st.hover.aid === b.aid;
+      const selected = st.sel.has(b.aid);
       const fill = _pcBarColor(b, row);
       ctx.globalAlpha = (b.st === 'tentative') ? 0.72 : 1;
       _pcRoundRect(ctx, x1, by, bw, PC_BAR_H, 3);
       ctx.fillStyle = fill;
       ctx.fill();
+      if (selected) {
+        // Schiarita del riempimento: stesso linguaggio dell'hover, più marcato.
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fill();
+      }
 
       // Banda sinistra: lock viola > cross-reparto ambra > stato.
       let band = null;
@@ -700,7 +720,13 @@ function _pcPaintBars(ctx, T) {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (hovered) {
+      if (selected) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        _pcRoundRect(ctx, x1 + 1, by + 1, bw - 2, PC_BAR_H - 2, 3);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      } else if (hovered) {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.5;
         _pcRoundRect(ctx, x1 + 0.5, by + 0.5, bw - 1, PC_BAR_H - 1, 3);
@@ -899,7 +925,8 @@ function _pcUpdateStatusBar() {
   if (st.error) return;          // il messaggio d'errore resta in chiaro
   const rows = _pcVisibleRows();
   const visible = st._drawn || 0;
-  _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${rows.length} risorse`);
+  const sel = st.sel.size ? ` · ${st.sel.size} selezionat${st.sel.size === 1 ? 'a' : 'e'}` : '';
+  _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${rows.length} risorse${sel}`);
 }
 
 // ── Hit-test e interazioni ──────────────────────────────────────────────────
@@ -989,10 +1016,18 @@ function _pcBind() {
   cv.addEventListener('mousemove', (ev) => {
     const { x, y } = _pcCanvasPos(ev);
     if (st.drag) return _pcDragMove(ev, x, y);
+    if (window._tlPasteMode) {
+      const row = (x > PC_GUTTER_W) ? _pcRowAtY(y) : null;
+      st.pasteAt = row ? { ms: st._layout.msOf(x), rid: row.id } : null;
+      cv.style.cursor = row ? 'copy' : 'default';
+      _pcTooltip(null);
+      _pcInvalidate();
+      return;
+    }
     const hit = _pcBarAt(x, y);
     const prev = st.hover;
     st.hover = hit ? hit.bar : null;
-    cv.style.cursor = hit ? 'grab' : (x > PC_GUTTER_W ? 'crosshair' : 'default');
+    cv.style.cursor = hit ? 'grab' : (x > PC_GUTTER_W ? (st.areaMode ? 'cell' : 'crosshair') : 'default');
     if ((prev && prev.aid) !== (st.hover && st.hover.aid)) {
       _pcInvalidate();
       _pcTooltip(hit, ev);
@@ -1003,6 +1038,7 @@ function _pcBind() {
 
   cv.addEventListener('mouseleave', () => {
     st.hover = null;
+    st.pasteAt = null;
     _pcTooltip(null);
     _pcInvalidate();
   });
@@ -1011,16 +1047,51 @@ function _pcBind() {
     if (ev.button !== 0) return;
     const { x, y } = _pcCanvasPos(ev);
     if (x < PC_GUTTER_W) return;
+    _pcTooltip(null);
+    if (window._tlPasteMode) {
+      const row = _pcRowAtY(y);
+      if (!row) return;
+      ev.preventDefault();
+      const target = _pcPasteTarget(st._layout.msOf(x));
+      Promise.resolve(typeof tlPasteAt === 'function' ? tlPasteAt(target, row.id) : null)
+        .finally(() => { if (typeof tlExitPasteMode === 'function') tlExitPasteMode(); });
+      return;
+    }
     const hit = _pcBarAt(x, y);
+    const mods = { add: ev.ctrlKey || ev.metaKey, range: ev.shiftKey };
     if (hit) {
       st.drag = {
-        mode: 'bar', bar: hit.bar, row: hit.row,
+        mode: 'bar', bar: hit.bar, row: hit.row, mods,
         x0: x, y0: y, moved: false, dMs: 0, targetRow: hit.row,
       };
+    } else if (ev.shiftKey || st.areaMode) {
+      // Area: le aree successive si sommano alla selezione (come il ROI vis).
+      st.drag = { mode: 'area', x0: x, y0: y, x1: x, y1: y, moved: false };
     } else {
-      st.drag = { mode: 'pan', x0: x, y0: y, from0: st.from, to0: st.to, scroll0: st.scrollY, moved: false };
+      st.drag = { mode: 'pan', x0: x, y0: y, from0: st.from, to0: st.to, scroll0: st.scrollY, moved: false, mods };
     }
+  });
+
+  // Doppio click: barra → dettaglio booking; vuoto → nuovo booking lì
+  // (stesso comportamento della vista vis).
+  cv.addEventListener('dblclick', (ev) => {
+    const { x, y } = _pcCanvasPos(ev);
+    if (x < PC_GUTTER_W || window._tlPasteMode) return;
+    const hit = _pcBarAt(x, y);
+    if (hit) {
+      if (typeof todoOpenDetail === 'function') todoOpenDetail(Number(hit.bar.bid));
+      return;
+    }
+    const row = _pcRowAtY(y);
+    if (row && typeof tlbOpen === 'function') tlbOpen(row.id, new Date(st._layout.msOf(x)));
+  });
+
+  cv.addEventListener('contextmenu', (ev) => {
+    const { x, y } = _pcCanvasPos(ev);
+    if (x < PC_GUTTER_W || y < PC_HEADER_H) return;
+    ev.preventDefault();
     _pcTooltip(null);
+    _pcContextMenu(ev, x, y);
   });
 
   if (window._pcGlobalBound) return;
@@ -1034,12 +1105,31 @@ function _pcBind() {
     if (cvEl) cvEl.style.cursor = 'default';
     if (d.mode === 'bar') {
       if (!d.moved) {
-        if (typeof todoOpenDetail === 'function') todoOpenDetail(Number(d.bar.bid));
+        _pcClickSelect(d.bar, d.mods);
+      } else if (st.sel.has(d.bar.aid) && st.sel.size > 1) {
+        _pcCommitMultiMove(d.dMs, 'Spostamento');
       } else {
         _pcCommitMove(d);
       }
+    } else if (d.mode === 'area') {
+      if (d.moved) _pcAreaSelect(d);
+    } else if (d.mode === 'pan' && !d.moved && !(d.mods && d.mods.add) && st.sel.size) {
+      _pcSelSet([]);   // click sul vuoto = azzera
     }
     _pcInvalidate();
+  });
+
+  // Tasto S = modalità area (stessa scorciatoia della vista vis).
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key !== 's' && ev.key !== 'S') return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
+    const tab = document.querySelector('.pl-tab.active');
+    if (!tab || tab.dataset.view !== 'canvas') return;
+    const ae = document.activeElement;
+    if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return;
+    if (document.querySelector('.modal-overlay.open')) return;
+    ev.preventDefault();
+    pcToggleAreaMode();
   });
 
   window.addEventListener('resize', () => _pcInvalidate());
@@ -1063,6 +1153,13 @@ function _pcDragMove(ev, x, y) {
   if (!d.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
   d.moved = true;
 
+  if (d.mode === 'area') {
+    d.x1 = Math.max(L.plotX, Math.min(L.plotX + L.plotW, x));
+    d.y1 = Math.max(L.plotY, Math.min(L.plotY + L.plotH, y));
+    _pcInvalidate();
+    return;
+  }
+
   if (d.mode === 'pan') {
     const perPx = _pcSpanMs() / L.plotW;
     st.from = new Date(d.from0.getTime() - dx * perPx);
@@ -1078,7 +1175,10 @@ function _pcDragMove(ev, x, y) {
   const rawMs = dx * perPx;
   const snap = (_pcSpanMs() / 86400000 <= 3) ? 15 * 60000 : 86400000;
   d.dMs = Math.round(rawMs / snap) * snap;
-  const tgt = _pcRowAtY(y);
+  // Selezione multipla: si sposta solo nel tempo (il cambio risorsa di N
+  // barre di risorse diverse non ha un significato univoco).
+  const multi = st.sel.has(d.bar.aid) && st.sel.size > 1;
+  const tgt = multi ? null : _pcRowAtY(y);
   d.targetRow = tgt || d.row;
   const cv = document.getElementById('pc-canvas');
   if (cv) cv.style.cursor = 'grabbing';
@@ -1092,11 +1192,11 @@ function _pcPaintDragGhost(ctx) {
   const d = st.drag;
   const L = st._layout;
   if (!d || d.mode !== 'bar' || !d.moved || !L) return;
-  const idx = L.rows.indexOf(d.targetRow);
-  if (idx < 0) return;
-  const y = L.plotY + L.tops[idx] - st.scrollY + (PC_ROW_H - PC_BAR_H) / 2;
-  const x1 = L.xOf(d.bar.s + d.dMs);
-  const x2 = L.xOf(d.bar.e + d.dMs);
+  const multi = st.sel.has(d.bar.aid) && st.sel.size > 1;
+  // Ghost alla lane originale della barra, sulla riga di destinazione.
+  const ghosts = multi
+    ? [...st.sel.values()].map(b => ({ b, rid: b.rid, lane: (st.byAid.get(b.aid) || b).lane || 0 }))
+    : [{ b: d.bar, rid: d.targetRow.id, lane: d.targetRow === d.row ? (d.bar.lane || 0) : 0 }];
   ctx.save();
   ctx.beginPath();
   ctx.rect(L.plotX, L.plotY, L.plotW, L.plotH);
@@ -1104,10 +1204,116 @@ function _pcPaintDragGhost(ctx) {
   ctx.setLineDash([4, 3]);
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 1.5;
-  _pcRoundRect(ctx, x1, y, Math.max(3, x2 - x1), PC_BAR_H, 3);
-  ctx.stroke();
+  for (const g of ghosts) {
+    const idx = _pcRowIndex(g.rid);
+    if (idx < 0) continue;
+    const y = L.plotY + L.tops[idx] - st.scrollY + g.lane * PC_ROW_H + (PC_ROW_H - PC_BAR_H) / 2;
+    const x1 = L.xOf(g.b.s + d.dMs);
+    const x2 = L.xOf(g.b.e + d.dMs);
+    _pcRoundRect(ctx, x1, y, Math.max(3, x2 - x1), PC_BAR_H, 3);
+    ctx.stroke();
+  }
   ctx.setLineDash([]);
   ctx.restore();
+}
+
+function _pcRowIndex(rid) {
+  const L = window._pcState._layout;
+  if (!L) return -1;
+  for (let i = 0; i < L.rows.length; i++) if (L.rows[i].id === rid) return i;
+  return -1;
+}
+
+// Rettangolo di selezione area: dipinto, non un overlay DOM da riposizionare.
+function _pcPaintArea(ctx) {
+  const st = window._pcState;
+  const d = st.drag;
+  if (!d || d.mode !== 'area' || !d.moved) return;
+  const x = Math.min(d.x0, d.x1), y = Math.min(d.y0, d.y1);
+  const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+  ctx.save();
+  ctx.fillStyle = 'rgba(98,114,245,0.14)';
+  ctx.fillRect(x, y, w, h);
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = '#7e8ef7';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), Math.round(h));
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+// Anteprima del paste-mode: le N barre del clipboard agganciate al mouse,
+// rosse dove atterrerebbero su ferie/malattia. Stessa regola di tlPasteAt:
+// il primo elemento va sulla riga puntata, gli altri restano sulla loro risorsa.
+function _pcPaintPastePreview(ctx) {
+  const st = window._pcState;
+  const L = st._layout;
+  const clip = window._tlClipboard || [];
+  if (!window._tlPasteMode || !st.pasteAt || !L || !clip.length) return;
+  const target = _pcPasteTarget(st.pasteAt.ms);
+  const offset = target - new Date(clip[0].start).getTime();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(L.plotX, L.plotY, L.plotW, L.plotH);
+  ctx.clip();
+  const rowsHit = new Set();
+  const marks = [];
+  clip.forEach((it, i) => {
+    const p = it.extendedProps || {};
+    const rid = i === 0 ? st.pasteAt.rid : p.resource_id;
+    const s = new Date(it.start).getTime() + offset;
+    const e = new Date(it.end).getTime() + offset;
+    const idx = _pcRowIndex(rid);
+    if (idx < 0) return;
+    rowsHit.add(idx);
+    marks.push({ idx, s, e, blocked: _pcIsBlockedHard(rid, s, e) });
+  });
+  for (const idx of rowsHit) {
+    const y = L.plotY + L.tops[idx] - st.scrollY;
+    ctx.fillStyle = 'rgba(251,146,60,0.08)';
+    ctx.fillRect(L.plotX, y, L.plotW, Math.max(1, L.rows[idx].lanes || 1) * PC_ROW_H);
+  }
+  for (const m of marks) {
+    const y = L.plotY + L.tops[m.idx] - st.scrollY + (PC_ROW_H - PC_BAR_H) / 2;
+    const x1 = L.xOf(m.s), x2 = L.xOf(m.e);
+    _pcRoundRect(ctx, x1, y, Math.max(3, x2 - x1), PC_BAR_H, 3);
+    ctx.fillStyle = m.blocked ? 'rgba(239,68,68,0.55)' : 'rgba(251,146,60,0.45)';
+    ctx.fill();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = m.blocked ? '#ef4444' : '#fb923c';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+// Punto di atterraggio del paste: sotto i 3 giorni di vista snap a 15 min;
+// sopra si sceglie il GIORNO e si conserva l'orario del primo elemento (a
+// zoom mese uno snap orario farebbe atterrare i turni a orari casuali).
+function _pcPasteTarget(ms) {
+  const clip = window._tlClipboard || [];
+  if (_pcSpanMs() / 86400000 <= 3 || !clip.length) {
+    const q = 15 * 60000;
+    return Math.round(ms / q) * q;
+  }
+  const a = new Date(clip[0].start);
+  const d = _pcStartOfDay(new Date(ms));
+  d.setHours(a.getHours(), a.getMinutes(), 0, 0);
+  return d.getTime();
+}
+
+// Ferie/malattia note alla vista (finestra caricata). Fuori finestra non si
+// sa: decide il server.
+function _pcIsBlockedHard(rid, sMs, eMs) {
+  const st = window._pcState;
+  let d = _pcStartOfDay(new Date(sMs));
+  const end = eMs - 1;
+  for (let i = 0; d.getTime() <= end && i < 400; i++) {
+    if (st.hard.has(rid + '|' + _pcDayKey(d))) return true;
+    d = _pcAddDays(d, 1);
+  }
+  return false;
 }
 
 async function _pcCommitMove(d) {
@@ -1151,7 +1357,15 @@ async function _pcCommitMove(d) {
     const parts = [];
     if (d.dMs) parts.push('spostato');
     if (!sameRow) parts.push('riassegnato a ' + d.targetRow.name);
-    _pcToast('Booking ' + (parts.join(' · ') || 'aggiornato'), 'success');
+    // Stack undo condiviso con la vista vis: il toast con "Annulla" sostituisce
+    // quello di conferma.
+    if (typeof tlPushUndo === 'function') {
+      tlPushUndo({ type: 'update_assignment', assignment_id: bar.aid,
+                   prev: { start: bar.s, end: bar.e, resource_id: bar.rid } },
+                 'Booking ' + (parts.join(' · ') || 'aggiornato'));
+    } else {
+      _pcToast('Booking ' + (parts.join(' · ') || 'aggiornato'), 'success');
+    }
   } catch (err) {
     if (!(err && err._toastShown)) {
       _pcToast('Spostamento non riuscito: ' + ((err && err.message) || err), 'error');
@@ -1159,6 +1373,344 @@ async function _pcCommitMove(d) {
   } finally {
     pcRender(true);   // refetch: l'autorità è il server
   }
+}
+
+// ── Selezione multipla ──────────────────────────────────────────────────────
+// La selezione è per assignment_id e vive oltre i refetch: si tiene uno
+// snapshot della barra, così resta valida anche se il pan la porta fuori dalla
+// finestra caricata.
+
+function _pcSelEntry(b) {
+  return { aid: b.aid, bid: b.bid, rid: b.rid, s: b.s, e: b.e, st: b.st, lane: b.lane };
+}
+
+function _pcSelSet(ids) {
+  const st = window._pcState;
+  st.sel = new Map();
+  for (const id of ids || []) {
+    const b = st.byAid.get(Number(id));
+    if (b) st.sel.set(b.aid, _pcSelEntry(b));
+  }
+  if (!st.sel.size) st.selAnchor = null;
+  _pcSelChanged();
+}
+
+function _pcSelChanged() {
+  _pcInvalidate();
+  if (typeof tlOnSelectionChange === 'function') tlOnSelectionChange();
+}
+
+// Click = seleziona solo questa · Ctrl/⌘ = aggiungi/togli · Shift = intervallo
+// sulla riga dell'ultima barra cliccata (altra riga: come Ctrl).
+function _pcClickSelect(bar, mods) {
+  const st = window._pcState;
+  mods = mods || {};
+  const a = st.selAnchor;
+  if (mods.range && a && a.rid === bar.rid) {
+    const lo = Math.min(a.s, bar.s), hi = Math.max(a.s, bar.s);
+    for (const b of (st.byRow.get(bar.rid) || [])) {
+      if (b.s >= lo && b.s <= hi) st.sel.set(b.aid, _pcSelEntry(b));
+    }
+  } else if (mods.add || mods.range) {
+    if (st.sel.has(bar.aid)) st.sel.delete(bar.aid);
+    else st.sel.set(bar.aid, _pcSelEntry(bar));
+    st.selAnchor = bar;
+  } else {
+    st.sel = new Map([[bar.aid, _pcSelEntry(bar)]]);
+    st.selAnchor = bar;
+  }
+  _pcSelChanged();
+}
+
+// Area: aggiunge alla selezione le barre che intersecano il rettangolo.
+function _pcAreaSelect(d) {
+  const st = window._pcState;
+  const L = st._layout;
+  if (!L) return;
+  const x1 = Math.min(d.x0, d.x1), x2 = Math.max(d.x0, d.x1);
+  const y1 = Math.min(d.y0, d.y1), y2 = Math.max(d.y0, d.y1);
+  const msA = L.msOf(x1), msB = L.msOf(x2);
+  for (let i = 0; i < L.rows.length; i++) {
+    const rowY = L.plotY + L.tops[i] - st.scrollY;
+    const rowH = Math.max(1, L.rows[i].lanes || 1) * PC_ROW_H;
+    if (rowY + rowH < y1 || rowY > y2) continue;
+    const arr = st.byRow.get(L.rows[i].id);
+    if (!arr) continue;
+    for (const b of arr) {
+      if (b.e < msA || b.s > msB) continue;
+      const by = rowY + (b.lane || 0) * PC_ROW_H + (PC_ROW_H - PC_BAR_H) / 2;
+      if (by + PC_BAR_H < y1 || by > y2) continue;
+      st.sel.set(b.aid, _pcSelEntry(b));
+    }
+  }
+  _pcSelChanged();
+}
+
+// Dopo un refetch: aggiorna gli snapshot e scarta le barre che dovrebbero
+// esserci (cadono nella finestra caricata) ma non ci sono più (eliminate,
+// filtrate). Quelle fuori finestra restano: non si sa, e non si perde lavoro.
+function _pcSelReconcile(wFrom, wTo) {
+  const st = window._pcState;
+  if (st.error || !st.sel.size) return;
+  const f = wFrom.getTime(), t = wTo.getTime();
+  let changed = false;
+  for (const [aid, ent] of [...st.sel]) {
+    const b = st.byAid.get(aid);
+    if (b) { st.sel.set(aid, _pcSelEntry(b)); continue; }
+    if (ent.e >= f && ent.s <= t) { st.sel.delete(aid); changed = true; }
+  }
+  if (changed && typeof tlOnSelectionChange === 'function') tlOnSelectionChange();
+}
+
+function pcToggleAreaMode(force) {
+  const st = window._pcState;
+  st.areaMode = (force == null) ? !st.areaMode : !!force;
+  const btn = document.getElementById('pc-area-btn');
+  if (btn) {
+    btn.classList.toggle('active', st.areaMode);
+    btn.setAttribute('aria-pressed', st.areaMode ? 'true' : 'false');
+  }
+  _pcToast(st.areaMode
+    ? 'Modalità area: trascina sul vuoto per selezionare (le aree si sommano). S per uscire.'
+    : 'Modalità area disattivata', 'info');
+}
+
+// ── Spostamento di gruppo (drag della selezione, frecce) ────────────────────
+// Una sola /multi-move atomica: all-or-nothing lato server, un solo passo di
+// undo. Come la vista vis, gli split della stessa risorsa (stesso booking,
+// stessa risorsa) seguono la barra.
+async function _pcCommitMultiMove(dMs, label) {
+  const st = window._pcState;
+  if (!dMs || !st.sel.size) return;
+  const moving = new Map(st.sel);
+  for (const ent of st.sel.values()) {
+    for (const b of (st.byRow.get(ent.rid) || [])) {
+      if (b.bid === ent.bid && !moving.has(b.aid)) moving.set(b.aid, _pcSelEntry(b));
+    }
+  }
+  const items = [...moving.values()];
+
+  for (const b of items) {
+    if (_pcIsBlockedHard(b.rid, b.s + dMs, b.e + dMs)) {
+      const row = st.rows.find(r => r.id === b.rid);
+      _pcToast('Spostamento bloccato: ' + (row ? row.name : 'risorsa') + ' in ferie/malattia nel periodo di arrivo.', 'error');
+      return;
+    }
+  }
+  const hol = items.map(b => _pcDayKey(new Date(b.s + dMs))).find(k => st.holidays.has(k));
+  if (hol && !confirm('Il ' + _pcParseDayKey(hol).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
+                      + ' è un giorno festivo. Spostare comunque?')) return;
+
+  const moves = items.map(b => ({
+    assignment_id: b.aid,
+    new_start: _pcFmtLocalInput(new Date(b.s + dMs)),
+    new_end: _pcFmtLocalInput(new Date(b.e + dMs)),
+    new_resource_id: b.rid,
+  }));
+  const pre = items.map(b => ({ assignment_id: b.aid, start: b.s, end: b.e, resource_id: b.rid }));
+  const fd = new FormData();
+  fd.append('moves', JSON.stringify(moves));
+  try {
+    const res = await api('POST', '/planning/api/multi-move', fd);
+    if (!res || !res.success) {
+      _pcToast('Spostamento annullato: ' + ((res && res.message) || 'conflitto'), 'error');
+    } else if (typeof tlPushUndo === 'function') {
+      const h = dMs / 3600000;
+      const shift = Math.abs(h) >= 24 ? (h / 24).toFixed(0) + 'g' : (Math.round(h * 4) / 4) + 'h';
+      tlPushUndo({ type: 'multi_move', pre },
+                 `${label}: ${res.moved} assegnazion${res.moved === 1 ? 'e' : 'i'} (${dMs > 0 ? '+' : ''}${shift})`);
+    }
+  } catch (err) {
+    if (!(err && err._toastShown)) _pcToast('Spostamento non riuscito: ' + ((err && err.message) || err), 'error');
+  } finally {
+    pcRender(true);
+  }
+}
+
+async function pcNudgeSelection(minutes) {
+  return _pcCommitMultiMove(minutes * 60000, 'Nudge');
+}
+
+// ── Menu contestuale (riusa tlContextMenu: DOM puro) ───────────────────────
+
+const PC_STATE_LABELS = {
+  tentative: '⏳ Tentative',
+  confirmed: '✓ Confermato',
+  in_progress: '▶ In lavorazione',
+  done: '✅ Fatto',
+  not_done: '✗ Non fatto',
+};
+
+async function _pcFullOf(bar) {
+  const v = window.PlanningView && PlanningView._views.canvas;
+  const all = v ? await v.getFullBookingsOf([bar.bid]) : [];
+  return { all, it: all.find(x => Number(x.assignment_id) === bar.aid) || null };
+}
+
+async function _pcContextMenu(ev, x, y) {
+  const st = window._pcState;
+  if (typeof tlContextMenu !== 'function') return;
+  const L = st._layout;
+  const hit = _pcBarAt(x, y);
+
+  if (!hit) {
+    const row = _pcRowAtY(y);
+    if (!row) return;
+    const ms = L.msOf(x);
+    const clip = window._tlClipboard || [];
+    const menu = [{ label: '+ Nuovo booking qui…', value: 'new' }];
+    if (clip.length) menu.push({ label: `📋  Incolla qui (${clip.length})`, value: 'paste' });
+    menu.push({ label: '✕ Annulla', value: null });
+    const choice = await tlContextMenu(ev.clientX, ev.clientY, menu);
+    if (choice === 'new' && typeof tlbOpenWithRange === 'function') {
+      const s = new Date(ms); s.setMinutes(0, 0, 0);
+      tlbOpenWithRange(row.id, s, new Date(s.getTime() + 3600000));
+    } else if (choice === 'paste' && typeof tlPasteAt === 'function') {
+      await tlPasteAt(_pcPasteTarget(ms), row.id);
+    }
+    return;
+  }
+
+  const bar = hit.bar;
+  // Click destro fuori selezione = seleziona quella barra (come i file manager).
+  if (!st.sel.has(bar.aid)) _pcClickSelect(bar, {});
+  const n = st.sel.size;
+  const cur = bar.st || 'confirmed';
+  const stateSub = ['tentative', 'confirmed', 'in_progress', 'done', 'not_done']
+    .filter(s => s !== cur)
+    .map(s => ({ label: '   ' + PC_STATE_LABELS[s], value: 'state_' + s }));
+  const menu = [
+    { label: '✎  Modifica…', value: 'edit' },
+    { label: '🏷  Stato: ' + PC_STATE_LABELS[cur].slice(2).trim(), submenu: stateSub },
+    { label: n > 1 ? `📋  Copia selezione (${n})` : '📋  Copia', value: 'copy' },
+    { label: '⊕  Duplica qui', value: 'duplicate' },
+    { label: '📅  Duplica giorno dopo', value: 'duplicate_day' },
+    { label: '📅  Duplica settimana dopo', value: 'duplicate_week' },
+    { label: '↪  Sposta su altra risorsa…', value: 'reassign' },
+  ];
+  if (n > 1) menu.push({ label: `✏  Modifica in blocco (${n})`, value: 'bulk' });
+  menu.push(n > 1
+    ? { label: `🗑  Elimina selezione (${n})`, value: 'bulk_delete' }
+    : { label: '🗑  Elimina assegnazione', value: 'delete' });
+  menu.push({ label: '✕  Annulla', value: null });
+
+  const choice = await tlContextMenu(ev.clientX, ev.clientY, menu);
+  if (!choice) return;
+  try {
+    if (choice === 'edit') {
+      if (typeof tlbOpenEdit === 'function') await tlbOpenEdit(bar.bid);
+      else if (typeof todoOpenDetail === 'function') todoOpenDetail(bar.bid);
+    } else if (String(choice).startsWith('state_')) {
+      const newState = String(choice).replace(/^state_/, '');
+      let reason = '';
+      if (newState === 'not_done') {
+        reason = prompt('Motivo "Non fatto" (richiesto):', '') || '';
+        if (!reason.trim()) { _pcToast('Motivo obbligatorio per "Non fatto"', 'warning'); return; }
+      }
+      const fd = new FormData();
+      fd.append('state', newState);
+      if (reason) fd.append('not_done_reason', reason);
+      await api('PATCH', `/planning/api/bookings/${bar.bid}/state`, fd);
+      _pcToast('Stato: ' + PC_STATE_LABELS[newState].slice(2).trim(), 'success');
+      pcRender(true);
+    } else if (choice === 'copy') {
+      await pcCopySelection();
+    } else if (choice === 'duplicate') {
+      const { all, it } = await _pcFullOf(bar);
+      if (!it) throw new Error('Booking non trovato');
+      const end = new Date(it.end).getTime();
+      await _tlDoDuplicate({ start: new Date(end + 3600000), end: new Date(end + 7200000) }, it, all);
+      pcRender(true);
+    } else if (choice === 'duplicate_day' || choice === 'duplicate_week') {
+      const { it } = await _pcFullOf(bar);
+      if (!it) throw new Error('Booking non trovato');
+      await tlInstantPaste([it], choice === 'duplicate_week' ? 7 : 1);
+    } else if (choice === 'reassign') {
+      const res = (typeof RESOURCES_SEED !== 'undefined' ? RESOURCES_SEED : [])
+        .filter(r => r.id !== bar.rid)
+        .slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it', { sensitivity: 'base' }));
+      const rid = await tlContextMenu(ev.clientX, ev.clientY, res.map(r => ({ label: r.name, value: r.id })));
+      const target = rid && st.rows.find(r => r.id === rid);
+      if (target) {
+        await _pcCommitMove({ bar, row: hit.row, targetRow: target, dMs: 0 });
+      }
+    } else if (choice === 'bulk') {
+      tlOpenBulkModal();
+    } else if (choice === 'bulk_delete') {
+      await tlBulkDeleteSelection();
+    } else if (choice === 'delete') {
+      const r = await api('DELETE', `/planning/api/booking-assignments/${bar.aid}`);
+      if (typeof tlPushUndo === 'function') {
+        tlPushUndo({ type: 'remove_assignment', assignment_id: bar.aid,
+                     snapshot: { booking_id: bar.bid, resource_id: bar.rid, start: bar.s, end: bar.e } },
+                   r && r.booking_cancelled ? 'Assegnazione eliminata (booking annullato)' : 'Assegnazione eliminata');
+      }
+      st.sel.delete(bar.aid);
+      _pcSelChanged();
+      pcRender(true);
+    }
+  } catch (e) {
+    if (!(e && e._toastShown)) _pcToast((e && e.message) || 'Errore', 'error');
+  }
+}
+
+async function pcCopySelection() {
+  const st = window._pcState;
+  const v = window.PlanningView && PlanningView._views.canvas;
+  if (!v || !st.sel.size) return;
+  const full = await v.getFullBookings([...st.sel.keys()]);
+  full.sort((a, b) => new Date(a.start) - new Date(b.start));
+  window._tlClipboard = full;
+  _pcToast(`Copiati ${full.length} booking. Ctrl+V incolla il giorno dopo · Ctrl+Shift+V scegli dove.`, 'info');
+}
+
+// ── Adattatore PlanningView (contratto in planning_page.js) ─────────────────
+// planning_canvas.js carica PRIMA di planning_page.js: la registrazione
+// avviene al primo render, quando PlanningView esiste.
+function _pcRegisterView() {
+  if (!window.PlanningView || PlanningView._views.canvas) return;
+  const st = window._pcState;
+  const fetchFull = async (bids) => {
+    const ids = [...new Set((bids || []).map(Number).filter(Boolean))];
+    if (!ids.length) return [];
+    const r = await api('GET', '/planning/api/bookings?booking_id=' + ids.join(','));
+    return Array.isArray(r) ? r : [];
+  };
+  const bidOf = (aid) => {
+    const b = st.sel.get(Number(aid)) || st.byAid.get(Number(aid));
+    return b ? b.bid : null;
+  };
+  PlanningView.register({
+    id: 'canvas',
+    getSelection() { return [...st.sel.keys()]; },
+    setSelection(ids) { _pcSelSet(ids); },
+    refresh() { return pcRender(true); },
+    bookingIdsOf(aids) { return [...new Set((aids || []).map(bidOf).filter(Boolean))]; },
+    assignmentsOfBookings(bids) {
+      const want = new Set((bids || []).map(Number));
+      return st.bars.filter(b => want.has(b.bid)).map(b => b.aid);
+    },
+    snapshot(aid) {
+      const b = st.byAid.get(Number(aid)) || st.sel.get(Number(aid));
+      return b ? { start: b.s, end: b.e, resource_id: b.rid } : null;
+    },
+    async getFullBookings(aids) {
+      const want = new Set((aids || []).map(Number));
+      const all = await fetchFull(this.bookingIdsOf(aids));
+      return all.filter(x => want.has(Number(x.assignment_id)));
+    },
+    getFullBookingsOf(bids) { return fetchFull(bids); },
+    isBlockedHard(rid, s, e) { return _pcIsBlockedHard(Number(rid), s, e); },
+    // Il target del paste è già calcolato da _pcPasteTarget: niente arrotondamento.
+    snapMinutes() { return 1; },
+    hostEl() { return document.getElementById('pc-host'); },
+    onPasteMode(on) {
+      if (!on) st.pasteAt = null;
+      const cv = document.getElementById('pc-canvas');
+      if (cv) cv.style.cursor = on ? 'copy' : 'default';
+      _pcInvalidate();
+    },
+  });
 }
 
 // ── Tooltip (un solo nodo DOM, riusato) ─────────────────────────────────────
@@ -1187,7 +1739,7 @@ function _pcTooltip(hit, ev) {
     + `<div class="pc-tip-row">${esc(fmt(b.s))} → ${esc(fmt(b.e))} · ${hours.toFixed(1)}h</div>`
     + `<div class="pc-tip-row pc-tip-state">${esc(PC_STATE_GLYPH[b.st] || '')} ${esc(b.st)}</div>`
     + (badges.length ? `<div class="pc-tip-row pc-tip-badges">${esc(badges.join(' · '))}</div>` : '')
-    + '<div class="pc-tip-hint">Click per aprire · trascina per spostare</div>';
+    + '<div class="pc-tip-hint">Click seleziona · doppio click apre · trascina per spostare · tasto destro: menu</div>';
   tip.hidden = false;
   _pcTooltipMove(ev);
 }
@@ -1233,4 +1785,7 @@ function pcInitPrefs() {
   if (cb) cb.checked = st.hideEmpty;
   const sel = document.getElementById('pc-color-by');
   if (sel) sel.value = st.colorBy;
+  // Stack undo e selezione sono condivisi: allinea la toolbar al rientro.
+  if (typeof tlUpdateHistoryButtons === 'function') tlUpdateHistoryButtons();
+  if (typeof tlOnSelectionChange === 'function') tlOnSelectionChange();
 }

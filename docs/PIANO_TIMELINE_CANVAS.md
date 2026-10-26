@@ -1,6 +1,8 @@
 # Piano — portare la timeline su canvas senza perdere funzioni
 
 > Stato: proposta, 25 ottobre 2026 (v3.5.0-alpha.172.294).
+> Avanzamento: **fasi 0-4 fatte** in v3.5.0-alpha.172.295 (26 ott), più nudge e drag
+> sulla selezione dalla fase 5. Restano 5 (resize), 6, 7, 8, 9.
 > Contesto: la vista `⚡ Timeline (canvas)` (`?view=canvas`) convive con
 > `🧭 Timeline risorse` (vis-timeline). Questo documento è l'inventario di cosa
 > fa oggi la vista vis e il piano per portarlo sulla canvas.

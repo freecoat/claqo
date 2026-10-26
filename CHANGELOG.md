@@ -1,5 +1,34 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.295 — Timeline canvas: selezione multipla, copia/incolla, menu, undo (26 ott 2026)
+
+Matteo, dopo la prova: "la timeline a canvas funziona decisamente meglio! Molto molto meglio!" → avvio del porting (`docs/PIANO_TIMELINE_CANVAS.md`), fasi 0-4 in un giro.
+
+### Fase 0 — adattatore `window.PlanningView`
+
+Il codice condiviso parlava con vis (`_tlInstance.getSelection()`, `_tlBookings`, `renderTimeline`). Ora passa da un registro di viste: vis e canvas implementano lo stesso contratto (selezione per `assignment_id` numerico, `getFullBookings` / `getFullBookingsOf`, `snapshot`, `isBlockedHard`, `refresh`, `hostEl`, `snapMinutes`). Portati sull'adattatore: `tlOnSelectionChange`, `tlOpenBulkModal`, `tlSubmitBulkEdit` (snapshot undo), `tlBulkDeleteSelection`, la tastiera (Ctrl+C/V/Z/Y, Canc, frecce, Esc), `tlInstantPaste`, `tlPasteAt`, paste-mode, `tlPerformUndo/Redo`, `tlIsResourceBlockedHard`, `_tlDoDuplicate` (siblings opzionali). Nessun cambio per la vista vis, verificato in browser.
+
+La canvas disegna dal compatto e chiede i record pieni (`/api/bookings?booking_id=`) **solo** quando si agisce: copia, duplica, snapshot bulk.
+
+### Canvas — cosa si fa ora
+
+- **Selezione**: click seleziona · Ctrl/⌘+click aggiunge/toglie · Shift+click intervallo sulla stessa riga · click sul vuoto azzera · Esc azzera. Barra selezionata: bordo bianco 2px + schiarita.
+- **Area**: Shift+trascina sul vuoto, oppure toggle `⬚ Area` / tasto `S`; rettangolo dipinto sul canvas, le aree si sommano.
+- **Doppio click**: su barra apre il dettaglio (prima era il click singolo), sul vuoto crea un booking lì — come la vista vis.
+- **Copia/incolla**: Ctrl+C, Ctrl+V (giorno dopo, logica `tlInstantPaste` invariata), Ctrl+Shift+V paste-mode con **anteprima delle N barre** agganciata al mouse, righe di arrivo evidenziate, rosso su ferie/malattia. Sopra i 3 giorni di vista si sceglie il giorno e si conserva l'orario del primo elemento.
+- **Spostamento di gruppo**: trascinare una barra selezionata sposta tutta la selezione (solo nel tempo) con una `/multi-move` atomica; gli split stessa-risorsa seguono come in vis. Frecce ←/→ = ±15 min su **tutta** la selezione (in vis resta su un item).
+- **Menu contestuale** (riuso `tlContextMenu`): Modifica · Stato ▸ · Copia · Duplica qui/giorno dopo/settimana dopo · Sposta su altra risorsa (elenco alfabetico) · Modifica in blocco (N) · Elimina; sul vuoto Nuovo booking qui · Incolla qui (N).
+- **Undo/redo**: ogni mutazione della canvas alimenta lo stack condiviso (spostamento, multi-move, nudge, eliminazione con snapshot ripristinabile, incolla, bulk). Bottoni ↶ ↷ in toolbar.
+- Toolbar: ↶ ↷ · ⬚ Area · ✏ Bulk (N) · 🗑 Elimina (N); contatore selezionate nella barra di stato. i18n 5 lingue per le nuove stringhe.
+
+### Fix
+
+- Esc per chiudere il menu contestuale azzerava anche la selezione (valeva anche per vis): la tastiera ora ignora i tasti con un menu aperto, e con un modal aperto.
+
+### Verifica
+
+Chromium su copia del DB reale (luglio 2026, 408 assegnazioni): click/Ctrl+click/area (7 barre), Ctrl+C → Ctrl+V (4 incollati, 3 rifiutati dal server per JCL mancante sul booking sorgente — regola esistente, uguale in vis) → Ctrl+Z (4 annullati), nudge 7 barre +15 min → Ctrl+Z ripristina, drag di gruppo +1 giorno → Ctrl+Z ripristina, menu su selezione, modal bulk dalla canvas (2 booking / 4 righe). Vista vis: selezione, adattatore, copia, Esc invariati. 0 errori JS. +4 test.
+
 ## v3.5.0-alpha.172.294 — Timeline su canvas (vista parallela), export Excel capitolati, gzip (25 ott 2026)
 
 Matteo: "la timeline di questo progetto non è efficace, la RAM su Firefox e Chrome si riempie molto rapidamente e siamo ancora scarichi: ci saranno decine di task alla settimana, centinaia al mese". Più la richiesta di esportare i capitolati in Excel e di controllarne i dati.

@@ -4825,16 +4825,22 @@ window._tlClipboard = []; // array di booking duplicabili (snapshot di items + b
 // E4 v3.4.18: keyboard shortcuts su timeline (attivi solo se vista timeline è la attiva)
 // v3.5.0-alpha.172.81 (Bundle F5): capture phase per intercettare PRIMA di
 // vis-timeline 7.x (alcuni canvas stoppavano propagation di Ctrl+Z/V).
+// v3.5.0-alpha.172.295 — attivo su qualunque vista registrata in PlanningView
+// (vis e canvas): selezione e dati passano dall'adattatore.
 window.addEventListener('keydown', async (e) => {
-  const view = document.querySelector('.pl-tab.active');
-  if (!view || view.dataset.view !== 'timeline') return;
-  if (!window._tlInstance) return;
+  const pv = PlanningView.active();
+  if (!pv) return;
+  if (pv.id === 'timeline' && !window._tlInstance) return;
   // Ignora se focus è su un input/textarea/select
   const ae = document.activeElement;
   if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
-  const sel = window._tlInstance.getSelection() || [];
-  // Solo item booking (id 'aN'), non background (id 'u-N')
-  const selBookings = sel.filter(id => typeof id === 'string' && id.startsWith('a'));
+  // Con un modal aperto le scorciatoie appartengono al modal.
+  if (document.querySelector('.modal-overlay.open')) return;
+  // Menu contestuale aperto: Esc chiude il menu, non deve azzerare la selezione.
+  if (document.querySelector('.tl-ctx-menu')) return;
+  const selAids = pv.getSelection();
+  // Forma 'aN' per i rami storici della vista vis.
+  const selBookings = selAids.map(id => 'a' + id);
 
   // Ctrl+Z = undo, Ctrl+Shift+Z / Ctrl+Y = redo
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
@@ -4853,8 +4859,12 @@ window.addEventListener('keydown', async (e) => {
   // Ctrl+C = copia selezione
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selBookings.length) {
     e.preventDefault();
-    const bookings = window._tlBookings || [];
-    window._tlClipboard = selBookings.map(id => bookings.find(b => b.id === id)).filter(Boolean);
+    // Record pieni (forma /api/bookings): la canvas li chiede al server solo
+    // qui, la vista vis li ha già in cache. Ordine per start: il primo è
+    // l'ancora del paste-mode.
+    const full = await pv.getFullBookings(selAids);
+    full.sort((a, b) => new Date(a.start) - new Date(b.start));
+    window._tlClipboard = full;
     toast(`Copiati ${window._tlClipboard.length} booking. Ctrl+V per incollare.`, 'info', 3000);
     return;
   }
@@ -4873,6 +4883,8 @@ window.addEventListener('keydown', async (e) => {
   // Delete = bulk delete
   if (e.key === 'Delete' && selBookings.length) {
     e.preventDefault();
+    // Canvas: una sola call atomica (stesso percorso del bottone 🗑).
+    if (pv.id === 'canvas') { await tlBulkDeleteSelection(); return; }
     if (!confirm(`Eliminare ${selBookings.length} assegnazion${selBookings.length === 1 ? 'e' : 'i'}?`)) return;
     let ok = 0, fail = 0;
     for (const id of selBookings) {
@@ -4883,11 +4895,18 @@ window.addEventListener('keydown', async (e) => {
       } catch(_) { fail++; }
     }
     toast(`${ok} eliminat${ok === 1 ? 'a' : 'e'}${fail ? `, ${fail} errori` : ''}`, fail ? 'warning' : 'success');
-    renderTimeline(true);
+    pv.setSelection([]);
+    PlanningView.refresh();
+    return;
+  }
+  // Canvas: nudge ±15min su TUTTA la selezione, una sola multi-move atomica.
+  if (pv.id === 'canvas' && selAids.length && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    if (typeof pcNudgeSelection === 'function') await pcNudgeSelection(e.key === 'ArrowRight' ? 15 : -15);
     return;
   }
   // Frecce: nudge ±15min su selezione (solo su 1 item per ora — multi-nudge complesso)
-  if (selBookings.length === 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+  if (pv.id === 'timeline' && selBookings.length === 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
     const id = selBookings[0];
     const aid = id.startsWith('a') ? id.substring(1) : id;
@@ -4910,8 +4929,8 @@ window.addEventListener('keydown', async (e) => {
   }
   // Esc = cancel selezione
   if (e.key === 'Escape') {
-    if (selBookings.length) {
-      _tlSetSel([]);
+    if (selBookings.length && !window._tlPasteMode) {
+      pv.setSelection([]);
       e.preventDefault();
     }
   }
@@ -4988,14 +5007,16 @@ async function tlInstantPaste(items, dayOffset) {
   } else {
     toast(msg || 'Nessun booking incollato', (blocked || fail) ? 'warning' : 'info', 4500);
   }
-  renderTimeline(true);
+  PlanningView.refresh();
 }
 
 function tlEnterPasteMode() {
   if (window._tlPasteMode) return;
   window._tlPasteMode = true;
-  const host = document.getElementById('tl-host');
+  const _pv = PlanningView.active();
+  const host = _pv && _pv.hostEl ? _pv.hostEl() : document.getElementById('tl-host');
   if (host) host.classList.add('tl-paste-mode');
+  if (_pv && _pv.onPasteMode) _pv.onPasteMode(true);
   // Bar persistente con istruzioni + bottone Annulla
   let bar = document.getElementById('tl-paste-bar');
   if (!bar) {
@@ -5018,8 +5039,10 @@ function tlEnterPasteMode() {
 
 function tlExitPasteMode() {
   window._tlPasteMode = false;
-  const host = document.getElementById('tl-host');
+  const _pv = PlanningView.active();
+  const host = _pv && _pv.hostEl ? _pv.hostEl() : document.getElementById('tl-host');
   if (host) host.classList.remove('tl-paste-mode');
+  if (_pv && _pv.onPasteMode) _pv.onPasteMode(false);
   const bar = document.getElementById('tl-paste-bar');
   if (bar) bar.style.display = 'none';
   if (window._tlPasteEscHandler) {
@@ -5031,6 +5054,8 @@ function tlExitPasteMode() {
 // v3.4.41: hard block paste su ferie/malattia della risorsa target.
 // Usa _tlUnavailabilities popolato in renderTimeline. Coerente con drag block.
 function tlIsResourceBlockedHard(resourceId, startMs, endMs) {
+  const pv = PlanningView.active();
+  if (pv && typeof pv.isBlockedHard === 'function') return pv.isBlockedHard(resourceId, startMs, endMs);
   const unavs = window._tlUnavailabilities || [];
   return unavs.some(u => {
     if (!['vacation','sick'].includes(u.kind)) return false;
@@ -5050,8 +5075,9 @@ async function tlPasteAt(targetTime, targetGroup) {
   if (!items.length) return;
   const baseStart = new Date(items[0].start);
   const target = new Date(targetTime);
-  // Snap al minuto della modalità zoom corrente
-  const stepMin = {day:15, week:30, month:60, quarter:60}[tlZoom] || 30;
+  // Snap al minuto della modalità zoom corrente (lo decide la vista attiva)
+  const _pvSnap = PlanningView.active();
+  const stepMin = (_pvSnap && _pvSnap.snapMinutes) ? _pvSnap.snapMinutes() : ({day:15, week:30, month:60, quarter:60}[tlZoom] || 30);
   const ms = stepMin * 60 * 1000;
   target.setTime(Math.round(target.getTime() / ms) * ms);
   const offsetMs = target - baseStart;
@@ -5097,7 +5123,7 @@ async function tlPasteAt(targetTime, targetGroup) {
   } else {
     toast(msg, (blocked || fail) ? 'warning' : 'success', 4500);
   }
-  renderTimeline(true);
+  PlanningView.refresh();
 }
 
 // Snap adattivo allo zoom (15min day, 30min week, 60min month/quarter)
@@ -5131,8 +5157,11 @@ function tlPushRedo(action, label) {
 }
 
 function tlUpdateHistoryButtons() {
-  const u = document.getElementById('tl-undo-btn-toolbar');
-  const r = document.getElementById('tl-redo-btn-toolbar');
+  // Stack condiviso fra vista vis e canvas: aggiorna entrambe le toolbar.
+  _tlUpdateHistoryPair(document.getElementById('tl-undo-btn-toolbar'), document.getElementById('tl-redo-btn-toolbar'));
+  _tlUpdateHistoryPair(document.getElementById('pc-undo-btn'), document.getElementById('pc-redo-btn'));
+}
+function _tlUpdateHistoryPair(u, r) {
   if (u) {
     const can = (window._tlUndoStack || []).length > 0;
     u.disabled = !can;
@@ -5184,7 +5213,8 @@ async function tlPerformUndo() {
   try {
     if (action.type === 'update_assignment') {
       // Salva lo stato CORRENTE per il redo prima di rollback
-      const cur = (window._tlBookings || []).find(x => x.assignment_id === parseInt(action.assignment_id));
+      const _pvU = PlanningView.active();
+      const cur = _pvU ? _pvU.snapshot(parseInt(action.assignment_id)) : null;
       const fd = new FormData();
       fd.append('start_datetime', _toLocalDtInput(new Date(action.prev.start)));
       fd.append('end_datetime', _toLocalDtInput(new Date(action.prev.end)));
@@ -5192,7 +5222,7 @@ async function tlPerformUndo() {
       await api('PUT', `/planning/api/booking-assignments/${action.assignment_id}`, fd);
       if (cur) {
         tlPushRedo({type:'update_assignment', assignment_id: action.assignment_id,
-          prev:{start: cur.start, end: cur.end, resource_id: cur.extendedProps && cur.extendedProps.resource_id}}, action._label || 'Modifica');
+          prev:{start: cur.start, end: cur.end, resource_id: cur.resource_id}}, action._label || 'Modifica');
       }
     } else if (action.type === 'remove_assignment') {
       // v3.5.0-alpha.18: ricreiamo l'assignment via POST /api/bookings/{bid}/assignments
@@ -5223,7 +5253,7 @@ async function tlPerformUndo() {
       tlPushRedo({type:'paste_batch_redo', ids: action.ids}, action._label || 'Paste');
       toast(`Paste annullato: ${undone} cancellat${undone === 1 ? 'o' : 'i'}${errs ? `, ${errs} err.` : ''}`,
             errs ? 'warning' : 'success');
-      renderTimeline(true);
+      PlanningView.refresh();
       return;
     } else if (action.type === 'multi_move') {
       // v3.5.0-alpha.42: undo multi-move atomico via lo stesso endpoint
@@ -5250,7 +5280,7 @@ async function tlPerformUndo() {
         return;
       }
       toast(`Annullato: ${restoreMoves.length} ripristinat${restoreMoves.length === 1 ? 'o' : 'i'}`, 'success');
-      renderTimeline(true);
+      PlanningView.refresh();
       return;
     } else if (action.type === 'bulk_edit') {
       // v3.5.0-alpha.18: undo bulk-edit applica lo stato precedente per ogni booking
@@ -5291,11 +5321,11 @@ async function tlPerformUndo() {
         } catch(_) { errs++; }
       }
       toast(`Bulk-edit annullato: ${ok}${errs ? ` · ${errs} err.` : ''}`, errs ? 'warning' : 'success');
-      renderTimeline(true);
+      PlanningView.refresh();
       return;
     }
     toast('Operazione annullata', 'success');
-    renderTimeline(true);
+    PlanningView.refresh();
   } catch(e) {
     toast(e.message || 'Errore undo', 'error');
     // Riposiziona l'azione sullo stack se l'undo ha fallito
@@ -5336,11 +5366,11 @@ async function tlPerformRedo() {
       }
       tlPushUndo({type:'paste_batch', ids: action.ids}, action._label || 'Paste', { preserveRedo: true });
       toast(`Paste ripristinato: ${ok}${errs ? ` · ${errs} err.` : ''}`, errs ? 'warning' : 'success');
-      renderTimeline(true);
+      PlanningView.refresh();
       return;
     }
     toast('Operazione ripetuta', 'success');
-    renderTimeline(true);
+    PlanningView.refresh();
   } catch(e) {
     toast(e.message || 'Errore redo', 'error');
     window._tlRedoStack.push(action);
@@ -5686,7 +5716,7 @@ async function _tlDoMove(item, orig, assignmentId) {
   return res;
 }
 
-async function _tlDoDuplicate(item, origBooking) {
+async function _tlDoDuplicate(item, origBooking, siblings) {
   // v3.5.0-alpha.11: duplica replica TUTTE le risorse del booking sorgente
   // (era 1 sola = solo l'item cliccato). Il booking è un'unità operativa
   // multi-risorsa; clonarne solo una significava perdere il contesto.
@@ -5695,7 +5725,9 @@ async function _tlDoDuplicate(item, origBooking) {
   // dello stesso delta (preserva la struttura interna).
   const p = origBooking.extendedProps || {};
   const sourceBookingId = origBooking.booking_id;
-  const allItems = (window._tlBookings || []).filter(b => b.booking_id === sourceBookingId);
+  // `siblings`: assegnazioni del booking già risolte dalla vista (la canvas
+  // non ha la cache _tlBookings e le chiede al server).
+  const allItems = (siblings || window._tlBookings || []).filter(b => b.booking_id === sourceBookingId);
   if (!allItems.length) {
     // Fallback: niente nel cache → solo l'item corrente
     allItems.push(origBooking);
@@ -7755,9 +7787,9 @@ function _tlRoiMousedown(e) {
 // Apre il modal con le opzioni applicabili alla selezione corrente. Usa
 // PUT /planning/api/bookings/{primary_id}/bulk-edit (vedi planning.py).
 function tlOpenBulkModal() {
-  if (!window._tlInstance) return;
-  const sel = window._tlInstance.getSelection() || [];
-  const selA = sel.filter(id => typeof id === 'string' && id.startsWith('a'));
+  const pv = PlanningView.active();
+  if (!pv) return;
+  const selA = pv.getSelection();
   if (selA.length < 1) {
     toast('Seleziona almeno un booking (Ctrl/Shift+click, oppure tasto S per modalità area).', 'info', 3000);
     return;
@@ -7765,8 +7797,7 @@ function tlOpenBulkModal() {
   // v3.5.0-alpha.21: bug fix bulk-edit "impossibile risalire". Pre-fix
   // cercavo b.extendedProps.booking_id ma il backend espone booking_id AL TOP
   // (vedi planning.py riga 694). assignment_id stesso pattern.
-  const items = (window._tlBookings || []).filter(b => selA.includes(b.id));
-  const bookingIds = [...new Set(items.map(it => it.booking_id).filter(Boolean))];
+  const bookingIds = pv.bookingIdsOf(selA);
   if (!bookingIds.length) {
     toast('Impossibile risalire ai booking selezionati', 'error');
     return;
@@ -7863,8 +7894,14 @@ async function tlSubmitBulkEdit() {
   // resource_id dentro extendedProps (cf. planning.py serializer).
   // v3.5.0-alpha.63: salva anche job_cost_line_id e job_id (per undo cambio lavorazione)
   const snaps = [];
+  const pv = PlanningView.active();
+  let pool = window._tlBookings || [];
+  if (pv) {
+    try { pool = await pv.getFullBookingsOf(bookingIds.map(Number)); }
+    catch (_) { /* senza snapshot l'undo del bulk resta parziale, non blocca */ }
+  }
   for (const bid of bookingIds) {
-    const items = (window._tlBookings || []).filter(b => b.booking_id === parseInt(bid));
+    const items = pool.filter(b => b.booking_id === parseInt(bid));
     if (!items.length) continue;
     const ep = items[0].extendedProps || {};
     snaps.push({
@@ -7914,7 +7951,7 @@ async function tlSubmitBulkEdit() {
       if (newCostLineId) parts.push(`Lavorazione → #${newCostLineId}`);
       tlPushUndo({type:'bulk_edit', snapshots: snaps}, `Bulk: ${parts.join(' + ')}`);
     }
-    renderTimeline(true);
+    PlanningView.refresh();
   } catch(e) {
     toast(e.message || 'Errore bulk-edit', 'error');
   }
@@ -7955,6 +7992,74 @@ function tlBulkRenderResultDetail(res) {
 // invert, ecc.). Senza questo wrapper il bottone Bulk e gli indicatori
 // counter non si aggiornano dopo selezioni programmatiche → Matteo "Bulk
 // non funziona quando bookings multiselected".
+// v3.5.0-alpha.172.295 — Adattatore delle viste timeline (PIANO_TIMELINE_CANVAS
+// fase 0). Il codice condiviso (bulk, undo/redo, copia/incolla, menu) parlava
+// direttamente con vis (`_tlInstance`, `_tlBookings`, `renderTimeline`): ora
+// passa da qui, e la vista canvas è la seconda implementazione. Gli id sono
+// sempre assignment_id NUMERICI (non 'aN').
+//
+// Contratto di una vista registrata:
+//   id, getSelection(), setSelection(ids), refresh(),
+//   bookingIdsOf(aids)          -> [booking_id]
+//   assignmentsOfBookings(bids) -> [assignment_id]  (preview cascade delete)
+//   snapshot(aid)               -> {start, end, resource_id} | null
+//   getFullBookings(aids)       -> Promise<[item /api/bookings]>
+//   getFullBookingsOf(bids)     -> Promise<[item /api/bookings]>
+//   isBlockedHard(rid, s, e)    -> bool  (ferie/malattia)
+//   snapMinutes()               -> passo di snap per paste-mode
+//   hostEl()                    -> elemento host (classe paste-mode)
+window.PlanningView = {
+  _views: {},
+  register(view) { this._views[view.id] = view; },
+  active() {
+    const tab = document.querySelector('.pl-tab.active');
+    const id = tab && tab.dataset.view;
+    return (id && this._views[id]) || null;
+  },
+  refresh() {
+    const v = this.active();
+    return v ? v.refresh() : renderTimeline(true);
+  },
+};
+
+function _tlItemsByAssignment(aids) {
+  const want = new Set((aids || []).map(Number));
+  return (window._tlBookings || []).filter(b => want.has(Number(b.assignment_id)));
+}
+
+PlanningView.register({
+  id: 'timeline',
+  getSelection() {
+    if (!window._tlInstance) return [];
+    return (window._tlInstance.getSelection() || [])
+      .filter(id => typeof id === 'string' && id.startsWith('a'))
+      .map(id => parseInt(id.substring(1), 10));
+  },
+  setSelection(ids) { _tlSetSel((ids || []).map(id => 'a' + id)); },
+  refresh() { return renderTimeline(true); },
+  bookingIdsOf(aids) {
+    return [...new Set(_tlItemsByAssignment(aids).map(b => b.booking_id).filter(Boolean))];
+  },
+  assignmentsOfBookings(bids) {
+    const want = new Set((bids || []).map(Number));
+    const all = (typeof itemsDS !== 'undefined' && itemsDS) ? itemsDS.get() : (window._tlBookings || []);
+    return all.filter(it => it.booking_id && want.has(Number(it.booking_id)) && it.assignment_id)
+              .map(it => Number(it.assignment_id));
+  },
+  snapshot(aid) {
+    const b = _tlItemsByAssignment([aid])[0];
+    return b ? { start: b.start, end: b.end, resource_id: b.extendedProps && b.extendedProps.resource_id } : null;
+  },
+  async getFullBookings(aids) { return _tlItemsByAssignment(aids); },
+  async getFullBookingsOf(bids) {
+    const want = new Set((bids || []).map(Number));
+    return (window._tlBookings || []).filter(b => want.has(Number(b.booking_id)));
+  },
+  isBlockedHard: null,   // usa _tlUnavailabilities (default di tlIsResourceBlockedHard)
+  snapMinutes() { return {day:15, week:30, month:60, quarter:60}[tlZoom] || 30; },
+  hostEl() { return document.getElementById('tl-host'); },
+});
+
 function _tlSetSel(ids) {
   if (!window._tlInstance) return;
   try { window._tlInstance.setSelection(ids); } catch(_) {}
@@ -7968,10 +8073,11 @@ function _tlSetSel(ids) {
 // v3.5.0-alpha.45: bottone sempre visibile, disabled se no selezione (era
 // display:none → Matteo "sparito"). Counter inline nel title per chiarezza.
 function tlOnSelectionChange() {
-  const sel = window._tlInstance ? (window._tlInstance.getSelection() || []) : [];
-  const selA = sel.filter(id => typeof id === 'string' && id.startsWith('a'));
-  const btn = document.getElementById('tl-bulk-btn-toolbar');
-  if (btn) {
+  const pv = PlanningView.active();
+  const selA = pv ? pv.getSelection() : [];
+  for (const btn of [document.getElementById('tl-bulk-btn-toolbar'),
+                     document.getElementById('pc-bulk-btn')]) {
+    if (!btn) continue;
     const has = selA.length >= 1;
     btn.disabled = !has;
     btn.style.opacity = has ? '1' : '0.4';
@@ -7983,8 +8089,9 @@ function tlOnSelectionChange() {
     btn.textContent = has ? `✏ Bulk (${selA.length})` : '✏ Bulk';
   }
   // v3.5.0-alpha.172.20 — bottone bulk delete
-  const delBtn = document.getElementById('tl-bulk-delete-btn-toolbar');
-  if (delBtn) {
+  for (const delBtn of [document.getElementById('tl-bulk-delete-btn-toolbar'),
+                        document.getElementById('pc-bulk-delete-btn')]) {
+    if (!delBtn) continue;
     const has = selA.length >= 1;
     delBtn.disabled = !has;
     delBtn.style.opacity = has ? '1' : '0.4';
@@ -8004,27 +8111,17 @@ function tlOnSelectionChange() {
 // Cascade server: espande assignment_ids → tutti gli assignment dei booking
 // selezionati. Se booking perde l'ultima → status=cancelled.
 async function tlBulkDeleteSelection() {
-  if (!window._tlInstance) return;
-  const sel = window._tlInstance.getSelection() || [];
-  const aIds = sel.filter(id => typeof id === 'string' && id.startsWith('a'))
-                  .map(id => parseInt(id.substring(1), 10));
+  const pv = PlanningView.active();
+  if (!pv) return;
+  const aIds = pv.getSelection();
   if (aIds.length === 0) {
     toast('Nessun assignment selezionato', 'warning');
     return;
   }
   // Espandi selezione client-side per messaggio chiaro (cascade preview)
-  const allItems = (typeof itemsDS !== 'undefined' && itemsDS) ? itemsDS.get() : [];
-  const bookingIds = new Set();
-  for (const aid of aIds) {
-    const item = allItems.find(x => x.id === 'a' + aid || x.assignment_id === aid);
-    if (item && item.booking_id) bookingIds.add(item.booking_id);
-  }
+  const bookingIds = new Set(pv.bookingIdsOf(aIds));
   const cascadeA = new Set(aIds);
-  for (const it of allItems) {
-    if (it.booking_id && bookingIds.has(it.booking_id) && it.assignment_id) {
-      cascadeA.add(it.assignment_id);
-    }
-  }
+  for (const aid of pv.assignmentsOfBookings([...bookingIds])) cascadeA.add(aid);
   const cascade = cascadeA.size > aIds.length;
   const msg = cascade
     ? `Eliminare ${cascadeA.size} assegnazioni? (cascade su ${bookingIds.size} booking — incluse risorse linkate non selezionate)`
@@ -8038,6 +8135,10 @@ async function tlBulkDeleteSelection() {
     if (res.cancelled_bookings) label += ` · ${res.cancelled_bookings} booking cancellati`;
     if (res.skipped_billed) label += ` · ${res.skipped_billed} skip (slice fatturate)`;
     toast(label, res.skipped_billed ? 'warning' : 'success');
+    if (pv.id !== 'timeline') {
+      pv.setSelection([]);
+      return pv.refresh();
+    }
     // v3.5.0-alpha.172.21 — Patch granulare via DataSet (no full rebuild)
     tlIncrementalRemoveAssignments([...cascadeA]);
     const survivedBookings = [...bookingIds].filter(bid => {
@@ -8047,7 +8148,7 @@ async function tlBulkDeleteSelection() {
   } catch (e) {
     toast('Bulk delete fallito: ' + (e && e.message ? e.message : 'errore'), 'error');
     console.error(e);
-    renderTimeline(true);
+    PlanningView.refresh();
   }
 }
 
