@@ -2101,6 +2101,18 @@ function tlPrefsApply(p) {
     }
   }
   s.textContent = css;
+  // α.172.296 — la timeline canvas legge le stesse preferenze: ridisegna.
+  if (typeof pcLookChanged === 'function') pcLookChanged();
+}
+
+// α.172.296 — I popover ⚙ Look e 🏷 Legenda sono condivisi fra la vista vis
+// e la canvas: si spostano nella card del bottone che li ha aperti (la card
+// dell'altra vista è nascosta, e con lei il popover).
+function _tlAnchorPopover(pop, ev) {
+  const btn = ev && ev.currentTarget;
+  if (!btn || !btn.closest || pop.contains(btn)) return;
+  const card = btn.closest('.card');
+  if (card && pop.parentNode !== card) card.appendChild(pop);
 }
 // v3.5.0-alpha.79 — Density preset toggle + Color-by + Shortcuts modal
 function tlSetDensity(d) {
@@ -2284,6 +2296,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function tlPrefsToggle(ev) {
   const pop = document.getElementById('tl-prefs-pop');
   if (!pop) return;
+  _tlAnchorPopover(pop, ev);
   if (pop.style.display === 'none' || !pop.style.display) {
     pop.style.display = 'block';
     // Posiziona vicino al bottone (top:topbar height)
@@ -2320,6 +2333,7 @@ function tlPrefsToggle(ev) {
 function tlLegendToggle(ev) {
   const pop = document.getElementById('tl-legend-pop');
   if (!pop) return;
+  _tlAnchorPopover(pop, ev);
   if (pop.style.display === 'none' || !pop.style.display) {
     pop.style.display = 'block';
     pop.style.top = '40px';
@@ -3904,9 +3918,12 @@ function tlSetResourceLabelStyle(preset) {
       : [];
     _tlInjectProjectTints(pids);
   }
-  // Aggiorna selector UI
-  const sel = document.getElementById('tl-res-label-style');
-  if (sel) sel.value = preset;
+  // Aggiorna selector UI (vista vis e canvas condividono la scelta)
+  for (const id of ['tl-res-label-style', 'pc-res-label-style']) {
+    const sel = document.getElementById(id);
+    if (sel) sel.value = preset;
+  }
+  if (typeof pcLookChanged === 'function') pcLookChanged();
 }
 
 // v3.5.0-alpha.172.276 — Item aggregati per la vista "capacità" (heatmap

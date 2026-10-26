@@ -62,13 +62,20 @@ window._pcState = {
   selAnchor: null,     // ultima barra cliccata (Shift+click = intervallo)
   areaMode: false,     // tasto S / bottone ⬚: drag sul vuoto = area
   pasteAt: null,       // {ms, rid} posizione del mouse in paste-mode
+  look: null,          // cache delle preferenze ⚙ (vedi _pcLook)
+  collapsed: new Set(),// id reparto chiusi (click sull'intestazione)
 };
 
 // Altezze/metriche in CSS px (il canvas è poi scalato per devicePixelRatio).
-const PC_ROW_H = 34;
-const PC_BAR_H = 22;
+// α.172.296 — allineate al look della vista vis: riga risorsa 48px minimo,
+// header reparto 38px, barre ~26px con angoli 9px come .vis-item.
+const PC_ROW_MIN_H = 48;
+const PC_LANE_H = 30;     // una lane in più per ogni sovrapposizione
+const PC_BAR_H = 26;
+const PC_BAR_R = 9;
+const PC_HDR_H = 38;      // riga di intestazione reparto
 const PC_HEADER_H = 44;
-const PC_GUTTER_W = 190;
+const PC_GUTTER_W = 200;
 const PC_MIN_SPAN_MS = 6 * 3600000;          // zoom max: 6 ore in vista
 const PC_MAX_SPAN_MS = 400 * 86400000;       // zoom min: ~13 mesi
 const PC_PAD_RATIO = 0.6;                    // prefetch ai lati della vista
@@ -82,6 +89,14 @@ const PC_STATE_BAND = {
 };
 const PC_STATE_GLYPH = {
   tentative: '⏳', confirmed: '', in_progress: '▶', done: '✓', not_done: '✗',
+};
+// Icona di stato all'inizio della barra, come .tl-state-icon nella vista vis.
+const PC_STATE_ICON = {
+  tentative:   { g: '⏳', c: '#fde68a', a: 1 },
+  confirmed:   { g: '✓', c: '#6ee7b7', a: 0.85 },
+  in_progress: { g: '▶', c: '#fb923c', a: 1 },
+  done:        { g: '✅', c: '#6ee7b7', a: 1 },
+  not_done:    { g: '✗', c: '#fca5a5', a: 1 },
 };
 const PC_FLAG_CROSS = 1;
 const PC_FLAG_LOCK = 2;
@@ -135,16 +150,119 @@ function _pcTheme(canvas) {
     border: v('--border', '#2a2f45'),
     card: v('--card', '#161a2b'),
     bg: v('--bg', '#0f1222'),
+    elev: v('--bg-elev', ''),
     indigo: v('--indigo', '#6272f5'),
   };
 }
 
-// Hash deterministico label → colore (stessa logica di _tlHashColor).
+// Colore progetto: stessa funzione e stessa chiave (codice progetto) della
+// vista vis, così un progetto ha lo stesso colore nelle due timeline.
 function _pcHashColor(s) {
+  if (typeof _tlHashColor === 'function') return _tlHashColor(String(s || ''));
   let h = 0;
   const str = String(s || '');
-  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
-  return `hsl(${Math.abs(h) % 360}, 58%, 52%)`;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+  const P = ['#6272f5', '#22c55e', '#fb923c', '#a78bfa', '#f472b6', '#fbbf24',
+             '#3b82f6', '#ef4444', '#14b8a6', '#eab308', '#8b5cf6', '#10b981'];
+  return P[Math.abs(h) % P.length];
+}
+
+function _pcRgba(hex, a) {
+  const m = String(hex || '#6272f5').replace('#', '').match(/.{1,2}/g);
+  if (!m || m.length < 3) return `rgba(98,114,245,${a})`;
+  return `rgba(${parseInt(m[0], 16)},${parseInt(m[1], 16)},${parseInt(m[2], 16)},${a})`;
+}
+
+function _pcContrastOn(hex) {
+  if (typeof _tlContrastTextOn === 'function') return _tlContrastTextOn(hex);
+  if (!hex || hex.length < 7) return '#fff';
+  const yiq = (parseInt(hex.slice(1, 3), 16) * 299 + parseInt(hex.slice(3, 5), 16) * 587
+               + parseInt(hex.slice(5, 7), 16) * 114) / 1000;
+  return yiq >= 140 ? '#111827' : '#ffffff';
+}
+
+// ── Look (α.172.296) ────────────────────────────────────────────────────────
+// La canvas legge le STESSE preferenze della vista vis: il pannello ⚙ "Look
+// timeline" (localStorage mf_tl_prefs) e lo stile label risorse
+// (mf_tl_res_label_style). Un cambio in una vista vale per entrambe:
+// tlPrefsApply / tlSetResourceLabelStyle chiamano pcLookChanged().
+
+const PC_FONT_FAMILIES = {
+  'dm-sans': "'DM Sans', sans-serif",
+  inter: "'Inter', system-ui, sans-serif",
+  system: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  serif: "Georgia, 'Times New Roman', serif",
+  mono: "'DM Mono', 'JetBrains Mono', Consolas, monospace",
+};
+const PC_TEXT_COLORS = {
+  white: '#ffffff', soft: '#e8eaf3', amber: '#fbbf24', dark: '#1a1d2c', indigo: '#a8b3ff',
+};
+const PC_BG_COLORS = {
+  dark: '#14171f', darker: '#0a0c12', warm: '#221c14', cool: '#11162a',
+  forest: '#0f1a13', paper: '#e6e9f0',
+};
+
+function _pcIsLightColor(c) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim());
+  if (m) {
+    const n = parseInt(m[1], 16);
+    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150;
+  }
+  const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(String(c || ''));
+  return r ? (r[1] * 299 + r[2] * 587 + r[3] * 114) / 1000 > 150 : false;
+}
+
+function pcLookChanged() {
+  window._pcState.look = null;
+  _pcInvalidate();
+}
+
+function _pcLook(canvas) {
+  const st = window._pcState;
+  if (st.look) return st.look;
+  const T = _pcTheme(canvas);
+  let p = {};
+  try { p = (typeof tlPrefsLoad === 'function') ? tlPrefsLoad() : {}; } catch (_) { p = {}; }
+  let labelStyle = 'auto';
+  try { labelStyle = localStorage.getItem('mf_tl_res_label_style') || 'auto'; } catch (_) {}
+
+  const bg = PC_BG_COLORS[p.bg] || T.elev || T.card;
+  const light = _pcIsLightColor(bg);
+  const ink = light ? '0,0,0' : '255,255,255';
+  const textPref = PC_TEXT_COLORS[p.text_color] || null;
+  const family = PC_FONT_FAMILIES[p.font_family]
+    || getComputedStyle(canvas).fontFamily || 'system-ui, -apple-system, Segoe UI, sans-serif';
+  const accent = p.accent || 'indigo';
+
+  st.look = {
+    bg, light,
+    ink: (a) => `rgba(${ink},${a})`,
+    family,
+    font: (size, weight) => `${weight || 400} ${size}px ${family}`,
+    itemPx: parseFloat(p.font) || 11.5,
+    itemText: textPref || '#ffffff',
+    labelText: textPref || (p.bg === 'paper' ? '#1a1d2c' : T.text),
+    subText: p.bg === 'paper' ? '#4a5068' : T.text2,
+    axisText: textPref || (p.bg === 'paper' ? '#2a2e44' : T.text2),
+    axisMajor: textPref || (p.bg === 'paper' ? '#4a55b8' : T.indigo),
+    indigo: T.indigo,
+    accent,
+    labelStyle,
+    anim: p.anim !== false,
+    todayGlow: p.today_glow !== false,
+    weekendBg: p.weekend_bg !== false,
+  };
+  return st.look;
+}
+
+// Colore e stile dell'intestazione reparto secondo "Accent reparto".
+function _pcDeptAccent(look, dept) {
+  if (look.accent === 'mono') return { line: '#9aa1b8', text: '#cdd5e8', tint: 'rgba(160,170,200,' };
+  if (look.accent === 'dept' && dept && dept.color) {
+    const c = dept.color;
+    return { line: c, text: c, tint: _pcRgba(c, 1).replace(/,1\)$/, ',') };
+  }
+  return { line: look.indigo, text: look.indigo, tint: 'rgba(98,114,245,' };
 }
 
 // ── Finestra temporale ──────────────────────────────────────────────────────
@@ -358,7 +476,7 @@ function _pcIngest(payload, unav, wFrom, wTo) {
     const dept = depts.find(x => x.id === r.dept);
     const row = {
       id: r.id, name: r.name || ('Risorsa #' + r.id), color: r.color || '#6272f5',
-      role: r.role || '', deptId: r.dept || null, deptName: dept ? dept.name : '',
+      role: r.role || '', type: r.type || '', deptId: r.dept || null, deptName: dept ? dept.name : '',
       count: 0, hours: 0,
     };
     rows.push(row); byId.set(row.id, row);
@@ -381,6 +499,20 @@ function _pcIngest(payload, unav, wFrom, wTo) {
     arr.push(b);
   }
   for (const arr of byRow.values()) arr.sort((a, b) => a.s - b.s);
+
+  // Badge "n/m" dei booking multi-risorsa: posizione per inizio, come
+  // group_position lato server.
+  const byBid = new Map();
+  for (const b of st.bars) {
+    let g = byBid.get(b.bid);
+    if (!g) { g = []; byBid.set(b.bid, g); }
+    g.push(b);
+  }
+  for (const g of byBid.values()) {
+    if (g.length < 2) continue;
+    g.sort((a, b) => a.s - b.s || a.aid - b.aid);
+    g.forEach((b, i) => { b.gp = i + 1; });
+  }
 
   // Lane: due barre che si sovrappongono nella stessa risorsa vanno su due
   // righe interne. Calcolato una volta qui (greedy sul primo lane libero),
@@ -444,9 +576,48 @@ function _pcEnsureCanvas(host) {
   host.appendChild(tip);
 }
 
+// Righe come nella vista vis: intestazione per reparto (cliccabile, chiude e
+// apre il gruppo) e sotto le risorse nell'ordine scelto da 🔀 Ordina risorse.
+// Le intestazioni hanno `hdr: true` e id stringa 'd<id>': non ricevono barre
+// né drop. Il filtro reparto/risorsa della sidebar limita le righe come in vis.
 function _pcVisibleRows() {
   const st = window._pcState;
-  return st.hideEmpty ? st.rows.filter(r => r.count > 0) : st.rows;
+  let res = st.hideEmpty ? st.rows.filter(r => r.count > 0) : st.rows.slice();
+  const fp = (typeof getFilterParams === 'function') ? (getFilterParams() || {}) : {};
+  const deptIds = fp.department_id
+    ? String(fp.department_id).split(',').map(s => Number(s.trim())).filter(Boolean) : [];
+  if (deptIds.length) res = res.filter(r => deptIds.includes(r.deptId));
+  if (fp.resource_id) res = res.filter(r => r.id === Number(fp.resource_id));
+  if (typeof _tlApplyResourceOrder === 'function') res = _tlApplyResourceOrder(res);
+
+  const depts = (typeof DEPARTMENTS_SEED !== 'undefined' && DEPARTMENTS_SEED) ? DEPARTMENTS_SEED : [];
+  const out = [];
+  const pushGroup = (key, name, dept, members) => {
+    if (!members.length) return;
+    out.push({ hdr: true, id: 'd' + key, name, dept, n: members.length });
+    if (!st.collapsed.has('d' + key)) out.push(...members);
+  };
+  for (const d of depts) pushGroup(d.id, d.name, d, res.filter(r => r.deptId === d.id));
+  const known = new Set(depts.map(d => d.id));
+  pushGroup(0, 'Senza reparto', null, res.filter(r => !r.deptId || !known.has(r.deptId)));
+  return out;
+}
+
+function _pcRowH(row) {
+  if (row.hdr) return PC_HDR_H;
+  return Math.max(PC_ROW_MIN_H, (row.lanes || 1) * PC_LANE_H + 8);
+}
+
+// Y della barra dentro la riga: il blocco delle lane è centrato verticalmente.
+function _pcBarOffset(row, lane) {
+  const lanes = row.lanes || 1;
+  return (_pcRowH(row) - lanes * PC_LANE_H) / 2 + (lane || 0) * PC_LANE_H + (PC_LANE_H - PC_BAR_H) / 2;
+}
+
+function _pcLaneAt(row, yInRow) {
+  const lanes = row.lanes || 1;
+  const l = Math.floor((yInRow - (_pcRowH(row) - lanes * PC_LANE_H) / 2) / PC_LANE_H);
+  return Math.max(0, Math.min(lanes - 1, l));
 }
 
 function _pcRowTops(rows) {
@@ -456,7 +627,7 @@ function _pcRowTops(rows) {
   let y = 0;
   for (let i = 0; i < rows.length; i++) {
     tops[i] = y;
-    y += Math.max(1, rows[i].lanes || 1) * PC_ROW_H;
+    y += _pcRowH(rows[i]);
   }
   return { tops, total: y };
 }
@@ -490,9 +661,10 @@ function _pcPaint() {
   const ctx = cv.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const T = _pcTheme(cv);
+  T.look = _pcLook(cv);
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = T.card;
+  ctx.fillStyle = T.look.bg;
   ctx.fillRect(0, 0, w, h);
 
   const plotX = PC_GUTTER_W;
@@ -512,6 +684,7 @@ function _pcPaint() {
   _pcPaintBackground(ctx, T);
   _pcPaintRows(ctx, T);
   _pcPaintBars(ctx, T);
+  _pcPaintNow(ctx, T);
   _pcPaintDragGhost(ctx);
   _pcPaintArea(ctx);
   _pcPaintPastePreview(ctx);
@@ -520,6 +693,22 @@ function _pcPaint() {
   _pcPaintScrollbar(ctx, T);
   _pcPaintNotice(ctx, T);
   _pcUpdateStatusBar();
+  _pcScheduleAnim();
+}
+
+// "▶ In corso" pulsa come in vis (animazione tl-pulse, 1,6 s) se ⚙ Animazioni
+// è attivo. Ridisegno a 10 fps e solo mentre una barra in corso è a schermo e
+// la scheda è visibile: un'animazione CSS non costa nulla a vis, qui ogni
+// fotogramma è un paint completo.
+function _pcScheduleAnim() {
+  const st = window._pcState;
+  if (st._animTimer || !st._pulsing || !st.look || !st.look.anim) return;
+  st._animTimer = setTimeout(() => {
+    st._animTimer = 0;
+    const host = document.getElementById('pc-host');
+    if (document.hidden || !host || !host.offsetParent || st.drag) return;
+    _pcInvalidate();
+  }, 100);
 }
 
 // Granularità delle tacche in funzione dello span: ore → giorni → settimane
@@ -568,7 +757,15 @@ function _pcPaintBackground(ctx, T) {
   ctx.rect(L.plotX, L.plotY, L.plotW, L.plotH);
   ctx.clip();
 
-  // Weekend + festività: bande verticali sotto tutto.
+  const look = T.look;
+  // Velo indigo in alto, come il gradiente di fondo di .vis-timeline.
+  const veil = ctx.createLinearGradient(0, L.plotY, 0, L.plotY + L.plotH * 0.3);
+  veil.addColorStop(0, 'rgba(98,114,245,0.025)');
+  veil.addColorStop(1, 'rgba(98,114,245,0)');
+  ctx.fillStyle = veil;
+  ctx.fillRect(L.plotX, L.plotY, L.plotW, L.plotH);
+
+  // Weekend (indigo, ⚙ "Sfondo weekend") + festività: bande sotto tutto.
   const days = _pcSpanMs() / 86400000;
   if (days <= 200) {
     const d = _pcStartOfDay(st.from);
@@ -576,36 +773,52 @@ function _pcPaintBackground(ctx, T) {
       const dow = d.getDay();
       const key = _pcDayKey(d);
       const isHol = st.holidays.has(key);
-      if (dow === 0 || dow === 6 || isHol) {
+      const isWe = (dow === 0 || dow === 6) && look.weekendBg;
+      if (isWe || isHol) {
         const x1 = L.xOf(d.getTime());
         const x2 = L.xOf(_pcAddDays(d, 1).getTime());
-        ctx.fillStyle = isHol ? 'rgba(239,68,68,0.10)' : 'rgba(255,255,255,0.055)';
+        ctx.fillStyle = isHol ? 'rgba(239,68,68,0.10)' : 'rgba(98,114,245,0.05)';
         ctx.fillRect(x1, L.plotY, Math.max(1, x2 - x1), L.plotH);
       }
       d.setDate(d.getDate() + 1);
     }
   }
 
-  // Griglia verticale.
+  // Griglia verticale: confine di giorno/settimana 2px indigo, minori 1px tenui.
   for (const tk of _pcTicks()) {
-    const x = Math.round(L.xOf(tk.t)) + 0.5;
-    ctx.strokeStyle = tk.major ? 'rgba(255,255,255,0.13)' : 'rgba(255,255,255,0.05)';
-    ctx.beginPath();
-    ctx.moveTo(x, L.plotY);
-    ctx.lineTo(x, L.plotY + L.plotH);
-    ctx.stroke();
+    const x = Math.round(L.xOf(tk.t));
+    if (tk.major) {
+      ctx.fillStyle = 'rgba(98,114,245,0.22)';
+      ctx.fillRect(x, L.plotY, 2, L.plotH);
+    } else {
+      ctx.fillStyle = look.ink(0.04);
+      ctx.fillRect(x, L.plotY, 1, L.plotH);
+    }
   }
+  ctx.restore();
+}
 
-  // Linea "adesso".
+// Linea "oggi" arancio come .vis-current-time: 2px, glow e pallino in cima
+// (⚙ "Linea oggi con glow"). Dipinta sopra le barre, come in vis.
+function _pcPaintNow(ctx, T) {
+  const L = window._pcState._layout;
   const nowX = L.xOf(Date.now());
-  if (nowX >= L.plotX && nowX <= L.plotX + L.plotW) {
-    ctx.strokeStyle = '#f87171';
-    ctx.lineWidth = 1.5;
+  if (nowX < L.plotX || nowX > L.plotX + L.plotW) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(L.plotX, L.plotY - 6, L.plotW, L.plotH + 6);
+  ctx.clip();
+  const x = Math.round(nowX);
+  if (T.look.todayGlow) {
+    ctx.shadowColor = 'rgba(251,146,60,0.6)';
+    ctx.shadowBlur = 10;
+  }
+  ctx.fillStyle = '#fb923c';
+  ctx.fillRect(x - 1, L.plotY, 2, L.plotH);
+  if (T.look.todayGlow) {
     ctx.beginPath();
-    ctx.moveTo(Math.round(nowX) + 0.5, L.plotY);
-    ctx.lineTo(Math.round(nowX) + 0.5, L.plotY + L.plotH);
-    ctx.stroke();
-    ctx.lineWidth = 1;
+    ctx.arc(x, L.plotY + 5, 5, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -617,23 +830,38 @@ function _pcPaintRows(ctx, T) {
   ctx.beginPath();
   ctx.rect(L.plotX, L.plotY, L.plotW, L.plotH);
   ctx.clip();
+  const look = T.look;
   for (let i = 0; i < L.rows.length; i++) {
+    const row = L.rows[i];
     const y = L.plotY + L.tops[i] - st.scrollY;
-    const hgt = Math.max(1, L.rows[i].lanes || 1) * PC_ROW_H;
+    const hgt = _pcRowH(row);
     if (y + hgt < L.plotY || y > L.plotY + L.plotH) continue;   // fuori viewport
-    if (i % 2 === 1) {
-      ctx.fillStyle = 'rgba(255,255,255,0.016)';
+    if (row.hdr) {
+      const acc = _pcDeptAccent(look, row.dept);
+      ctx.fillStyle = acc.tint + '0.05)';
+      ctx.fillRect(L.plotX, y, L.plotW, hgt);
+      ctx.fillStyle = acc.tint + '0.15)';
+      ctx.fillRect(L.plotX, Math.round(y + hgt) - 1, L.plotW, 1);
+      continue;
+    }
+    // Tinta della riga secondo lo stile label (come .vis-group.tl-res-N).
+    const tint = { auto: 0.045, solid: 0.045, outline: 0.03 }[look.labelStyle];
+    if (tint) {
+      ctx.fillStyle = _pcRgba(row.color, tint);
       ctx.fillRect(L.plotX, y, L.plotW, hgt);
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.055)';
-    ctx.beginPath();
-    ctx.moveTo(L.plotX, Math.round(y + hgt) + 0.5);
-    ctx.lineTo(L.plotX + L.plotW, Math.round(y + hgt) + 0.5);
-    ctx.stroke();
+    if (i % 2 === 1) {
+      ctx.fillStyle = look.ink(0.012);
+      ctx.fillRect(L.plotX, y, L.plotW, hgt);
+    }
+    ctx.fillStyle = look.ink(0.04);
+    ctx.fillRect(L.plotX, Math.round(y + hgt) - 1, L.plotW, 1);
   }
   ctx.restore();
 }
 
+// Colore barra. "Risorsa" è il default di vis (b.color = colore risorsa);
+// "Progetto" usa la stessa palette/chiave di vis (codice progetto).
 function _pcBarColor(b, row) {
   const st = window._pcState;
   if (st.colorBy === 'state') {
@@ -641,8 +869,10 @@ function _pcBarColor(b, row) {
              done: '#10b981', not_done: '#ef4444' }[b.st] || '#6272f5';
   }
   if (st.colorBy === 'project') {
-    const meta = st.bk[b.bid];
-    return _pcHashColor(meta && (meta.p != null ? 'p' + meta.p : meta.j) || 'interno');
+    const meta = st.bk[b.bid] || {};
+    const projs = (typeof PROJECTS_SEED !== 'undefined' && PROJECTS_SEED) ? PROJECTS_SEED : [];
+    const proj = meta.p != null ? projs.find(x => x.id === meta.p) : null;
+    return _pcHashColor((proj && proj.code) || ('p' + (meta.p != null ? meta.p : 'X')));
   }
   return row.color || '#6272f5';
 }
@@ -664,20 +894,42 @@ function _pcFirstIndex(arr, fromMs) {
 function _pcPaintBars(ctx, T) {
   const st = window._pcState;
   const L = st._layout;
+  const look = T.look;
   const fromMs = st.from.getTime();
   const toMs = st.to.getTime();
+  const H = PC_BAR_H;
   ctx.save();
   ctx.beginPath();
   ctx.rect(L.plotX, L.plotY, L.plotW, L.plotH);
   ctx.clip();
   ctx.textBaseline = 'middle';
-  ctx.font = '11px system-ui, -apple-system, Segoe UI, sans-serif';
 
-  let drawn = 0;
+  // Oggetti per-paint riusati da tutte le barre: rilievo (inset chiaro in
+  // alto, scuro in basso, come il box-shadow di .vis-item), tratteggio "non
+  // fatto", grigio dei booking interni.
+  const bevel = ctx.createLinearGradient(0, 0, 0, H);
+  bevel.addColorStop(0, 'rgba(255,255,255,0.22)');
+  bevel.addColorStop(0.1, 'rgba(255,255,255,0.06)');
+  bevel.addColorStop(0.6, 'rgba(0,0,0,0)');
+  bevel.addColorStop(1, 'rgba(0,0,0,0.22)');
+  const internal = ctx.createLinearGradient(0, 0, 0, H);
+  internal.addColorStop(0, '#7a8290');
+  internal.addColorStop(1, '#5a6272');
+  const hatch = _pcHatchPattern(ctx);
+  const selBids = new Set();
+  for (const e of st.sel.values()) selBids.add(e.bid);
+  // Pulsazione "in corso": 0..1 su 1,6 s, ferma a metà se ⚙ Animazioni è off.
+  const pulse = look.anim ? (Math.sin(performance.now() / 1600 * Math.PI * 2) + 1) / 2 : 0.6;
+  const itemFont = look.font(look.itemPx, 500);
+  const iconFont = look.font(13, 700);
+  const badgeFont = look.font(10, 600);
+
+  let drawn = 0, pulsing = false;
   for (let i = 0; i < L.rows.length; i++) {
     const row = L.rows[i];
+    if (row.hdr) continue;
     const rowY = L.plotY + L.tops[i] - st.scrollY;
-    const rowH = Math.max(1, row.lanes || 1) * PC_ROW_H;
+    const rowH = _pcRowH(row);
     if (rowY + rowH < L.plotY || rowY > L.plotY + L.plotH) continue;
     const arr = st.byRow.get(row.id);
     if (!arr || !arr.length) continue;
@@ -686,78 +938,192 @@ function _pcPaintBars(ctx, T) {
       const b = arr[k];
       if (b.s > toMs) break;
       if (b.e < fromMs) continue;
-      const x1 = Math.max(L.plotX - 2, L.xOf(b.s));
-      const x2 = Math.min(L.plotX + L.plotW + 2, L.xOf(b.e));
+      const x1 = Math.max(L.plotX - 12, L.xOf(b.s));
+      const x2 = Math.min(L.plotX + L.plotW + 12, L.xOf(b.e));
       const bw = Math.max(2, x2 - x1);
-      const by = rowY + (b.lane || 0) * PC_ROW_H + (PC_ROW_H - PC_BAR_H) / 2;
+      const by = Math.round(rowY + _pcBarOffset(row, b.lane));
+      const meta = st.bk[b.bid] || {};
 
       const hovered = st.hover && st.hover.aid === b.aid;
       const selected = st.sel.has(b.aid);
-      const fill = _pcBarColor(b, row);
-      ctx.globalAlpha = (b.st === 'tentative') ? 0.72 : 1;
-      _pcRoundRect(ctx, x1, by, bw, PC_BAR_H, 3);
-      ctx.fillStyle = fill;
+      const linked = !selected && selBids.has(b.bid);
+      const fill = (b.fl & PC_FLAG_INTERNAL) ? null : _pcBarColor(b, row);
+      const alpha = { tentative: 0.7, not_done: 0.9, done: 0.92 }[b.st] || 1;
+
+      // Ombra portata (senza blur: costa come un secondo riempimento).
+      if (bw > 3) {
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        _pcRoundRect(ctx, x1, by + 2, bw, H, PC_BAR_R);
+        ctx.fill();
+      }
+      ctx.globalAlpha = alpha;
+      ctx.translate(0, by);
+      _pcRoundRect(ctx, x1, 0, bw, H, PC_BAR_R);
+      ctx.fillStyle = fill || internal;
       ctx.fill();
-      if (selected) {
-        // Schiarita del riempimento: stesso linguaggio dell'hover, più marcato.
-        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillStyle = bevel;
+      ctx.fill();
+      ctx.translate(0, -by);
+      _pcRoundRect(ctx, x1, by, bw, H, PC_BAR_R);
+      if (b.st === 'not_done' && hatch) {
+        ctx.fillStyle = hatch;
+        ctx.fill();
+      }
+      if (hovered) {
+        ctx.fillStyle = 'rgba(255,255,255,0.10)';
         ctx.fill();
       }
 
-      // Banda sinistra: lock viola > cross-reparto ambra > stato.
-      let band = null;
-      if (b.fl & PC_FLAG_LOCK) band = '#a855f7';
-      else if (b.fl & PC_FLAG_CROSS) band = '#f59e0b';
-      else band = PC_STATE_BAND[b.st];
-      if (band && bw > 6) {
-        ctx.fillStyle = band;
-        ctx.fillRect(x1, by, 3, PC_BAR_H);
-      }
+      // Bordo: 1px scuro; rosso se "non fatto"; tratteggiato se tentative.
       if (b.st === 'tentative') {
-        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-        ctx.setLineDash([3, 2]);
-        _pcRoundRect(ctx, x1 + 0.5, by + 0.5, bw - 1, PC_BAR_H - 1, 3);
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        _pcRoundRect(ctx, x1 + 1, by + 1, bw - 2, H - 2, PC_BAR_R);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = b.st === 'not_done' ? '#ef4444'
+          : (hovered ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.45)');
+        _pcRoundRect(ctx, x1 + 0.5, by + 0.5, bw - 1, H - 1, PC_BAR_R);
+        ctx.stroke();
       }
-      if (selected) {
-        ctx.strokeStyle = '#ffffff';
+      // Anello interno di stato: "in corso" arancio pulsante, "fatto" verde.
+      if ((b.st === 'in_progress' || b.st === 'done') && bw > 6) {
         ctx.lineWidth = 2;
-        _pcRoundRect(ctx, x1 + 1, by + 1, bw - 2, PC_BAR_H - 2, 3);
+        ctx.strokeStyle = b.st === 'done' ? 'rgba(16,185,129,0.55)'
+          : `rgba(251,146,60,${(0.55 + 0.45 * pulse).toFixed(3)})`;
+        _pcRoundRect(ctx, x1 + 1.5, by + 1.5, bw - 3, H - 3, PC_BAR_R - 1);
         ctx.stroke();
+        if (b.st === 'in_progress') pulsing = true;
+      }
+      // Banda sinistra 4px: lock viola > cross-reparto ambra > stato
+      // (tentative ambra, fatto verde). Una sola: vince l'allarme più grave.
+      let band = null, ring = null;
+      if (b.fl & PC_FLAG_LOCK) { band = '#a855f7'; ring = 'rgba(168,85,247,0.5)'; }
+      else if (b.fl & PC_FLAG_CROSS) { band = '#f59e0b'; ring = 'rgba(245,158,11,0.5)'; }
+      else if (b.st === 'tentative') band = '#fbbf24';
+      else if (b.st === 'done') band = '#10b981';
+      if (band && bw > 8) {
+        ctx.save();
+        _pcRoundRect(ctx, x1, by, bw, H, PC_BAR_R);
+        ctx.clip();
+        ctx.fillStyle = band;
+        ctx.fillRect(x1, by, 4, H);
+        ctx.restore();
+      }
+      if (ring) {
         ctx.lineWidth = 1;
-      } else if (hovered) {
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
-        _pcRoundRect(ctx, x1 + 0.5, by + 0.5, bw - 1, PC_BAR_H - 1, 3);
+        ctx.strokeStyle = ring;
+        _pcRoundRect(ctx, x1 - 0.5, by - 0.5, bw + 1, H + 1, PC_BAR_R);
         ctx.stroke();
-        ctx.lineWidth = 1;
       }
       ctx.globalAlpha = 1;
 
-      // Etichetta: progressiva. Tanto spazio → codice + lavorazione; poco
-      // spazio → solo il codice job; pochissimo → niente (il tooltip resta).
-      if (bw > 26) {
-        const meta = st.bk[b.bid] || {};
-        const glyph = PC_STATE_GLYPH[b.st] || '';
-        const full = (meta.j ? meta.j + ' · ' : '') + (meta.l || '');
-        const label = (glyph ? glyph + ' ' : '')
-          + (bw > 110 ? full : (meta.j || meta.l || ''));
+      // Selezione: anello bianco + alone indigo (.vis-item.vis-selected).
+      // Le altre righe dello stesso booking: contorno indigo (tl-link-highlight).
+      if (selected) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(98,114,245,0.45)';
+        _pcRoundRect(ctx, x1 - 4, by - 4, bw + 8, H + 8, PC_BAR_R + 4);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        _pcRoundRect(ctx, x1 - 1, by - 1, bw + 2, H + 2, PC_BAR_R + 1);
+        ctx.stroke();
+      } else if (linked) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(98,114,245,0.85)';
+        _pcRoundRect(ctx, x1 - 2, by - 2, bw + 4, H + 4, PC_BAR_R + 2);
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+
+      // Contenuto: icona stato · titolo · badge n/m · 🔒, clippato nella barra;
+      // a destra ✓ (fatto) oppure ⚠ (reparto diverso).
+      if (bw > 16) {
+        const rightMark = b.st === 'done' ? { g: '✓', c: '#6ee7b7', f: look.font(12, 700) }
+          : ((b.fl & PC_FLAG_CROSS) ? { g: '⚠', c: '#fbbf24', f: look.font(11, 400) } : null);
+        const showMark = rightMark && bw > 34;
+        const padL = band ? 10 : 8;
+        const innerR = x1 + bw - (showMark ? 18 : 6);
         ctx.save();
         ctx.beginPath();
-        ctx.rect(x1 + 5, by, bw - 10, PC_BAR_H);
+        ctx.rect(x1 + 2, by, Math.max(0, innerR - x1 - 2), H);
         ctx.clip();
-        ctx.fillStyle = 'rgba(0,0,0,0.78)';
-        ctx.fillText(label, x1 + 7, by + PC_BAR_H / 2 + 1);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(label, x1 + 6, by + PC_BAR_H / 2);
+        let tx = x1 + padL;
+        const ty = by + H / 2 + 0.5;
+        const ic = PC_STATE_ICON[b.st];
+        if (ic) {
+          ctx.font = iconFont;
+          ctx.globalAlpha = ic.a;
+          ctx.fillStyle = 'rgba(0,0,0,0.55)';
+          ctx.fillText(ic.g, tx + 0.5, ty + 0.5);
+          ctx.fillStyle = ic.c;
+          ctx.fillText(ic.g, tx, ty);
+          ctx.globalAlpha = 1;
+          tx += ctx.measureText(ic.g).width + 4;
+        }
+        ctx.font = itemFont;
+        ctx.fillStyle = look.itemText;
+        const title = _pcBarTitle(meta);
+        ctx.fillText(title, tx, ty);
+        tx += ctx.measureText(title).width + 4;
+        if (meta.n > 1 && b.gp && tx < innerR) {
+          const txt = b.gp + '/' + meta.n;
+          ctx.font = badgeFont;
+          const tw = ctx.measureText(txt).width + 8;
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          _pcRoundRect(ctx, tx, by + H / 2 - 7, tw, 14, 3);
+          ctx.fill();
+          ctx.fillStyle = look.itemText;
+          ctx.fillText(txt, tx + 4, ty);
+          tx += tw + 4;
+        }
+        if ((b.fl & PC_FLAG_LOCK) && tx < innerR) {
+          ctx.font = look.font(10, 400);
+          ctx.fillText('🔒', tx, ty);
+        }
         ctx.restore();
+        if (showMark) {
+          ctx.font = rightMark.f;
+          ctx.fillStyle = 'rgba(0,0,0,0.7)';
+          ctx.fillText(rightMark.g, x1 + bw - 13.5, by + (b.st === 'done' ? H / 2 + 1 : 8.5));
+          ctx.fillStyle = rightMark.c;
+          ctx.fillText(rightMark.g, x1 + bw - 14, by + (b.st === 'done' ? H / 2 + 0.5 : 8));
+        }
       }
       drawn++;
     }
   }
   ctx.restore();
   st._drawn = drawn;
+  st._pulsing = pulsing;
+}
+
+// Testo della barra come il titolo vis (job · lavorazione); senza job resta
+// l'etichetta o il codice.
+function _pcBarTitle(meta) {
+  const head = meta.t || meta.j || '';
+  if (head && meta.l) return head + ' · ' + meta.l;
+  return head || meta.l || 'Booking';
+}
+
+// Tratteggio 45° rosso di "non fatto" (repeating-linear-gradient di
+// .tl-exec-not_done): un tile 16×16 creato una volta.
+function _pcHatchPattern(ctx) {
+  if (window._pcHatch !== undefined) return window._pcHatch;
+  const t = document.createElement('canvas');
+  t.width = t.height = 16;
+  const c = t.getContext('2d');
+  c.strokeStyle = 'rgba(239,68,68,0.45)';
+  c.lineWidth = 7;
+  c.beginPath();
+  for (const o of [-16, 0, 16]) { c.moveTo(o, 16); c.lineTo(o + 16, 0); }
+  c.stroke();
+  window._pcHatch = ctx.createPattern(t, 'repeat') || null;
+  return window._pcHatch;
 }
 
 function _pcRoundRect(ctx, x, y, w, h, r) {
@@ -774,8 +1140,16 @@ function _pcRoundRect(ctx, x, y, w, h, r) {
 function _pcPaintHeader(ctx, T) {
   const st = window._pcState;
   const L = st._layout;
+  const look = T.look;
   ctx.save();
-  ctx.fillStyle = T.card;
+  ctx.fillStyle = look.bg;
+  ctx.fillRect(0, 0, L.w, PC_HEADER_H);
+  // Gradiente dell'asse come .vis-time-axis.
+  const g = ctx.createLinearGradient(0, 0, 0, PC_HEADER_H);
+  g.addColorStop(0, 'rgba(98,114,245,0.06)');
+  g.addColorStop(0.6, look.ink(0.015));
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, L.w, PC_HEADER_H);
   ctx.beginPath();
   ctx.rect(L.plotX, 0, L.plotW, PC_HEADER_H);
@@ -783,72 +1157,148 @@ function _pcPaintHeader(ctx, T) {
   ctx.textBaseline = 'middle';
 
   const days = _pcSpanMs() / 86400000;
-  // Riga alta: mese/anno. Riga bassa: tacca.
+  // Colonna di oggi appena tinta d'arancio (.vis-grid.vis-today).
+  if (days <= 70) {
+    const t = _pcStartOfDay(new Date());
+    const x1 = L.xOf(t.getTime()), x2 = L.xOf(_pcAddDays(t, 1).getTime());
+    ctx.fillStyle = 'rgba(251,146,60,0.05)';
+    ctx.fillRect(x1, 0, x2 - x1, PC_HEADER_H);
+  }
+  const spaced = ('letterSpacing' in ctx);
+  // Riga alta: mese/anno (major, indigo). Riga bassa: tacche (minor, maiuscolo).
   if (days > 2) {
     const d = new Date(st.from.getFullYear(), st.from.getMonth(), 1);
-    ctx.font = '600 11px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.font = look.font(11.5, 700);
+    if (spaced) ctx.letterSpacing = '0.6px';
     while (d <= st.to) {
       const x = L.xOf(Math.max(d.getTime(), st.from.getTime()));
-      ctx.fillStyle = T.text2;
-      ctx.fillText(d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }), x + 6, 14);
+      ctx.fillStyle = look.axisMajor;
+      ctx.fillText(d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }).toUpperCase(), x + 6, 14);
       d.setMonth(d.getMonth() + 1);
     }
   }
-  ctx.font = '11px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.font = look.font(10.5, 500);
+  if (spaced) ctx.letterSpacing = '0.5px';
   for (const tk of _pcTicks()) {
     const x = L.xOf(tk.t);
-    ctx.fillStyle = tk.major ? T.text : T.text3;
-    ctx.fillText(tk.label, x + 4, PC_HEADER_H - 13);
+    ctx.fillStyle = tk.major ? look.axisMajor : look.axisText;
+    ctx.fillText(String(tk.label).toUpperCase(), x + 6, PC_HEADER_H - 13);
+    // Tacca: 2px indigo sui confini maggiori, 1px tenue sugli altri.
+    ctx.fillStyle = tk.major ? 'rgba(98,114,245,0.45)' : look.ink(0.05);
+    ctx.fillRect(Math.round(x), PC_HEADER_H - 22, tk.major ? 2 : 1, 22);
   }
+  if (spaced) ctx.letterSpacing = '0px';
   ctx.restore();
 
-  ctx.strokeStyle = T.border;
-  ctx.beginPath();
-  ctx.moveTo(0, PC_HEADER_H + 0.5);
-  ctx.lineTo(L.w, PC_HEADER_H + 0.5);
-  ctx.stroke();
+  ctx.fillStyle = look.ink(0.07);
+  ctx.fillRect(0, PC_HEADER_H, L.w, 1);
 }
 
+// Colonna risorse come le label vis: intestazione reparto (17px/800, banda
+// accent 4px, gradiente) e sotto le risorse (nome 14px/800, ruolo 11px)
+// colorate secondo lo stile label scelto (tint/font/pieno/outline/neutro).
 function _pcPaintGutter(ctx, T) {
   const st = window._pcState;
   const L = st._layout;
+  const look = T.look;
+  const W = PC_GUTTER_W;
   ctx.save();
-  ctx.fillStyle = T.card;
-  ctx.fillRect(0, PC_HEADER_H, PC_GUTTER_W, L.h - PC_HEADER_H);
+  ctx.fillStyle = look.bg;
+  ctx.fillRect(0, PC_HEADER_H, W, L.h - PC_HEADER_H);
   ctx.beginPath();
-  ctx.rect(0, L.plotY, PC_GUTTER_W, L.plotH);
+  ctx.rect(0, L.plotY, W, L.plotH);
   ctx.clip();
   ctx.textBaseline = 'middle';
+  const SUBT = { studio: 'Sala/struttura', equipment: 'Attrezzatura', software: 'Software', vehicle: 'Veicolo' };
 
   for (let i = 0; i < L.rows.length; i++) {
     const row = L.rows[i];
     const y = L.plotY + L.tops[i] - st.scrollY;
-    const hgt = Math.max(1, row.lanes || 1) * PC_ROW_H;
+    const hgt = _pcRowH(row);
     if (y + hgt < L.plotY || y > L.plotY + L.plotH) continue;
-    ctx.fillStyle = row.color || '#6272f5';
-    ctx.fillRect(0, y + 4, 3, hgt - 8);
-    ctx.font = '600 12px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.fillStyle = T.text;
-    _pcClippedText(ctx, row.name, 10, y + (row.count ? 13 : hgt / 2), PC_GUTTER_W - 60);
-    if (row.count) {
-      ctx.font = '10px system-ui, -apple-system, Segoe UI, sans-serif';
-      ctx.fillStyle = T.text3;
-      const sub = (row.role ? row.role + ' · ' : '') + `${row.count} · ${row.hours.toFixed(0)}h`;
-      _pcClippedText(ctx, sub, 10, y + 26, PC_GUTTER_W - 20);
+
+    if (row.hdr) {
+      const acc = _pcDeptAccent(look, row.dept);
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, acc.tint + '0.30)');
+      g.addColorStop(0.7, acc.tint + '0.10)');
+      g.addColorStop(1, acc.tint + '0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y, W, hgt);
+      ctx.fillStyle = acc.line;
+      ctx.fillRect(0, y, 4, hgt);
+      ctx.fillStyle = acc.tint + '0.15)';
+      ctx.fillRect(0, Math.round(y + hgt) - 1, W, 1);
+      const closed = st.collapsed.has(row.id);
+      ctx.fillStyle = acc.text;
+      ctx.font = look.font(10, 400);
+      ctx.fillText(closed ? '▶' : '▼', 10, y + hgt / 2);
+      ctx.font = look.font(17, 800);
+      _pcClippedText(ctx, row.name, 24, y + hgt / 2, W - 32 - (closed ? 26 : 0));
+      if (closed) {
+        ctx.font = look.font(11, 600);
+        ctx.textAlign = 'right';
+        ctx.fillText(String(row.n), W - 8, y + hgt / 2);
+        ctx.textAlign = 'left';
+      }
+      continue;
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.055)';
-    ctx.beginPath();
-    ctx.moveTo(0, Math.round(y + hgt) + 0.5);
-    ctx.lineTo(PC_GUTTER_W, Math.round(y + hgt) + 0.5);
-    ctx.stroke();
+
+    const c = row.color || '#6272f5';
+    let nameColor = look.labelText, subColor = look.subText, weight = 800;
+    let border = 0, borderColor = null;
+    switch (look.labelStyle) {
+      case 'text':
+        nameColor = c; weight = 600; border = 2; borderColor = c;
+        break;
+      case 'solid':
+        ctx.fillStyle = c;
+        ctx.fillRect(0, y, W, hgt);
+        nameColor = subColor = _pcContrastOn(c); weight = 600; border = 3; borderColor = c;
+        break;
+      case 'outline':
+        nameColor = c; weight = 700; border = 5; borderColor = c;
+        break;
+      case 'plain':
+        break;
+      default:   // auto: tinta sottile
+        ctx.fillStyle = _pcRgba(c, 0.07);
+        ctx.fillRect(0, y, W, hgt);
+        border = 3; borderColor = _pcRgba(c, 0.55);
+    }
+    if (i % 2 === 1 && look.labelStyle !== 'solid') {
+      ctx.fillStyle = look.ink(0.012);
+      ctx.fillRect(0, y, W, hgt);
+    }
+    if (border) {
+      ctx.fillStyle = borderColor;
+      ctx.fillRect(0, y, border, hgt);
+    }
+    const midY = y + hgt / 2;
+    // Contatore discreto a destra: booking · ore nel periodo caricato.
+    let countW = 0;
+    if (row.count) {
+      const cnt = `${row.count} · ${row.hours.toFixed(0)}h`;
+      ctx.font = look.font(10, 500);
+      countW = ctx.measureText(cnt).width + 6;
+      ctx.fillStyle = look.labelStyle === 'solid' ? subColor : T.text3;
+      ctx.textAlign = 'right';
+      ctx.fillText(cnt, W - 8, midY - 8);
+      ctx.textAlign = 'left';
+    }
+    ctx.font = look.font(14, weight);
+    ctx.fillStyle = nameColor;
+    _pcClippedText(ctx, row.name, 22, midY - 8, W - 30 - countW);
+    ctx.font = look.font(11, 500);
+    ctx.fillStyle = subColor;
+    _pcClippedText(ctx, row.role || SUBT[row.type] || '', 22, midY + 9, W - 30);
+    ctx.fillStyle = look.ink(0.04);
+    ctx.fillRect(0, Math.round(y + hgt) - 1, W, 1);
   }
   ctx.restore();
 
-  ctx.strokeStyle = T.border;
-  ctx.beginPath();
-  ctx.moveTo(PC_GUTTER_W + 0.5, 0);
-  ctx.lineTo(PC_GUTTER_W + 0.5, L.h);
-  ctx.stroke();
+  ctx.fillStyle = T.border;
+  ctx.fillRect(W, 0, 1, L.h);
 }
 
 function _pcClippedText(ctx, text, x, y, maxW) {
@@ -923,10 +1373,11 @@ function _pcUpdateStatusBar() {
     lbl.textContent = `${f(st.from)} – ${f(st.to)}`;
   }
   if (st.error) return;          // il messaggio d'errore resta in chiaro
-  const rows = _pcVisibleRows();
+  const L = st._layout;
+  const nRes = L ? L.rows.reduce((n, r) => n + (r.hdr ? 0 : 1), 0) : 0;
   const visible = st._drawn || 0;
   const sel = st.sel.size ? ` · ${st.sel.size} selezionat${st.sel.size === 1 ? 'a' : 'e'}` : '';
-  _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${rows.length} risorse${sel}`);
+  _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${nRes} risorse${sel}`);
 }
 
 // ── Hit-test e interazioni ──────────────────────────────────────────────────
@@ -938,14 +1389,18 @@ function _pcBarAt(px, py) {
   const yIn = py - L.plotY + st.scrollY;
   let idx = -1;
   for (let i = 0; i < L.rows.length; i++) {
-    const hgt = Math.max(1, L.rows[i].lanes || 1) * PC_ROW_H;
+    const hgt = _pcRowH(L.rows[i]);
     if (yIn >= L.tops[i] && yIn < L.tops[i] + hgt) { idx = i; break; }
   }
   if (idx < 0) return null;
   const row = L.rows[idx];
+  if (row.hdr) return null;
   const arr = st.byRow.get(row.id);
   if (!arr) return null;
-  const lane = Math.floor((yIn - L.tops[idx]) / PC_ROW_H);
+  const lane = _pcLaneAt(row, yIn - L.tops[idx]);
+  // Fuori dalla fascia verticale della barra (margini della riga): niente hit.
+  const off = _pcBarOffset(row, lane);
+  if (yIn - L.tops[idx] < off - 2 || yIn - L.tops[idx] > off + PC_BAR_H + 2) return null;
   const ms = L.msOf(px);
   for (let k = _pcFirstIndex(arr, st.from.getTime()); k < arr.length; k++) {
     const b = arr[k];
@@ -964,8 +1419,21 @@ function _pcRowAtY(py) {
   if (!L) return null;
   const yIn = py - L.plotY + st.scrollY;
   for (let i = 0; i < L.rows.length; i++) {
-    const hgt = Math.max(1, L.rows[i].lanes || 1) * PC_ROW_H;
-    if (yIn >= L.tops[i] && yIn < L.tops[i] + hgt) return L.rows[i];
+    const hgt = _pcRowH(L.rows[i]);
+    // Intestazioni reparto: non sono una destinazione (drop, incolla, nuovo).
+    if (yIn >= L.tops[i] && yIn < L.tops[i] + hgt) return L.rows[i].hdr ? null : L.rows[i];
+  }
+  return null;
+}
+
+// Intestazione reparto sotto il puntatore (click = chiudi/apri il gruppo).
+function _pcHeaderAtY(py) {
+  const st = window._pcState;
+  const L = st._layout;
+  if (!L || py < L.plotY) return null;
+  const yIn = py - L.plotY + st.scrollY;
+  for (let i = 0; i < L.rows.length; i++) {
+    if (yIn >= L.tops[i] && yIn < L.tops[i] + _pcRowH(L.rows[i])) return L.rows[i].hdr ? L.rows[i] : null;
   }
   return null;
 }
@@ -1027,7 +1495,8 @@ function _pcBind() {
     const hit = _pcBarAt(x, y);
     const prev = st.hover;
     st.hover = hit ? hit.bar : null;
-    cv.style.cursor = hit ? 'grab' : (x > PC_GUTTER_W ? (st.areaMode ? 'cell' : 'crosshair') : 'default');
+    cv.style.cursor = hit ? 'grab'
+      : (x > PC_GUTTER_W ? (st.areaMode ? 'cell' : 'crosshair') : (_pcHeaderAtY(y) ? 'pointer' : 'default'));
     if ((prev && prev.aid) !== (st.hover && st.hover.aid)) {
       _pcInvalidate();
       _pcTooltip(hit, ev);
@@ -1046,6 +1515,17 @@ function _pcBind() {
   cv.addEventListener('mousedown', (ev) => {
     if (ev.button !== 0) return;
     const { x, y } = _pcCanvasPos(ev);
+    // Click sull'intestazione reparto (colonna sinistra): chiude/apre il
+    // gruppo, come le nesting group di vis.
+    const hdr = _pcHeaderAtY(y);
+    if (hdr) {
+      if (x < PC_GUTTER_W) {
+        if (st.collapsed.has(hdr.id)) st.collapsed.delete(hdr.id); else st.collapsed.add(hdr.id);
+        try { localStorage.setItem('pc-collapsed', JSON.stringify([...st.collapsed])); } catch (_) {}
+        _pcInvalidate();
+      }
+      return;
+    }
     if (x < PC_GUTTER_W) return;
     _pcTooltip(null);
     if (window._tlPasteMode) {
@@ -1133,6 +1613,8 @@ function _pcBind() {
   });
 
   window.addEventListener('resize', () => _pcInvalidate());
+  // Riprende la pulsazione "in corso" quando la scheda torna visibile.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) _pcInvalidate(); });
 
   // Ridisegno quando il contenitore cambia taglia (sidebar filtri che si apre
   // e chiude): senza questo il canvas resta alla vecchia larghezza. L'host è
@@ -1207,10 +1689,11 @@ function _pcPaintDragGhost(ctx) {
   for (const g of ghosts) {
     const idx = _pcRowIndex(g.rid);
     if (idx < 0) continue;
-    const y = L.plotY + L.tops[idx] - st.scrollY + g.lane * PC_ROW_H + (PC_ROW_H - PC_BAR_H) / 2;
+    const row = L.rows[idx];
+    const y = L.plotY + L.tops[idx] - st.scrollY + _pcBarOffset(row, Math.min(g.lane, (row.lanes || 1) - 1));
     const x1 = L.xOf(g.b.s + d.dMs);
     const x2 = L.xOf(g.b.e + d.dMs);
-    _pcRoundRect(ctx, x1, y, Math.max(3, x2 - x1), PC_BAR_H, 3);
+    _pcRoundRect(ctx, x1, y, Math.max(3, x2 - x1), PC_BAR_H, PC_BAR_R);
     ctx.stroke();
   }
   ctx.setLineDash([]);
@@ -1271,12 +1754,12 @@ function _pcPaintPastePreview(ctx) {
   for (const idx of rowsHit) {
     const y = L.plotY + L.tops[idx] - st.scrollY;
     ctx.fillStyle = 'rgba(251,146,60,0.08)';
-    ctx.fillRect(L.plotX, y, L.plotW, Math.max(1, L.rows[idx].lanes || 1) * PC_ROW_H);
+    ctx.fillRect(L.plotX, y, L.plotW, _pcRowH(L.rows[idx]));
   }
   for (const m of marks) {
-    const y = L.plotY + L.tops[m.idx] - st.scrollY + (PC_ROW_H - PC_BAR_H) / 2;
+    const y = L.plotY + L.tops[m.idx] - st.scrollY + _pcBarOffset(L.rows[m.idx], 0);
     const x1 = L.xOf(m.s), x2 = L.xOf(m.e);
-    _pcRoundRect(ctx, x1, y, Math.max(3, x2 - x1), PC_BAR_H, 3);
+    _pcRoundRect(ctx, x1, y, Math.max(3, x2 - x1), PC_BAR_H, PC_BAR_R);
     ctx.fillStyle = m.blocked ? 'rgba(239,68,68,0.55)' : 'rgba(251,146,60,0.45)';
     ctx.fill();
     ctx.setLineDash([4, 3]);
@@ -1432,13 +1915,13 @@ function _pcAreaSelect(d) {
   const msA = L.msOf(x1), msB = L.msOf(x2);
   for (let i = 0; i < L.rows.length; i++) {
     const rowY = L.plotY + L.tops[i] - st.scrollY;
-    const rowH = Math.max(1, L.rows[i].lanes || 1) * PC_ROW_H;
+    const rowH = _pcRowH(L.rows[i]);
     if (rowY + rowH < y1 || rowY > y2) continue;
     const arr = st.byRow.get(L.rows[i].id);
     if (!arr) continue;
     for (const b of arr) {
       if (b.e < msA || b.s > msB) continue;
-      const by = rowY + (b.lane || 0) * PC_ROW_H + (PC_ROW_H - PC_BAR_H) / 2;
+      const by = rowY + _pcBarOffset(L.rows[i], b.lane);
       if (by + PC_BAR_H < y1 || by > y2) continue;
       st.sel.set(b.aid, _pcSelEntry(b));
     }
@@ -1780,7 +2263,13 @@ function pcInitPrefs() {
   try {
     st.hideEmpty = localStorage.getItem('pc-hide-empty') === '1';
     st.colorBy = localStorage.getItem('pc-color-by') || 'resource';
+    st.collapsed = new Set(JSON.parse(localStorage.getItem('pc-collapsed') || '[]'));
   } catch (_) { /* localStorage negato: default */ }
+  st.look = null;   // il tema o le preferenze ⚙ possono essere cambiati altrove
+  const ls = document.getElementById('pc-res-label-style');
+  if (ls) {
+    try { ls.value = localStorage.getItem('mf_tl_res_label_style') || 'auto'; } catch (_) {}
+  }
   const cb = document.getElementById('pc-hide-empty');
   if (cb) cb.checked = st.hideEmpty;
   const sel = document.getElementById('pc-color-by');

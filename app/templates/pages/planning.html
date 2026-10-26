@@ -579,6 +579,23 @@
           <button class="btn btn-ghost btn-sm pc-area-btn" id="pc-area-btn" onclick="pcToggleAreaMode()" aria-pressed="false" title="Selezione ad area (S) — oppure Shift+trascina sul vuoto">⬚ <span data-i18n="plan.canvas.area">Area</span></button>
           <button class="btn btn-ghost btn-sm" id="pc-bulk-btn" onclick="tlOpenBulkModal()" disabled style="opacity:0.4;" title="Modifica in blocco i booking selezionati (richiede selezione attiva)">✏ Bulk</button>
           <button class="btn btn-ghost btn-sm" id="pc-bulk-delete-btn" onclick="tlBulkDeleteSelection()" disabled style="opacity:0.4;" title="Elimina in blocco gli assignment selezionati (richiede selezione attiva)">🗑 Elimina</button>
+          <span class="pc-sep"></span>
+          <!-- α.172.296 — look condiviso con la vista vis: stesso stile label,
+               stesso pannello ⚙ e stessa legenda (i popover si spostano qui). -->
+          <select id="pc-res-label-style" class="form-select" data-no-search="true"
+                  onchange="tlSetResourceLabelStyle(this.value)"
+                  data-i18n="plan.canvas.label_title" data-i18n-attr="title" title="Stile colore label risorse"
+                  style="height:30px; padding:2px 8px; font-size:12px; width:auto;">
+            <option value="auto" data-i18n="plan.canvas.label_auto">Label: tint sottile</option>
+            <option value="text" data-i18n="plan.canvas.label_text">Label: font colorato</option>
+            <option value="solid" data-i18n="plan.canvas.label_solid">Label: sfondo pieno</option>
+            <option value="outline" data-i18n="plan.canvas.label_outline">Label: outline forte</option>
+            <option value="plain" data-i18n="plan.canvas.label_plain">Label: neutro</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" onclick="tlLegendToggle(event)"
+                  data-i18n="plan.canvas.legend_title" data-i18n-attr="title" title="Significato di colori e simboli delle barre">🏷 <span data-i18n="sal.legend.title">Legenda</span></button>
+          <button class="btn btn-ghost btn-sm" onclick="tlPrefsToggle(event)"
+                  data-i18n="plan.canvas.look_title" data-i18n-attr="title" title="Personalizza look timeline">⚙</button>
           <span id="pc-status" class="pc-status"></span>
         </div>
         <div id="pc-host"></div>

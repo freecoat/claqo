@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.295** — 26 ottobre 2026 — Timeline canvas: selezione multipla, copia/incolla, menu, undo
+**v3.5.0-alpha.172.296** — 26 ottobre 2026 — Timeline canvas: il look della vista vis
+
+### α.172.296 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
+
+Matteo: "Andiamo avanti. Ma attenzione: vorrei che i look che abbiamo definito venissero riportati nel canvas!". Fatto: la canvas legge le **stesse preferenze** della vista vis (⚙ Look timeline `mf_tl_prefs` + stile label `mf_tl_res_label_style`) e ridisegna quando cambiano; barre come `.vis-item` (rilievo, icona stato, 5 stati, badge n/m, 🔒, ⚠, ✓), selezione e link-highlight vis, colonna risorse con intestazioni reparto chiudibili + ordine 🔀 + filtri sidebar, asse/griglia/weekend/linea oggi vis. ⚙ e 🏷 Legenda nella toolbar canvas (popover condivisi). Dettagli in CHANGELOG.
+
+**Prossimo step**: Matteo verifica il look sulla canvas. Poi fasi 5-8: resize con maniglie, sfondi ferie/timbrature + milestone, vista per progetto, contorno (vai a data, `?` scorciatoie, ⛶ finestra, popover risorsa). L'ordine risorse e i reparti della fase 7 sono già fatti in questo giro.
+
+**Note aperte**: ⚙ "Heatmap capacity" e "Mostra timbrature" non hanno ancora effetto sulla canvas (timbrature = fase 6). Restano le note di α.172.295.
 
 ### α.172.295 ✅ (26 ott, main NON pushato — iterazione diretta con Matteo)
 

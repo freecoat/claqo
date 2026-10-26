@@ -1,5 +1,23 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.296 — Timeline canvas: il look della vista vis (26 ott 2026)
+
+Matteo: "vorrei che i look che abbiamo definito venissero riportati nel canvas". La canvas aveva un linguaggio suo (barre piatte, banda 3px, colonna risorse senza reparti). Ora ha lo stesso aspetto di `🧭 Timeline risorse` e legge **le stesse preferenze**: un cambio nel pannello ⚙ o nello stile label vale per entrambe le viste.
+
+- **Preferenze ⚙ "Look timeline"** (`mf_tl_prefs`) applicate al canvas: font items, famiglia font, colore testo, colore sfondo (anche "Carta" chiaro, con griglia e testi che si adattano), accent reparto (indigo / mono / per reparto), animazioni, linea oggi con glow, sfondo weekend. `tlPrefsApply` chiama `pcLookChanged()`.
+- **Stile label risorse** (tint sottile / font colorato / sfondo pieno / outline forte / neutro) condiviso: select anche nella toolbar canvas, sincronizzato con quello vis; tinta della riga come `.vis-group.tl-res-N`.
+- **Barre come `.vis-item`**: angoli 9px, rilievo (luce in alto, ombra in basso), ombra portata, bordo scuro; icona di stato all'inizio (⏳ ✓ ▶ ✅ ✗ con i colori vis); testo job · lavorazione (nuovo campo `t` = titolo job nel payload compatto); badge `n/m` sui booking multi-risorsa; 🔒 periodo fatturato; ⚠ reparto diverso in alto a destra.
+- **Stati**: tentative = opacità 0,7 + bordo tratteggiato + banda ambra; in corso = anello arancio **pulsante** (10 fps, solo se una barra in corso è a schermo e ⚙ Animazioni è attivo); fatto = banda e anello verdi + ✓ a destra; non fatto = tratteggio rosso 45° + bordo rosso. Booking interni in grigio. La regola canvas "una sola banda, vince l'allarme più grave" (lock > reparto > stato) resta.
+- **Selezione** come `.vis-selected` (anello bianco + alone indigo); le altre righe dello stesso booking hanno il contorno indigo (`tl-link-highlight`).
+- **Colonna risorse come le label vis**: intestazioni reparto (17px/800, banda accent, gradiente) **cliccabili per chiudere/aprire il gruppo** (stato ricordato), risorse con nome 14px/800 e ruolo 11px, ordine da 🔀 Ordina risorse, filtro reparto/risorsa della sidebar. Contatore booking·ore discreto a destra.
+- **Asse e griglia**: gradiente indigo, mesi in maiuscolo indigo, tacche maiuscole, confini di giorno/settimana 2px indigo, weekend indigo, colonna di oggi tinta, linea "oggi" arancio con glow e pallino.
+- **Toolbar canvas**: select stile label, 🏷 Legenda e ⚙ — gli stessi popover della vista vis, che si spostano nella card della vista da cui vengono aperti. i18n 5 lingue.
+- Colore "Progetto": stessa palette e chiave (codice progetto) di vis.
+
+Metriche nuove: riga risorsa 48px minimo, header reparto 38px, lane 30px, barra 26px, colonna 200px.
+
+**Verifica**: Chromium su copia del DB reale (luglio 2026): reparti e label, barre nei 5 stati + lock + reparto, selezione, ⚙ sfondo Carta + label "sfondo pieno" aperti dalla toolbar canvas (si riflettono anche sul select vis), chiusura/riapertura reparto, hit-test sulle nuove altezze, vista vis e suo ⚙ invariati. 0 errori JS. +3 test, 1 esteso.
+
 ## v3.5.0-alpha.172.295 — Timeline canvas: selezione multipla, copia/incolla, menu, undo (26 ott 2026)
 
 Matteo, dopo la prova: "la timeline a canvas funziona decisamente meglio! Molto molto meglio!" → avvio del porting (`docs/PIANO_TIMELINE_CANVAS.md`), fasi 0-4 in un giro.

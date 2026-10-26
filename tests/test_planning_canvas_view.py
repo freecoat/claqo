@@ -156,6 +156,47 @@ def test_canvas_i18n_keys_in_all_languages(client_admin):
             assert lang in line, (key, lang)
 
 
+def test_canvas_reads_shared_look_prefs(client_admin):
+    """α.172.296 — il look della canvas viene dalle stesse preferenze della
+    vista vis (⚙ Look timeline + stile label risorse), non da una copia."""
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    assert "tlPrefsLoad()" in src
+    assert "mf_tl_res_label_style" in src
+    for pref in ("p.bg", "p.text_color", "p.font_family", "p.font", "p.accent",
+                 "p.anim", "p.today_glow", "p.weekend_bg"):
+        assert pref in src, pref
+    for preset in ("'text'", "'solid'", "'outline'", "'plain'"):
+        assert preset in src, preset
+    # righe raggruppate per reparto e ordine 🔀 condiviso
+    assert "_tlApplyResourceOrder" in src
+    assert "hdr: true" in src
+
+
+def test_shared_look_changes_repaint_canvas(client_admin):
+    src = client_admin.get("/static/js/planning_page.js").text
+    for fn in ("function tlPrefsApply(p)", "function tlSetResourceLabelStyle(preset)"):
+        body = src.split(fn, 1)[1].split("\n}\n", 1)[0]
+        assert "pcLookChanged()" in body, fn
+    for fn in ("function tlPrefsToggle(ev)", "function tlLegendToggle(ev)"):
+        body = src.split(fn, 1)[1].split("\n}\n", 1)[0]
+        assert "_tlAnchorPopover(pop, ev)" in body, fn
+
+
+def test_canvas_toolbar_has_look_controls(client_admin):
+    html = client_admin.get("/planning/?view=canvas").text
+    toolbar = html.split('id="view-canvas"', 1)[1].split('id="pc-host"', 1)[0]
+    assert 'id="pc-res-label-style"' in toolbar
+    assert 'tlPrefsToggle(event)' in toolbar
+    assert 'tlLegendToggle(event)' in toolbar
+    src = client_admin.get("/static/js/i18n.js").text
+    for key in ("plan.canvas.label_auto", "plan.canvas.label_text", "plan.canvas.label_solid",
+                "plan.canvas.label_outline", "plan.canvas.label_plain", "plan.canvas.label_title",
+                "plan.canvas.look_title", "plan.canvas.legend_title"):
+        line = next(l for l in src.splitlines() if f"'{key}'" in l)
+        for lang in ("it:", "en:", "fr:", "de:", "es:"):
+            assert lang in line, (key, lang)
+
+
 def test_canvas_js_reports_fetch_failures(client_admin):
     """Regressione α.172.294: con il fetch in errore la vista restava muta —
     niente barre E niente righe, indistinguibile da "non c'è lavoro". Ora
@@ -225,6 +266,8 @@ def test_compact_payload_shape(client_admin):
         "tentative", "confirmed", "in_progress", "done", "not_done",
     }
     assert str(row[1]) in {str(k) for k in d["bk"]}
+    # α.172.296 — titolo job per il testo della barra (None se senza job)
+    assert "t" in d["bk"][str(row[1])]
 
 
 def test_compact_matches_full_endpoint_count(client_admin):

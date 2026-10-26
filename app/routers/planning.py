@@ -1271,6 +1271,9 @@ async def list_bookings_compact(
             bk[b.id] = {
                 "l": (label or "")[:120],
                 "j": job.code if job else None,
+                # α.172.296 — titolo job: la barra canvas mostra lo stesso
+                # testo della vista vis (job · lavorazione).
+                "t": ((job.title or "")[:80] or None) if job else None,
                 "p": job.project_id if job else None,
                 "c": job.client_id if job else None,
                 "d": cl_dept,

@@ -121,6 +121,12 @@
   color: var(--indigo2, #7e8ef7);
 }
 
+/* α.172.296 — i popover ⚙ Look e 🏷 Legenda (condivisi con la vista vis) si
+   ancorano a questa card quando vengono aperti dalla toolbar canvas. */
+#view-canvas > .card {
+  position: relative;
+}
+
 #pc-host.tl-paste-mode {
   outline: 1px dashed #fb923c;
   outline-offset: -1px;
