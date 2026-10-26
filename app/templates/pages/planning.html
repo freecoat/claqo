@@ -578,6 +578,12 @@
             <option value="quarter">Trimestre</option>
           </select>
           <span id="pc-range-label" class="pc-range-label"></span>
+          <!-- α.172.301 — fase 8: vai a una data -->
+          <span style="display:inline-flex; gap:4px; align-items:center;">
+            <input type="date" id="pc-goto-date" class="form-input" style="height:30px; padding:2px 8px; font-size:12px; width:auto;"
+                   onkeydown="if (event.key === 'Enter') pcGoTo()">
+            <button class="btn btn-ghost btn-sm" onclick="pcGoTo()" data-i18n="plan.canvas.goto">Vai a</button>
+          </span>
           <!-- α.172.299 — fase 7: stesso raggruppamento della vista vis -->
           <div class="btn-group" id="pc-groupby">
             <button class="btn btn-secondary btn-sm active" data-groupby="resource" onclick="pcSetGroupBy('resource')"
@@ -621,6 +627,12 @@
                   data-i18n="plan.canvas.legend_title" data-i18n-attr="title" title="Significato di colori e simboli delle barre">🏷 <span data-i18n="sal.legend.title">Legenda</span></button>
           <button class="btn btn-ghost btn-sm" onclick="tlPrefsToggle(event)"
                   data-i18n="plan.canvas.look_title" data-i18n-attr="title" title="Personalizza look timeline">⚙</button>
+          <button class="btn btn-ghost btn-sm" onclick="pcShortcutsToggle(event)"
+                  data-i18n="plan.canvas.shortcuts_title" data-i18n-attr="title" title="Scorciatoie tastiera e mouse">?</button>
+          {% if not full_screen %}
+          <button class="btn btn-ghost btn-sm" onclick="pcOpenStandalone()"
+                  data-i18n="plan.canvas.window_title" data-i18n-attr="title" title="Apri la timeline in una finestra dedicata, senza menu">⛶ <span data-i18n="plan.canvas.window">Finestra</span></button>
+          {% endif %}
           <span id="pc-status" class="pc-status"></span>
         </div>
         <div id="pc-host"></div>

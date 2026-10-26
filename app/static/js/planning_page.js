@@ -3803,6 +3803,12 @@ function tlShowResourceDetail(resourceId) {
         return p.resource_id === resourceId;
       }).length;
     }
+    // α.172.301 — dalla canvas i booking di vis non sono caricati: conta le
+    // barre della canvas.
+    const pv = window.PlanningView && PlanningView.active();
+    if (pv && pv.id === 'canvas' && window._pcState) {
+      activeCount = (window._pcState.byRow.get(resourceId) || []).length;
+    }
   } catch(e) {}
   // Popover semplice + link a edit risorsa
   const old = document.getElementById('tl-res-detail-pop');

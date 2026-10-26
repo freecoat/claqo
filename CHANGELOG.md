@@ -1,5 +1,15 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.301 — Timeline canvas: contorno (fase 8) (27 ott 2026)
+
+- **Vai a** una data (campo + Invio o bottone), stesso zoom.
+- **⛶ Finestra** dedicata senza menu anche per la canvas (`/planning/full?view=canvas`, altezza adattata alla finestra).
+- **? Scorciatoie** della canvas (17 voci, 5 lingue).
+- **Click sul nome** nella colonna sinistra: dettaglio risorsa (popover di vis, ora con il conteggio dei booking dalla canvas) o, nella vista per progetto, dettaglio job.
+- Contatore **"N/M risorse (filtrate)"** nella barra di stato quando un filtro o una vista ne nasconde alcune.
+
+**Verifica**: Chromium su copia del DB: vai a 14/07, vista Color → "14/30 risorse (filtrate)", popover scorciatoie, dettaglio risorsa. 0 errori JS. +2 test. Suite completa NON rieseguita dopo l'ultima correzione (conteggio popover) per limite di utilizzo: eseguiti i test canvas.
+
 ## v3.5.0-alpha.172.300 — Viste risorse salvate (27 ott 2026)
 
 Matteo: "sarebbe possibile salvare una configurazione di visualizzazione delle risorse (ad esempio solo conforming, solo color, solo finishing)". Decisioni (26 ott): viste **personali con opzione "condividi col team"**; una vista ricorda **solo le risorse**.

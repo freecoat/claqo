@@ -178,6 +178,7 @@ async def calendar_redirect():
 @router.get("/full", response_class=HTMLResponse)
 async def planning_full_screen(
     request: Request,
+    view: str = "timeline",
     access_token: Optional[str] = Cookie(None),
     db: Session = Depends(get_db),
 ):
@@ -191,8 +192,12 @@ async def planning_full_screen(
 
     Riusa lo stesso template `pages/planning.html` per evitare duplicazione.
     L'auth e tutti i dati di context sono identici a `planning_hub`.
+
+    α.172.301 — `?view=canvas` apre la timeline canvas; ogni altro valore
+    resta sulla timeline vis (la finestra è pensata solo per le timeline).
     """
-    return await _planning_render(request, "timeline", access_token, db, full_screen=True)
+    view = "canvas" if view == "canvas" else "timeline"
+    return await _planning_render(request, view, access_token, db, full_screen=True)
 
 
 async def _planning_render(

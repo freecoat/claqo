@@ -311,6 +311,43 @@ def test_compact_label_is_first_notes_line(client_admin):
     assert "ji" in meta
 
 
+def test_canvas_contour_controls(client_admin):
+    """α.172.301 — fase 8: vai a data, ⛶ finestra dedicata, ? scorciatoie,
+    click sul nome = dettaglio risorsa/job, contatore risorse filtrate."""
+    html = client_admin.get("/planning/?view=canvas").text
+    toolbar = html.split('id="view-canvas"', 1)[1].split('id="pc-host"', 1)[0]
+    for needle in ('id="pc-goto-date"', "pcGoTo()", "pcShortcutsToggle(event)", "pcOpenStandalone()"):
+        assert needle in toolbar, needle
+    src = client_admin.get("/static/js/planning_canvas.js").text
+    assert "/planning/full?view=canvas" in src
+    assert "tlShowResourceDetail(row.id)" in src
+    assert "showJobDetail(row.ji)" in src
+    assert "risorse (filtrate)" in src
+    i18n = client_admin.get("/static/js/i18n.js").text
+    keys = ["plan.canvas.goto", "plan.canvas.window", "plan.canvas.window_title",
+            "plan.canvas.shortcuts_title"]
+    keys += [k for _, k, _ in __import__("re").findall(r"\['([^']*)', '(plan\.canvas\.sc\.[a-z_]+)', '([^']*)'\]", src)]
+    assert len(keys) > 10
+    for key in keys:
+        line = next(l for l in i18n.splitlines() if f"'{key}'" in l)
+        for lang in ("it:", "en:", "fr:", "de:", "es:"):
+            assert lang in line, (key, lang)
+
+
+def test_full_screen_window_opens_canvas(client_admin):
+    r = client_admin.get("/planning/full?view=canvas")
+    assert r.status_code == 200
+    assert 'const ACTIVE_VIEW = "canvas"' in r.text
+    assert 'class="no-chrome"' in r.text
+    # dentro la finestra il bottone ⛶ non serve
+    toolbar = r.text.split('id="view-canvas"', 1)[1].split('id="pc-host"', 1)[0]
+    assert "pcOpenStandalone()" not in toolbar
+    # senza parametro (o con valori non timeline) resta la timeline vis
+    for q in ("", "?view=jobs"):
+        r2 = client_admin.get("/planning/full" + q)
+        assert 'const ACTIVE_VIEW = "timeline"' in r2.text, q
+
+
 def test_canvas_js_reports_fetch_failures(client_admin):
     """Regressione α.172.294: con il fetch in errore la vista restava muta —
     niente barre E niente righe, indistinguibile da "non c'è lavoro". Ora

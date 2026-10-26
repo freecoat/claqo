@@ -824,6 +824,7 @@ function _pcPaint() {
   const cv = document.getElementById('pc-canvas');
   if (!host || !cv) return;
 
+  _pcFitHeight();
   const dpr = window.devicePixelRatio || 1;
   const w = host.clientWidth;
   const h = host.clientHeight;
@@ -1754,8 +1755,14 @@ function _pcUpdateStatusBar() {
   const nRes = L ? L.rows.reduce((n, r) => n + (r.hdr ? 0 : 1), 0) : 0;
   const visible = st._drawn || 0;
   const sel = st.sel.size ? ` · ${st.sel.size} selezionat${st.sel.size === 1 ? 'a' : 'e'}` : '';
-  const unit = st.groupBy === 'project' ? 'job' : 'risorse';
-  _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${nRes} ${unit}${sel}`);
+  // Risorse visibili / totali quando un filtro o una vista ne nasconde alcune
+  // (come il badge "33/40 risorse (filtrate)" della vista vis).
+  let count = `${nRes} job`;
+  if (st.groupBy !== 'project') {
+    const total = st.rows.length;
+    count = nRes < total ? `${nRes}/${total} risorse (filtrate)` : `${nRes} risorse`;
+  }
+  _pcSetStatus(`${st.bars.length} assegnazioni caricate · ${visible} disegnate · ${count}${sel}`);
 }
 
 // ── Hit-test e interazioni ──────────────────────────────────────────────────
@@ -1888,7 +1895,7 @@ function _pcBind() {
     if (!hit) {
       // Nel vuoto: ferie/malattia o timbratura sotto il puntatore.
       const bg = (x > PC_GUTTER_W) ? _pcBackgroundAt(x, y) : null;
-      cv.style.cursor = x > PC_GUTTER_W ? (st.areaMode ? 'cell' : 'crosshair') : (_pcHeaderAtY(y) ? 'pointer' : 'default');
+      cv.style.cursor = x > PC_GUTTER_W ? (st.areaMode ? 'cell' : 'crosshair') : ((_pcHeaderAtY(y) || _pcRowAtY(y)) ? 'pointer' : 'default');
       if (prev) _pcInvalidate();
       if (bg) _pcShowTip(bg.key, bg.html, ev);
       else if (st.tipKey) { _pcTooltip(null); _pcInvalidate(); }
@@ -1924,7 +1931,14 @@ function _pcBind() {
       }
       return;
     }
-    if (x < PC_GUTTER_W) return;
+    if (x < PC_GUTTER_W) {
+      // Click sul nome: dettaglio risorsa (popover di vis); per progetto il
+      // nome è un job → dettaglio job.
+      const row = _pcRowAtY(y);
+      if (row && row.job && typeof showJobDetail === 'function') showJobDetail(row.ji);
+      else if (row && !row.job && typeof tlShowResourceDetail === 'function') tlShowResourceDetail(row.id);
+      return;
+    }
     // Banda milestone: click su una milestone = modal di modifica (stesso di
     // vis); il resto della banda non avvia pan né selezione.
     if (st._layout && y >= PC_HEADER_H && y < st._layout.plotY) {
@@ -2953,6 +2967,98 @@ function _pcNoonAt(ms) {
 // ── Toolbar ─────────────────────────────────────────────────────────────────
 
 function pcToday() { pcNav(0); }
+
+// ── Fase 8 (α.172.301) — contorno ───────────────────────────────────────────
+
+// "Vai a": porta la data scelta vicino al bordo sinistro, stesso zoom.
+function pcGoTo() {
+  const inp = document.getElementById('pc-goto-date');
+  const d = inp && inp.value ? _pcParseDayKey(inp.value) : null;
+  if (!d || isNaN(d.getTime())) return;
+  const st = window._pcState;
+  const span = _pcSpanMs();
+  st.from = new Date(d.getTime() - span * 0.1);
+  st.to = new Date(st.from.getTime() + span);
+  pcRender();
+}
+
+// Finestra dedicata senza menu (stessa pagina /planning/full della vista
+// vis, con ?view=canvas). Filtri e preferenze arrivano dal localStorage.
+function pcOpenStandalone() {
+  const w = window.screen.availWidth || window.innerWidth;
+  const h = window.screen.availHeight || window.innerHeight;
+  const features = `width=${Math.min(w, 1800)},height=${Math.min(h, 1200)},menubar=no,toolbar=no,location=no,status=no`;
+  const url = '/planning/full?view=canvas';
+  if (!window.open(url, 'mf_timeline_canvas_full', features)) window.open(url, '_blank');
+}
+
+// Nella finestra dedicata (body.no-chrome, pagina senza scroll) il canvas
+// prende tutta l'altezza rimasta sotto la toolbar, invece del calc fisso.
+function _pcFitHeight() {
+  const host = document.getElementById('pc-host');
+  if (!host || !document.body.classList.contains('no-chrome')) return;
+  const legend = document.querySelector('#view-canvas .pc-legend');
+  const below = (legend ? legend.offsetHeight + 12 : 0) + 16;
+  const h = Math.max(420, Math.floor(window.innerHeight - host.getBoundingClientRect().top - below));
+  if (host.style.height !== h + 'px') host.style.height = h + 'px';
+}
+
+// Scorciatoie della canvas (diverse da quelle della vista vis: click
+// seleziona, doppio click apre, bordi = durata, ...).
+const PC_SHORTCUTS = [
+  ['Click', 'plan.canvas.sc.click', 'Seleziona la barra'],
+  ['Ctrl/⌘ + click', 'plan.canvas.sc.ctrl_click', 'Aggiunge o toglie dalla selezione'],
+  ['Shift + click', 'plan.canvas.sc.shift_click', 'Seleziona un intervallo sulla riga'],
+  ['Shift + trascina · S', 'plan.canvas.sc.area', 'Selezione ad area'],
+  ['Doppio click', 'plan.canvas.sc.dblclick', 'Apre il booking · sul vuoto: nuovo booking'],
+  ['Tasto destro', 'plan.canvas.sc.menu', 'Menu della barra o del punto'],
+  ['Trascina barra', 'plan.canvas.sc.drag', 'Sposta (tutta la selezione se la barra è selezionata)'],
+  ['Trascina bordo', 'plan.canvas.sc.resize', 'Cambia la durata'],
+  ['Esc', 'plan.canvas.sc.esc', 'Annulla il trascinamento · azzera la selezione'],
+  ['← / →', 'plan.canvas.sc.nudge', 'Sposta la selezione di 15 minuti'],
+  ['Ctrl+C · Ctrl+V', 'plan.canvas.sc.copy', 'Copia · incolla il giorno dopo'],
+  ['Ctrl+Shift+V', 'plan.canvas.sc.paste_mode', 'Incolla scegliendo dove'],
+  ['Ctrl+Z · Ctrl+Y', 'plan.canvas.sc.undo', 'Annulla · ripeti'],
+  ['Canc', 'plan.canvas.sc.delete', 'Elimina la selezione'],
+  ['Rotella · Ctrl+rotella', 'plan.canvas.sc.wheel', 'Scorre le righe · zoom sul cursore'],
+  ['Shift+rotella · trascina il vuoto', 'plan.canvas.sc.pan', 'Scorre nel tempo'],
+  ['Click sul nome', 'plan.canvas.sc.name', 'Dettaglio risorsa (o job, per progetto)'],
+];
+
+function pcShortcutsToggle(ev) {
+  if (ev) ev.stopPropagation();
+  const old = document.getElementById('pc-shortcuts-pop');
+  if (old) { old.remove(); return; }
+  const t = (key, fb) => {
+    const s = (typeof mfT === 'function') ? mfT(key) : null;
+    return (s && s !== key) ? s : fb;
+  };
+  const pop = document.createElement('div');
+  pop.id = 'pc-shortcuts-pop';
+  pop.className = 'pc-shortcuts-pop';
+  const title = document.createElement('div');
+  title.className = 'pc-shortcuts-title';
+  title.textContent = t('plan.canvas.shortcuts_title', 'Scorciatoie tastiera e mouse');
+  pop.appendChild(title);
+  for (const [keys, key, fb] of PC_SHORTCUTS) {
+    const row = document.createElement('div');
+    row.className = 'pc-shortcuts-row';
+    const k = document.createElement('kbd');
+    k.textContent = keys;
+    const d = document.createElement('span');
+    d.textContent = t(key, fb);
+    row.appendChild(k);
+    row.appendChild(d);
+    pop.appendChild(row);
+  }
+  document.body.appendChild(pop);
+  setTimeout(() => {
+    const off = (e) => {
+      if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('mousedown', off); }
+    };
+    document.addEventListener('mousedown', off);
+  }, 50);
+}
 
 function pcSetColorBy(mode) {
   window._pcState.colorBy = mode || 'resource';
