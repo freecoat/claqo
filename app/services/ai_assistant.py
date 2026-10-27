@@ -4267,7 +4267,7 @@ def _h_read_quote_lines(db: Session, data: dict) -> dict:
 
     Payload: {"quote_id": int} OPPURE {"quote_number": str} (es. "Q-2026-008-v4").
     """
-    from app.services.cost_line_sync import unit_nature_for
+    from app.services.cost_line_sync import line_is_deliverable
     CURRENT_TENANT = 1
     qid = data.get("quote_id")
     qnum = (data.get("quote_number") or "").strip()
@@ -4288,7 +4288,7 @@ def _h_read_quote_lines(db: Session, data: dict) -> dict:
     lines = []
     n_lav = n_cons = 0
     for l in sorted(q.lines, key=lambda x: x.sort_order or 0):
-        is_time = (unit_nature_for(l.unit) == "time_based")
+        is_time = not line_is_deliverable(l)  # α.172.302 — flag riga/listino
         if is_time:
             n_lav += 1
         else:

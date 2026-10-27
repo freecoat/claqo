@@ -1336,6 +1336,20 @@ def _auto_migrate_columns():
                     print(f"[auto-migrate] deliverable_assets.{col} mancante -> ALTER TABLE")
                     conn.execute(text(f"ALTER TABLE deliverable_assets ADD COLUMN {col} {ddl}"))
 
+    # v3.5.0-alpha.172.302 — Deliverable solo se marcato: flag su listino e riga
+    # quote (NULL = regola legacy da unità), voce di costo "a corpo" sui job.
+    for table, col, ddl in (
+        ("price_items", "is_deliverable", "BOOLEAN NULL"),
+        ("quote_lines", "is_deliverable", "BOOLEAN NULL"),
+        ("job_cost_lines", "is_lump_sum", "BOOLEAN NOT NULL DEFAULT 0"),
+    ):
+        if table not in insp.get_table_names():
+            continue
+        if col not in {c["name"] for c in insp.get_columns(table)}:
+            with engine.begin() as conn:
+                print(f"[auto-migrate] {table}.{col} mancante -> ALTER TABLE")
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+
 
 def _rebuild_asset_memberships_nullable(engine=None):
     """F4 (2026-06-11) — Rende AssetMembership.asset_id nullable per supportare
@@ -2455,7 +2469,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.301", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.302", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in

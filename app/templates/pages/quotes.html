@@ -748,6 +748,8 @@
                   <option value="shot">shot</option>
                   <option value="version">version</option>
                   <option value="allow">allowance</option>
+                  <option value="forfait">forfait</option>
+                  <option value="week">week</option>
                 </select>
               </div>
               <div class="form-group al-fg-price">
@@ -2382,6 +2384,9 @@ async function qlSubmitTransfer() {
   } finally { btn.disabled = false; }
 }
 
+// α.172.302 — unità del menu inline; una unità fuori elenco (righe storiche:
+// "n/a", "texutlneists"...) viene mostrata com'è invece di ricadere su "day".
+const _QL_KNOWN_UNITS = ['day','trn','hr','allow','fix','forfait','GB','lot','lump','min','pc','shot','TB','version','week'];
 function renderLineRow(l) {
   // Base-anchored: l.total è in valuta base; converti per display.
   const cb = (currentQuote && currentQuote.currency_block) || {currency:'EUR', live_rate:1.0};
@@ -2391,9 +2396,16 @@ function renderLineRow(l) {
   // v3.5.0-alpha.172.4 (Sprint 4 T1) — badge nature: JCL vs Consegna
   const nat = _lineNature(l);
   const isJcl = nat === 'time_based';
+  // α.172.302 — unità non temporali: il badge è il flag "consegna" della
+  // riga, cliccabile (Lav a corpo ↔ Cons). Unità a tempo: sempre Lav.
+  const natToggle = l.unit_is_time === false;
+  const natAttrs = natToggle
+    ? ` role="button" tabindex="0" style="cursor:pointer;" onclick="toggleLineDeliverable(${l.id})"`
+    : '';
+  const natHint = natToggle ? ' · ' + mfT('quotes.nature_toggle_hint') : '';
   const natBadge = isJcl
-    ? `<span class="ql-nature-badge nature-jcl" title="${escapeHtml(mfT('quotes.tooltip_processing'))}">Lav</span>`
-    : `<span class="ql-nature-badge nature-del" title="${escapeHtml(mfT('quotes.tooltip_delivery'))}">Cons</span>`;
+    ? `<span class="ql-nature-badge nature-jcl"${natAttrs} title="${escapeHtml(mfT(l.is_lump_sum ? 'quotes.tooltip_lump' : 'quotes.tooltip_processing') + natHint)}">Lav</span>`
+    : `<span class="ql-nature-badge nature-del"${natAttrs} title="${escapeHtml(mfT('quotes.tooltip_delivery') + natHint)}">Cons</span>`;
   const optBadge = isOpt
     ? `<span class="ql-opt-badge" title="Voce opzionale: totale escluso dal subtotale">Opzionale</span>`
     : '';
@@ -2433,18 +2445,21 @@ function renderLineRow(l) {
               <option value="trn"${l.unit==='trn'||l.unit==='turno'?' selected':''}>trn 3h</option>
               <option value="hr"${l.unit==='hr'?' selected':''}>hr</option>
             </optgroup>
-            <optgroup label="Consegna">
-              <option value="pc"${l.unit==='pc'?' selected':''}>pc</option>
-              <option value="lot"${l.unit==='lot'?' selected':''}>lot</option>
-              <option value="shot"${l.unit==='shot'?' selected':''}>shot</option>
-              <option value="version"${l.unit==='version'?' selected':''}>ver</option>
-              <option value="TB"${l.unit==='TB'?' selected':''}>TB</option>
-              <option value="GB"${l.unit==='GB'?' selected':''}>GB</option>
-              <option value="lump"${l.unit==='lump'?' selected':''}>lump</option>
+            <optgroup label="A quantità / a corpo">
               <option value="allow"${l.unit==='allow'?' selected':''}>allow</option>
               <option value="fix"${l.unit==='fix'?' selected':''}>fix</option>
+              <option value="forfait"${l.unit==='forfait'?' selected':''}>forfait</option>
+              <option value="GB"${l.unit==='GB'?' selected':''}>GB</option>
+              <option value="lot"${l.unit==='lot'?' selected':''}>lot</option>
+              <option value="lump"${l.unit==='lump'?' selected':''}>lump</option>
               <option value="min"${l.unit==='min'?' selected':''}>min</option>
+              <option value="pc"${l.unit==='pc'?' selected':''}>pc</option>
+              <option value="shot"${l.unit==='shot'?' selected':''}>shot</option>
+              <option value="TB"${l.unit==='TB'?' selected':''}>TB</option>
+              <option value="version"${l.unit==='version'?' selected':''}>ver</option>
+              <option value="week"${l.unit==='week'?' selected':''}>week</option>
             </optgroup>
+            ${_QL_KNOWN_UNITS.includes(l.unit) || l.unit === 'turno' || !l.unit ? '' : `<option value="${escapeHtml(l.unit)}" selected>${escapeHtml(l.unit)}</option>`}
           </select>
           ${natBadge}
         </div>
@@ -3835,6 +3850,20 @@ async function saveLineSection() {
     await api('PUT', `/quotes/api/${targetId}/lines/${lineId}`, fd);
     toast(value ? `Sezione: ${value}` : 'Sezione rimossa', 'success');
     closeModal('modal-line-section');
+    await reloadQuote();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// α.172.302 — Lavorazione a corpo ↔ Consegna (solo unità non temporali).
+async function toggleLineDeliverable(lineId) {
+  const line = (currentQuote && currentQuote.lines || []).find(x => x.id === lineId);
+  if (!line) return;
+  const next = !line.is_deliverable;
+  try {
+    const fd = new FormData();
+    fd.append('is_deliverable', next ? 'true' : 'false');
+    await api('PUT', `/quotes/api/${currentQuoteId}/lines/${lineId}`, fd);
+    toast(mfT(next ? 'quotes.nature_set_delivery' : 'quotes.nature_set_lump'), 'success');
     await reloadQuote();
   } catch(e) { toast(e.message, 'error'); }
 }

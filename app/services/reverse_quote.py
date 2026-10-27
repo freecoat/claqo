@@ -189,11 +189,11 @@ def attach_to_pending_quote(
     # se job esisteva già prima della reverse-attach, righe nuove non ci sono.
     # Le aggiungiamo ora secondo unit_nature.
     from app.models import JobDeliverable, DeliverableUnitNature, DeliverableBillingStatus
-    TIME_UNITS = ("hr", "day")
-    unit_l = (line.unit or "").strip().lower()
+    # α.172.302 — JCL per righe NON deliverable (flag riga/listino/legacy).
+    from app.services.cost_line_sync import line_is_deliverable, is_lump_sum_unit
     jcl = None
     spawned_deliverables = []
-    if unit_l in TIME_UNITS:
+    if not line_is_deliverable(line):
         jcl = db.query(JobCostLine).filter(
             JobCostLine.quote_line_id == line.id
         ).first()
@@ -208,6 +208,7 @@ def attach_to_pending_quote(
                 unit_price=line.unit_price,
                 total_quoted=line.total,
                 total_expected=line.total,
+                is_lump_sum=is_lump_sum_unit(line.unit),
             )
             db.add(jcl)
             db.flush()

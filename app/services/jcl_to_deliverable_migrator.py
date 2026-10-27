@@ -46,6 +46,9 @@ def scan_legacy_jcl(db: Session, tenant_id: Optional[int] = None) -> list[dict]:
         unit = (jcl.unit or "").strip().lower()
         if is_time_based_unit(unit):
             continue
+        # α.172.302 — lavorazione a corpo voluta, non legacy da migrare
+        if getattr(jcl, "is_lump_sum", False):
+            continue
         # Skip se autospawn JobDeliverable esiste già
         already = db.query(JobDeliverable).filter(
             JobDeliverable.job_cost_line_id == jcl.id
@@ -79,6 +82,8 @@ def migrate_jcl_to_deliverable(db: Session, jcl_id: int) -> dict:
     unit = (jcl.unit or "").strip().lower()
     if is_time_based_unit(unit):
         return {"migrated": False, "reason": "is_time_based"}
+    if getattr(jcl, "is_lump_sum", False):
+        return {"migrated": False, "reason": "is_lump_sum"}
     existing = db.query(JobDeliverable).filter(
         JobDeliverable.job_cost_line_id == jcl.id
     ).first()

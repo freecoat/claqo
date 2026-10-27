@@ -217,14 +217,15 @@ def _create_job_from_quote(db: Session, q: Quote, user_id: Optional[int] = None)
     #   - manual_allow (allow/lump/fix) → 1 row, qty_planned = qty quote.
     #     Es. quote "1 allow rinegoziazione" → 1 deliverable qty_planned=1.0.
     #     Forfait/lump → 1 conferma manuale.
-    from app.services.cost_line_sync import unit_nature_for
+    # v3.5.0-alpha.172.302 — deliverable SOLO se la riga è marcata (flag riga →
+    # flag listino → regola legacy hr/day). Il resto è lavorazione: JCL a tempo
+    # o a corpo (is_lump_sum) per unità non temporali (forfait, week, pc...).
+    from app.services.cost_line_sync import unit_nature_for, line_is_deliverable, is_lump_sum_unit
     from app.models import JobDeliverable, DeliverableUnitNature, DeliverableBillingStatus
-    TIME_UNITS = ("hr", "day")
     # Nature per cui spawn 1 row per qty unitaria (consegne discrete).
     SPAWN_PER_UNIT_NATURES = ("deliverable_qty",)
     for line in q.lines:
-        unit_l = (line.unit or "").strip().lower()
-        if unit_l in TIME_UNITS:
+        if not line_is_deliverable(line):
             db.add(JobCostLine(
                 job_id=job.id,
                 quote_line_id=line.id,
@@ -235,6 +236,7 @@ def _create_job_from_quote(db: Session, q: Quote, user_id: Optional[int] = None)
                 unit_price=line.unit_price,
                 total_quoted=line.total,
                 total_expected=line.total,
+                is_lump_sum=is_lump_sum_unit(line.unit),
             ))
         else:
             nature_code = unit_nature_for(line.unit)
@@ -346,13 +348,13 @@ def _respawn_line_artifacts(db: Session, line: QuoteLine, job: Optional[Job]) ->
         BookingDeliverable, DeliverableBillingStatus,
         DeliverableUnitNature,
     )
-    from app.services.cost_line_sync import unit_nature_for, TIME_UNITS
+    from app.services.cost_line_sync import unit_nature_for, line_is_deliverable
 
     if job is None:
         return {"respawned": False, "reason": "no_job_yet"}
 
-    unit_l = (line.unit or "").strip().lower()
-    target_is_time = unit_l in TIME_UNITS
+    # α.172.302 — lato JCL = riga NON deliverable (a tempo o a corpo).
+    target_is_time = not line_is_deliverable(line)
     target_nature_code = "time_based" if target_is_time else unit_nature_for(line.unit)
 
     # Artifacts esistenti
@@ -509,6 +511,17 @@ def _unit_nature(unit: Optional[str]) -> str:
     return unit_nature_for(unit)
 
 
+def _line_is_dlv(line) -> bool:
+    """α.172.302 — alias di cost_line_sync.line_is_deliverable."""
+    from app.services.cost_line_sync import line_is_deliverable
+    return line_is_deliverable(line)
+
+
+def _is_lump_u(unit: Optional[str]) -> bool:
+    from app.services.cost_line_sync import is_lump_sum_unit
+    return is_lump_sum_unit(unit)
+
+
 # v3.5.0-alpha.172.18 — Quote approvata immutabile: HARD-BLOCK su tutte le
 # mutazioni dirette (add/update/reorder line, batch ops). Unica via per
 # modificare una quote approvata è creare una nuova versione via
@@ -551,7 +564,6 @@ def _recalc_quote(quote: Quote) -> None:
     subtotal / total_after_discount / total_with_vat. Sono mostrate in un
     blocco "Optional aggiuntivi" separato (UI + PDF).
     """
-    from app.services.cost_line_sync import unit_nature_for
     cat_disc = quote.category_discounts or {}
     subtotal_gross = 0.0
     # v3.5.0-alpha.172.4 (Sprint 4 T1) — split lordo JCL vs Deliverable.
@@ -567,7 +579,7 @@ def _recalc_quote(quote: Quote) -> None:
         if l.is_optional:
             continue  # totale calcolato ma fuori dai subtotali
         subtotal_gross += gross
-        if unit_nature_for(l.unit) == "time_based":
+        if not _line_is_dlv(l):  # α.172.302 — lavorazione (a tempo o a corpo)
             subtotal_gross_jcl += gross
         else:
             subtotal_gross_deliverable += gross
@@ -1134,7 +1146,12 @@ async def get_quote(quote_id: int, db: Session = Depends(get_db)):
                 "referred_from_jcl_id": l.referred_from_jcl_id,
                 # v3.5.0-alpha.172.4 (Sprint 4 T1) — nature derivata dall'unit
                 # per filtro tab Lavorazioni (time_based) / Consegne (resto).
-                "unit_nature": _unit_nature(l.unit),
+                # α.172.302 — decide il flag deliverable: lavorazione (anche a
+                # corpo) = "time_based" ai fini di tab/badge/subtotali.
+                "unit_nature": (_unit_nature(l.unit) if _line_is_dlv(l) else "time_based"),
+                "is_deliverable": _line_is_dlv(l),
+                "is_lump_sum": (not _line_is_dlv(l)) and _is_lump_u(l.unit),
+                "unit_is_time": not _is_lump_u(l.unit),
             }
             for l in sorted(q.lines, key=lambda x: x.sort_order)
         ],
@@ -1865,6 +1882,8 @@ async def add_quote_line(
     # una voce dal picker del listino con prezzo già prefillato. Evita doppia
     # conversione valuta se unit_price è non-zero ma proviene già dalla base.
     from_listino: int = Form(0),
+    # α.172.302 — None = eredita dal listino (riga libera: lavorazione).
+    is_deliverable: Optional[bool] = Form(None),
     db: Session = Depends(get_db),
 ):
     q = db.query(Quote).options(
@@ -1872,6 +1891,9 @@ async def add_quote_line(
     ).filter(Quote.id == quote_id).first()
     if not q: raise HTTPException(404)
     _assert_quote_mutable(q, action="aggiunta voce")
+    from app.services.cost_line_sync import (
+        price_item_is_deliverable, is_time_based_unit, is_lump_sum_unit,
+    )
     # v3.5.0-alpha.172.146 — eredita dalla voce di listino sia il prezzo (se 0)
     # sia il DETTAGLIO (se vuoto): prima il campo detail restava sempre vuoto
     # aggiungendo una voce dal listino.
@@ -1880,6 +1902,7 @@ async def add_quote_line(
     # Segnale esplicito dal frontend (from_listino=1) OPPURE euristica legacy
     # (price_item_id presente + prezzo non digitato a mano, cioè unit_price==0).
     price_from_listino = bool(from_listino) or (price_item_id is not None and unit_price == 0)
+    item = None
     if price_item_id:
         item = db.query(PriceItem).filter(PriceItem.id == price_item_id).first()
         if item:
@@ -1892,6 +1915,10 @@ async def add_quote_line(
     sort_order = max((l.sort_order for l in q.lines), default=0) + 10
     cat_override_clean = (category_override or "").strip() or None
     section_label_clean = (section_label or "").strip() or None
+    if is_deliverable is None:
+        is_deliverable = price_item_is_deliverable(item)
+    if is_time_based_unit(unit):
+        is_deliverable = False
     line = QuoteLine(
         quote_id=quote_id, description=description, section=section,
         position=position, detail=detail, quantity=quantity, unit=unit,
@@ -1902,6 +1929,7 @@ async def add_quote_line(
         category_override=cat_override_clean,
         is_optional=bool(is_optional),
         section_label=section_label_clean,
+        is_deliverable=bool(is_deliverable),
     )
     db.add(line); db.flush()
     db.refresh(q)
@@ -1930,6 +1958,7 @@ async def add_quote_line(
                 total_expected=line.total or 0.0,
                 is_billable=True,
                 is_extra=False,
+                is_lump_sum=(not line.is_deliverable) and is_lump_sum_unit(line.unit),
             ))
             job_cost_line_created = True
 
@@ -2238,6 +2267,7 @@ async def update_quote_line(
     category_override: Optional[str] = Form(None),
     is_optional: Optional[bool] = Form(None),
     section_label: Optional[str] = Form(None),
+    is_deliverable: Optional[bool] = Form(None),
     db: Session = Depends(get_db),
 ):
     line = db.query(QuoteLine).filter(QuoteLine.id == line_id, QuoteLine.quote_id == quote_id).first()
@@ -2271,6 +2301,12 @@ async def update_quote_line(
             line.section_label = None
         else:
             line.section_label = cleaned or None
+    if is_deliverable is not None:
+        line.is_deliverable = bool(is_deliverable)
+    # α.172.302 — unità a tempo (hr/day/turno...) = sempre lavorazione.
+    from app.services.cost_line_sync import is_time_based_unit as _is_time_u
+    if line.is_deliverable and _is_time_u(line.unit):
+        line.is_deliverable = False
     q = db.query(Quote).options(
         joinedload(Quote.lines).joinedload(QuoteLine.price_item).joinedload(PriceItem.category)
     ).filter(Quote.id == quote_id).first()
@@ -2298,6 +2334,7 @@ async def update_quote_line(
         jcl.unit = line.unit
         jcl.unit_price = line.unit_price
         jcl.total_quoted = line.total or 0.0
+        jcl.is_lump_sum = not _is_time_u(line.unit)  # α.172.302
         # total_expected si aggiorna se non è ancora stato sovrascritto manualmente
         # (heuristica: se total_expected == previous total_quoted, segue).
         # Per sicurezza: lo lasciamo come riferimento iniziale (no sovrascrittura).
@@ -2441,6 +2478,7 @@ async def delete_quote_line(quote_id: int, line_id: int, db: Session = Depends(g
             total=0.0,
             hardcosts=line.hardcosts,
             sort_order=_next_sort_order(phantom),
+            is_deliverable=line.is_deliverable,  # α.172.302
         )
         db.add(cloned)
         db.flush()
@@ -2745,6 +2783,7 @@ async def batch_delete_quote_lines(
                 total=0.0,
                 hardcosts=line.hardcosts,
                 sort_order=_next_sort_order(phantom),
+                is_deliverable=line.is_deliverable,  # α.172.302
             )
             db.add(cloned)
             db.flush()
@@ -3391,6 +3430,7 @@ def _copy_quote_lines(src_lines: list, dest_quote_id: int, track_parent: bool) -
             section_label=sl.section_label,
             delivery_item_id=sl.delivery_item_id,
             is_optional=sl.is_optional,
+            is_deliverable=sl.is_deliverable,  # α.172.302
             parent_line_id=sl.id if track_parent else None,
         )
         new_lines.append(nl)
@@ -4024,7 +4064,6 @@ async def migrate_job(
             JobDeliverable as _JD, DeliverableUnitNature as _DUN,
             DeliverableBillingStatus as _DBS,
         )
-        TIME_UNITS = ("hr", "day")
         SPAWN_PER_UNIT_NATURES = ("deliverable_qty",)
 
         # Re-bind dei JobCostLine via parent_line_id (time-based)
@@ -4104,10 +4143,13 @@ async def migrate_job(
         # Crea JobCostLine + JobDeliverable per righe NUOVE (V_new ma non V_old).
         existing_new_line_ids_jcl = {jcl.quote_line_id for jcl in job.cost_lines if jcl.quote_line_id}
         existing_new_line_ids_dlv = {d.quote_line_id for d in existing_deliverables if d.quote_line_id}
+        # α.172.302 — lato JCL = riga NON deliverable (flag riga/listino/legacy).
+        # Una riga già ribindata sull'altro lato (flag cambiato tra versioni)
+        # non viene duplicata: il passaggio JCL↔deliverable resta manuale.
+        from app.services.cost_line_sync import line_is_deliverable, is_lump_sum_unit
         for nl in new_q.lines:
-            unit_l = (nl.unit or "").strip().lower()
-            if unit_l in TIME_UNITS:
-                if nl.id not in existing_new_line_ids_jcl:
+            if not line_is_deliverable(nl):
+                if nl.id not in existing_new_line_ids_jcl and nl.id not in existing_new_line_ids_dlv:
                     db.add(JobCostLine(
                         job_id=job.id,
                         quote_line_id=nl.id,
@@ -4118,10 +4160,11 @@ async def migrate_job(
                         unit_price=nl.unit_price,
                         total_quoted=nl.total,
                         total_expected=nl.total,
+                        is_lump_sum=is_lump_sum_unit(nl.unit),
                     ))
                     cost_lines_created += 1
             else:
-                if nl.id not in existing_new_line_ids_dlv:
+                if nl.id not in existing_new_line_ids_dlv and nl.id not in existing_new_line_ids_jcl:
                     nature_code = _unfor(nl.unit)
                     nature = _DUN(nature_code)
                     qty_total = float(nl.quantity or 0.0)

@@ -1,5 +1,20 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.302 — Deliverable solo se marcato; lavorazioni a corpo (27 ott 2026)
+
+Matteo: conversioni, proiezioni, VFX pulls non sono consegne. "Un deliverable va segnalato come tale nel listino. Se non è così si tratta di una lavorazione semplice. Se è a forfait, o una conversione, o una lavorazione per settimane di girato […] si dovrebbe compilare automaticamente con le ore prenotate/svolte e […] comparare i costi del lavoratore e del tempo/macchina […] con quanto quotato nel cost report." Decisioni: maturato per **avanzamento prenotazioni**; regola valida **solo per i nuovi** (job esistenti invariati).
+
+- **Flag "È una consegna"** su voce listino (`price_items.is_deliverable`) e riga quote (`quote_lines.is_deliverable`): la riga lo eredita dal listino; riga libera = lavorazione. Nel preventivo il badge **Lav/Cons** delle unità non temporali è cliccabile per cambiarlo. Unità a tempo (hr/day/turno…) sempre lavorazione.
+- **Quote → job**: righe non marcate con unità non temporale (forfait, week, pc…) diventano **voce di costo a corpo** (`job_cost_lines.is_lump_sum`), non più N deliverable. Stessa regola in migrate-job, respawn riga, reverse quote, nuove righe su quote con job.
+- **Maturato a corpo** = ore svolte / ore prenotate × quotato (max 100%), nessun monte ore; costo = ore reali × costo persona/sala/macchina (come le voci a tempo).
+- **Cost report**: badge "A corpo · ore svolte/prenotate" con costo persone+sale/macchine e quotato − costo.
+- **Compatibilità**: flag NULL (voci e righe esistenti) = regola storica (solo hr/day → voce di costo). JCL non temporali legacy restano azzerate; il migratore JCL→deliverable salta le voci a corpo.
+- Listino e preventivo: unità `week` e `forfait` nei menu; un'unità fuori elenco ora resta visibile invece di apparire come "day" (rischio di salvarla sbagliata).
+- AI (contesto quote, `read_quote_lines`): conteggio lavorazioni/consegne secondo il flag.
+- Auto-migrazione colonne all'avvio (nessuno script).
+
+**Verifica**: +17 test (`test_lump_sum_lavorazioni.py`). Chromium su copia del DB: quote con Conversioni (week), Master UHD (pc → Cons via badge), Color (hr) → job con 2 voci di costo (1 a corpo) + 2 deliverable; 2 booking 8h (1 svolto) → maturato 1000/2000 €, costo 360 €, badge "A corpo · 8.0/16.0 h"; modal listino con checkbox.
+
 ## v3.5.0-alpha.172.301 — Timeline canvas: contorno (fase 8) (27 ott 2026)
 
 - **Vai a** una data (campo + Invio o bottone), stesso zoom.

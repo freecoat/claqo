@@ -649,6 +649,11 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
     from app.services.billing_slice_guard import billed_locked_bulk, three_column_view
     line_ids = [l.id for l in job.cost_lines]
     billed_map = billed_locked_bulk(db, line_ids)
+    # v3.5.0-alpha.172.302 — ore svolte/prenotate delle lavorazioni a corpo
+    from app.services.cost_line_sync import lump_hours_by_jcl
+    lump_hours = lump_hours_by_jcl(
+        db, [l.id for l in job.cost_lines if getattr(l, "is_lump_sum", False)]
+    )
 
     # v3.5.0-alpha.64: pre-fetch quote-line referrals per badge "↪ Riferita".
     # Una sola query JOIN per tutte le cost-line del job.
@@ -887,6 +892,11 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
                 # time-based (day/hr) → mostra ore al cliente. non-time (pc/min/TB/...)
                 # → cliente vede solo qty + descrizione, no monte ore.
                 "unit_is_time_based": is_time_based_unit(l.unit),
+                # v3.5.0-alpha.172.302 — lavorazione a corpo: ore raccolte dai
+                # booking (nessun monte ore), confronto costi vs quotato.
+                "is_lump_sum": bool(getattr(l, "is_lump_sum", False)),
+                "lump_hours_done": lump_hours.get(l.id, {}).get("done", 0.0),
+                "lump_hours_planned": lump_hours.get(l.id, {}).get("planned", 0.0),
                 # Hardcost ore deliverable attribuiti a questa JCL (interno only)
                 "deliverable_hardcost_internal": round(deliverable_hardcost_by_jcl.get(l.id, 0.0), 2),
                 "deliverable_hours_internal": round(deliverable_hours_by_jcl.get(l.id, 0.0), 2),
@@ -925,7 +935,7 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
                 # v3.5.0-alpha.172.13 — Per filtro UI cost report
                 "department_id": (l.price_item.department_id if l.price_item else None),
                 "department_name": (l.price_item.department.name if l.price_item and l.price_item.department else None),
-                "unit_nature": (l.price_item.unit_nature.value if l.price_item and getattr(l.price_item.unit_nature, "value", None) else (l.price_item.unit_nature if l.price_item else None)) or ("time_based" if is_time_based_unit(l.unit) else "deliverable_qty"),
+                "unit_nature": "time_based" if getattr(l, "is_lump_sum", False) else (l.price_item.unit_nature.value if l.price_item and getattr(l.price_item.unit_nature, "value", None) else (l.price_item.unit_nature if l.price_item else None)) or ("time_based" if is_time_based_unit(l.unit) else "deliverable_qty"),
                 # v3.5.0-alpha.48 — Step 3 Cost Report → Billing flow:
                 # esponiamo lo stato fatturazione + l'importo realmente
                 # fatturato (può divergere da total_accrued se manager ha

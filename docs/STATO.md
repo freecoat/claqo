@@ -8,6 +8,16 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.302** — 27 ottobre 2026 — Deliverable solo se marcato; lavorazioni a corpo
+
+### α.172.302 ✅ (27 ott, main NON pushato — iterazione diretta con Matteo)
+
+Matteo: conversioni, proiezioni, VFX pulls non sono asset delivery. **Nuova regola** (sua): deliverable SOLO se marcato (flag su listino + riga quote, badge Lav/Cons cliccabile); il resto è lavorazione; con unità non temporale (forfait, week, pc…) = **voce di costo a corpo**: ore prenotate/svolte raccolte dai booking, maturato per avanzamento prenotazioni, costi reali vs quotato nel cost report. **Solo per i nuovi**: flag NULL = regola storica, i 2981 deliverable esistenti (tutti da righe libere, nessuno legato al listino) non toccati. Dettagli in CHANGELOG.
+
+**Prossimo step**: Matteo marca nel listino le voci che sono consegne (le voci esistenti non temporali risultano "consegna" finché non le cambia) e prova un preventivo nuovo con conversioni/proiezioni. Da valutare con lui: riclassificare i job esistenti (schermata di revisione per nome+unità — scartata per ora, "solo i nuovi"). Fase 9 canvas sempre in attesa di conferma.
+
+**Note aperte**: il NetworkError su `/planning/?view=deliverables` del 27 ott era il server 8000 spento (nessun processo), non un bug: endpoint verificato 200 su copia DB.
+
 **v3.5.0-alpha.172.301** — 27 ottobre 2026 — Timeline canvas: fase 8 (contorno)
 
 ### α.172.301 ✅ (27 ott, main NON pushato)

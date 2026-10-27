@@ -192,11 +192,11 @@ def build_context(db: Session,
                 # riepilogo, così l'AI distingue le CONSEGNE (deliverable) dalle
                 # lavorazioni. Per il dettaglio completo di un'ALTRA quote usa il
                 # tool read_quote_lines.
-                from app.services.cost_line_sync import unit_nature_for
+                from app.services.cost_line_sync import line_is_deliverable
                 n_lav = n_cons = 0
                 lines = []
                 for l in q.lines[:20]:
-                    is_time = (unit_nature_for(l.unit) == "time_based")
+                    is_time = not line_is_deliverable(l)  # α.172.302
                     if is_time:
                         n_lav += 1
                     else:
@@ -205,7 +205,7 @@ def build_context(db: Session,
                     lines.append(f"  [{l.position}] ({tag}) {l.description}: {l.quantity} {l.unit} x {_short_money(l.unit_price)} = {_short_money(l.total)}")
                 # conteggio sull'intero set (non solo le prime 20)
                 for l in q.lines[20:]:
-                    if unit_nature_for(l.unit) == "time_based":
+                    if not line_is_deliverable(l):
                         n_lav += 1
                     else:
                         n_cons += 1
@@ -367,11 +367,12 @@ def build_context(db: Session,
         # (DeepSeek/Ollama/Perplexity → path legacy, niente read_quote_lines).
         # Batch unico per evitare N+1.
         from app.models import QuoteLine as _QL
-        from app.services.cost_line_sync import unit_nature_for
+        from app.services.cost_line_sync import line_is_deliverable
         qids = [qr.id for qr in quote_rows]
         nat = {qid: [0, 0] for qid in qids}  # [lavorazioni, consegne]
-        for qid, unit in db.query(_QL.quote_id, _QL.unit).filter(_QL.quote_id.in_(qids)).all():
-            if unit_nature_for(unit) == "time_based":
+        for ql in db.query(_QL).filter(_QL.quote_id.in_(qids)).all():
+            qid = ql.quote_id
+            if not line_is_deliverable(ql):  # α.172.302 — flag riga/listino
                 nat[qid][0] += 1
             else:
                 nat[qid][1] += 1

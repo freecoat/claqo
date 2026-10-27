@@ -253,24 +253,32 @@
           <!-- v3.5.0-alpha.172.8 (Sprint 4 T5) — optgroup Lavorazione/Consegna,
                badge nature derivata da unit_nature_for(). -->
           <select class="form-select" id="it-unit" onchange="updateItemNatureBadge()">
-            <optgroup label="Lavorazione (a tempo)">
+            <optgroup label="A tempo" data-i18n="pricelist.unit_group_time" data-i18n-attr="label">
               <option value="day">day</option>
               <option value="trn">trn 3h</option>
               <option value="hr">hr</option>
             </optgroup>
-            <optgroup label="Consegna">
-              <option value="pc">pc</option>
-              <option value="lot">lot</option>
-              <option value="shot">shot</option>
-              <option value="version">version</option>
-              <option value="TB">TB</option>
-              <option value="GB">GB</option>
-              <option value="lump">lump</option>
+            <!-- v3.5.0-alpha.172.302 — unità non temporali: consegna SOLO se
+                 marcata (checkbox sotto), altrimenti lavorazione a corpo. -->
+            <optgroup label="A quantità / a corpo" data-i18n="pricelist.unit_group_qty" data-i18n-attr="label">
               <option value="allow">allowance</option>
               <option value="fix">fix</option>
+              <option value="forfait">forfait</option>
+              <option value="GB">GB</option>
+              <option value="lot">lot</option>
+              <option value="lump">lump</option>
               <option value="min">min</option>
+              <option value="pc">pc</option>
+              <option value="shot">shot</option>
+              <option value="TB">TB</option>
+              <option value="version">version</option>
+              <option value="week">week</option>
             </optgroup>
           </select>
+          <label id="it-deliverable-row" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;">
+            <input type="checkbox" id="it-deliverable" style="margin:0;" onchange="updateItemNatureBadge()">
+            <span data-i18n="pricelist.is_deliverable">È una consegna (deliverable)</span>
+          </label>
           <div class="text-xs" id="it-nature-hint" style="color:var(--text3);margin-top:3px;font-size:11px;"></div>
         </div>
       </div>
@@ -484,7 +492,7 @@ function renderItems() {
           ${i.keywords.length > 5 ? `<span class="text-xs text-muted">+${i.keywords.length - 5}</span>` : ''}
         </div>` : ''}
       </td>
-      <td class="text-sm text-muted">${dp.unitLabel}${_natureBadgeHtml(i.unit_nature)}</td>
+      <td class="text-sm text-muted">${dp.unitLabel}${_natureBadgeHtml(i)}</td>
       <td class="mono text-right">${dp.price != null ? fmtCurrency(dp.price) : '—'}</td>
       <td class="mono text-right text-muted">${i.hardcosts ? fmtCurrency(i.hardcosts) : '—'}</td>
       <td class="text-right" style="white-space:nowrap;" onclick="event.stopPropagation()">
@@ -554,16 +562,32 @@ const NATURE_LABELS = {
   deliverable_volume: { lbl: 'Consegna · Volume',           bg: 'rgba(168,85,247,0.15)', fg: '#c084fc', hint: 'Maturato = volume consegnato × prezzo unitario. Auto-fill MHL Yoyotta.' },
   manual_allow:       { lbl: 'Consegna · Forfait',          bg: 'rgba(98,114,245,0.15)', fg: '#a7b3f9', hint: 'Forfait — solo conferma manuale producer.' },
 };
-function _natureBadgeHtml(nature) {
+// v3.5.0-alpha.172.302 — unità non temporale NON marcata consegna = lavorazione
+// a corpo (forfait, conversioni, settimane di girato...).
+const LUMP_NATURE_INFO = {
+  bg: 'rgba(34,197,94,0.15)', fg: '#22c55e',
+  get lbl() { return mfT('pricelist.nature_lump'); },
+  get hint() { return mfT('pricelist.nature_lump_hint'); },
+};
+function _itemNatureInfo(nature, isDeliverable) {
+  if (nature !== 'time_based' && !isDeliverable) return LUMP_NATURE_INFO;
+  return NATURE_LABELS[nature] || NATURE_LABELS.deliverable_qty;
+}
+function _natureBadgeHtml(item) {
   // v3.5.0-alpha.172.8 (Sprint 4 T5) — Badge inline per riga listino.
-  if (!nature) nature = 'deliverable_qty';
-  const info = NATURE_LABELS[nature] || NATURE_LABELS.deliverable_qty;
-  return ` <span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 5px;border-radius:7px;margin-left:4px;background:${info.bg};color:${info.fg};">${nature === 'time_based' ? 'Lav' : 'Cons'}</span>`;
+  const nature = (item && item.unit_nature) || 'deliverable_qty';
+  const isDlv = nature !== 'time_based' && !!(item && item.is_deliverable);
+  const info = _itemNatureInfo(nature, isDlv);
+  return ` <span title="${escapeHtml(info.lbl)}" style="display:inline-block;font-size:9px;font-weight:700;padding:1px 5px;border-radius:7px;margin-left:4px;background:${info.bg};color:${info.fg};">${isDlv ? 'Cons' : 'Lav'}</span>`;
 }
 function updateItemNatureBadge() {
   const u = (document.getElementById('it-unit').value || '').toLowerCase();
   const nature = UNIT_NATURE_MAP[u] || 'deliverable_qty';
-  const info = NATURE_LABELS[nature] || NATURE_LABELS.deliverable_qty;
+  // α.172.302 — checkbox consegna solo per unità non temporali
+  const dlvBox = document.getElementById('it-deliverable');
+  const dlvRow = document.getElementById('it-deliverable-row');
+  if (dlvRow) dlvRow.hidden = nature === 'time_based';
+  const info = _itemNatureInfo(nature, !!(dlvBox && dlvBox.checked));
   const badge = document.getElementById('it-nature-badge');
   const hint = document.getElementById('it-nature-hint');
   if (badge) {
@@ -588,6 +612,7 @@ async function openNewItem() {
   document.getElementById('it-keywords').value = '';
   _populateDeptSelect(null);
   document.getElementById('it-cross-dept').checked = false;
+  document.getElementById('it-deliverable').checked = false;  // α.172.302
   updateItemNatureBadge();
   openModal('modal-item');
 }
@@ -607,6 +632,7 @@ async function editItem(id) {
     document.getElementById('it-keywords').value = (i.keywords || []).join(', ');
     _populateDeptSelect(i.department_id);
     document.getElementById('it-cross-dept').checked = !!i.cross_dept;
+    document.getElementById('it-deliverable').checked = !!i.is_deliverable;  // α.172.302
     updateItemNatureBadge();
     openModal('modal-item');
   } catch(e) { alert(e.message); }
@@ -636,6 +662,7 @@ async function saveItem() {
   // dept, semplicemente non aggiungere.
   else if (id) fd.append('department_id', '0');
   fd.append('cross_dept', document.getElementById('it-cross-dept').checked ? 'true' : 'false');
+  fd.append('is_deliverable', document.getElementById('it-deliverable').checked ? 'true' : 'false');
 
   try {
     const url = id ? `/pricelist/api/items/${id}` : '/pricelist/api/items';

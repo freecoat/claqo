@@ -1253,6 +1253,11 @@ class PriceItem(Base):
     # in CR (futuro α.164: ripartizione manuale).
     cross_dept: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     additional_department_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    # v3.5.0-alpha.172.302 — Deliverable SOLO se marcato (richiesta Matteo):
+    # True = consegna (JobDeliverable), False = lavorazione (JobCostLine, a
+    # corpo se l'unità non è temporale). NULL = voce pre-flag → regola legacy
+    # dall'unità (vedi cost_line_sync.price_item_is_deliverable).
+    is_deliverable: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
     category: Mapped["PriceCategory"] = relationship(back_populates="items")
@@ -2076,6 +2081,10 @@ class QuoteLine(Base):
     is_optional: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="0",
     )
+    # v3.5.0-alpha.172.302 — La riga è una consegna? Ereditato dal listino,
+    # modificabile (righe libere: default lavorazione). NULL = riga pre-flag →
+    # regola legacy (vedi cost_line_sync.line_is_deliverable).
+    is_deliverable: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     # v3.5.0-alpha.27 — Etichetta libera per raggruppamento intra-categoria
     # (es. "SKY Originals", "NBCU TechOps", "Beta Film"). Righe consecutive
     # con lo stesso label vengono raggruppate visivamente con header e
@@ -2271,6 +2280,11 @@ class JobCostLine(Base):
     # Una riga ereditata dalla quote può comunque generare extra senza is_extra=True
     # se quantity_actual > quantity_quoted (sforamento monte ore).
     is_extra: Mapped[bool] = mapped_column(Boolean, default=False)
+    # v3.5.0-alpha.172.302 — Lavorazione "a corpo" (forfait, conversioni,
+    # settimane di girato...): unità non temporale ma NON deliverable. Nessun
+    # monte ore: maturato = ore svolte / ore prenotate × quotato (max 100%),
+    # costo = ore reali × costo persona/sala/macchina (vedi cost_line_sync).
+    is_lump_sum: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     work_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # v3.5.0-alpha.46 — flow Cost Report ↔ Fatturazione.

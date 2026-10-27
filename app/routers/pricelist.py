@@ -3,6 +3,7 @@ Router listino prezzi — CRUD categorie e voci.
 Fase 1-bis: aggiunti department_id e keywords su PriceItem.
 """
 from app.services.clock import now_utc
+from app.services.cost_line_sync import price_item_is_deliverable, is_time_based_unit
 import json
 from datetime import datetime
 from pathlib import Path
@@ -177,6 +178,8 @@ async def list_items(
             "keywords": i.keywords or [],
             # v3.5.0-alpha.163 — Voce trasversale (cross_dept) per UI badge + filter
             "cross_dept": bool(getattr(i, "cross_dept", False)),
+            # v3.5.0-alpha.172.302 — consegna esplicita (o derivata se NULL)
+            "is_deliverable": price_item_is_deliverable(i),
         }
         for i in items
     ]
@@ -198,6 +201,7 @@ async def get_item(item_id: int, db: Session = Depends(get_db)):
         "price_low": i.price_low, "hardcosts": i.hardcosts,
         "keywords": i.keywords or [],
         "is_active": i.is_active,
+        "is_deliverable": price_item_is_deliverable(i),  # α.172.302
         # v3.5.0-alpha.164 — Voce trasversale + multi-dept allocation
         "cross_dept": bool(getattr(i, "cross_dept", False)),
         "additional_department_ids": getattr(i, "additional_department_ids", None) or [],
@@ -219,6 +223,8 @@ async def create_item(
     keywords: Optional[str] = Form(None),
     # v3.5.0-alpha.163 — Voce trasversale (Production Management, Overhead...)
     cross_dept: Optional[bool] = Form(False),
+    # v3.5.0-alpha.172.302 — consegna solo se marcata (None = regola legacy)
+    is_deliverable: Optional[bool] = Form(None),
     db: Session = Depends(get_db),
 ):
     # v3.5.0-alpha.172.8 (Sprint 4 T5) — Deriva unit_nature da unit via helper
@@ -240,6 +246,8 @@ async def create_item(
         hardcosts=hardcosts,
         keywords=_parse_keywords(keywords),
         cross_dept=bool(cross_dept),
+        is_deliverable=(None if is_deliverable is None
+                        else bool(is_deliverable) and not is_time_based_unit(unit)),
     )
     db.add(item); db.commit(); db.refresh(item)
     return {"id": item.id, "name": item.name}
@@ -261,6 +269,7 @@ async def update_item(
     keywords: Optional[str] = Form(None),
     is_active: Optional[bool] = Form(None),
     cross_dept: Optional[bool] = Form(None),
+    is_deliverable: Optional[bool] = Form(None),  # α.172.302
     db: Session = Depends(get_db),
 ):
     i = db.query(PriceItem).filter(
@@ -289,6 +298,10 @@ async def update_item(
     if keywords is not None: i.keywords = _parse_keywords(keywords)
     if is_active is not None: i.is_active = is_active
     if cross_dept is not None: i.cross_dept = bool(cross_dept)
+    if is_deliverable is not None: i.is_deliverable = bool(is_deliverable)
+    # α.172.302 — unità a tempo = sempre lavorazione
+    if i.is_deliverable and is_time_based_unit(i.unit):
+        i.is_deliverable = False
     db.commit()
     return {"id": i.id, "name": i.name}
 

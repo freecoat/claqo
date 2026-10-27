@@ -144,6 +144,44 @@ def unit_nature_for(unit: Optional[str]) -> str:
     return _UNIT_TO_NATURE.get(unit.strip().lower(), "deliverable_qty")
 
 
+# v3.5.0-alpha.172.302 — Regola legacy (pre-flag) dello spawn quote→job: solo
+# hr/day diventavano JobCostLine, tutto il resto JobDeliverable. Resta valida
+# per righe/voci con flag NULL, così job e quote esistenti non cambiano.
+LEGACY_JCL_UNITS = ("hr", "day")
+
+
+def price_item_is_deliverable(pi) -> bool:
+    """Voce listino = consegna? Flag esplicito, altrimenti deriva dall'unità
+    (non temporale = consegna, comportamento pre-α.172.302)."""
+    if pi is None:
+        return False
+    if getattr(pi, "is_deliverable", None) is not None:
+        return bool(pi.is_deliverable)
+    return not is_time_based_unit(pi.unit)
+
+
+def line_is_deliverable(line, pi=None) -> bool:
+    """Riga quote → JobDeliverable (True) o JobCostLine (False).
+
+    Ordine: flag della riga → flag della voce listino → regola legacy
+    dall'unità. Le righe con flag NULL (create prima dell'α.172.302 o da
+    percorsi che non lo impostano) mantengono il comportamento storico.
+    """
+    flag = getattr(line, "is_deliverable", None)
+    if flag is not None:
+        return bool(flag)
+    if pi is None:
+        pi = getattr(line, "price_item", None)
+    if pi is not None and getattr(pi, "is_deliverable", None) is not None:
+        return bool(pi.is_deliverable)
+    return (line.unit or "").strip().lower() not in LEGACY_JCL_UNITS
+
+
+def is_lump_sum_unit(unit: Optional[str]) -> bool:
+    """Lavorazione con unità non temporale (forfait, week, pc...) = a corpo."""
+    return not is_time_based_unit(unit)
+
+
 def _booking_hours_linear(b) -> float:
     """Ore-uomo lineari del booking = somma delle durate degli assignment.
     Path storico (pre-α.65), invariato per back-compat.
@@ -400,11 +438,13 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
 
     unit = (jcl.unit or "").strip().lower()
     is_time = is_time_based_unit(unit)
+    # v3.5.0-alpha.172.302 — eccezione: lavorazione a corpo (is_lump_sum).
+    lump = (not is_time) and bool(getattr(jcl, "is_lump_sum", False))
     # v3.5.0-alpha.172 Restructure — JCL DEVE essere time-based.
     # Voci non-time sono state migrate a JobDeliverable da migrate_restructure_phase1.
     # Se incontriamo una JCL non-time qui (legacy), azzeriamo maturato e usciamo
     # con warning per evitare il maturato fantasma del Bug 2 pre-restructure.
-    if not is_time:
+    if not is_time and not lump:
         import logging as _log
         _log.getLogger(__name__).warning(
             f"[cost_line_sync] JCL #{jcl.id} ha unit non-time '{unit}': "
@@ -440,6 +480,16 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
     planned_hours = sum(_booking_billable_hours(b) for b in all_bookings)
     new_qty_actual = _qty_from_hours(unit, done_hours, len(done_bookings))
     new_qty_planned = _qty_from_hours(unit, planned_hours, len(all_bookings))
+    if lump:
+        # v3.5.0-alpha.172.302 — A corpo: nessun monte ore. Avanzamento = ore
+        # svolte / ore prenotate (lineari, max 100%) applicato alla qty quotata.
+        # Prenotato tutto e svolto tutto → maturato = quotato. Il confronto
+        # costi (persone + sale/macchine) vs quotato lo fa il cost report.
+        qty_q = float(jcl.quantity_quoted or 0.0)
+        done_lin = sum(_booking_billable_hours(b) for b in done_bookings)
+        ratio = min(1.0, done_lin / planned_hours) if planned_hours > 0 else 0.0
+        new_qty_actual = round(qty_q * ratio, 4)
+        new_qty_planned = qty_q if all_bookings else 0.0
 
     # v3.5.0-alpha.66.21 — α.67 cost-side risorsa.
     # Per ogni assignment dei booking done, somma ore × Resource.internal_cost_hourly.
@@ -600,7 +650,31 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
         "total_cost_accrued": new_cost_accrued,
         "total_cost_external": new_cost_external,
         "weighted_revenue": weighted,
+        "lump_sum": lump,
     }
+
+
+def lump_hours_by_jcl(db: Session, jcl_ids) -> dict:
+    """v3.5.0-alpha.172.302 — Ore svolte/prenotate (billable, lineari) per le
+    JCL a corpo, per il confronto ore↔costi↔quotato nel cost report.
+    Ritorna {jcl_id: {"done": h, "planned": h}}; JCL senza booking assenti."""
+    from app.models import Booking, BookingExecutionStatus, BookingStatus
+    ids = [i for i in (jcl_ids or []) if i]
+    if not ids:
+        return {}
+    out: dict = {}
+    rows = db.query(Booking).filter(
+        Booking.job_cost_line_id.in_(ids),
+        Booking.status != BookingStatus.cancelled,
+    ).all()
+    for b in rows:
+        h = _booking_billable_hours(b)
+        slot = out.setdefault(b.job_cost_line_id, {"done": 0.0, "planned": 0.0})
+        slot["planned"] += h
+        if b.execution_status == BookingExecutionStatus.done:
+            slot["done"] += h
+    return {k: {"done": round(v["done"], 2), "planned": round(v["planned"], 2)}
+            for k, v in out.items()}
 
 
 # v3.5.0-alpha.115 — Dirty flag pattern: hook leggero da chiamare su tutti
