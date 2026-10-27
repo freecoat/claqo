@@ -12,7 +12,7 @@
 
 ### α.172.301 ✅ (27 ott, main NON pushato)
 
-Fase 8 fatta: vai a data, ⛶ finestra canvas, ? scorciatoie, click sul nome = dettaglio risorsa/job, contatore risorse filtrate. **Porting fasi 0-8 completo.** Resta la fase 9 (rimozione vis) SOLO su conferma di Matteo dopo l'uso reale. Da fare: rieseguire la suite completa (ultima correzione verificata solo coi test canvas). Nota: la suite completa occupa ~4,2 GB di RAM (già stata fermata una volta dal sistema).
+Fase 8 fatta: vai a data, ⛶ finestra canvas, ? scorciatoie, click sul nome = dettaglio risorsa/job, contatore risorse filtrate. **Porting fasi 0-8 completo.** Resta la fase 9 (rimozione vis) SOLO su conferma di Matteo dopo l'uso reale. Suite completa su `e10d3a2`: 1637 passed. Nota: la suite completa occupa ~4,2 GB di RAM (già stata fermata una volta dal sistema).
 
 **v3.5.0-alpha.172.300** — 27 ottobre 2026 — Viste risorse salvate
 
