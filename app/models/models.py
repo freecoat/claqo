@@ -17,6 +17,26 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from app.database import Base
+import uuid as _uuid_mod
+
+
+# ── Sync identity (integrazione PAWS, fase B — docs/INTEGRAZIONE_PAWS.md) ──
+# ID globale stabile tra sistemi + timestamp di ultima modifica per le entità
+# del perimetro di sincronizzazione. Nullable: le righe inserite via SQL grezzo
+# vengono riempite dal backfill idempotente al boot (sync_identity_migration).
+
+def _new_uuid() -> str:
+    return str(_uuid_mod.uuid4())
+
+
+class SyncIdentityMixin:
+    uuid: Mapped[Optional[str]] = mapped_column(
+        String(36), unique=True, index=True, nullable=True, default=_new_uuid)
+
+
+class UpdatedAtMixin:
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, nullable=True, default=now_utc, onupdate=now_utc)
 
 
 # ── ENUMS ────────────────────────────────────────────────────
@@ -746,7 +766,7 @@ class Tenant(Base):
 # e ogni Voce listino appartiene a un reparto.
 # Il reparto è l'unità di responsabilità finanziaria.
 
-class Department(Base):
+class Department(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "departments"
     __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_dept_tenant_code"),)
 
@@ -1202,7 +1222,7 @@ class AudioConfigPreset(Base):
 
 # ── LISTINO ──────────────────────────────────────────────────
 
-class PriceCategory(Base):
+class PriceCategory(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "price_categories"
     __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_pricecat_tenant_name"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1217,7 +1237,7 @@ class PriceCategory(Base):
     items: Mapped[List["PriceItem"]] = relationship(back_populates="category", cascade="all, delete-orphan")
 
 
-class PriceItem(Base):
+class PriceItem(SyncIdentityMixin, Base):
     __tablename__ = "price_items"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
@@ -1301,7 +1321,7 @@ class PricelistSnapshot(Base):
 
 # ── CLIENTE (con arricchimento AI) ───────────────────────────
 
-class Client(Base):
+class Client(SyncIdentityMixin, Base):
     __tablename__ = "clients"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
@@ -1411,7 +1431,7 @@ class ClientWork(Base):
 # ── PROGETTO (NUOVA ENTITÀ) ──────────────────────────────────
 
 # Project con TPN compliance fields (v3.5.0-alpha.70.3)
-class Project(Base):
+class Project(SyncIdentityMixin, Base):
     """
     Un progetto è un'opera audiovisiva (film, serie, spot, doc) del cliente.
     Un cliente ha N progetti. Un progetto ha N quotazioni e N job.
@@ -1563,7 +1583,7 @@ class ProjectMilestone(Base):
 
 # ── RISORSE ──────────────────────────────────────────────────
 
-class Resource(Base):
+class Resource(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "resources"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
@@ -1880,7 +1900,7 @@ class WorkingHoursPolicy(Base):
 
 # ── QUOTAZIONE (collegata a Progetto, non più direttamente a Cliente) ──
 
-class Quote(Base):
+class Quote(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "quotes"
     # v3.5.0-alpha.172.142 — UNIQUE su `number` ora scoped al tenant (era
     # globale). DB esistenti: scripts/migrate_tenant_unique.py prima della beta.
@@ -2027,7 +2047,7 @@ class Quote(Base):
         foreign_keys=[merged_into_quote_id], remote_side=[id], post_update=True)
 
 
-class QuoteLine(Base):
+class QuoteLine(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "quote_lines"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     quote_id: Mapped[int] = mapped_column(ForeignKey("quotes.id"), index=True)  # Sprint 5.D
@@ -2169,7 +2189,7 @@ class QuoteAdvanceAllocation(Base):
 
 # ── JOB (collegato a Progetto) ───────────────────────────────
 
-class Job(Base):
+class Job(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "jobs"
     # v3.5.0-alpha.172.142 — UNIQUE su `code` ora scoped al tenant (era
     # globale). DB esistenti: scripts/migrate_tenant_unique.py prima della beta.
@@ -2230,7 +2250,7 @@ class JobResourceAssignment(Base):
     resource: Mapped["Resource"] = relationship(back_populates="job_assignments")
 
 
-class JobCostLine(Base):
+class JobCostLine(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "job_cost_lines"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # v3.5.0-alpha.66.15.0 — tenant_id aggiunto in sprint R1 (audit HIGH #1).
@@ -2310,7 +2330,7 @@ class JobCostLine(Base):
 
 # ── PLANNING ─────────────────────────────────────────────────
 
-class Booking(Base):
+class Booking(SyncIdentityMixin, UpdatedAtMixin, Base):
     """Booking = contenitore di N risorse impegnate sullo stesso job/lavorazione,
     ognuna con il suo intervallo. Le assegnazioni vivono in BookingAssignment.
     `start_datetime`/`end_datetime` sono l'envelope (min/max degli assignments)."""
@@ -2379,7 +2399,7 @@ class Booking(Base):
     )
 
 
-class BookingAssignment(Base):
+class BookingAssignment(SyncIdentityMixin, UpdatedAtMixin, Base):
     """N risorse per booking, ognuna con il suo intervallo (può differire dal padre)."""
     __tablename__ = "booking_assignments"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -2446,7 +2466,7 @@ class TimePunch(Base):
 
 # ── TIMESHEET & SPESE ────────────────────────────────────────
 
-class Timesheet(Base):
+class Timesheet(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "timesheets"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -2490,7 +2510,7 @@ class SupplierInvoiceStatus(str, enum.Enum):
     cancelled = "cancelled" # annullata (storno o errore)
 
 
-class Supplier(Base):
+class Supplier(SyncIdentityMixin, UpdatedAtMixin, Base):
     """Anagrafica fornitore/commessa esterna. Soft-delete via deleted_at."""
     __tablename__ = "suppliers"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2512,7 +2532,7 @@ class Supplier(Base):
     )
 
 
-class SupplierInvoice(Base):
+class SupplierInvoice(SyncIdentityMixin, UpdatedAtMixin, Base):
     """Fattura passiva ricevuta da un fornitore. Può essere associata a
     project (più granulare) o direttamente a job o job_cost_line.
 
@@ -2589,7 +2609,7 @@ class SupplierInvoicePayment(Base):
 
 # ── FATTURE ──────────────────────────────────────────────────
 
-class Invoice(Base):
+class Invoice(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "invoices"
     # v3.5.0-alpha.172.37 (Sprint 3.E BLOCCO 4) — multi-tenant: UNIQUE su
     # (tenant_id, number) invece di solo number. Pre-α.172.37 due tenant
@@ -2683,7 +2703,7 @@ class Invoice(Base):
     payments: Mapped[List["InvoicePayment"]] = relationship(back_populates="invoice", cascade="all, delete-orphan")
 
 
-class InvoiceLine(Base):
+class InvoiceLine(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "invoice_lines"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"), index=True)  # Sprint 5.D
@@ -3696,7 +3716,7 @@ class AgentJob(Base):
 #   per calcolare l'hardcost interno (ore × Resource.internal_cost_hourly).
 # - Asset.job_deliverable_id (digital) o PhysicalAsset.job_deliverable_id
 #   (fisico) — mutually exclusive a livello di "file consegnato".
-class JobDeliverable(Base):
+class JobDeliverable(SyncIdentityMixin, Base):
     __tablename__ = "job_deliverables"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
@@ -5081,3 +5101,71 @@ class ExtraBillingProposal(Base):
     reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
     reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+# ── Integrazione sistemi esterni (PAWS) — fasi A+B ───────────
+# Vedi docs/INTEGRAZIONE_PAWS.md.
+
+class ApiKey(Base):
+    """Chiave API per sistemi esterni (fase A). Il plain è mostrato UNA volta
+    alla creazione/rotazione; su DB solo sha256. La chiave agisce come
+    l'utente `user_id`: permessi = ruolo di quell'utente (RBAC esistente).
+    Consigliato un utente dedicato (es. "PAWS integrazione") con ruolo ad hoc."""
+    __tablename__ = "api_keys"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    key_prefix: Mapped[str] = mapped_column(String(16))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    # Lista IP/CIDR ammessi (es. ["192.168.1.0/24"]). NULL/vuota = qualsiasi.
+    allowed_ips: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_used_ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    user = relationship("User", foreign_keys=[user_id])
+
+
+class ApiRequestLog(Base):
+    """Log append-only delle chiamate autenticate con ApiKey (fase A)."""
+    __tablename__ = "api_request_logs"
+    __table_args__ = (Index("ix_api_request_logs_key_created", "api_key_id", "created_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    api_key_id: Mapped[int] = mapped_column(ForeignKey("api_keys.id"))
+    method: Mapped[str] = mapped_column(String(10))
+    path: Mapped[str] = mapped_column(String(500))
+    status_code: Mapped[int] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
+
+
+class ExternalLink(Base):
+    """Mappa record locale ↔ record nel sistema esterno (fase B).
+    `entity_type` = nome tabella Claqo (es. "projects"). `master` dice chi
+    comanda sul record: "external" (decisione CIO 21/11/2026: PAWS) o "local"."""
+    __tablename__ = "external_links"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "system", "entity_type", "local_id",
+                         name="uq_extlink_local"),
+        UniqueConstraint("tenant_id", "system", "entity_type", "external_id",
+                         name="uq_extlink_external"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    system: Mapped[str] = mapped_column(String(40))
+    entity_type: Mapped[str] = mapped_column(String(60))
+    local_id: Mapped[int] = mapped_column(Integer)
+    uuid: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    external_id: Mapped[str] = mapped_column(String(100))
+    external_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    master: Mapped[str] = mapped_column(String(20), default="external")
+    last_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)

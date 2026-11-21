@@ -48,7 +48,16 @@ from app.models.models import Base  # noqa: E402
 
 @pytest.fixture(scope="session", autouse=True)
 def _cleanup_test_database():
-    """Alla fine della sessione chiude l'engine e rimuove la copia temporanea."""
+    """Alla fine della sessione chiude l'engine e rimuove la copia temporanea.
+
+    All'inizio avvia una volta l'app sulla copia: il lifespan esegue tutte le
+    auto-migrazioni. Alcuni test usano SessionLocal senza avviare l'app; se il
+    DB reale non è stato riaperto dal server dopo un cambio di schema, la copia
+    ne resterebbe priva (es. colonne α.172.302/303)."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app):
+        pass
     yield
     try:
         from app.database import engine

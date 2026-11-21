@@ -1,5 +1,16 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.303 — Integrazione PAWS: chiavi API e identità di sync (21 nov 2026)
+
+Il CIO vuole integrare Claqo con PAWS (gestionale analogo, stessa azienda, API PAWS ancora da sviluppare). Decisioni (21 nov): comanda PAWS su tutto il perimetro per ora; fatture incluse (emesse solo in PAWS); caricamento iniziale con riconciliazione; PAWS implementa lo stesso contratto `/v1`. Specifica: `docs/INTEGRAZIONE_PAWS.md`. Questa versione = **fasi A e B**.
+
+- **Fase A — chiavi API** (`/admin/api-keys`, permesso nuovo `manage_api_keys`): header `Authorization: Bearer clq_…`. La chiave agisce come l'utente collegato (permessi = suo ruolo, RBAC esistente). Valore in chiaro mostrato una sola volta (crea/rigenera), su DB solo sha256. Allowlist IP/CIDR opzionale (peer diretto, non X-Forwarded-For), scadenza opzionale, revoca, log di ogni chiamata (`api_request_logs`) e ultimo uso.
+- Chiave valida solo sugli endpoint JSON (`/api/`, `/v1/`); pagine HTML → 403. Chiave non valida → 401 JSON, mai fallback al cookie. Una chiave non può gestire chiavi (`/admin/api/api-keys` bloccato anche se l'utente è admin). Niente escalation: si crea/rigenera una chiave solo per utenti con permessi ⊆ ai propri (admin solo da admin).
+- **Fase B — identità di sync**: colonna `uuid` (UNIQUE) sulle 18 tabelle del perimetro (anagrafiche, progetti, quote, job, deliverable, booking, ore, fatture) e `updated_at` dove mancava (14 tabelle, backfill da `created_at`). Tabella `external_links` (record Claqo ↔ ID PAWS, chi comanda).
+- Migrazione automatica all'avvio (prima di ogni altro step) + `scripts/migrate_sync_identity.py`. Idempotente; a ogni avvio riempie gli uuid di righe inserite via SQL grezzo.
+
+**Verifica**: +22 test (`test_api_keys.py`, `test_sync_identity.py`). Migrazione su copia del DB reale: 7.124 uuid assegnati, 0 duplicati, secondo giro nullo (0,03 s), query ORM ok.
+
 ## v3.5.0-alpha.172.302 — Deliverable solo se marcato; lavorazioni a corpo (27 ott 2026)
 
 Matteo: conversioni, proiezioni, VFX pulls non sono consegne. "Un deliverable va segnalato come tale nel listino. Se non è così si tratta di una lavorazione semplice. Se è a forfait, o una conversione, o una lavorazione per settimane di girato […] si dovrebbe compilare automaticamente con le ore prenotate/svolte e […] comparare i costi del lavoratore e del tempo/macchina […] con quanto quotato nel cost report." Decisioni: maturato per **avanzamento prenotazioni**; regola valida **solo per i nuovi** (job esistenti invariati).

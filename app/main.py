@@ -1838,6 +1838,15 @@ def _auto_migrate_extra_billing():
         create_tables()
 
 
+def _auto_migrate_sync_identity():
+    """Integrazione PAWS fase B: uuid + updated_at sul perimetro di sync.
+    Idempotente; logica in app/services/sync_identity_migration.py."""
+    from app.database import engine
+    from app.services.sync_identity_migration import migrate_sync_identity
+    for table, info in migrate_sync_identity(engine).items():
+        print(f"[auto-migrate] {table}: colonne {info['added'] or '-'}, uuid assegnati {info['uuid_filled']}")
+
+
 def _auto_backfill_qc_events_stack2():
     """v3.5.0-alpha.172.98 (Bundle L Stack 2) — Backfill synthetic QCEvent
     stream per JobDeliverable legacy con qc_substatus != NULL (Bundle I).
@@ -2023,6 +2032,13 @@ async def lifespan(app: FastAPI):
     from app.config import assert_production_security
     assert_production_security()
     create_tables()
+    # Integrazione PAWS fase B — uuid/updated_at sulle entità del perimetro di
+    # sync. PRIMA di ogni altro step: i backfill successivi usano l'ORM, che
+    # seleziona già le nuove colonne.
+    try:
+        _auto_migrate_sync_identity()
+    except Exception as e:
+        print(f"[lifespan] _auto_migrate_sync_identity failed: {e}")
     # Auto-fix colonne aggiunte di recente (v3.4.27.1) — evita crash se
     # l'utente ha pull-ato senza lanciare la migrazione [K]
     try:
@@ -2469,7 +2485,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.302", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.303", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -2694,6 +2710,68 @@ def _resolve_user_from_token(token: str):
         db.close()
 
 
+def _api_key_tenant(plain: str):
+    """Tenant della chiave API (attiva), None se sconosciuta."""
+    from app.database import SessionLocal
+    from app.models import ApiKey
+    from app.services.api_keys import hash_api_key
+    db = SessionLocal()
+    try:
+        key = db.query(ApiKey).filter(ApiKey.key_hash == hash_api_key(plain)).first()
+        return key.tenant_id if key and key.is_active else None
+    finally:
+        db.close()
+
+
+def _resolve_user_from_api_key(plain: str, ip):
+    """Integrazione PAWS fase A. Ritorna (user, api_key_id, motivo_rifiuto).
+    user è l'utente collegato alla chiave, con permessi pre-caricati come in
+    _resolve_user_from_token. IP = peer diretto (request.client), NON
+    X-Forwarded-For: header falsificabile, annullerebbe l'allowlist."""
+    from app.database import SessionLocal
+    from app.models import ApiKey, User
+    from app.services.api_keys import hash_api_key, key_rejection_reason
+    from sqlalchemy.orm import joinedload
+    db = SessionLocal()
+    try:
+        key = db.query(ApiKey).filter(ApiKey.key_hash == hash_api_key(plain)).first()
+        user = None
+        if key is not None:
+            user = db.query(User).options(joinedload(User.role_obj)).filter(
+                User.id == key.user_id).first()
+        reason = key_rejection_reason(key, user, ip)
+        if reason:
+            return None, (key.id if key else None), reason
+        _ = user.role_obj.permissions if user.role_obj else None
+        return user, key.id, None
+    finally:
+        db.close()
+
+
+def _log_api_key_request(api_key_id: int, tenant_id, method: str, path: str,
+                         status_code: int, duration_ms: int, ip):
+    """Log chiamata + last_used sulla chiave. Mai bloccante per la risposta."""
+    from app.database import SessionLocal
+    from app.models import ApiKey, ApiRequestLog
+    from app.services.clock import now_utc
+    db = SessionLocal()
+    try:
+        db.add(ApiRequestLog(
+            tenant_id=tenant_id or 1, api_key_id=api_key_id, method=method,
+            path=path[:500], status_code=status_code, duration_ms=duration_ms, ip=ip,
+        ))
+        key = db.get(ApiKey, api_key_id)
+        if key is not None:
+            key.last_used_at = now_utc()
+            key.last_used_ip = ip
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[api-key] log chiamata fallito: {e}")
+    finally:
+        db.close()
+
+
 def _resolve_tenant_from_request(request: Request) -> int:
     """v3.5.0-alpha.101 R-MT1 — Resolution chain tenant_id per request.
     Ordine: subdomain → header X-Tenant-Slug → query ?tenant=X → JWT.tid →
@@ -2735,7 +2813,14 @@ def _resolve_tenant_from_request(request: Request) -> int:
                 return t.id
         finally:
             db.close()
-    # 4. JWT tenant (decodifica veloce, no DB)
+    # 4a. Chiave API (integrazione PAWS fase A): il tenant è quello della chiave.
+    from app.services.api_keys import bearer_api_key
+    plain_key = bearer_api_key(request.headers.get("authorization"))
+    if plain_key:
+        key_tid = _api_key_tenant(plain_key)
+        if key_tid is not None:
+            return key_tid
+    # 4b. JWT tenant (decodifica veloce, no DB)
     try:
         from app.services.auth import decode_token
         token = request.cookies.get("access_token")
@@ -2754,6 +2839,15 @@ def _resolve_tenant_from_request(request: Request) -> int:
 async def auth_guard(request: Request, call_next):
     path = request.url.path
     request.state.current_user = None
+    request.state.api_key_id = None
+
+    # Integrazione PAWS fase A: `Authorization: Bearer clq_...` ha precedenza
+    # sul cookie. Chiave presente ma non valida → 401 JSON, mai fallback al
+    # cookie (un client esterno deve sapere che la sua chiave non funziona).
+    from app.services.api_keys import bearer_api_key
+    plain_key = bearer_api_key(request.headers.get("authorization"))
+    if plain_key:
+        return await _api_key_guard(request, call_next, path, plain_key)
 
     user = _resolve_user_from_token(request.cookies.get("access_token"))
     # v3.5.0-alpha.101 R-MT1 — Cross-tenant gate: se l'utente JWT.tid ≠
@@ -2785,6 +2879,41 @@ async def auth_guard(request: Request, call_next):
         return _forbidden(request, path)
 
     return await call_next(request)
+
+
+# Path mai raggiungibili con chiave API: una chiave non può creare/ruotare
+# altre chiavi (niente escalation né persistenza se viene compromessa).
+_API_KEY_BLOCKED_PREFIXES = ("/admin/api/api-keys",)
+
+
+async def _api_key_guard(request: Request, call_next, path: str, plain_key: str):
+    import time
+    from fastapi.responses import JSONResponse
+    from app.services.api_keys import is_api_path
+    ip = request.client.host if request.client else None
+    user, key_id, reason = _resolve_user_from_api_key(plain_key, ip)
+    if user is None:
+        if key_id is not None:
+            _log_api_key_request(key_id, getattr(request.state, "tenant_id", None),
+                                 request.method, path, 401, 0, ip)
+        print(f"[api-key] rifiutata ({reason}) da {ip} su {path}")
+        return JSONResponse({"detail": "Chiave API non valida"}, status_code=401)
+    request_tid = getattr(request.state, "tenant_id", None)
+    if request_tid is not None and getattr(user, "tenant_id", None) not in (None, request_tid):
+        return JSONResponse({"detail": "Chiave API non valida per questo tenant"}, status_code=401)
+    request.state.current_user = user
+    request.state.api_key_id = key_id
+
+    started = time.monotonic()
+    if (not is_api_path(path)
+            or any(path == p or path.startswith(p + "/") for p in _API_KEY_BLOCKED_PREFIXES)
+            or _is_forbidden_for_role(path, user)):
+        response = JSONResponse({"detail": "Accesso non autorizzato con chiave API"}, status_code=403)
+    else:
+        response = await call_next(request)
+    _log_api_key_request(key_id, request_tid, request.method, path, response.status_code,
+                         int((time.monotonic() - started) * 1000), ip)
+    return response
 
 
 # v3.5.0-alpha.101 R-MT1 — tenant_resolver dichiarato DOPO auth_guard.

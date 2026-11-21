@@ -1,0 +1,201 @@
+# Integrazione Claqo ↔ PAWS — Specifica (bozza)
+
+> Stato: bozza per revisione CIO — 21 novembre 2026
+> Contesto: PAWS è un gestionale analogo a Claqo, usato nella stessa azienda.
+> PAWS oggi non ha API: verranno sviluppate. Obiettivo: sincronizzazione
+> bidirezionale, il più ampia possibile, in tempo reale dove possibile.
+
+---
+
+## 1. Principio: un contratto unico, implementato da entrambi
+
+Visto che le API di PAWS non esistono ancora, conviene **non** progettare due
+API diverse e poi un traduttore, ma definire **un solo contratto** (OpenAPI +
+formato eventi) che Claqo e PAWS implementano entrambi:
+
+- stessi endpoint `/v1/...`, stessi schemi JSON, stessa autenticazione;
+- stesso formato evento e stesso feed `/v1/events`;
+- il connettore che "legge l'altro" è identico nei due sensi.
+
+Claqo pubblica il contratto per primo (base: i modelli già esistenti),
+il team PAWS lo implementa lato suo.
+
+## 2. Perimetro dati
+
+Richiesto: progetti, quotazioni, prenotazioni, cost report — "più si
+sincronizza meglio è". Queste entità però dipendono da anagrafiche che vanno
+sincronizzate per prime, altrimenti i riferimenti non si risolvono.
+
+| Livello | Entità Claqo | Note |
+|---|---|---|
+| 0 — anagrafiche | `Department`, `Resource`, `Client`, `Supplier`, `PriceCategory`, `PriceItem` | prerequisito per tutto il resto |
+| 1 — progetti | `Project` | |
+| 2 — quotazioni | `Quote`, `QuoteLine` | |
+| 3 — lavorazioni | `Job`, `JobCostLine`, `JobDeliverable` | creati dalla conversione quote → job |
+| 4 — prenotazioni | `Booking`, `BookingAssignment`, `Timesheet` | fonte canonica delle ore |
+| 5 — costi e fatture | `SupplierInvoice`, `Invoice`, costi reali | input del cost report; fatture emesse solo in PAWS |
+
+**Cost report: si sincronizzano gli input, non il report.** In Claqo il cost
+report è calcolato (es. `JobCostLine.quantity_actual` / `total_accrued` derivano
+dai `Booking`, vedi `app/services/cost_line_sync.py`). Sincronizzare i valori
+calcolati in entrambi i sensi creerebbe sovrascritture incrociate. Ogni
+sistema riceve gli input (booking, ore, fatture fornitori) e ricalcola.
+Se PAWS calcola diversamente, si espone il report di Claqo in sola lettura
+(`GET /v1/cost-reports/{job_id}`).
+
+## 3. Chi comanda su cosa
+
+**Decisione CIO (21 nov 2026): comanda PAWS su tutto il perimetro, per ora.**
+
+Conseguenze:
+- Flusso principale **PAWS → Claqo**: PAWS chiama le API `/v1/` di Claqo in
+  scrittura. Per questo senso **non servono le API di PAWS**: basta che PAWS
+  invii.
+- In Claqo i record sincronizzati sono **in sola lettura** (badge "gestito da
+  PAWS", campi bloccati in UI e nelle API interne). Restano modificabili i dati
+  che esistono solo in Claqo (DAM, KDM, QC, asset, note interne).
+- Niente conflitti in questa fase: vince sempre PAWS.
+- L'architettura resta predisposta al bidirezionale (eventi, versioni,
+  `origin`), così il passaggio successivo non richiede di rifare nulla.
+
+**Fatture (incluse nel perimetro).** Con PAWS master, la fattura si emette
+**solo in PAWS**: Claqo non deve generare né inviare a SDI le fatture arrivate
+da PAWS (rischio di doppia emissione fiscale). Blocco esplicito su emissione
+SDI e numerazione per i record con origine PAWS.
+
+### Riferimento: modalità possibili per il futuro bidirezionale
+
+Per ogni entità si sceglie una modalità:
+
+- **Master Claqo** — si modifica solo in Claqo; PAWS riceve in sola lettura.
+- **Master PAWS** — viceversa.
+- **Bidirezionale** — si modifica ovunque; in caso di conflitto (stesso record
+  modificato da entrambe le parti prima della sincronizzazione) **nessuna
+  sovrascrittura automatica**: il conflitto va in una coda di revisione e
+  l'utente sceglie quale versione tenere (stesso principio "AI propone,
+  utente dispone").
+
+Proposta (superata dalla decisione "comanda PAWS", tenuta per il futuro):
+
+| Entità | Modalità proposta | Motivo |
+|---|---|---|
+| Reparti, risorse, listino | Master Claqo | struttura del listino e reparti già modellata in Claqo |
+| Clienti, fornitori | Bidirezionale | inseriti spesso da più persone |
+| Progetti | Bidirezionale | |
+| Quotazioni | Bidirezionale, bloccate dopo l'accettazione | una quote accettata non deve cambiare da un lato solo |
+| Job e righe di costo | Master del sistema che ha convertito la quote | |
+| Prenotazioni, ore | Bidirezionale | |
+| Fatture fornitori | Da decidere con amministrazione | impatto fiscale |
+
+## 4. Architettura
+
+### 4.1 Identità dei record
+- Ogni record sincronizzato riceve un **ID globale (UUID)**, uguale nei due sistemi.
+- Tabella `external_links` (entità, id locale, uuid, sistema di origine,
+  versione) per riconciliare record creati prima dell'integrazione.
+
+### 4.2 Registro eventi (outbox)
+- Ogni modifica a un'entità sincronizzata scrive una riga in
+  `integration_events` **nella stessa transazione** (listener SQLAlchemy,
+  stesso pattern di `app/services/qc_event_listener.py`). Nessun evento perso.
+- Evento: `{id, cursor, entity, uuid, op: create|update|delete, version,
+  origin, occurred_at, data}`.
+- `origin` evita l'effetto eco: una modifica arrivata da PAWS non viene
+  rimandata a PAWS.
+
+### 4.3 Trasporto — periodico + tempo reale sullo stesso registro
+1. **Polling** (prima fase): l'altro sistema legge
+   `GET /v1/events?after=<cursor>&limit=500` ogni N secondi. Funziona in LAN
+   e via internet, robusto, semplice.
+2. **Webhook** (seconda fase): ogni evento viene anche spedito subito via
+   `POST` firmato HMAC, con retry e backoff. Se un push fallisce, il polling
+   recupera comunque: nessuna perdita di dati.
+
+### 4.4 Scrittura
+- `POST/PUT/PATCH/DELETE /v1/<entità>` in JSON (le API interne `/api/...`
+  di Claqo restano invariate per l'interfaccia web).
+- Ogni scrittura porta `version` attesa: se non coincide → `409 Conflict`
+  → coda conflitti.
+- Header `Idempotency-Key` per rendere sicuri i retry.
+- Riusa la logica di business esistente (permessi, tenant, calcoli totali),
+  non scrive direttamente su DB.
+
+### 4.5 Sicurezza
+- Chiavi API per sistema (`Authorization: Bearer`), salvate in hash, con
+  scope per entità (es. `projects:read`, `quotes:write`), revocabili e
+  ruotabili, gestite da Impostazioni.
+- Log di ogni chiamata (chiave, endpoint, esito).
+- LAN: sufficiente. Internet: in più HTTPS obbligatorio, allowlist IP,
+  rate limit per chiave, firma HMAC sui webhook.
+
+**Implementato (fase A):**
+- Amministrazione → Chiavi API (`/admin/api-keys`, permesso `manage_api_keys`).
+- Uso: `Authorization: Bearer clq_…` su qualunque endpoint JSON (`/api/`, `/v1/`).
+  Esempio: `curl -H "Authorization: Bearer clq_…" http://<host>:8000/projects/api/...`
+- La chiave agisce come l'utente collegato: creare un utente dedicato
+  ("PAWS integrazione") con un ruolo che abbia solo i permessi necessari.
+- Allowlist IP/CIDR e scadenza opzionali; revoca e rigenerazione immediate;
+  log di ogni chiamata consultabile dalla pagina.
+- Una chiave non può creare o modificare altre chiavi. Pagine HTML non accessibili.
+- Allowlist sull'IP del peer diretto: se in futuro Claqo sta dietro un reverse
+  proxy, va configurata la fiducia nel proxy (oggi non letto X-Forwarded-For).
+- Rate limit per chiave: non ancora (da fare prima dell'esposizione su internet).
+
+## 5. Lavori preliminari emersi dall'analisi del codice
+
+- **`updated_at` mancante** su gran parte delle entità del perimetro
+  (`Quote`, `QuoteLine`, `Job`, `JobCostLine`, `Booking`,
+  `BookingAssignment`, `Timesheet`, `Resource`, `SupplierInvoice`,
+  `Department`). Serve per versioning e conflitti → migrazione.
+- **Nessun UUID** sulle entità → colonna `uuid` + backfill.
+- **Soft delete non uniforme**: `Client`, `Job`, `Booking`, `QuoteLine` non
+  hanno `is_active`/`deleted_at`. Le cancellazioni vanno comunque emesse
+  come evento `delete`.
+- L'auth attuale legge solo il cookie `access_token` (`app/main.py`):
+  va aggiunto il percorso Bearer per `/v1/`.
+
+## 6. Caricamento iniziale e riconciliazione
+
+I dati esistono già in PAWS (e in parte in Claqo). Prima della
+sincronizzazione continua:
+
+1. PAWS invia l'intero perimetro via `/v1/` in modalità **dry-run**: Claqo non
+   scrive nulla, produce un report di abbinamento (match per codice
+   progetto, numero quote, P.IVA cliente, codice voce listino):
+   abbinati / nuovi / solo in Claqo / ambigui.
+2. Revisione umana del report, risoluzione degli ambigui.
+3. Caricamento reale: i record abbinati ricevono l'UUID di PAWS in
+   `external_links`, i nuovi vengono creati.
+4. Record presenti solo in Claqo: restano locali, segnalati per decisione
+   (portarli in PAWS a mano o archiviarli).
+
+Backup del DB Claqo obbligatorio prima del passo 3.
+
+## 7. Fasi (riordinate dopo la decisione "comanda PAWS")
+
+| Fase | Contenuto | Dipende da PAWS? |
+|---|---|---|
+| A ✅ | Chiavi API + auth Bearer + log chiamate (v3.5.0-alpha.172.303) | No |
+| B ✅ | Migrazione `uuid` / `updated_at` / `external_links` (v3.5.0-alpha.172.303; `origin` arriva con il registro eventi, fase F) | No |
+| C | API `/v1/` in **scrittura** (upsert per UUID, idempotenza) + contratto OpenAPI pubblicato al team PAWS | No |
+| D | Dry-run e riconciliazione iniziale (§6) | Sì — PAWS deve inviare |
+| E | Blocco in Claqo dei record gestiti da PAWS (UI, API interne, emissione SDI) | No |
+| F | API `/v1/` in lettura + registro eventi + `GET /v1/events` (dati solo-Claqo verso PAWS) | No |
+| G | Webhook in tempo reale + bidirezionale con coda conflitti | Sì |
+
+A, B, C, E, F si possono fare subito. Il contratto della fase C è la
+specifica per il team PAWS.
+
+## 8. Decisioni prese (21 nov 2026)
+
+1. Comanda PAWS su tutto il perimetro, per ora.
+2. Fatture incluse (emissione solo in PAWS).
+3. Dati esistenti in PAWS → caricamento iniziale con riconciliazione (§6).
+4. Il team PAWS implementa lo stesso contratto `/v1`.
+
+## 9. Domande ancora aperte
+
+1. Quali dati di Claqo servono a PAWS (DAM, deliverable, QC, KDM…)? Definisce
+   il perimetro della fase F.
+2. Le prenotazioni si inseriscono anche in Claqo (planning) o solo in PAWS?
+   Con PAWS master, il planning di Claqo diventa in sola lettura.

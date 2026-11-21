@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+{% set active_page = "admin_api_keys" %}
+
+{% block title %}Chiavi API — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="apikeys.section">Amministrazione</span> <span class="text-muted">/</span> <span data-i18n="apikeys.title">Chiavi API</span>{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-primary btn-sm" onclick="openNewKey()" data-i18n="apikeys.new">+ Nuova chiave</button>
+{% endblock %}
+
+{% block content %}
+
+<div class="card mb-3" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.2);">
+  <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
+    <span data-i18n="apikeys.intro">Chiavi per sistemi esterni (es. PAWS). Uso: header Authorization: Bearer &lt;chiave&gt;, solo sugli endpoint API. La chiave agisce con i permessi dell'utente collegato: usa un utente dedicato con un ruolo limitato.</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th data-i18n="apikeys.col.name">Nome</th>
+          <th data-i18n="apikeys.col.prefix">Chiave</th>
+          <th data-i18n="apikeys.col.user">Utente collegato</th>
+          <th data-i18n="apikeys.col.ips">IP ammessi</th>
+          <th data-i18n="apikeys.col.expires">Scadenza</th>
+          <th data-i18n="apikeys.col.last_used">Ultimo uso</th>
+          <th data-i18n="apikeys.col.status">Stato</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="keys-tbody">
+        <tr><td colspan="8" class="text-muted" style="text-align:center;padding:24px;" data-i18n="apikeys.loading">Caricamento…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal nuova chiave -->
+<div class="modal-overlay" id="modal-key">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" data-i18n="apikeys.modal.new_title">Nuova chiave API</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-key')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label" data-i18n="apikeys.field.name">Nome *</label>
+        <input class="form-input" id="k-name" data-i18n="apikeys.field.name_ph" data-i18n-attr="placeholder" placeholder="es. PAWS produzione">
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="apikeys.field.user">Utente collegato *</label>
+        <select class="form-select" id="k-user"></select>
+        <small class="text-muted text-sm" data-i18n="apikeys.field.user_hint">La chiave avrà esattamente i permessi del ruolo di questo utente.</small>
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="apikeys.field.ips">IP ammessi</label>
+        <textarea class="form-input" id="k-ips" rows="2" placeholder="192.168.1.20&#10;10.0.0.0/24"></textarea>
+        <small class="text-muted text-sm" data-i18n="apikeys.field.ips_hint">Uno per riga (IP o CIDR). Vuoto = qualsiasi IP.</small>
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="apikeys.field.expires">Scadenza</label>
+        <input class="form-input" id="k-expires" type="date">
+        <small class="text-muted text-sm" data-i18n="apikeys.field.expires_hint">Vuoto = nessuna scadenza.</small>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-key')" data-i18n="apikeys.cancel">Annulla</button>
+      <button class="btn btn-primary" onclick="createKey()" data-i18n="apikeys.create">Crea chiave</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal chiave in chiaro (mostrata una sola volta) -->
+<div class="modal-overlay" id="modal-plain">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" data-i18n="apikeys.modal.plain_title">Copia la chiave adesso</span>
+      <button class="btn btn-ghost btn-icon" onclick="closePlain()">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:13px;color:var(--text2);" data-i18n="apikeys.modal.plain_warning">Questa chiave non verrà più mostrata. Conservala in un posto sicuro (es. gestore password) e consegnala solo a chi configura il sistema esterno.</p>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input class="form-input" id="plain-key" readonly style="font-family:monospace;font-size:12px;">
+        <button class="btn btn-secondary btn-sm" onclick="copyPlain()" data-i18n="apikeys.copy">Copia</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="closePlain()" data-i18n="apikeys.done">Ho copiato la chiave</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal log chiamate -->
+<div class="modal-overlay" id="modal-logs">
+  <div class="modal" style="max-width:860px;">
+    <div class="modal-header">
+      <span class="modal-title"><span data-i18n="apikeys.modal.logs_title">Ultime chiamate</span> — <span id="logs-key-name"></span></span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-logs')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="apikeys.log.when">Quando</th>
+              <th data-i18n="apikeys.log.method">Metodo</th>
+              <th data-i18n="apikeys.log.path">Endpoint</th>
+              <th data-i18n="apikeys.log.status">Esito</th>
+              <th data-i18n="apikeys.log.ms">ms</th>
+              <th data-i18n="apikeys.log.ip">IP</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let _keys = [];
+
+function _fmtDT(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso + (iso.endsWith('Z') ? '' : 'Z'));
+  return d.toLocaleString();
+}
+
+async function loadKeys() {
+  try {
+    _keys = await api('GET', '/admin/api/api-keys');
+    renderKeys();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+function renderKeys() {
+  const tb = document.getElementById('keys-tbody');
+  if (!_keys.length) {
+    tb.innerHTML = `<tr><td colspan="8" class="text-muted" style="text-align:center;padding:24px;">${escapeHtml(mfT('apikeys.empty'))}</td></tr>`;
+    return;
+  }
+  const now = new Date();
+  tb.innerHTML = _keys.map(k => {
+    const expired = k.expires_at && new Date(k.expires_at + 'Z') <= now;
+    const status = !k.is_active ? mfT('apikeys.status.revoked')
+                 : expired ? mfT('apikeys.status.expired') : mfT('apikeys.status.active');
+    const ok = k.is_active && !expired;
+    const actions = k.is_active
+      ? `<button class="btn btn-ghost btn-sm" onclick="rotateKey(${k.id})">${escapeHtml(mfT('apikeys.rotate'))}</button>
+         <button class="btn btn-ghost btn-sm" onclick="revokeKey(${k.id})">${escapeHtml(mfT('apikeys.revoke'))}</button>`
+      : '';
+    return `<tr style="${k.is_active ? '' : 'opacity:.55'}">
+      <td>${escapeHtml(k.name)}</td>
+      <td><code>${escapeHtml(k.key_prefix)}…</code></td>
+      <td>${escapeHtml(k.user_name || k.user_email || '—')}</td>
+      <td style="font-size:12px;">${k.allowed_ips.length ? k.allowed_ips.map(escapeHtml).join('<br>') : escapeHtml(mfT('apikeys.any_ip'))}</td>
+      <td>${k.expires_at ? escapeHtml(_fmtDT(k.expires_at)) : '—'}</td>
+      <td style="font-size:12px;">${escapeHtml(_fmtDT(k.last_used_at))}${k.last_used_ip ? '<br><span class="text-muted">' + escapeHtml(k.last_used_ip) + '</span>' : ''}</td>
+      <td><span class="badge ${ok ? 'badge-active' : 'badge-cancelled'}">${escapeHtml(status)}</span></td>
+      <td style="white-space:nowrap;">
+        <button class="btn btn-ghost btn-sm" onclick="showLogs(${k.id})">${escapeHtml(mfT('apikeys.logs'))}</button>
+        ${actions}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function openNewKey() {
+  document.getElementById('k-name').value = '';
+  document.getElementById('k-ips').value = '';
+  document.getElementById('k-expires').value = '';
+  const sel = document.getElementById('k-user');
+  sel.innerHTML = `<option value="">${escapeHtml(mfT('apikeys.select_user'))}</option>`;
+  try {
+    const users = await api('GET', '/admin/api/api-keys/users');
+    users.sort((a, b) => (a.full_name || a.email || '').localeCompare(b.full_name || b.email || '', undefined, {sensitivity: 'base'}));
+    for (const u of users) {
+      const o = document.createElement('option');
+      o.value = u.id;
+      o.textContent = `${u.full_name || u.email}${u.role_name ? ' — ' + u.role_name : ''}`;
+      sel.appendChild(o);
+    }
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+  openModal('modal-key');
+}
+
+async function createKey() {
+  const name = document.getElementById('k-name').value.trim();
+  const userId = document.getElementById('k-user').value;
+  if (!name || !userId) { toast(mfT('apikeys.required'), 'error'); return; }
+  const fd = new FormData();
+  fd.append('name', name);
+  fd.append('user_id', userId);
+  fd.append('allowed_ips', document.getElementById('k-ips').value);
+  const exp = document.getElementById('k-expires').value;
+  if (exp) fd.append('expires_at', exp + 'T23:59:59');
+  try {
+    const res = await api('POST', '/admin/api/api-keys', fd);
+    closeModal('modal-key');
+    showPlain(res.key);
+    loadKeys();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function rotateKey(id) {
+  if (!confirm(mfT('apikeys.confirm_rotate'))) return;
+  try {
+    const res = await api('POST', `/admin/api/api-keys/${id}/rotate`);
+    showPlain(res.key);
+    loadKeys();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function revokeKey(id) {
+  if (!confirm(mfT('apikeys.confirm_revoke'))) return;
+  try {
+    await api('POST', `/admin/api/api-keys/${id}/revoke`);
+    toast(mfT('apikeys.revoked'), 'success');
+    loadKeys();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+function showPlain(key) {
+  document.getElementById('plain-key').value = key;
+  openModal('modal-plain');
+}
+
+function closePlain() {
+  document.getElementById('plain-key').value = '';
+  closeModal('modal-plain');
+}
+
+async function copyPlain() {
+  const el = document.getElementById('plain-key');
+  try {
+    await navigator.clipboard.writeText(el.value);
+  } catch (e) {
+    el.select();
+    document.execCommand('copy');
+  }
+  toast(mfT('apikeys.copied'), 'success');
+}
+
+async function showLogs(id) {
+  const k = _keys.find(x => x.id === id);
+  document.getElementById('logs-key-name').textContent = k ? k.name : '';
+  const tb = document.getElementById('logs-tbody');
+  tb.innerHTML = '';
+  openModal('modal-logs');
+  try {
+    const rows = await api('GET', `/admin/api/api-keys/${id}/logs`);
+    tb.innerHTML = rows.length ? rows.map(r => `<tr>
+      <td style="font-size:12px;">${escapeHtml(_fmtDT(r.created_at))}</td>
+      <td><code>${escapeHtml(r.method)}</code></td>
+      <td style="font-size:12px;"><code>${escapeHtml(r.path)}</code></td>
+      <td><span class="badge ${r.status_code < 400 ? 'badge-done' : 'badge-cancelled'}">${r.status_code}</span></td>
+      <td>${r.duration_ms}</td>
+      <td style="font-size:12px;">${escapeHtml(r.ip || '—')}</td>
+    </tr>`).join('')
+      : `<tr><td colspan="6" class="text-muted" style="text-align:center;padding:16px;">${escapeHtml(mfT('apikeys.no_logs'))}</td></tr>`;
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', loadKeys);
+</script>
+{% endblock %}

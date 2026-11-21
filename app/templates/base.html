@@ -218,7 +218,7 @@
         </a>
       </div>
 
-      {% if can_manage_users(_user) or can_manage_roles(_user) or has_permission(_user, 'view_trash') %}
+      {% if can_manage_users(_user) or can_manage_roles(_user) or has_permission(_user, 'view_trash') or has_permission(_user, 'manage_api_keys') %}
       <div class="nav-section">
         <div class="nav-section-label" data-i18n="nav.section.administration">Amministrazione</div>
         {% if can_manage_users(_user) %}
@@ -239,6 +239,11 @@
         {% if has_permission(_user, 'manage_users') %}
         <a href="/admin/audit-log" data-nav-id="admin_audit_log" class="nav-item {% if active_page == 'admin_audit_log' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="shield-check"></i></span> <span data-i18n="nav.audit_log">Audit TPN</span>
+        </a>
+        {% endif %}
+        {% if has_permission(_user, 'manage_api_keys') %}
+        <a href="/admin/api-keys" data-nav-id="admin_api_keys" class="nav-item {% if active_page == 'admin_api_keys' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="key-round"></i></span> <span data-i18n="nav.api_keys">Chiavi API</span>
         </a>
         {% endif %}
       </div>

@@ -8,6 +8,16 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.303** — 21 novembre 2026 — Integrazione PAWS: chiavi API e identità di sync
+
+### α.172.303 ✅ (21 nov, main NON pushato)
+
+Integrazione Claqo ↔ PAWS richiesta dal CIO. Specifica e decisioni in `docs/INTEGRAZIONE_PAWS.md` (comanda PAWS, fatture incluse ed emesse solo in PAWS, caricamento iniziale con riconciliazione, PAWS implementa lo stesso contratto `/v1`). Fatte **fase A** (chiavi API `/admin/api-keys`, Bearer `clq_…`, log chiamate) e **fase B** (`uuid` + `updated_at` sul perimetro, `external_links`). Dettagli in CHANGELOG.
+
+**Prossimo step**: fase C — API `/v1/` in scrittura (upsert per UUID, idempotenza) + contratto OpenAPI da consegnare al team PAWS. Domande aperte (§9 spec): quali dati solo-Claqo servono a PAWS; prenotazioni inserite solo in PAWS (planning Claqo in sola lettura?).
+
+**Note**: per provare la fase A creare un utente dedicato (es. "PAWS integrazione") con ruolo ristretto, poi la chiave da Amministrazione → Chiavi API.
+
 **v3.5.0-alpha.172.302** — 27 ottobre 2026 — Deliverable solo se marcato; lavorazioni a corpo
 
 ### α.172.302 ✅ (27 ott, main NON pushato — iterazione diretta con Matteo)

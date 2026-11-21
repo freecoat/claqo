@@ -123,6 +123,8 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "manage_settings_global":  ["Modifica impostazioni globali (orari, AI, anagrafica)"],
         "manage_users":            ["Gestione utenti"],
         "manage_roles":            ["Gestione ruoli e permessi"],
+        # Integrazione PAWS fase A — chiavi API per sistemi esterni.
+        "manage_api_keys":         ["Gestione chiavi API (integrazioni esterne)"],
         # v3.5.0-alpha.172.195 — Content Lockdown (TPN). Solo admin: attiva/
         # disattiva l'egress cloud (AI cloud, ricerca web, enrichment).
         "manage_cloud_lockdown":   ["Gestione Content Lockdown (egress cloud, admin)"],

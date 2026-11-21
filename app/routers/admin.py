@@ -698,3 +698,162 @@ async def restructure_notify_admins(
         db.rollback()
         raise HTTPException(500, f"Notifica fallita: {e}")
 
+
+
+# ── Chiavi API (integrazione PAWS fase A — docs/INTEGRAZIONE_PAWS.md) ──
+# Chiamabili solo da sessione browser: il middleware blocca /admin/api/api-keys
+# per le richieste autenticate con chiave API (main._API_KEY_BLOCKED_PREFIXES).
+
+def _api_key_dict(k) -> dict:
+    u = k.user
+    return {
+        "id": k.id,
+        "name": k.name,
+        "key_prefix": k.key_prefix,
+        "user_id": k.user_id,
+        "user_name": u.full_name if u else None,
+        "user_email": u.email if u else None,
+        "allowed_ips": k.allowed_ips or [],
+        "expires_at": k.expires_at.isoformat() if k.expires_at else None,
+        "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
+        "last_used_ip": k.last_used_ip,
+        "is_active": k.is_active,
+        "created_at": k.created_at.isoformat() if k.created_at else None,
+        "revoked_at": k.revoked_at.isoformat() if k.revoked_at else None,
+    }
+
+
+def _assert_can_mint_for(me: User, owner: Optional[User]) -> None:
+    """Niente escalation: una chiave agisce come `owner`, quindi chi la crea
+    o la rigenera deve avere almeno tutti i permessi di `owner`."""
+    from app.services.rbac import _user_permissions, is_admin
+    if owner is None:
+        raise HTTPException(404, "Utente non trovato o disattivato")
+    if owner.id == me.id:
+        return
+    # is_admin/is_platform_admin danno accessi oltre la lista permessi
+    # (es. prefissi admin-only nel middleware): vanno confrontati a parte.
+    if (getattr(owner, "is_platform_admin", False) and not getattr(me, "is_platform_admin", False)) \
+            or (is_admin(owner) and not is_admin(me)) \
+            or not _user_permissions(owner) <= _user_permissions(me):
+        raise HTTPException(403, "Non puoi creare chiavi per un utente con permessi superiori ai tuoi")
+
+
+def _get_api_key(db: Session, key_id: int):
+    from app.models import ApiKey
+    k = db.query(ApiKey).filter(ApiKey.id == key_id,
+                                ApiKey.tenant_id == current_tenant_id()).first()
+    if not k:
+        raise HTTPException(404, "Chiave non trovata")
+    return k
+
+
+@router.get("/api-keys", response_class=HTMLResponse)
+async def api_keys_page(request: Request,
+                        _: User = Depends(requires_permission("manage_api_keys"))):
+    return _tpl().TemplateResponse("pages/admin_api_keys.html", {"request": request})
+
+
+@router.get("/api/api-keys")
+async def list_api_keys(db: Session = Depends(get_db),
+                        _: User = Depends(requires_permission("manage_api_keys"))):
+    from app.models import ApiKey
+    keys = (db.query(ApiKey).options(joinedload(ApiKey.user))
+            .filter(ApiKey.tenant_id == current_tenant_id()).all())
+    # Attive prima, poi alfabetico case-insensitive
+    keys.sort(key=lambda k: (not k.is_active, (k.name or "").lower()))
+    return [_api_key_dict(k) for k in keys]
+
+
+@router.get("/api/api-keys/users")
+async def api_key_candidate_users(db: Session = Depends(get_db),
+                                  _: User = Depends(requires_permission("manage_api_keys"))):
+    """Utenti attivi collegabili a una chiave (senza richiedere manage_users)."""
+    users = db.query(User).options(joinedload(User.role_obj)).filter(
+        User.is_active == True, User.tenant_id == current_tenant_id()).all()  # noqa: E712
+    users.sort(key=lambda u: (u.full_name or u.email or "").lower())
+    return [{"id": u.id, "full_name": u.full_name, "email": u.email,
+             "role_name": u.role_obj.name if u.role_obj else (
+                 u.role.value if hasattr(u.role, "value") else None)} for u in users]
+
+
+@router.post("/api/api-keys")
+async def create_api_key(
+    name: str = Form(...),
+    user_id: int = Form(...),
+    allowed_ips: Optional[str] = Form(None),
+    expires_at: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    me: User = Depends(requires_permission("manage_api_keys")),
+):
+    """Crea la chiave. Il valore in chiaro è nella risposta e MAI più altrove."""
+    from app.models import ApiKey
+    from app.services.api_keys import generate_api_key, parse_allowed_ips
+    name = (name or "").strip()
+    if not name:
+        raise HTTPException(400, "Nome obbligatorio")
+    owner = db.query(User).filter(User.id == user_id, User.is_active == True,  # noqa: E712
+                                  User.tenant_id == current_tenant_id()).first()
+    _assert_can_mint_for(me, owner)
+    try:
+        ips = parse_allowed_ips(allowed_ips)
+    except ValueError:
+        raise HTTPException(400, "IP/CIDR non valido")
+    exp = None
+    if expires_at:
+        try:
+            exp = datetime.fromisoformat(expires_at.strip())
+        except ValueError:
+            raise HTTPException(400, "Data di scadenza non valida")
+        if exp <= now_utc():
+            raise HTTPException(400, "La scadenza deve essere futura")
+    plain, prefix, key_hash = generate_api_key()
+    k = ApiKey(tenant_id=current_tenant_id(), name=name, key_prefix=prefix,
+               key_hash=key_hash, user_id=owner.id, allowed_ips=ips,
+               expires_at=exp, created_by_user_id=me.id)
+    db.add(k)
+    db.commit()
+    db.refresh(k)
+    return {**_api_key_dict(k), "key": plain}
+
+
+@router.post("/api/api-keys/{key_id}/rotate")
+async def rotate_api_key(key_id: int, db: Session = Depends(get_db),
+                         me: User = Depends(requires_permission("manage_api_keys"))):
+    """Nuovo valore; il vecchio smette subito di funzionare."""
+    from app.services.api_keys import generate_api_key
+    k = _get_api_key(db, key_id)
+    if not k.is_active:
+        raise HTTPException(400, "Chiave revocata: creane una nuova")
+    _assert_can_mint_for(me, db.query(User).options(joinedload(User.role_obj))
+                         .filter(User.id == k.user_id).first())
+    plain, k.key_prefix, k.key_hash = generate_api_key()
+    db.commit()
+    db.refresh(k)
+    return {**_api_key_dict(k), "key": plain}
+
+
+@router.post("/api/api-keys/{key_id}/revoke")
+async def revoke_api_key(key_id: int, db: Session = Depends(get_db),
+                         _: User = Depends(requires_permission("manage_api_keys"))):
+    k = _get_api_key(db, key_id)
+    if k.is_active:
+        k.is_active = False
+        k.revoked_at = now_utc()
+        db.commit()
+    return _api_key_dict(k)
+
+
+@router.get("/api/api-keys/{key_id}/logs")
+async def api_key_logs(key_id: int, limit: int = 100, db: Session = Depends(get_db),
+                       _: User = Depends(requires_permission("manage_api_keys"))):
+    from app.models import ApiRequestLog
+    k = _get_api_key(db, key_id)
+    rows = (db.query(ApiRequestLog).filter(ApiRequestLog.api_key_id == k.id)
+            .order_by(ApiRequestLog.created_at.desc(), ApiRequestLog.id.desc())
+            .limit(max(1, min(limit, 500))).all())
+    return [{
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+        "method": r.method, "path": r.path, "status_code": r.status_code,
+        "duration_ms": r.duration_ms, "ip": r.ip,
+    } for r in rows]
