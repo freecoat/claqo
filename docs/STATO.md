@@ -14,6 +14,10 @@
 
 Interruttore unico per tenant (default spenta) in Amministrazione → Chiavi API: spenta = `/v1` 503, niente eventi, dati PAWS modificabili; riaccensione con avviso sui record toccati. **Per usare l'integrazione l'admin deve accenderla dopo il deploy.** Dettagli in CHANGELOG.
 
+**Prossimo step (da concordare con Matteo alla ripresa)**: (1) UI badge "gestito da PAWS" + campi disabilitati; (2) fatture attive/acconti/incassi da PAWS + blocco emissione SDI; (3) pulizia periodica `integration_events`. Aperto: accessi fisici (badge/porte) inclusi negli accessi Claqo? Deploy: backup DB, riavvio, accendere l'interruttore, creare utente+ruolo+chiave per PAWS, consegnare `docs/api/claqo-v1-openapi.json` + `docs/INTEGRAZIONE_PAWS.md`.
+
+**Note**: suite completa da lanciare a blocchi (≈1700 test, ~4 GB RAM: il run unico viene interrotto per memoria).
+
 **v3.5.0-alpha.172.309** — 21 novembre 2026 — Integrazione PAWS: blocco dei dati gestiti da PAWS
 
 ### α.172.309 ✅ (21 nov, main NON pushato)
