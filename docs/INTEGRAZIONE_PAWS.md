@@ -177,7 +177,7 @@ Backup del DB Claqo obbligatorio prima del passo 3.
 |---|---|---|
 | A ✅ | Chiavi API + auth Bearer + log chiamate (v3.5.0-alpha.172.303) | No |
 | B ✅ | Migrazione `uuid` / `updated_at` / `external_links` (v3.5.0-alpha.172.303; `origin` arriva con il registro eventi, fase F) | No |
-| C ◐ | API `/v1/` in **scrittura** (upsert per UUID, idempotenza) + contratto OpenAPI pubblicato al team PAWS. Blocco 1 fatto (v3.5.0-alpha.172.304): anagrafiche + progetti. Restano quote, job, booking/ore, fatture | No |
+| C ◐ | API `/v1/` in **scrittura** (upsert per UUID, idempotenza) + contratto OpenAPI pubblicato al team PAWS. Blocco 1 (v3.5.0-alpha.172.304): anagrafiche + progetti. Blocco 2 (v3.5.0-alpha.172.305): preventivi + righe (totali e numero da PAWS). Restano job, booking/ore, fatture | No |
 | D | Dry-run e riconciliazione iniziale (§6) | Sì — PAWS deve inviare |
 | E | Blocco in Claqo dei record gestiti da PAWS (UI, API interne, emissione SDI) | No |
 | F | API `/v1/` in lettura + registro eventi + `GET /v1/events` (dati solo-Claqo verso PAWS) | No |

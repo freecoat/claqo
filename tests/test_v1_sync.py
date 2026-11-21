@@ -9,13 +9,13 @@ from sqlalchemy.pool import StaticPool
 
 from app.models.models import (
     Base, User, Role, Tenant, UserRole, Client, Project, PriceItem, ExternalLink,
-    Department, DeliverableUnitNature,
+    Department, DeliverableUnitNature, Quote, QuoteLine, JobCostLine, Job,
 )
 from app.services.api_keys import generate_api_key
 from app.services.sync_entities import compare_versions
 
 PAWS_PERMS = ["manage_departments", "edit_resources", "edit_clients", "edit_pricelist",
-              "edit_projects", "create_projects", "edit_invoices"]
+              "edit_projects", "create_projects", "edit_invoices", "edit_quotes", "view_quotes"]
 
 
 def U():
@@ -229,8 +229,151 @@ def test_openapi_contract_lists_entities(env):
     spec = c.get("/v1/openapi.json", headers=h).json()
     paths = spec["paths"]
     for name in ("departments", "suppliers", "resources", "clients",
-                 "price_categories", "price_items", "projects"):
+                 "price_categories", "price_items", "projects", "quotes", "quote_lines"):
         assert f"/{name}/{{uuid}}" in paths
     assert "ProjectsData" in spec["components"]["schemas"]
+    assert "revision" in spec["components"]["schemas"]["QuotesData"]["properties"]
     # Il contratto /v1 non espone le API interne
     assert not any(p.startswith("/projects/api") for p in paths)
+
+
+# ── Preventivi (blocco 2) ────────────────────────────────────
+
+def _seed_project(c, h, code="P-Q"):
+    cu = _seed_client(c, h)
+    pu = U()
+    assert _put(c, h, "projects", pu, {"code": code, "title": "Film", "client_uuid": cu}).status_code == 200
+    return cu, pu
+
+
+def _quote(c, h, pu, qu=None, **data):
+    qu = qu or U()
+    body = {"number": "PAWS-Q-1", "title": "Post", "issue_date": "2026-11-21",
+            "project_uuid": pu, "revision": 2, "status": "sent",
+            # Totali di PAWS volutamente NON coerenti con la formula Claqo
+            "subtotal_gross": 1000, "subtotal": 900,
+            "total_after_discount": 850, "total_with_vat": 1037, **data}
+    r = _put(c, h, "quotes", qu, body)
+    assert r.status_code == 200, r.text
+    return qu
+
+
+def _line(c, h, qu, lu=None, **data):
+    lu = lu or U()
+    body = {"description": "Color", "quantity": 10, "unit": "hr", "unit_price": 100,
+            "total": 777, "quote_uuid": qu, **data}
+    r = _put(c, h, "quote_lines", lu, body)
+    assert r.status_code == 200, r.text
+    return lu
+
+
+def test_quote_totals_and_number_from_paws(env):
+    c, s, h, _ = env
+    cu, pu = _seed_project(c, h)
+    qu = _quote(c, h, pu)
+    lu = _line(c, h, qu)
+    _line(c, h, qu, description="Master DCP", quantity=1, unit="pc", unit_price=500,
+          total=500, is_deliverable=True)
+    q = s.query(Quote).filter(Quote.uuid == qu).one()
+    s.refresh(q)
+    # Numero, revisione e totali sono quelli di PAWS (nessun ricalcolo)
+    assert (q.number, q.version) == ("PAWS-Q-1", 2)
+    assert (q.subtotal_gross, q.subtotal, q.total_after_discount, q.total_with_vat) == \
+        (1000, 900, 850, 1037)
+    line = s.query(QuoteLine).filter(QuoteLine.uuid == lu).one()
+    assert line.total == 777 and line.price_item_id is None
+    # Cliente denormalizzato dal progetto
+    assert q.client_id == s.query(Client).filter(Client.uuid == cu).one().id
+    # Split lavorazioni/consegne ricalcolato dalle righe (per il cost report)
+    assert (q.subtotal_gross_jcl, q.subtotal_gross_deliverable) == (1000, 500)
+    g = c.get(f"/v1/quotes/{qu}", headers=h).json()
+    assert g["data"]["revision"] == 2 and g["data"]["project_uuid"] == pu
+    assert c.get(f"/v1/quote_lines/{lu}", headers=h).json()["data"]["quote_uuid"] == qu
+    # Nessuna conversione automatica in job
+    assert s.query(Job).count() == 0
+
+
+def test_quote_line_time_unit_never_deliverable(env):
+    c, s, h, _ = env
+    _, pu = _seed_project(c, h)
+    qu = _quote(c, h, pu)
+    lu = _line(c, h, qu, is_deliverable=True)
+    assert s.query(QuoteLine).filter(QuoteLine.uuid == lu).one().is_deliverable is False
+
+
+def test_quote_follows_project_client(env):
+    c, s, h, _ = env
+    _, pu = _seed_project(c, h, code="P-A")
+    cu2, pu2 = _seed_project(c, h, code="P-B")
+    qu = _quote(c, h, pu)
+    _put(c, h, "quotes", qu, {"project_uuid": pu2})
+    q = s.query(Quote).filter(Quote.uuid == qu).one()
+    assert q.client_id == s.query(Client).filter(Client.uuid == cu2).one().id
+
+
+def test_quote_number_conflict_with_local_quote(env):
+    c, s, h, _ = env
+    _, pu = _seed_project(c, h)
+    _quote(c, h, pu)
+    r = _put(c, h, "quotes", U(), {"number": "PAWS-Q-1", "title": "Dup", "issue_date": "2026-11-21",
+                                   "project_uuid": pu, "total_after_discount": 1, "total_with_vat": 1})
+    assert r.status_code == 409
+
+
+def test_quote_delete_and_restore(env):
+    c, s, h, _ = env
+    _, pu = _seed_project(c, h)
+    qu = _quote(c, h, pu)
+    r = c.delete(f"/v1/quotes/{qu}", headers=h)
+    assert r.status_code == 200 and r.json()["deleted"] is True
+    q = s.query(Quote).execution_options(include_deleted=True).filter(Quote.uuid == qu).one()
+    assert q.deleted_at is not None and q.number.startswith("~B")  # numero liberato
+    # Il numero è di nuovo disponibile per un altro preventivo
+    _quote(c, h, pu, number="PAWS-Q-1", title="Nuovo")
+    s.expire_all()
+    # PAWS rimanda quello cancellato con un altro numero → ripristinato
+    r = _put(c, h, "quotes", qu, {"number": "PAWS-Q-1b"})
+    assert r.status_code == 200 and "deleted_at" in r.json()["changed"]
+    q = s.query(Quote).filter(Quote.uuid == qu).one()
+    assert q.deleted_at is None and q.number == "PAWS-Q-1b"
+
+
+def test_quote_line_delete_hard_and_blocked_when_referenced(env):
+    c, s, h, _ = env
+    cu, pu = _seed_project(c, h)
+    qu = _quote(c, h, pu)
+    l1 = _line(c, h, qu)
+    l2 = _line(c, h, qu, description="Online", unit_price=50, total=500)
+    q = s.query(Quote).filter(Quote.uuid == qu).one()
+    s.refresh(q)
+    assert q.subtotal_gross_jcl == 1500
+    # Riga libera: cancellata definitivamente, split aggiornato
+    r = c.delete(f"/v1/quote_lines/{l1}", headers=h)
+    assert r.status_code == 200, r.text
+    assert s.query(QuoteLine).filter(QuoteLine.uuid == l1).count() == 0
+    s.refresh(q)
+    assert q.subtotal_gross_jcl == 500
+    assert c.get(f"/v1/quote_lines/{l1}", headers=h).status_code == 404
+    # Riga collegata a una riga di costo: bloccata
+    line2 = s.query(QuoteLine).filter(QuoteLine.uuid == l2).one()
+    p = s.query(Project).filter(Project.uuid == pu).one()
+    job = Job(tenant_id=1, code="J1", title="J", project_id=p.id, client_id=p.client_id)
+    s.add(job); s.flush()
+    s.add(JobCostLine(tenant_id=1, job_id=job.id, quote_line_id=line2.id, description="x"))
+    s.commit()
+    r = c.delete(f"/v1/quote_lines/{l2}", headers=h)
+    assert r.status_code == 409 and "job_cost_lines" in r.json()["detail"]
+    assert s.query(QuoteLine).filter(QuoteLine.uuid == l2).count() == 1
+
+
+def test_quote_line_move_between_quotes_updates_both_splits(env):
+    c, s, h, _ = env
+    _, pu = _seed_project(c, h)
+    qa = _quote(c, h, pu)
+    qb = _quote(c, h, pu, number="PAWS-Q-2")
+    lu = _line(c, h, qa)
+    _put(c, h, "quote_lines", lu, {"quote_uuid": qb})
+    a = s.query(Quote).filter(Quote.uuid == qa).one()
+    b = s.query(Quote).filter(Quote.uuid == qb).one()
+    s.refresh(a); s.refresh(b)
+    assert (a.subtotal_gross_jcl, b.subtotal_gross_jcl) == (0, 1000)

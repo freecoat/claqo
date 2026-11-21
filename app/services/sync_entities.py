@@ -25,8 +25,9 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Department, Resource, ResourceType, Client, Supplier, PriceCategory, PriceItem,
-    Project, ProjectStatus, ExternalLink,
+    Project, ProjectStatus, ExternalLink, Quote, QuoteLine, QuoteStatus,
 )
+from app.models.models import PriceLevel
 from app.services.clock import now_utc
 
 # Sistema esterno di riferimento (decisione CIO 21/11/2026: PAWS comanda).
@@ -74,6 +75,14 @@ def _to_str_list(v):
     return [str(x) for x in v]
 
 
+def _to_dict(v):
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        raise ValueError("atteso oggetto")
+    return v
+
+
 def _to_enum(enum_cls: Type[Enum]):
     def conv(v):
         return None if v is None else enum_cls(v)
@@ -82,7 +91,7 @@ def _to_enum(enum_cls: Type[Enum]):
 
 
 # Tipo Python esposto nello schema OpenAPI per ciascun convertitore
-PY_TYPES = {_to_str: str, _to_float: float, _to_int: int, _to_bool: bool,
+PY_TYPES = {_to_str: str, _to_float: float, _to_int: int, _to_bool: bool, _to_dict: dict,
             _to_date: date, _to_str_list: list}
 
 
@@ -102,13 +111,25 @@ class EntitySpec:
     fields: Dict[str, Callable]    # campo API = colonna modello → convertitore
     required: tuple = ()           # obbligatori alla creazione (campi o ref)
     refs: Dict[str, Ref] = field(default_factory=dict)  # "client_uuid" → Ref
-    delete_mode: Optional[str] = None  # "is_active" | "deleted_at" | None
-    after_write: Optional[Callable] = None  # regole di dominio dopo i set
+    delete_mode: Optional[str] = None  # "is_active" | "deleted_at" | "custom" | None
+    after_write: Optional[Callable] = None  # (db, obj, changed): regole di dominio dopo i set
     create_permission: Optional[str] = None
     read_permission: Optional[str] = None  # GET; None = stesso di `permission`
+    # Campo API → colonna, quando il nome della colonna sarebbe ambiguo nel
+    # contratto (es. Quote.version = revisione, ≠ `version` di sync).
+    aliases: Dict[str, str] = field(default_factory=dict)
+    # delete_mode="custom": (db, obj, user) → dict extra; solleva SyncError
+    delete_fn: Optional[Callable] = None
+    # Entità senza tenant_id propria: (modello padre, colonna FK verso il padre)
+    tenant_parent: Optional[tuple] = None
+    # (db, obj): ripristino dal cestino quando PAWS rimanda un record cancellato
+    restore_fn: Optional[Callable] = None
+
+    def column(self, api_name: str) -> str:
+        return self.aliases.get(api_name, api_name)
 
 
-def _price_item_rules(obj: PriceItem, changed: set) -> None:
+def _price_item_rules(db: Session, obj: PriceItem, changed: set) -> None:
     """Stesse regole del router listino: unit_nature segue l'unità; le unità
     a tempo non sono mai consegne (α.172.302)."""
     from app.models import DeliverableUnitNature
@@ -119,9 +140,103 @@ def _price_item_rules(obj: PriceItem, changed: set) -> None:
         obj.is_deliverable = False
 
 
-def _resource_rules(obj: Resource, changed: set) -> None:
+def _resource_rules(db: Session, obj: Resource, changed: set) -> None:
     if obj.color is None:
         obj.color = "#6272f5"
+
+
+# ── Preventivi (blocco 2) ────────────────────────────────────
+# Decisioni 21/11/2026: totali e numero arrivano da PAWS (listino PAWS diverso,
+# nessun ricalcolo); job sincronizzati a parte, nessuna conversione automatica.
+
+def refresh_quote_split(db: Session, quote: Quote) -> None:
+    """Ricalcola SOLO lo split lordo lavorazioni/consegne usato dal cost
+    report (stessa formula di quotes._recalc_quote). I totali di PAWS
+    (subtotal*, total_*) e i `total` di riga NON vengono toccati."""
+    from app.routers.quotes import _line_is_dlv
+    jcl = dlv = 0.0
+    lines = db.query(QuoteLine).filter(QuoteLine.quote_id == quote.id).all()
+    for l in lines:
+        if l.is_optional:
+            continue
+        gross = (l.quantity or 0.0) * (l.unit_price or 0.0) * (1 + (l.allowance or 0.0))
+        if _line_is_dlv(l):
+            dlv += gross
+        else:
+            jcl += gross
+    quote.subtotal_gross_jcl = round(jcl, 2)
+    quote.subtotal_gross_deliverable = round(dlv, 2)
+
+
+def _quote_rules(db: Session, obj: Quote, changed: set) -> None:
+    # client_id è denormalizzato dal progetto: segue sempre il progetto.
+    project = db.get(Project, obj.project_id) if obj.project_id else None
+    if project is not None:
+        obj.client_id = project.client_id
+    if obj.id is not None:
+        refresh_quote_split(db, obj)
+
+
+def _quote_line_rules(db: Session, obj: QuoteLine, changed: set) -> None:
+    from sqlalchemy import inspect as sa_inspect
+    from app.services.cost_line_sync import is_time_based_unit
+    if obj.price_level is None:
+        obj.price_level = PriceLevel.custom  # prezzo deciso da PAWS
+    # α.172.302: unità a tempo = sempre lavorazione
+    if obj.is_deliverable and is_time_based_unit(obj.unit):
+        obj.is_deliverable = False
+    # Preventivo precedente se la riga è stata spostata: va letto PRIMA del
+    # flush, che azzera la history dell'attributo.
+    touched = set(sa_inspect(obj).attrs.quote_id.history.deleted or ())
+    db.flush()
+    touched.add(obj.quote_id)
+    for qid in touched:
+        q = db.get(Quote, qid) if qid else None
+        if q is not None:
+            refresh_quote_split(db, q)
+
+
+def _delete_quote(db: Session, obj: Quote, user) -> dict:
+    """Stessa cancellazione di Claqo: cestino + numero liberato; bloccata se
+    il job collegato ha prenotazioni attive."""
+    from app.services.soft_delete import soft_delete_quote, DeleteBlocked
+    if obj.deleted_at is not None:
+        return {"already_deleted": True}
+    try:
+        soft_delete_quote(db, obj, user=user, force=False)
+    except DeleteBlocked as e:
+        raise SyncError(409, f"Preventivo con prenotazioni attive sul job collegato: {e}")
+    return {"already_deleted": False}
+
+
+def _restore_quote(db: Session, obj: Quote) -> None:
+    from app.services.soft_delete import restore_quote
+    restore_quote(db, obj)
+
+
+def _delete_quote_line(db: Session, obj: QuoteLine, user) -> dict:
+    """Cancellazione definitiva (le righe non hanno cestino). Bloccata se la
+    riga è collegata a righe di costo, deliverable o sotto-righe: vanno
+    sincronizzati/scollegati prima."""
+    from app.models import JobCostLine, JobDeliverable
+    refs = {
+        "job_cost_lines": db.query(JobCostLine).filter(JobCostLine.quote_line_id == obj.id).count(),
+        "job_deliverables": db.query(JobDeliverable).execution_options(include_deleted=True)
+            .filter(JobDeliverable.quote_line_id == obj.id).count(),
+        "quote_lines (figlie)": db.query(QuoteLine).filter(QuoteLine.parent_line_id == obj.id).count(),
+    }
+    used = {k: v for k, v in refs.items() if v}
+    if used:
+        raise SyncError(409, f"Riga collegata ad altri record, impossibile cancellarla: {used}")
+    quote = db.get(Quote, obj.quote_id)
+    db.query(ExternalLink).filter(ExternalLink.system == EXTERNAL_SYSTEM,
+                                  ExternalLink.entity_type == "quote_lines",
+                                  ExternalLink.local_id == obj.id).delete()
+    db.delete(obj)
+    db.flush()
+    if quote is not None:
+        refresh_quote_split(db, quote)
+    return {"already_deleted": False}
 
 
 ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
@@ -195,6 +310,46 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
         refs={"client_uuid": Ref(Client, "client_id", required=True)},
         required=("code", "title", "client_uuid"), delete_mode="deleted_at",
     ),
+    EntitySpec(
+        name="quotes", model=Quote, permission="edit_quotes", read_permission="view_quotes",
+        fields={"number": _to_str, "revision": _to_int, "title": _to_str,
+                "status": _to_enum(QuoteStatus), "issue_date": _to_date,
+                "valid_until": _to_date, "production_material": _to_str,
+                "length_minutes": _to_float, "fps": _to_str, "delivery_format": _to_str,
+                "shooting_days": _to_int, "shooting_format": _to_str,
+                "package_discount": _to_float, "category_discounts": _to_dict,
+                "vat_rate": _to_float, "notes": _to_str, "payment_terms": _to_str,
+                "billing_frequency": _to_str, "billing_terms_days": _to_int,
+                "currency": _to_str, "fx_rate_to_base": _to_float,
+                "win_probability_pct": _to_float, "expected_close_date": _to_date,
+                # Totali calcolati da PAWS, salvati così come arrivano
+                "subtotal_gross": _to_float, "subtotal": _to_float,
+                "total_after_discount": _to_float, "total_with_vat": _to_float},
+        aliases={"revision": "version"},
+        refs={"project_uuid": Ref(Project, "project_id", required=True),
+              "parent_quote_uuid": Ref(Quote, "parent_quote_id"),
+              "superseded_by_uuid": Ref(Quote, "superseded_by_id")},
+        required=("number", "title", "issue_date", "project_uuid",
+                  "total_after_discount", "total_with_vat"),
+        delete_mode="custom", delete_fn=_delete_quote, restore_fn=_restore_quote,
+        after_write=_quote_rules,
+    ),
+    EntitySpec(
+        name="quote_lines", model=QuoteLine, permission="edit_quotes",
+        read_permission="view_quotes", tenant_parent=(Quote, "quote_id"),
+        fields={"section": _to_str, "section_label": _to_str, "position": _to_str,
+                "description": _to_str, "detail": _to_str, "quantity": _to_float,
+                "unit": _to_str, "unit_price": _to_float, "allowance": _to_float,
+                "line_discount_pct": _to_float, "total": _to_float, "hardcosts": _to_float,
+                "sort_order": _to_int, "category_override": _to_str,
+                "is_optional": _to_bool, "is_deliverable": _to_bool},
+        refs={"quote_uuid": Ref(Quote, "quote_id", required=True),
+              # Facoltativo: il listino PAWS è diverso da quello di Claqo
+              "price_item_uuid": Ref(PriceItem, "price_item_id"),
+              "parent_line_uuid": Ref(QuoteLine, "parent_line_id")},
+        required=("description", "quantity", "unit", "unit_price", "total", "quote_uuid"),
+        delete_mode="custom", delete_fn=_delete_quote_line, after_write=_quote_line_rules,
+    ),
 )}
 
 
@@ -203,8 +358,13 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
 def _query(db: Session, model, tenant_id: int):
     # include_deleted: un record cestinato in Claqo va ritrovato (e ripristinato
     # dall'upsert) invece di generare un duplicato.
-    return db.query(model).execution_options(include_deleted=True).filter(
-        model.tenant_id == tenant_id)
+    q = db.query(model).execution_options(include_deleted=True)
+    if hasattr(model, "tenant_id"):
+        return q.filter(model.tenant_id == tenant_id)
+    # Entità senza tenant_id (es. QuoteLine): tenant dal record padre
+    parent, fk = next(s.tenant_parent for s in ENTITIES.values()
+                      if s.model is model and s.tenant_parent)
+    return q.join(parent, getattr(model, fk) == parent.id).filter(parent.tenant_id == tenant_id)
 
 
 def find_by_uuid(db: Session, model, tenant_id: int, uuid: str):
@@ -274,9 +434,16 @@ def upsert(db: Session, spec: EntitySpec, tenant_id: int, uuid: str,
         missing = [f for f in spec.required if data.get(f) is None]
         if missing:
             raise SyncError(422, f"Campi obbligatori mancanti per creare {spec.name}: {missing}")
-        obj = spec.model(tenant_id=tenant_id, uuid=uuid)
+        obj = spec.model(uuid=uuid)
+        if hasattr(spec.model, "tenant_id"):
+            obj.tenant_id = tenant_id
 
     changed = set()
+    # Record cestinato con logica di ripristino propria (es. Quote: numero
+    # "binnato" da ripulire): ripristina PRIMA di applicare i campi di PAWS.
+    if not created and spec.restore_fn and getattr(obj, "deleted_at", None) is not None:
+        spec.restore_fn(db, obj)
+        changed.add("deleted_at")
     for name, conv in spec.fields.items():
         if name not in data:
             continue
@@ -286,8 +453,9 @@ def upsert(db: Session, spec: EntitySpec, tenant_id: int, uuid: str,
             raise SyncError(422, f"{spec.name}.{name}: valore non valido ({e})")
         if value is None and name in spec.required:
             raise SyncError(422, f"{spec.name}.{name} non può essere vuoto")
-        if getattr(obj, name, None) != value:
-            setattr(obj, name, value)
+        col = spec.column(name)
+        if getattr(obj, col, None) != value:
+            setattr(obj, col, value)
             changed.add(name)
 
     for api_name, ref in spec.refs.items():
@@ -313,12 +481,11 @@ def upsert(db: Session, spec: EntitySpec, tenant_id: int, uuid: str,
         obj.deleted_at = None
         changed.add("deleted_at")
 
-    if spec.after_write:
-        spec.after_write(obj, changed)
-
     if created:
         db.add(obj)
     try:
+        if spec.after_write:
+            spec.after_write(db, obj, changed)
         db.flush()
     except IntegrityError as e:
         db.rollback()
@@ -348,14 +515,20 @@ def _touch_link(db: Session, entity: str, tenant_id: int, obj, external_id, vers
     db.flush()
 
 
-def delete(db: Session, spec: EntitySpec, tenant_id: int, uuid: str) -> dict:
-    """Cancellazione logica. NON fa commit."""
+def delete(db: Session, spec: EntitySpec, tenant_id: int, uuid: str, user=None) -> dict:
+    """Cancellazione (logica, o definitiva per delete_mode="custom" che lo
+    preveda). NON fa commit."""
     if spec.delete_mode is None:
         raise SyncError(409, f"La cancellazione di {spec.name} non è supportata "
                              f"(nessun cestino in Claqo per questa entità)")
     obj = find_by_uuid(db, spec.model, tenant_id, uuid)
     if obj is None:
         raise SyncError(404, f"{spec.name} {uuid} non trovato")
+    if spec.delete_mode == "custom":
+        obj_id = obj.id
+        extra = spec.delete_fn(db, obj, user)
+        db.flush()
+        return {"uuid": uuid, "id": obj_id, "deleted": True, **extra}
     if spec.delete_mode == "is_active":
         already = obj.is_active is False
         obj.is_active = False
@@ -371,7 +544,7 @@ def serialize(spec: EntitySpec, db: Session, obj) -> dict:
     """Stato corrente del record nel formato del contratto (GET)."""
     data = {}
     for name in spec.fields:
-        v = getattr(obj, name, None)
+        v = getattr(obj, spec.column(name), None)
         if isinstance(v, Enum):
             v = v.value
         elif isinstance(v, (date, datetime)):
@@ -383,7 +556,7 @@ def serialize(spec: EntitySpec, db: Session, obj) -> dict:
         data[api_name] = target.uuid if target is not None else None
     out = {"uuid": obj.uuid, "id": obj.id, "data": data,
            "updated_at": obj.updated_at.isoformat() if getattr(obj, "updated_at", None) else None}
-    if spec.delete_mode == "deleted_at":
+    if spec.delete_mode == "deleted_at" or hasattr(obj, "deleted_at"):
         out["deleted"] = obj.deleted_at is not None
     elif spec.delete_mode == "is_active":
         out["deleted"] = obj.is_active is False

@@ -8,6 +8,16 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.305** — 21 novembre 2026 — Integrazione PAWS: preventivi e righe via /v1
+
+### α.172.305 ✅ (21 nov, main NON pushato)
+
+Fase C blocco 2: `/v1/quotes` e `/v1/quote_lines`. Decisioni Matteo: totali e numero da PAWS (nessun ricalcolo), job sincronizzati a parte e collegati (nessuna conversione automatica). Dettagli in CHANGELOG.
+
+**Prossimo step**: fase C blocco 3 — job, righe di costo, deliverable collegati a quote/righe tramite uuid (`Job.quote_id` è UNIQUE: un job per preventivo). Poi booking/assegnazioni/ore, fatture.
+
+**Rischio noto (fase E)**: se un utente modifica in Claqo un preventivo arrivato da PAWS, `_recalc_quote` sovrascrive i totali di PAWS. Il blocco dei record gestiti da PAWS è la fase E.
+
 **v3.5.0-alpha.172.304** — 21 novembre 2026 — Integrazione PAWS: API /v1 di scrittura, blocco 1
 
 ### α.172.304 ✅ (21 nov, main NON pushato)

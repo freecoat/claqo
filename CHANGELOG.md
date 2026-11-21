@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.305 — Integrazione PAWS: preventivi e righe via /v1 (21 nov 2026)
+
+Fase C blocco 2. Decisioni (21 nov): totali già calcolati da PAWS (listino e voci di PAWS diversi da Claqo); numero assegnato da PAWS; job sincronizzati a parte e collegati, nessuna conversione automatica in Claqo.
+
+- **`/v1/quotes`**: numero, revisione (`data.revision`, per non confonderla con `version` di sync) e totali (`subtotal_gross`, `subtotal`, `total_after_discount`, `total_with_vat`) salvati così come arrivano, senza ricalcolo. Cliente preso sempre dal progetto. Versioni con `parent_quote_uuid` / `superseded_by_uuid`.
+- **`/v1/quote_lines`**: `total` di riga da PAWS; `price_item_uuid` facoltativo (listino PAWS diverso). Unità a tempo mai consegna (regola α.172.302).
+- Claqo ricalcola solo lo split lordo lavorazioni/consegne usato dal cost report, anche quando una riga cambia preventivo (entrambi i preventivi aggiornati).
+- Cancellazione preventivo = quella di Claqo (cestino, numero liberato; 409 se il job ha prenotazioni attive). Preventivo cestinato rimandato da PAWS → ripristinato con la funzione di Claqo. Cancellazione riga definitiva, 409 se collegata a righe di costo, deliverable o sotto-righe.
+- Numero già usato da un preventivo di Claqo → 409, nessun duplicato.
+- Motore `/v1`: supporto a entità senza `tenant_id` propria (tenant dal record padre), alias dei campi, cancellazioni e ripristini specifici per entità.
+
+**Verifica**: +7 test (21 in `test_v1_sync.py`). E2E su copia del DB reale: preventivo approvato con 2 righe, totali PAWS intatti in DB e nel PDF, split 2000/1000, preventivo visibile nella lista interna, numero esistente → 409, cancellazione riga e preventivo. Suite completa (a blocchi): 1697 passed.
+
 ## v3.5.0-alpha.172.304 — Integrazione PAWS: API /v1 di scrittura, primo blocco (21 nov 2026)
 
 Fase C (`docs/INTEGRAZIONE_PAWS.md`), blocco 1: anagrafiche e progetti.

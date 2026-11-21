@@ -32,7 +32,11 @@ v1_app = FastAPI(
         "**Auth**: `Authorization: Bearer clq_…` (chiave da Amministrazione → Chiavi API).\n\n"
         "**Identità**: ogni record ha un `uuid` globale, uguale nei due sistemi. "
         "I riferimenti tra entità si passano come `<nome>_uuid`. Ordine di sync: "
-        "departments, suppliers, resources, clients, price_categories, price_items, projects.\n\n"
+        "departments, suppliers, resources, clients, price_categories, price_items, projects, "
+        "quotes, quote_lines.\n\n"
+        "**Preventivi**: numero e totali (testata e righe) sono quelli di PAWS, salvati senza "
+        "ricalcolo; `data.revision` = numero di revisione del preventivo (≠ `version` di sync). "
+        "Nessuna conversione automatica in job: i job arrivano a parte.\n\n"
         "**Upsert** `PUT /v1/<entità>/<uuid>`: crea se assente, altrimenti aggiorna solo i "
         "campi presenti in `data` (null = svuota). Idempotente. `version` opzionale: più vecchia "
         "dell'ultima applicata → 409, uguale → nessuna modifica. `?dry_run=true` valida senza salvare.\n\n"
@@ -154,7 +158,7 @@ def _register(spec: se.EntitySpec) -> None:
                 db: Session = Depends(get_db)):
         _require(request, spec.permission)
         try:
-            res = se.delete(db, spec, current_tenant_id(), uuid)
+            res = se.delete(db, spec, current_tenant_id(), uuid, user=current_user(request))
         except se.SyncError:
             db.rollback()
             raise
