@@ -2,10 +2,87 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Claqo API v1 — sincronizzazione",
-    "description": "Contratto di sincronizzazione Claqo ↔ sistemi esterni (PAWS).\n\n**Auth**: `Authorization: Bearer clq_…` (chiave da Amministrazione → Chiavi API).\n\n**Identità**: ogni record ha un `uuid` globale, uguale nei due sistemi. I riferimenti tra entità si passano come `<nome>_uuid`. Ordine di sync: departments, suppliers, clients, price_categories, price_items, projects, quotes, quote_lines, jobs, job_cost_lines.\n\n**Master per area**: PAWS scrive quotazioni e finanza (entità con PUT). Attività, risorse, personale, deliverable, prenotazioni, ore e ferie sono di Claqo: via /v1 solo GET (`master` in `GET /v1/entities`).\n\n**Preventivi**: numero e totali (testata e righe) sono quelli di PAWS, salvati senza ricalcolo; `data.revision` = numero di revisione del preventivo (≠ `version` di sync). Nessuna conversione automatica in job: i job arrivano a parte.\n\n**Job** = commessa PAWS (`code` = codice commessa), uno per progetto, al più uno per preventivo. **job_cost_lines** = task con ore (o forfait non consegna): PAWS invia solo il quotato, ore svolte e maturato li calcola Claqo. **job_deliverables** li crea Claqo dalle righe consegna del preventivo quando arriva la commessa (sola lettura per PAWS). Cancellare un job lo annulla (`status=cancelled`).\n\n**Upsert** `PUT /v1/<entità>/<uuid>`: crea se assente, altrimenti aggiorna solo i campi presenti in `data` (null = svuota). Idempotente. `version` opzionale: più vecchia dell'ultima applicata → 409, uguale → nessuna modifica. `?dry_run=true` valida senza salvare.\n\n**Errori**: 401 chiave non valida · 403 permesso mancante · 404 record assente · 409 versione vecchia / vincolo di unicità (record locale equivalente da riconciliare) · 422 dati non validi o riferimento non ancora sincronizzato.",
+    "description": "Contratto di sincronizzazione Claqo ↔ sistemi esterni (PAWS).\n\n**Auth**: `Authorization: Bearer clq_…` (chiave da Amministrazione → Chiavi API).\n\n**Identità**: ogni record ha un `uuid` globale, uguale nei due sistemi. I riferimenti tra entità si passano come `<nome>_uuid`. Ordine di sync: departments, suppliers, clients, price_categories, price_items, projects, quotes, quote_lines, jobs, job_cost_lines.\n\n**Master per area**: PAWS scrive quotazioni e finanza (entità con PUT). Attività, risorse, personale, deliverable, prenotazioni, ore e ferie sono di Claqo: via /v1 solo GET (`master` in `GET /v1/entities`).\n\n**Preventivi**: numero e totali (testata e righe) sono quelli di PAWS, salvati senza ricalcolo; `data.revision` = numero di revisione del preventivo (≠ `version` di sync). Nessuna conversione automatica in job: i job arrivano a parte.\n\n**Job** = commessa PAWS (`code` = codice commessa), uno per progetto, al più uno per preventivo. **job_cost_lines** = task con ore (o forfait non consegna): PAWS invia solo il quotato, ore svolte e maturato li calcola Claqo. **job_deliverables** li crea Claqo dalle righe consegna del preventivo quando arriva la commessa (sola lettura per PAWS). Cancellare un job lo annulla (`status=cancelled`).\n\n**Claqo → PAWS (registro modifiche)**: `GET /v1/events?after=<cursore>` elenca, in ordine, le modifiche ai dati di Claqo (personale, ruoli, risorse, orari, prenotazioni, assegnazioni, timesheet, timbrature, ferie/permessi, deliverable, consuntivo delle righe di costo, collegamento hard cost delle fatture passive). Solo notifica: lo stato si legge con `GET /v1/<entità>/<uuid>`. `origin=paws` = eco di una scrittura PAWS, ignorabile. Rete di sicurezza e primo caricamento: `GET /v1/<entità>?updated_since=…&after_id=…`. Mai credenziali né costi del personale.\n\n**Upsert** `PUT /v1/<entità>/<uuid>`: crea se assente, altrimenti aggiorna solo i campi presenti in `data` (null = svuota). Idempotente. `version` opzionale: più vecchia dell'ultima applicata → 409, uguale → nessuna modifica. `?dry_run=true` valida senza salvare.\n\n**Errori**: 401 chiave non valida · 403 permesso mancante · 404 record assente · 409 versione vecchia / vincolo di unicità (record locale equivalente da riconciliare) · 422 dati non validi o riferimento non ancora sincronizzato.",
     "version": "1.0.0"
   },
   "paths": {
+    "/events": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Registro modifiche Claqo → PAWS",
+        "description": "Eventi in ordine di cursore. Solo notifica: lo stato corrente si legge\ncon `GET /v1/<entity>/<uuid>` (per `delete` il record non esiste più).\nMostra solo le entità che l'utente della chiave può leggere.",
+        "operationId": "list_events",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after` della pagina precedente",
+              "default": 0,
+              "title": "After"
+            },
+            "description": "Cursore: `next_after` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 500,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtro, es. `bookings,users`",
+              "title": "Entity"
+            },
+            "description": "Filtro, es. `bookings,users`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/entities": {
       "get": {
         "tags": [
@@ -24,6 +101,84 @@
                   },
                   "type": "array",
                   "title": "Response List Entities"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/departments": {
+      "get": {
+        "tags": [
+          "departments"
+        ],
+        "summary": "Elenco departments (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_departments",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -182,6 +337,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suppliers": {
+      "get": {
+        "tags": [
+          "suppliers"
+        ],
+        "summary": "Elenco suppliers (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_suppliers",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuppliersPage"
                 }
               }
             }
@@ -367,6 +600,84 @@
         }
       }
     },
+    "/resources": {
+      "get": {
+        "tags": [
+          "resources"
+        ],
+        "summary": "Elenco resources (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_resources",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourcesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/resources/{uuid}": {
       "get": {
         "tags": [
@@ -396,6 +707,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResourcesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients": {
+      "get": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Elenco clients (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_clients",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientsPage"
                 }
               }
             }
@@ -508,6 +897,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/price_categories": {
+      "get": {
+        "tags": [
+          "price_categories"
+        ],
+        "summary": "Elenco price_categories (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_price_categories",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceCategoriesPage"
                 }
               }
             }
@@ -693,6 +1160,84 @@
         }
       }
     },
+    "/price_items": {
+      "get": {
+        "tags": [
+          "price_items"
+        ],
+        "summary": "Elenco price_items (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_price_items",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceItemsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/price_items/{uuid}": {
       "get": {
         "tags": [
@@ -844,6 +1389,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Elenco projects (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_projects",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectsPage"
                 }
               }
             }
@@ -1029,6 +1652,84 @@
         }
       }
     },
+    "/quotes": {
+      "get": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Elenco quotes (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_quotes",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quotes/{uuid}": {
       "get": {
         "tags": [
@@ -1180,6 +1881,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quote_lines": {
+      "get": {
+        "tags": [
+          "quote_lines"
+        ],
+        "summary": "Elenco quote_lines (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_quote_lines",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteLinesPage"
                 }
               }
             }
@@ -1365,6 +2144,84 @@
         }
       }
     },
+    "/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Elenco jobs (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_jobs",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/jobs/{uuid}": {
       "get": {
         "tags": [
@@ -1516,6 +2373,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/job_cost_lines": {
+      "get": {
+        "tags": [
+          "job_cost_lines"
+        ],
+        "summary": "Elenco job_cost_lines (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_job_cost_lines",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCostLinesPage"
                 }
               }
             }
@@ -1701,6 +2636,84 @@
         }
       }
     },
+    "/job_deliverables": {
+      "get": {
+        "tags": [
+          "job_deliverables"
+        ],
+        "summary": "Elenco job_deliverables (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_job_deliverables",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDeliverablesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/job_deliverables/{uuid}": {
       "get": {
         "tags": [
@@ -1746,10 +2759,1653 @@
           }
         }
       }
+    },
+    "/supplier_invoices": {
+      "get": {
+        "tags": [
+          "supplier_invoices"
+        ],
+        "summary": "Elenco supplier_invoices (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_supplier_invoices",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierInvoicesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/supplier_invoices/{uuid}": {
+      "get": {
+        "tags": [
+          "supplier_invoices"
+        ],
+        "summary": "Legge supplier_invoices",
+        "operationId": "get_supplier_invoices",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierInvoicesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "supplier_invoices"
+        ],
+        "summary": "Crea o aggiorna supplier_invoices",
+        "operationId": "upsert_supplier_invoices",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Valida senza salvare",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "Valida senza salvare"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierInvoicesUpsert"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpsertResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "supplier_invoices"
+        ],
+        "summary": "Cancella (logicamente) supplier_invoices",
+        "operationId": "delete_supplier_invoices",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Valida senza salvare",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "Valida senza salvare"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Elenco users (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_users",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{uuid}": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Legge users",
+        "operationId": "get_users",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/roles": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "Elenco roles (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_roles",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/roles/{uuid}": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "Legge roles",
+        "operationId": "get_roles",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/working_hours_policies": {
+      "get": {
+        "tags": [
+          "working_hours_policies"
+        ],
+        "summary": "Elenco working_hours_policies (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_working_hours_policies",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkingHoursPoliciesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/working_hours_policies/{uuid}": {
+      "get": {
+        "tags": [
+          "working_hours_policies"
+        ],
+        "summary": "Legge working_hours_policies",
+        "operationId": "get_working_hours_policies",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkingHoursPoliciesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bookings": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Elenco bookings (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_bookings",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bookings/{uuid}": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Legge bookings",
+        "operationId": "get_bookings",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingsRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/booking_assignments": {
+      "get": {
+        "tags": [
+          "booking_assignments"
+        ],
+        "summary": "Elenco booking_assignments (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_booking_assignments",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingAssignmentsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/booking_assignments/{uuid}": {
+      "get": {
+        "tags": [
+          "booking_assignments"
+        ],
+        "summary": "Legge booking_assignments",
+        "operationId": "get_booking_assignments",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingAssignmentsRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timesheets": {
+      "get": {
+        "tags": [
+          "timesheets"
+        ],
+        "summary": "Elenco timesheets (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_timesheets",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timesheets/{uuid}": {
+      "get": {
+        "tags": [
+          "timesheets"
+        ],
+        "summary": "Legge timesheets",
+        "operationId": "get_timesheets",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetsRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/time_punches": {
+      "get": {
+        "tags": [
+          "time_punches"
+        ],
+        "summary": "Elenco time_punches (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_time_punches",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimePunchesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/time_punches/{uuid}": {
+      "get": {
+        "tags": [
+          "time_punches"
+        ],
+        "summary": "Legge time_punches",
+        "operationId": "get_time_punches",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimePunchesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/resource_unavailabilities": {
+      "get": {
+        "tags": [
+          "resource_unavailabilities"
+        ],
+        "summary": "Elenco resource_unavailabilities (per data di modifica)",
+        "description": "Caricamento iniziale e rete di sicurezza del registro modifiche:\ninclude i record cestinati/disattivati (campo `deleted`).",
+        "operationId": "list_resource_unavailabilities",
+        "parameters": [
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo record modificati da questo istante (ISO, UTC)",
+              "title": "Updated Since"
+            },
+            "description": "Solo record modificati da questo istante (ISO, UTC)"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cursore: `next_after_id` della pagina precedente",
+              "default": 0,
+              "title": "After Id"
+            },
+            "description": "Cursore: `next_after_id` della pagina precedente"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceUnavailabilitiesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/resource_unavailabilities/{uuid}": {
+      "get": {
+        "tags": [
+          "resource_unavailabilities"
+        ],
+        "summary": "Legge resource_unavailabilities",
+        "operationId": "get_resource_unavailabilities",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceUnavailabilitiesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "BookingAssignmentsData": {
+        "properties": {
+          "start_datetime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Datetime"
+          },
+          "end_datetime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Datetime"
+          },
+          "response_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Status"
+          },
+          "booking_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Uuid"
+          },
+          "resource_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Uuid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BookingAssignmentsData"
+      },
+      "BookingAssignmentsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookingAssignmentsRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "BookingAssignmentsPage"
+      },
+      "BookingAssignmentsRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/BookingAssignmentsData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "BookingAssignmentsRecord"
+      },
+      "BookingExecutionStatus": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "in_progress",
+          "done",
+          "not_done"
+        ],
+        "title": "BookingExecutionStatus",
+        "description": "[DEPRECATED v3.5.0-alpha.66.5] Stato di esecuzione del booking.\nManteniamo per back-compat (slice-lock, billing, recompute leggono questo\ne BookingStatus). La fonte canonica è ora `Booking.state` (BookingState).\nSincronizzato automaticamente quando state cambia."
+      },
+      "BookingKind": {
+        "type": "string",
+        "enum": [
+          "project",
+          "internal_maintenance",
+          "internal_research",
+          "internal_training"
+        ],
+        "title": "BookingKind"
+      },
+      "BookingPriority": {
+        "type": "string",
+        "enum": [
+          "low",
+          "normal",
+          "high"
+        ],
+        "title": "BookingPriority",
+        "description": "Priorità booking (v3.4.32). Visualizzata via colore bordo card.\n`low` = informativa, `normal` = default, `high` = urgente."
+      },
+      "BookingState": {
+        "type": "string",
+        "enum": [
+          "tentative",
+          "confirmed",
+          "in_progress",
+          "done",
+          "not_done",
+          "cancelled"
+        ],
+        "title": "BookingState",
+        "description": "Ciclo di vita unificato del booking (v3.5.0-alpha.66.5).\n\n5 stati esclusivi nel selettore UI + cancelled per soft-delete (azione\nseparata via \"Elimina\"). Sostituisce concettualmente `BookingStatus` e\n`BookingExecutionStatus` che restano nel DB come campi DERIVATI per\nback-compat con slice-lock/billing/recompute.\n\nSequenza tipica (transizioni libere): tentative → confirmed → in_progress\n→ done | not_done. Cancelled è soft-delete, non appare nel selettore."
+      },
+      "BookingStatus": {
+        "type": "string",
+        "enum": [
+          "tentative",
+          "confirmed",
+          "cancelled",
+          "completed"
+        ],
+        "title": "BookingStatus"
+      },
+      "BookingsData": {
+        "properties": {
+          "start_datetime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Datetime"
+          },
+          "end_datetime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Datetime"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingPriority"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "execution_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingExecutionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_done_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Done Reason"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "count_in_costs": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count In Costs"
+          },
+          "job_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Uuid"
+          },
+          "job_cost_line_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Cost Line Uuid"
+          },
+          "job_deliverable_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Deliverable Uuid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BookingsData"
+      },
+      "BookingsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookingsRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "BookingsPage"
+      },
+      "BookingsRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/BookingsData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "BookingsRecord"
+      },
       "ClientsData": {
         "properties": {
           "name": {
@@ -1965,6 +4621,32 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ClientsData"
+      },
+      "ClientsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClientsRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "ClientsPage"
       },
       "ClientsRecord": {
         "properties": {
@@ -2198,6 +4880,32 @@
         "type": "object",
         "title": "DepartmentsData"
       },
+      "DepartmentsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DepartmentsRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "DepartmentsPage"
+      },
       "DepartmentsRecord": {
         "properties": {
           "uuid": {
@@ -2326,6 +5034,92 @@
           "master"
         ],
         "title": "EntityInfo"
+      },
+      "Event": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "entity": {
+            "type": "string",
+            "title": "Entity"
+          },
+          "uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uuid"
+          },
+          "op": {
+            "type": "string",
+            "title": "Op"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "changed_fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Fields"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity",
+          "uuid",
+          "op",
+          "origin",
+          "occurred_at"
+        ],
+        "title": "Event"
+      },
+      "EventsPage": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "next_after": {
+            "type": "integer",
+            "title": "Next After"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "events",
+          "next_after",
+          "has_more"
+        ],
+        "title": "EventsPage"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2491,6 +5285,226 @@
         "type": "object",
         "title": "JobCostLinesData"
       },
+      "JobCostLinesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobCostLinesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "JobCostLinesPage"
+      },
+      "JobCostLinesReadData": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "quantity_quoted": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Quoted"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "total_quoted": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Quoted"
+          },
+          "total_expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Expected"
+          },
+          "is_lump_sum": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Lump Sum"
+          },
+          "is_billable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Billable"
+          },
+          "work_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Date"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "quantity_actual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Actual"
+          },
+          "total_accrued": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Accrued"
+          },
+          "total_cost_accrued": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cost Accrued"
+          },
+          "total_cost_external": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cost External"
+          },
+          "job_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Uuid"
+          },
+          "quote_line_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Line Uuid"
+          },
+          "price_item_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Item Uuid"
+          }
+        },
+        "type": "object",
+        "title": "JobCostLinesReadData"
+      },
       "JobCostLinesRecord": {
         "properties": {
           "uuid": {
@@ -2502,7 +5516,7 @@
             "title": "Id"
           },
           "data": {
-            "$ref": "#/components/schemas/JobCostLinesData"
+            "$ref": "#/components/schemas/JobCostLinesReadData"
           },
           "updated_at": {
             "anyOf": [
@@ -2790,6 +5804,32 @@
         "type": "object",
         "title": "JobDeliverablesData"
       },
+      "JobDeliverablesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobDeliverablesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "JobDeliverablesPage"
+      },
       "JobDeliverablesRecord": {
         "properties": {
           "uuid": {
@@ -2955,6 +5995,32 @@
         "type": "object",
         "title": "JobsData"
       },
+      "JobsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobsRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "JobsPage"
+      },
       "JobsRecord": {
         "properties": {
           "uuid": {
@@ -3087,6 +6153,32 @@
         "additionalProperties": false,
         "type": "object",
         "title": "PriceCategoriesData"
+      },
+      "PriceCategoriesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PriceCategoriesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "PriceCategoriesPage"
       },
       "PriceCategoriesRecord": {
         "properties": {
@@ -3331,6 +6423,32 @@
         "additionalProperties": false,
         "type": "object",
         "title": "PriceItemsData"
+      },
+      "PriceItemsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PriceItemsRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "PriceItemsPage"
       },
       "PriceItemsRecord": {
         "properties": {
@@ -3666,6 +6784,32 @@
         "type": "object",
         "title": "ProjectsData"
       },
+      "ProjectsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectsRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "ProjectsPage"
+      },
       "ProjectsRecord": {
         "properties": {
           "uuid": {
@@ -3747,6 +6891,18 @@
           "data"
         ],
         "title": "ProjectsUpsert"
+      },
+      "PunchKind": {
+        "type": "string",
+        "enum": [
+          "shift",
+          "idle",
+          "leave",
+          "sick",
+          "break",
+          "overtime"
+        ],
+        "title": "PunchKind"
       },
       "QCSubstatus": {
         "type": "string",
@@ -3972,6 +7128,32 @@
         "additionalProperties": false,
         "type": "object",
         "title": "QuoteLinesData"
+      },
+      "QuoteLinesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLinesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "QuoteLinesPage"
       },
       "QuoteLinesRecord": {
         "properties": {
@@ -4407,6 +7589,32 @@
         "type": "object",
         "title": "QuotesData"
       },
+      "QuotesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuotesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "QuotesPage"
+      },
       "QuotesRecord": {
         "properties": {
           "uuid": {
@@ -4501,6 +7709,207 @@
           "person"
         ],
         "title": "ResourceType"
+      },
+      "ResourceUnavailabilitiesData": {
+        "properties": {
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "hours_duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours Duration"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnavailabilityKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnavailabilityStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "resource_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Uuid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ResourceUnavailabilitiesData"
+      },
+      "ResourceUnavailabilitiesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceUnavailabilitiesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "ResourceUnavailabilitiesPage"
+      },
+      "ResourceUnavailabilitiesRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResourceUnavailabilitiesData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "ResourceUnavailabilitiesRecord"
       },
       "ResourcesData": {
         "properties": {
@@ -4678,11 +8087,59 @@
               }
             ],
             "title": "Supplier Uuid"
+          },
+          "user_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Uuid"
+          },
+          "working_hours_policy_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Working Hours Policy Uuid"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "ResourcesData"
+      },
+      "ResourcesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ResourcesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "ResourcesPage"
       },
       "ResourcesRecord": {
         "properties": {
@@ -4727,6 +8184,616 @@
           "data"
         ],
         "title": "ResourcesRecord"
+      },
+      "RolesData": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "permissions": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions"
+          },
+          "is_system": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is System"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RolesData"
+      },
+      "RolesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RolesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "RolesPage"
+      },
+      "RolesRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RolesData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "RolesRecord"
+      },
+      "SupplierInvoiceStatus": {
+        "type": "string",
+        "enum": [
+          "unpaid",
+          "partial",
+          "paid",
+          "cancelled"
+        ],
+        "title": "SupplierInvoiceStatus",
+        "description": "Stato pagamento fattura passiva (visto dal tenant pagatore)."
+      },
+      "SupplierInvoicesData": {
+        "properties": {
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "amount_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Net"
+          },
+          "vat_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Rate"
+          },
+          "amount_vat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Vat"
+          },
+          "amount_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Total"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "payment_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplierInvoiceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount_paid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Paid"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "supplier_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Uuid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SupplierInvoicesData"
+      },
+      "SupplierInvoicesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierInvoicesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "SupplierInvoicesPage"
+      },
+      "SupplierInvoicesReadData": {
+        "properties": {
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "amount_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Net"
+          },
+          "vat_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Rate"
+          },
+          "amount_vat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Vat"
+          },
+          "amount_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Total"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "payment_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplierInvoiceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount_paid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Paid"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "supplier_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Uuid"
+          },
+          "project_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Uuid"
+          },
+          "job_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Uuid"
+          },
+          "job_cost_line_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Cost Line Uuid"
+          },
+          "resource_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Uuid"
+          }
+        },
+        "type": "object",
+        "title": "SupplierInvoicesReadData"
+      },
+      "SupplierInvoicesRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SupplierInvoicesReadData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "SupplierInvoicesRecord"
+      },
+      "SupplierInvoicesUpsert": {
+        "properties": {
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SupplierInvoicesData"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "SupplierInvoicesUpsert"
       },
       "SuppliersData": {
         "properties": {
@@ -4845,6 +8912,32 @@
         "type": "object",
         "title": "SuppliersData"
       },
+      "SuppliersPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SuppliersRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "SuppliersPage"
+      },
       "SuppliersRecord": {
         "properties": {
           "uuid": {
@@ -4927,6 +9020,348 @@
         ],
         "title": "SuppliersUpsert"
       },
+      "TimePunchesData": {
+        "properties": {
+          "start_datetime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Datetime"
+          },
+          "end_datetime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Datetime"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PunchKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "break_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Minutes"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "resource_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Uuid"
+          },
+          "job_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Uuid"
+          },
+          "job_cost_line_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Cost Line Uuid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TimePunchesData"
+      },
+      "TimePunchesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TimePunchesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "TimePunchesPage"
+      },
+      "TimePunchesRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TimePunchesData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "TimePunchesRecord"
+      },
+      "TimesheetsData": {
+        "properties": {
+          "work_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Date"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_billable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Billable"
+          },
+          "user_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Uuid"
+          },
+          "job_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Uuid"
+          },
+          "job_cost_line_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Cost Line Uuid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TimesheetsData"
+      },
+      "TimesheetsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TimesheetsRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "TimesheetsPage"
+      },
+      "TimesheetsRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TimesheetsData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "TimesheetsRecord"
+      },
+      "UnavailabilityKind": {
+        "type": "string",
+        "enum": [
+          "vacation",
+          "sick",
+          "holiday",
+          "permit_rol",
+          "recovery",
+          "other"
+        ],
+        "title": "UnavailabilityKind"
+      },
+      "UnavailabilityStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected"
+        ],
+        "title": "UnavailabilityStatus"
+      },
       "UpsertResult": {
         "properties": {
           "uuid": {
@@ -4974,6 +9409,148 @@
         ],
         "title": "UpsertResult"
       },
+      "UserRole": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "manager",
+          "producer",
+          "staff",
+          "viewer"
+        ],
+        "title": "UserRole"
+      },
+      "UsersData": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Uuid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UsersData"
+      },
+      "UsersPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsersRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "UsersPage"
+      },
+      "UsersRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/UsersData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "UsersRecord"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -5013,6 +9590,241 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WorkingHoursPoliciesData": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "is_default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Default"
+          },
+          "morning_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning Start"
+          },
+          "morning_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning End"
+          },
+          "afternoon_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Afternoon Start"
+          },
+          "afternoon_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Afternoon End"
+          },
+          "working_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Working Days"
+          },
+          "holidays_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holidays Country"
+          },
+          "daily_hours_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Hours Threshold"
+          },
+          "weekly_hours_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Hours Threshold"
+          },
+          "ccnl_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ccnl Label"
+          },
+          "annual_leave_days_default": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Leave Days Default"
+          },
+          "monthly_rol_hours_accrual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Rol Hours Accrual"
+          },
+          "monthly_permit_hours_accrual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Permit Hours Accrual"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "WorkingHoursPoliciesData"
+      },
+      "WorkingHoursPoliciesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkingHoursPoliciesRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after_id": {
+            "type": "integer",
+            "title": "Next After Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_after_id",
+          "has_more"
+        ],
+        "title": "WorkingHoursPoliciesPage"
+      },
+      "WorkingHoursPoliciesRecord": {
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkingHoursPoliciesData"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uuid",
+          "id",
+          "data"
+        ],
+        "title": "WorkingHoursPoliciesRecord"
       }
     }
   },

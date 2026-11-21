@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.308** — 21 novembre 2026 — Integrazione PAWS: registro modifiche Claqo → PAWS
+
+### α.172.308 ✅ (21 nov, main NON pushato)
+
+Fase F: outbox `integration_events` + `GET /v1/events` + elenco per data su tutte le entità; nuove entità in lettura (personale, ruoli, orari, prenotazioni, assegnazioni, timesheet, timbrature, ferie/permessi) e consuntivo delle righe di costo. Fatture passive da PAWS con collegamento hard cost deciso in Claqo. Dettagli in CHANGELOG.
+
+**Prossimo step**: fatture attive, acconti e incassi da PAWS (blocco finanza, `in`); fase E (blocco in Claqo dei record master PAWS); pulizia periodica del registro eventi. Aperto: accessi fisici (badge/porte).
+
 **v3.5.0-alpha.172.307** — 21 novembre 2026 — Integrazione PAWS: master per area
 
 ### α.172.307 ✅ (21 nov, main NON pushato)

@@ -28,6 +28,8 @@ SYNC_TABLES = (
     "jobs", "job_cost_lines", "job_deliverables",
     "bookings", "booking_assignments", "timesheets",
     "supplier_invoices", "invoices", "invoice_lines",
+    # Fase F (master Claqo → PAWS): personale, accessi, timbrature, ferie, orari
+    "users", "roles", "time_punches", "resource_unavailabilities", "working_hours_policies",
 )
 
 _BATCH = 500

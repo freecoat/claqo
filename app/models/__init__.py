@@ -63,5 +63,5 @@ from app.models.models import (
     KDM_REQUEST_TYPES, KDM_STATUSES, CPL_SOURCES, SERVER_MANUFACTURERS,
     FACILITY_KINDS, KDM_DELIVERY_METHODS,
     # Integrazione PAWS — fasi A+B (docs/INTEGRAZIONE_PAWS.md)
-    ApiKey, ApiRequestLog, ExternalLink,
+    ApiKey, ApiRequestLog, ExternalLink, IntegrationEvent,
 )

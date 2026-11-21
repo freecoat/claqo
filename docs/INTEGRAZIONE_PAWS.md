@@ -210,7 +210,7 @@ Backup del DB Claqo obbligatorio prima del passo 3.
 | C ◐ | API `/v1/` in **scrittura** (upsert per UUID, idempotenza) + contratto OpenAPI pubblicato al team PAWS. Blocco 1 (v3.5.0-alpha.172.304): anagrafiche + progetti. Blocco 2 (v3.5.0-alpha.172.305): preventivi + righe (totali e numero da PAWS). Blocco 3 (v3.5.0-alpha.172.306): commesse, task, deliverable (§10). Restano timeline/prenotazioni, timesheet, fatture, costi esterni | No |
 | D | Dry-run e riconciliazione iniziale (§6) | Sì — PAWS deve inviare |
 | E | Blocco in Claqo dei record gestiti da PAWS (UI, API interne, emissione SDI) | No |
-| F | API `/v1/` in lettura + registro eventi + `GET /v1/events` (dati solo-Claqo verso PAWS) | No |
+| F ◐ | Registro modifiche Claqo → PAWS (`GET /v1/events`, outbox nella stessa transazione) + lettura e elenco per data delle entità master Claqo: personale, ruoli, risorse, orari, prenotazioni, assegnazioni, timesheet, timbrature, ferie/permessi, deliverable, consuntivo righe di costo, hard cost sulle fatture passive PAWS (v3.5.0-alpha.172.308) | No |
 | G | Webhook in tempo reale + bidirezionale con coda conflitti | Sì |
 
 A, B, C, E, F si possono fare subito. Il contratto della fase C è la

@@ -512,7 +512,7 @@ class NotificationSeverity(str, enum.Enum):
 
 # ── UTENTI ───────────────────────────────────────────────────
 
-class Role(Base):
+class Role(SyncIdentityMixin, UpdatedAtMixin, Base):
     """Ruolo configurabile con lista di permessi (v3.4.23).
 
     I preset built-in (admin, manager, producer, accounting, operator, viewer)
@@ -546,7 +546,7 @@ class Role(Base):
         return value
 
 
-class User(Base):
+class User(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "users"
     # v3.5.0-alpha.101 — Multi-tenant HARD R-MT1: email UNIQUE per tenant,
     # non più globale. Stesso email può esistere su tenant diversi (es.
@@ -1727,7 +1727,7 @@ class UnavailabilityStatus(str, enum.Enum):
     rejected = "rejected"      # rifiutata, non blocca
 
 
-class ResourceUnavailability(Base):
+class ResourceUnavailability(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "resource_unavailabilities"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     resource_id: Mapped[int] = mapped_column(ForeignKey("resources.id"))
@@ -1810,7 +1810,7 @@ class Holiday(Base):
 # Una policy "globale" (is_default=True) per il tenant + override
 # per-risorsa via Resource.working_hours_policy_id.
 
-class WorkingHoursPolicy(Base):
+class WorkingHoursPolicy(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "working_hours_policies"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
@@ -2438,7 +2438,7 @@ class BookingChange(Base):
 # (chi è stato a lavoro e per quanto). Tutte le risorse umane (interne + freelance)
 # rendicontano qui. Lavorare su un job = TimePunch con kind=shift e job_id valorizzato.
 
-class TimePunch(Base):
+class TimePunch(SyncIdentityMixin, UpdatedAtMixin, Base):
     __tablename__ = "time_punches"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
@@ -5169,3 +5169,24 @@ class ExternalLink(Base):
     last_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+
+
+class IntegrationEvent(Base):
+    """Registro modifiche per i sistemi esterni (fase F, outbox). Scritto nella
+    stessa transazione della modifica (listener after_flush in
+    app/services/sync_events.py): nessun evento perso. `id` = cursore
+    crescente letto da `GET /v1/events?after=`. Solo notifica: lo stato
+    corrente si legge con `GET /v1/<entity_type>/<entity_uuid>`."""
+    __tablename__ = "integration_events"
+    __table_args__ = (Index("ix_integration_events_tenant_id_id", "tenant_id", "id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, default=1)
+    entity_type: Mapped[str] = mapped_column(String(60), index=True)
+    entity_uuid: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    local_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    op: Mapped[str] = mapped_column(String(10))  # create | update | delete
+    # "claqo" = modifica nata in Claqo; "paws" = applicata da PAWS via /v1
+    # (il consumer PAWS la può ignorare: è un'eco della sua scrittura).
+    origin: Mapped[str] = mapped_column(String(20), default="claqo")
+    changed_fields: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)

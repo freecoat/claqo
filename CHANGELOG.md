@@ -1,5 +1,19 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.308 — Integrazione PAWS: registro modifiche Claqo → PAWS (21 nov 2026)
+
+Fase F (`docs/INTEGRAZIONE_PAWS.md`): Claqo pubblica le modifiche ai dati di cui è master, PAWS le legge senza bisogno delle sue API.
+
+- **Registro modifiche** (`integration_events`, outbox): listener `after_flush` scrive un evento per ogni create/update/delete nella stessa transazione della modifica, da qualunque punto di Claqo (UI, API interne, AI). Update solo se cambia un campo del contratto (il login non genera eventi). `origin=paws` per le scritture arrivate da `/v1` (eco ignorabile). Fail-soft: un errore del registro non blocca mai la modifica dell'utente.
+- **`GET /v1/events?after=<cursore>`**: eventi in ordine, filtrati per entità e per i permessi dell'utente della chiave. Solo notifica, lo stato si legge col GET del record.
+- **`GET /v1/<entità>?updated_since=&after_id=&limit=`** su tutte le entità: primo caricamento e rete di sicurezza per le modifiche via SQL grezzo / update di massa (che non generano eventi).
+- **Nuove entità in lettura** (master Claqo): `users` (solo email, nome, stato, ruolo: mai password/MFA), `roles`, `working_hours_policies`, `bookings`, `booking_assignments`, `timesheets` (senza tariffa oraria), `time_punches`, `resource_unavailabilities`. Risorse: collegamento a utente e orario di lavoro.
+- **Consuntivo righe di costo** → PAWS: `quantity_actual`, `total_accrued`, `total_cost_accrued`, `total_cost_external` in lettura e negli eventi; non scrivibili da PAWS.
+- `uuid` + `updated_at` anche su `users`, `roles`, `time_punches`, `resource_unavailabilities`, `working_hours_policies` (migrazione automatica all'avvio).
+- **Fatture passive e hard cost** (`/v1/supplier_invoices`): dati della fattura da PAWS (numero, date, importi, pagamento; cestino alla cancellazione); collegamento a progetto/job/riga di costo/risorsa (= hard cost) deciso in Claqo, in sola lettura per PAWS e notificato nel registro. Cambio importo o cancellazione → `total_cost_external` delle righe collegate da ricalcolare. Il motore supporta ora riferimenti di sola lettura (`readonly_refs`).
+
+**Verifica**: +9 test (`test_v1_events.py`). E2E su copia del DB reale: avvio con migrazione 2,7 s, tutti gli utenti con uuid, 9 entità leggibili, utente esposto senza credenziali, modifica da API interna delle risorse → evento con campo cambiato. Unico evento all'avvio: ruolo admin aggiornato col nuovo permesso `manage_api_keys` (modifica reale). Suite completa (a blocchi): 1711 passed.
+
 ## v3.5.0-alpha.172.307 — Integrazione PAWS: master per area (21 nov 2026)
 
 Matteo: "portare le quotazioni e la parte relativa al financing da PAWS a Claqo. Claqo invece porta tutta la parte relativa alle attività, il mam, lo stato lavorazioni dei progetti, la gestione delle risorse […] ferie e orari di lavoro […] li compiliamo comunque da Claqo". Anche personale e gestione accessi vengono da Claqo. Progetti e reparti: master PAWS. Deliverable: li crea Claqo dai preventivi PAWS. Sostituisce la decisione "comanda PAWS su tutto" (tabella completa in `docs/INTEGRAZIONE_PAWS.md` §3).

@@ -16,7 +16,7 @@ Contratto di un upsert (PUT /v1/<entità>/<uuid>):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time
 from enum import Enum
 from typing import Any, Callable, Dict, Optional, Type
 
@@ -27,6 +27,10 @@ from app.models import (
     Department, Resource, ResourceType, Client, Supplier, PriceCategory, PriceItem,
     Project, ProjectStatus, ExternalLink, Quote, QuoteLine, QuoteStatus,
     Job, JobStatus, JobCostLine, JobDeliverable, DeliverableStatus, QCSubstatus,
+    User, UserRole, Role, WorkingHoursPolicy, Booking, BookingAssignment, BookingStatus,
+    BookingKind, BookingState, BookingPriority, BookingExecutionStatus, Timesheet,
+    TimePunch, PunchKind, ResourceUnavailability, UnavailabilityKind, UnavailabilityStatus,
+    SupplierInvoice, SupplierInvoiceStatus,
 )
 from app.models.models import PriceLevel
 from app.services.clock import now_utc
@@ -68,6 +72,22 @@ def _to_date(v):
     return None if v is None else date.fromisoformat(str(v))
 
 
+def _to_datetime(v):
+    return None if v is None else datetime.fromisoformat(str(v))
+
+
+def _to_time(v):
+    return None if v is None else time.fromisoformat(str(v))
+
+
+def _to_list(v):
+    if v is None:
+        return None
+    if not isinstance(v, list):
+        raise ValueError("attesa lista")
+    return v
+
+
 def _to_str_list(v):
     if v is None:
         return None
@@ -93,7 +113,8 @@ def _to_enum(enum_cls: Type[Enum]):
 
 # Tipo Python esposto nello schema OpenAPI per ciascun convertitore
 PY_TYPES = {_to_str: str, _to_float: float, _to_int: int, _to_bool: bool, _to_dict: dict,
-            _to_date: date, _to_str_list: list}
+            _to_date: date, _to_datetime: datetime, _to_time: time,
+            _to_str_list: list, _to_list: list}
 
 
 @dataclass
@@ -128,9 +149,28 @@ class EntitySpec:
     # "in" = master PAWS, PAWS scrive (PUT/DELETE); "out" = master Claqo, via
     # /v1 solo lettura (GET + registro modifiche). Vedi §3 della specifica.
     direction: str = "in"
+    # Campi calcolati/gestiti da Claqo: esposti in lettura (GET, eventi) ma
+    # mai scrivibili via /v1 (es. ore svolte e maturato delle righe di costo).
+    readonly_fields: Dict[str, Callable] = field(default_factory=dict)
+    # Riferimenti decisi in Claqo su un'entità di PAWS (es. fattura passiva →
+    # job/riga di costo = hard cost): esposti in lettura ed eventi, non scrivibili.
+    readonly_refs: Dict[str, Ref] = field(default_factory=dict)
+    # Registro modifiche (fase F): l'entità genera eventi per PAWS. Default:
+    # le entità master Claqo; più quelle "in" con una parte gestita da Claqo.
+    emit_events: Optional[bool] = None
 
     def column(self, api_name: str) -> str:
         return self.aliases.get(api_name, api_name)
+
+    @property
+    def emits(self) -> bool:
+        return self.direction == "out" if self.emit_events is None else self.emit_events
+
+    def read_fields(self) -> Dict[str, Callable]:
+        return {**self.fields, **self.readonly_fields}
+
+    def read_refs(self) -> Dict[str, "Ref"]:
+        return {**self.refs, **self.readonly_refs}
 
 
 def _price_item_rules(db: Session, obj: PriceItem, changed: set) -> None:
@@ -301,6 +341,46 @@ def _delete_job_cost_line(db: Session, obj, user) -> dict:
     return {"already_deleted": False}
 
 
+# ── Fatture passive e hard cost ──────────────────────────────
+# Decisione 21/11/2026: la fattura passiva (dati, importi, pagamenti) è di
+# PAWS; il collegamento a progetto/job/riga di costo/risorsa (= hard cost) lo
+# decide Claqo e torna a PAWS. total_cost_external delle righe di costo è la
+# somma delle fatture collegate: va ricalcolato quando cambia un importo.
+
+def _mark_supplier_invoice_jcl_stale(db: Session, si) -> None:
+    """Segna da ricalcolare (lazy, cost report) le righe di costo che la
+    fattura può toccare. Più largo del necessario è innocuo."""
+    q = db.query(JobCostLine)
+    if si.job_cost_line_id:
+        q = q.filter(JobCostLine.id == si.job_cost_line_id)
+    elif si.job_id:
+        q = q.filter(JobCostLine.job_id == si.job_id)
+    elif si.project_id:
+        q = q.filter(JobCostLine.job_id.in_(
+            db.query(Job.id).filter(Job.project_id == si.project_id)))
+    else:
+        return
+    for jcl in q.all():
+        jcl.accrued_stale = True
+
+
+def _supplier_invoice_rules(db: Session, obj, changed: set) -> None:
+    if changed & {"amount_net", "amount_total", "payment_status", "deleted_at"}:
+        _mark_supplier_invoice_jcl_stale(db, obj)
+
+
+def _delete_supplier_invoice(db: Session, obj, user) -> dict:
+    if obj.deleted_at is not None:
+        return {"already_deleted": True}
+    obj.deleted_at = now_utc()
+    _mark_supplier_invoice_jcl_stale(db, obj)
+    return {"already_deleted": False}
+
+
+def _restore_deleted_at(db: Session, obj) -> None:
+    obj.deleted_at = None
+
+
 def _restore_quote(db: Session, obj: Quote) -> None:
     from app.services.soft_delete import restore_quote
     restore_quote(db, obj)
@@ -358,7 +438,10 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
                 "email": _to_str, "phone": _to_str, "internal_phone": _to_str,
                 "color": _to_str, "location_tag": _to_str, "is_active": _to_bool},
         refs={"department_uuid": Ref(Department, "department_id"),
-              "supplier_uuid": Ref(Supplier, "supplier_id")},
+              "supplier_uuid": Ref(Supplier, "supplier_id"),
+              # Persona ↔ utente (personale) e orario di lavoro applicato
+              "user_uuid": Ref(User, "user_id"),
+              "working_hours_policy_uuid": Ref(WorkingHoursPolicy, "working_hours_policy_id")},
         delete_mode="is_active",
     ),
     EntitySpec(
@@ -469,6 +552,10 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
               "price_item_uuid": Ref(PriceItem, "price_item_id")},
         required=("description", "quantity_quoted", "unit", "job_uuid"),
         delete_mode="custom", delete_fn=_delete_job_cost_line, after_write=_job_cost_line_rules,
+        # Consuntivo calcolato da Claqo (prenotazioni, costi): solo lettura, → PAWS
+        readonly_fields={"quantity_actual": _to_float, "total_accrued": _to_float,
+                         "total_cost_accrued": _to_float, "total_cost_external": _to_float},
+        emit_events=True,
     ),
     EntitySpec(
         # Master Claqo: creati da Claqo dalle righe consegna dei preventivi PAWS
@@ -487,6 +574,100 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
               "price_item_uuid": Ref(PriceItem, "price_item_id"),
               "job_cost_line_uuid": Ref(JobCostLine, "job_cost_line_id")},
         delete_mode="deleted_at",
+    ),
+    EntitySpec(
+        # Fattura passiva: dati da PAWS (Account Payable); collegamento
+        # hard cost (progetto/job/riga di costo/risorsa) deciso in Claqo → PAWS.
+        name="supplier_invoices", model=SupplierInvoice, permission="edit_invoices",
+        read_permission="view_invoices",
+        fields={"number": _to_str, "issue_date": _to_date, "due_date": _to_date,
+                "payment_date": _to_date, "amount_net": _to_float, "vat_rate": _to_float,
+                "amount_vat": _to_float, "amount_total": _to_float, "currency": _to_str,
+                "payment_status": _to_enum(SupplierInvoiceStatus), "amount_paid": _to_float,
+                "notes": _to_str},
+        refs={"supplier_uuid": Ref(Supplier, "supplier_id", required=True)},
+        readonly_refs={"project_uuid": Ref(Project, "project_id"),
+                       "job_uuid": Ref(Job, "job_id"),
+                       "job_cost_line_uuid": Ref(JobCostLine, "job_cost_line_id"),
+                       "resource_uuid": Ref(Resource, "resource_id")},
+        required=("number", "issue_date", "supplier_uuid", "amount_net", "amount_total"),
+        delete_mode="custom", delete_fn=_delete_supplier_invoice, restore_fn=_restore_deleted_at,
+        after_write=_supplier_invoice_rules, emit_events=True,
+    ),
+    # ── Fase F: master Claqo → PAWS (solo lettura + registro modifiche) ──
+    EntitySpec(
+        # Personale e accessi applicativi. MAI credenziali (password, MFA):
+        # PAWS usa il login Google, basta identità + stato + ruolo.
+        name="users", model=User, permission="manage_users", direction="out",
+        fields={"email": _to_str, "full_name": _to_str, "is_active": _to_bool,
+                "role": _to_enum(UserRole)},
+        refs={"role_uuid": Ref(Role, "role_id")},
+    ),
+    EntitySpec(
+        name="roles", model=Role, permission="manage_roles", direction="out",
+        fields={"code": _to_str, "name": _to_str, "description": _to_str,
+                "permissions": _to_list, "is_system": _to_bool, "is_active": _to_bool},
+    ),
+    EntitySpec(
+        name="working_hours_policies", model=WorkingHoursPolicy,
+        permission="view_settings_global", direction="out",
+        fields={"name": _to_str, "is_default": _to_bool, "morning_start": _to_time,
+                "morning_end": _to_time, "afternoon_start": _to_time, "afternoon_end": _to_time,
+                "working_days": _to_int, "holidays_country": _to_str,
+                "daily_hours_threshold": _to_float, "weekly_hours_threshold": _to_float,
+                "ccnl_label": _to_str, "annual_leave_days_default": _to_float,
+                "monthly_rol_hours_accrual": _to_float, "monthly_permit_hours_accrual": _to_float},
+    ),
+    EntitySpec(
+        # Prenotazioni = timeline PAWS (giorni pianificati)
+        name="bookings", model=Booking, permission="view_planning", direction="out",
+        fields={"start_datetime": _to_datetime, "end_datetime": _to_datetime,
+                "status": _to_enum(BookingStatus), "kind": _to_enum(BookingKind),
+                "state": _to_enum(BookingState), "priority": _to_enum(BookingPriority),
+                "execution_status": _to_enum(BookingExecutionStatus),
+                "not_done_reason": _to_str, "notes": _to_str, "count_in_costs": _to_bool},
+        refs={"job_uuid": Ref(Job, "job_id"),
+              "job_cost_line_uuid": Ref(JobCostLine, "job_cost_line_id"),
+              "job_deliverable_uuid": Ref(JobDeliverable, "job_deliverable_id")},
+    ),
+    EntitySpec(
+        name="booking_assignments", model=BookingAssignment, permission="view_planning",
+        direction="out", tenant_parent=(Booking, "booking_id"),
+        fields={"start_datetime": _to_datetime, "end_datetime": _to_datetime,
+                "response_status": _to_str},
+        refs={"booking_uuid": Ref(Booking, "booking_id", required=True),
+              "resource_uuid": Ref(Resource, "resource_id", required=True)},
+    ),
+    EntitySpec(
+        # Ore lavorate sul progetto. Tariffa oraria esclusa (dato di costo personale).
+        name="timesheets", model=Timesheet, permission="view_cost_report", direction="out",
+        tenant_parent=(Job, "job_id"),
+        fields={"work_date": _to_date, "hours": _to_float, "description": _to_str,
+                "is_billable": _to_bool},
+        refs={"user_uuid": Ref(User, "user_id", required=True),
+              "job_uuid": Ref(Job, "job_id", required=True),
+              "job_cost_line_uuid": Ref(JobCostLine, "cost_line_id")},
+    ),
+    EntitySpec(
+        # Timbrature (presenze)
+        name="time_punches", model=TimePunch, permission="view_punches_all", direction="out",
+        fields={"start_datetime": _to_datetime, "end_datetime": _to_datetime,
+                "kind": _to_enum(PunchKind), "break_minutes": _to_int, "notes": _to_str},
+        refs={"resource_uuid": Ref(Resource, "resource_id", required=True),
+              "job_uuid": Ref(Job, "job_id"),
+              "job_cost_line_uuid": Ref(JobCostLine, "job_cost_line_id")},
+    ),
+    EntitySpec(
+        # Ferie, permessi, malattie
+        name="resource_unavailabilities", model=ResourceUnavailability,
+        permission="approve_unavailability", direction="out",
+        tenant_parent=(Resource, "resource_id"),
+        fields={"start_date": _to_date, "end_date": _to_date, "start_time": _to_time,
+                "end_time": _to_time, "hours_duration": _to_float,
+                "kind": _to_enum(UnavailabilityKind), "reason": _to_str,
+                "status": _to_enum(UnavailabilityStatus), "approved_at": _to_datetime,
+                "rejection_reason": _to_str},
+        refs={"resource_uuid": Ref(Resource, "resource_id", required=True)},
     ),
 )}
 
@@ -685,14 +866,14 @@ def delete(db: Session, spec: EntitySpec, tenant_id: int, uuid: str, user=None) 
 def serialize(spec: EntitySpec, db: Session, obj) -> dict:
     """Stato corrente del record nel formato del contratto (GET)."""
     data = {}
-    for name in spec.fields:
+    for name in spec.read_fields():
         v = getattr(obj, spec.column(name), None)
         if isinstance(v, Enum):
             v = v.value
-        elif isinstance(v, (date, datetime)):
+        elif isinstance(v, (date, datetime, time)):
             v = v.isoformat()
         data[name] = v
-    for api_name, ref in spec.refs.items():
+    for api_name, ref in spec.read_refs().items():
         target_id = getattr(obj, ref.column, None)
         target = db.get(ref.model, target_id) if target_id else None
         data[api_name] = target.uuid if target is not None else None
