@@ -1,5 +1,20 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.304 — Integrazione PAWS: API /v1 di scrittura, primo blocco (21 nov 2026)
+
+Fase C (`docs/INTEGRAZIONE_PAWS.md`), blocco 1: anagrafiche e progetti.
+
+- **Sotto-app `/v1`** con contratto OpenAPI proprio (`/v1/docs`, `/v1/openapi.json`), esportato in `docs/api/claqo-v1-openapi.json` per il team PAWS (`scripts/export_v1_openapi.py`). Body JSON (non Form): è un contratto tra sistemi.
+- Entità: `departments`, `suppliers`, `resources`, `clients`, `price_categories`, `price_items`, `projects`. Per ognuna `PUT` (crea/aggiorna per uuid), `GET`, `DELETE` (logica; non per i clienti, che non hanno cestino), più `GET /v1/entities`.
+- **Upsert per uuid**: idempotente, aggiorna solo i campi inviati, riferimenti tra entità come `<nome>_uuid` (422 se il riferito non è ancora sincronizzato). `version` opzionale: più vecchia → 409, uguale → nessuna modifica. `?dry_run=true` valida senza salvare. Record cestinato in Claqo + upsert = ripristino.
+- Record locale equivalente con altro uuid (es. stesso codice progetto) → 409, mai duplicati: si risolve con la riconciliazione (fase D).
+- Ogni record scritto è collegato in `external_links` (sistema `paws`, ID nativo PAWS, versione, `master=external`).
+- Regole di dominio del listino riapplicate (unit_nature dall'unità, unità a tempo mai consegna).
+- Permessi RBAC per entità sull'utente della chiave: scrittura (es. `edit_projects`, `create_projects` per creare), lettura con permesso di lettura o di scrittura.
+- Errori su `/v1` sempre JSON (401/403), mai redirect al login.
+
+**Verifica**: +14 test (`test_v1_sync.py`). E2E su copia del DB reale: cliente+progetto creati, stessa versione ignorata, codice progetto esistente → 409 senza duplicato, progetto locale leggibile col suo uuid, delete → sparisce dalla lista UI. Suite completa (a blocchi per memoria): 1690 passed.
+
 ## v3.5.0-alpha.172.303 — Integrazione PAWS: chiavi API e identità di sync (21 nov 2026)
 
 Il CIO vuole integrare Claqo con PAWS (gestionale analogo, stessa azienda, API PAWS ancora da sviluppare). Decisioni (21 nov): comanda PAWS su tutto il perimetro per ora; fatture incluse (emesse solo in PAWS); caricamento iniziale con riconciliazione; PAWS implementa lo stesso contratto `/v1`. Specifica: `docs/INTEGRAZIONE_PAWS.md`. Questa versione = **fasi A e B**.

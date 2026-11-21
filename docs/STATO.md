@@ -8,6 +8,16 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.304** — 21 novembre 2026 — Integrazione PAWS: API /v1 di scrittura, blocco 1
+
+### α.172.304 ✅ (21 nov, main NON pushato)
+
+Fase C blocco 1: `/v1` (sotto-app, OpenAPI in `docs/api/claqo-v1-openapi.json`) con upsert per uuid su reparti, fornitori, risorse, clienti, categorie/voci listino, progetti. Dettagli in CHANGELOG.
+
+**Prossimo step**: fase C blocco 2 — quote + righe (totali, versioni quote, numerazione), poi job/righe costo/deliverable, booking/assegnazioni/ore, fatture fornitori/clienti (emissione SDI solo in PAWS). Consegnare `docs/api/claqo-v1-openapi.json` al team PAWS.
+
+**Note**: errore preesistente al boot `[backfill] resource_assignments failed: NOT NULL constraint failed: job_resource_assignments.created_at` (INSERT grezzo in `_backfill_resource_assignments` senza `created_at`): non bloccante, da sistemare.
+
 **v3.5.0-alpha.172.303** — 21 novembre 2026 — Integrazione PAWS: chiavi API e identità di sync
 
 ### α.172.303 ✅ (21 nov, main NON pushato)

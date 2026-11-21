@@ -2485,7 +2485,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.303", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.304", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -2970,7 +2970,8 @@ def _is_forbidden_for_role(path: str, user) -> bool:
 
 def _forbidden(request: Request, path: str):
     accept = request.headers.get("accept", "")
-    is_api = path.startswith("/api/") or "/api/" in path or "application/json" in accept
+    # /v1 = contratto tra sistemi: sempre JSON (mai redirect al login)
+    is_api = path.startswith("/api/") or "/api/" in path or path == "/v1" or path.startswith("/v1/") or "application/json" in accept
     if is_api:
         from fastapi.responses import JSONResponse
         return JSONResponse({"detail": "Accesso non autorizzato per questo ruolo"}, status_code=403)
@@ -2993,7 +2994,8 @@ def _forbidden(request: Request, path: str):
 
 def _unauthorized(request: Request, path: str):
     accept = request.headers.get("accept", "")
-    is_api = path.startswith("/api/") or "/api/" in path or "application/json" in accept
+    # /v1 = contratto tra sistemi: sempre JSON (mai redirect al login)
+    is_api = path.startswith("/api/") or "/api/" in path or path == "/v1" or path.startswith("/v1/") or "application/json" in accept
     if is_api:
         from fastapi.responses import JSONResponse
         return JSONResponse({"detail": "Non autenticato"}, status_code=401)
@@ -3015,6 +3017,9 @@ app.include_router(post_monitor.router)
 app.include_router(dam.router)
 app.include_router(agent_api.router)  # v3.5.0-alpha.172.210 (F1) — API facility-side per Claqo Agent
 app.include_router(storage_admin.router)  # v3.5.0-alpha.172.211 (F1) — Admin storage: volumi/agent/job/proposte
+# Integrazione PAWS fase C — contratto /v1 (sotto-app: OpenAPI separato, /v1/docs)
+from app.routers.v1_sync import v1_app  # noqa: E402
+app.mount("/v1", v1_app)
 app.include_router(pricelist.router)
 app.include_router(quotes.router)
 app.include_router(cr.router)

@@ -1,0 +1,236 @@
+"""Integrazione PAWS fase C — API /v1 di scrittura (docs/INTEGRAZIONE_PAWS.md)."""
+import uuid as uuid_mod
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.models.models import (
+    Base, User, Role, Tenant, UserRole, Client, Project, PriceItem, ExternalLink,
+    Department, DeliverableUnitNature,
+)
+from app.services.api_keys import generate_api_key
+from app.services.sync_entities import compare_versions
+
+PAWS_PERMS = ["manage_departments", "edit_resources", "edit_clients", "edit_pricelist",
+              "edit_projects", "create_projects", "edit_invoices"]
+
+
+def U():
+    return str(uuid_mod.uuid4())
+
+
+@pytest.fixture
+def env(monkeypatch):
+    import app.database as database
+    import app.main as main_mod
+    from app.database import get_db
+    from app.models import ApiKey
+    e = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False},
+                      poolclass=StaticPool, future=True)
+    Base.metadata.create_all(e)
+    S = sessionmaker(bind=e, expire_on_commit=False, autoflush=False)
+    monkeypatch.setattr(database, "engine", e)
+    monkeypatch.setattr(database, "SessionLocal", S)
+    s = S()
+    s.add(Tenant(id=1, name="T", slug="t", is_active=True)); s.flush()
+    full = Role(tenant_id=1, code="paws", name="PAWS", permissions=PAWS_PERMS,
+                is_system=False, is_active=True)
+    ro = Role(tenant_id=1, code="ro", name="Sola lettura", permissions=["view_projects"],
+              is_system=False, is_active=True)
+    s.add_all([full, ro]); s.flush()
+    s.add(User(id=1, tenant_id=1, email="paws@t.local", full_name="PAWS", hashed_password="x",
+               role=UserRole.viewer, role_id=full.id, is_active=True))
+    s.add(User(id=2, tenant_id=1, email="ro@t.local", full_name="RO", hashed_password="x",
+               role=UserRole.viewer, role_id=ro.id, is_active=True))
+    keys = {}
+    for uid in (1, 2):
+        plain, prefix, h = generate_api_key()
+        s.add(ApiKey(tenant_id=1, name=f"k{uid}", key_prefix=prefix, key_hash=h, user_id=uid))
+        keys[uid] = {"Authorization": f"Bearer {plain}"}
+    s.commit()
+    main_mod.app.dependency_overrides[get_db] = lambda: s
+    # La sotto-app /v1 ha il suo dependency_overrides
+    from app.routers.v1_sync import v1_app
+    v1_app.dependency_overrides[get_db] = lambda: s
+    with TestClient(main_mod.app) as c:
+        yield c, s, keys[1], keys[2]
+    main_mod.app.dependency_overrides.pop(get_db, None)
+    v1_app.dependency_overrides.pop(get_db, None)
+
+
+def _put(c, h, entity, uid, data, **meta):
+    return c.put(f"/v1/{entity}/{uid}", headers=h, json={"data": data, **meta})
+
+
+def _seed_client(c, h):
+    cu = U()
+    assert _put(c, h, "clients", cu, {"name": "Fandango", "vat_number": "IT123"}).status_code == 200
+    return cu
+
+
+def test_compare_versions():
+    assert compare_versions("10", "9") == 1
+    assert compare_versions("9", "10") == -1
+    assert compare_versions("2026-11-21T10:00:00", "2026-11-21T09:00:00") == 1
+    assert compare_versions("abc", "abc") == 0
+
+
+def test_create_then_update_client(env):
+    c, s, h, _ = env
+    cu = U()
+    r = _put(c, h, "clients", cu, {"name": "Fandango", "city": "Roma"}, external_id="C-1", version=1)
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] is True
+    cl = s.query(Client).filter(Client.uuid == cu).one()
+    assert (cl.name, cl.city, cl.tenant_id) == ("Fandango", "Roma", 1)
+    link = s.query(ExternalLink).one()
+    assert (link.system, link.entity_type, link.external_id, link.external_version, link.master) == \
+        ("paws", "clients", "C-1", "1", "external")
+    # Update parziale: solo city
+    r = _put(c, h, "clients", cu, {"city": "Milano"}, version=2)
+    assert r.json() == {"uuid": cu, "id": cl.id, "created": False, "changed": ["city"],
+                        "skipped": None, "dry_run": False}
+    s.refresh(cl)
+    assert (cl.name, cl.city) == ("Fandango", "Milano")
+    # GET restituisce lo stato nel formato contratto
+    g = c.get(f"/v1/clients/{cu}", headers=h).json()
+    assert g["data"]["city"] == "Milano" and g["uuid"] == cu
+
+
+def test_versions_stale_and_same(env):
+    c, _, h, _ = env
+    cu = U()
+    _put(c, h, "clients", cu, {"name": "A"}, version=5)
+    same = _put(c, h, "clients", cu, {"name": "B"}, version=5)
+    assert same.status_code == 200 and same.json()["skipped"]
+    stale = _put(c, h, "clients", cu, {"name": "C"}, version=4)
+    assert stale.status_code == 409
+    assert c.get(f"/v1/clients/{cu}", headers=h).json()["data"]["name"] == "A"
+
+
+def test_project_requires_existing_client_ref(env):
+    c, s, h, _ = env
+    pu = U()
+    r = _put(c, h, "projects", pu, {"code": "P1", "title": "Film", "client_uuid": U()})
+    assert r.status_code == 422 and "non trovato" in r.json()["detail"]
+    cu = _seed_client(c, h)
+    r = _put(c, h, "projects", pu, {"code": "P1", "title": "Film", "client_uuid": cu,
+                                    "status": "active", "delivery_deadline": "2027-03-01"})
+    assert r.status_code == 200, r.text
+    p = s.query(Project).filter(Project.uuid == pu).one()
+    assert p.client_id == s.query(Client).filter(Client.uuid == cu).one().id
+    assert str(p.delivery_deadline) == "2027-03-01" and p.status.value == "active"
+    assert c.get(f"/v1/projects/{pu}", headers=h).json()["data"]["client_uuid"] == cu
+
+
+def test_missing_required_and_bad_values(env):
+    c, _, h, _ = env
+    assert _put(c, h, "clients", U(), {"city": "Roma"}).status_code == 422
+    cu = _seed_client(c, h)
+    r = _put(c, h, "projects", U(), {"code": "P", "title": "T", "client_uuid": cu, "status": "boh"})
+    assert r.status_code == 422
+    r = _put(c, h, "clients", cu, {"name": "X", "campo_inventato": 1})
+    assert r.status_code == 422
+
+
+def test_dry_run_writes_nothing(env):
+    c, s, h, _ = env
+    cu = U()
+    r = c.put(f"/v1/clients/{cu}?dry_run=true", headers=h, json={"data": {"name": "Prova"}})
+    assert r.status_code == 200 and r.json()["dry_run"] is True and r.json()["created"] is True
+    assert s.query(Client).count() == 0
+    assert s.query(ExternalLink).count() == 0
+
+
+def test_unique_conflict_with_local_record_is_409(env):
+    """Record già presente in Claqo (stesso code, altro uuid): niente duplicato,
+    409 → riconciliazione (fase D)."""
+    c, s, h, _ = env
+    cu = _seed_client(c, h)
+    cl = s.query(Client).one()
+    s.add(Project(tenant_id=1, code="P-LOC", title="Locale", client_id=cl.id)); s.commit()
+    r = _put(c, h, "projects", U(), {"code": "P-LOC", "title": "Da PAWS", "client_uuid": cu})
+    assert r.status_code == 409
+    assert s.query(Project).count() == 1
+
+
+def test_external_id_already_linked_elsewhere(env):
+    c, _, h, _ = env
+    _put(c, h, "clients", U(), {"name": "A"}, external_id="C-9")
+    r = _put(c, h, "clients", U(), {"name": "B"}, external_id="C-9")
+    assert r.status_code == 409
+
+
+def test_price_item_domain_rules(env):
+    c, s, h, _ = env
+    cat = U()
+    assert _put(c, h, "price_categories", cat, {"name": "Color"}).status_code == 200
+    iu = U()
+    r = _put(c, h, "price_items", iu, {"name": "Grading", "unit": "hr", "price_list": 300,
+                                       "category_uuid": cat, "is_deliverable": True})
+    assert r.status_code == 200, r.text
+    it = s.query(PriceItem).filter(PriceItem.uuid == iu).one()
+    # Unità a tempo: mai consegna; unit_nature derivata dall'unità
+    assert it.is_deliverable is False
+    assert it.unit_nature == DeliverableUnitNature.time_based
+
+
+def test_delete_soft_and_restore_on_upsert(env):
+    c, s, h, _ = env
+    cu = _seed_client(c, h)
+    pu = U()
+    _put(c, h, "projects", pu, {"code": "P2", "title": "Doc", "client_uuid": cu})
+    r = c.delete(f"/v1/projects/{pu}", headers=h)
+    assert r.status_code == 200 and r.json()["deleted"] is True
+    p = s.query(Project).execution_options(include_deleted=True).filter(Project.uuid == pu).one()
+    assert p.deleted_at is not None
+    assert c.delete(f"/v1/projects/{pu}", headers=h).json()["already_deleted"] is True
+    # PAWS lo rimanda vivo → ripristinato, non duplicato
+    r = _put(c, h, "projects", pu, {"title": "Doc v2"})
+    assert r.status_code == 200 and "deleted_at" in r.json()["changed"]
+    s.refresh(p)
+    assert p.deleted_at is None and p.title == "Doc v2"
+    # Clienti: nessun cestino → DELETE non esposto
+    assert c.delete(f"/v1/clients/{cu}", headers=h).status_code == 405
+
+
+def test_department_delete_is_deactivation(env):
+    c, s, h, _ = env
+    du = U()
+    _put(c, h, "departments", du, {"code": "DI", "name": "DI / Video"})
+    c.delete(f"/v1/departments/{du}", headers=h)
+    assert s.query(Department).filter(Department.uuid == du).one().is_active is False
+
+
+def test_permissions_enforced(env):
+    c, s, h, ro = env
+    r = _put(c, ro, "clients", U(), {"name": "X"})
+    assert r.status_code == 403
+    assert s.query(Client).count() == 0
+    assert c.get("/v1/entities", headers=ro).status_code == 200
+    # Lettura: il ruolo RO ha view_projects ma non view_clients
+    cu = _seed_client(c, h)
+    assert c.get(f"/v1/clients/{cu}", headers=ro).status_code == 403
+    pu = U()
+    _put(c, h, "projects", pu, {"code": "PR", "title": "T", "client_uuid": cu})
+    assert c.get(f"/v1/projects/{pu}", headers=ro).status_code == 200
+
+
+def test_requires_auth(env):
+    c, *_ = env
+    assert c.put(f"/v1/clients/{U()}", json={"data": {"name": "X"}}).status_code == 401
+
+
+def test_openapi_contract_lists_entities(env):
+    c, _, h, _ = env
+    spec = c.get("/v1/openapi.json", headers=h).json()
+    paths = spec["paths"]
+    for name in ("departments", "suppliers", "resources", "clients",
+                 "price_categories", "price_items", "projects"):
+        assert f"/{name}/{{uuid}}" in paths
+    assert "ProjectsData" in spec["components"]["schemas"]
+    # Il contratto /v1 non espone le API interne
+    assert not any(p.startswith("/projects/api") for p in paths)
