@@ -1,5 +1,15 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.306 — Integrazione PAWS: commesse, task e deliverable via /v1 (21 nov 2026)
+
+Fase C blocco 3. Analisi di PAWS fatta con Matteo (paws.frame.it): niente job, il progetto ha una **commessa** e dei **task** (lavorazioni dal listino con ore, o a pezzo/forfait), una **timeline** che distribuisce le ore (= pianificato) e nessuna registrazione delle ore svolte per la post. Decisioni: una commessa per progetto; job creato quando PAWS invia la commessa; PAWS manda solo quotato e dati descrittivi, Claqo tiene ore svolte, maturato e stati operativi dei deliverable.
+
+- **`/v1/jobs`** = commessa PAWS (`code` = codice commessa), cliente preso dal progetto, collegamento facoltativo al preventivo (al più un job per preventivo → 409). Cancellazione = `status=cancelled`, ore/costi/fatturazione di Claqo conservati.
+- **`/v1/job_cost_lines`** = task con ore, o forfait non consegna (`is_lump_sum` dedotto dall'unità). Solo quotato (`quantity_quoted`, `unit_price`, `total_quoted`, `total_expected` = quotato se assente); `quantity_actual`/`total_accrued` non scrivibili. Cambio del quotato → maturato segnato da ricalcolare (`accrued_stale`). Cancellazione definitiva solo se nessun record la usa (prenotazioni, ore, costi, fatture, deliverable: controllo generico sulle FK) e non in fatturazione.
+- **`/v1/job_deliverables`** = task a pezzo/consegna, solo campi descrittivi (nome, unità, quantità, prezzo, scadenza, note…). `unit_nature` e natura digitale/fisica come la conversione quote→job; `total_quoted` = quantità × prezzo se assente. Stato, QC, consegna e asset non scrivibili. Cestino di Claqo, bloccato se già consegnato o in fatturazione; ripristino se PAWS lo rimanda.
+
+**Verifica**: +4 test (25 in `test_v1_sync.py`). E2E su copia del DB reale con la catena completa cliente → progetto → preventivo → righe → commessa → task → deliverable: cost report Claqo con budget 1490, lavorazioni quotate 810, deliverable 680, maturato 0. Suite completa (a blocchi): 1701 passed.
+
 ## v3.5.0-alpha.172.305 — Integrazione PAWS: preventivi e righe via /v1 (21 nov 2026)
 
 Fase C blocco 2. Decisioni (21 nov): totali già calcolati da PAWS (listino e voci di PAWS diversi da Claqo); numero assegnato da PAWS; job sincronizzati a parte e collegati, nessuna conversione automatica in Claqo.

@@ -9,13 +9,14 @@ from sqlalchemy.pool import StaticPool
 
 from app.models.models import (
     Base, User, Role, Tenant, UserRole, Client, Project, PriceItem, ExternalLink,
-    Department, DeliverableUnitNature, Quote, QuoteLine, JobCostLine, Job,
+    Department, DeliverableUnitNature, Quote, QuoteLine, JobCostLine, Job, JobDeliverable,
 )
 from app.services.api_keys import generate_api_key
 from app.services.sync_entities import compare_versions
 
 PAWS_PERMS = ["manage_departments", "edit_resources", "edit_clients", "edit_pricelist",
-              "edit_projects", "create_projects", "edit_invoices", "edit_quotes", "view_quotes"]
+              "edit_projects", "create_projects", "edit_invoices", "edit_quotes", "view_quotes",
+              "edit_cost_lines", "view_cost_report", "edit_deliverables", "view_deliverables"]
 
 
 def U():
@@ -229,7 +230,8 @@ def test_openapi_contract_lists_entities(env):
     spec = c.get("/v1/openapi.json", headers=h).json()
     paths = spec["paths"]
     for name in ("departments", "suppliers", "resources", "clients",
-                 "price_categories", "price_items", "projects", "quotes", "quote_lines"):
+                 "price_categories", "price_items", "projects", "quotes", "quote_lines",
+                 "jobs", "job_cost_lines", "job_deliverables"):
         assert f"/{name}/{{uuid}}" in paths
     assert "ProjectsData" in spec["components"]["schemas"]
     assert "revision" in spec["components"]["schemas"]["QuotesData"]["properties"]
@@ -377,3 +379,106 @@ def test_quote_line_move_between_quotes_updates_both_splits(env):
     b = s.query(Quote).filter(Quote.uuid == qb).one()
     s.refresh(a); s.refresh(b)
     assert (a.subtotal_gross_jcl, b.subtotal_gross_jcl) == (0, 1000)
+
+
+# ── Job, righe di costo, deliverable (blocco 3) ──────────────
+
+def _job(c, h, pu, ju=None, **data):
+    ju = ju or U()
+    r = _put(c, h, "jobs", ju, {"code": "C_TEST26", "title": "Commessa", "project_uuid": pu, **data})
+    assert r.status_code == 200, r.text
+    return ju
+
+
+def test_job_from_commessa(env):
+    c, s, h, _ = env
+    cu, pu = _seed_project(c, h)
+    qu = _quote(c, h, pu)
+    ju = _job(c, h, pu, quote_uuid=qu, status="active", budget_quoted=850)
+    j = s.query(Job).filter(Job.uuid == ju).one()
+    assert j.code == "C_TEST26" and j.status.value == "active"
+    assert j.client_id == s.query(Client).filter(Client.uuid == cu).one().id
+    assert j.quote_id == s.query(Quote).filter(Quote.uuid == qu).one().id
+    # Al più un job per preventivo
+    r = _put(c, h, "jobs", U(), {"code": "C_ALTRO", "title": "X", "project_uuid": pu, "quote_uuid": qu})
+    assert r.status_code == 409
+    # Cancellare = annullare (ore/costi di Claqo conservati)
+    r = c.delete(f"/v1/jobs/{ju}", headers=h)
+    assert r.status_code == 200 and r.json()["already_deleted"] is False
+    s.refresh(j)
+    assert j.status.value == "cancelled"
+
+
+def test_job_cost_line_quoted_only_and_rules(env):
+    c, s, h, _ = env
+    _, pu = _seed_project(c, h)
+    ju = _job(c, h, pu)
+    t1, t2 = U(), U()
+    r = _put(c, h, "job_cost_lines", t1, {"job_uuid": ju, "description": "COLOR CORRECTION",
+                                          "quantity_quoted": 4, "unit": "hr", "unit_price": 150,
+                                          "total_quoted": 600})
+    assert r.status_code == 200, r.text
+    r = _put(c, h, "job_cost_lines", t2, {"job_uuid": ju, "description": "Conversioni",
+                                          "quantity_quoted": 1, "unit": "forfait", "unit_price": 900,
+                                          "total_quoted": 900})
+    assert r.status_code == 200, r.text
+    a = s.query(JobCostLine).filter(JobCostLine.uuid == t1).one()
+    b = s.query(JobCostLine).filter(JobCostLine.uuid == t2).one()
+    assert a.is_lump_sum is False and b.is_lump_sum is True
+    assert a.total_expected == 600  # default = quotato
+    assert a.quantity_actual == 0 and a.total_accrued == 0
+    # Ore svolte e maturato sono di Claqo: non scrivibili da PAWS
+    r = _put(c, h, "job_cost_lines", t1, {"quantity_actual": 3})
+    assert r.status_code == 422
+    # Cambio del quotato → maturato da ricalcolare (cost report)
+    a.accrued_stale = False; s.commit()
+    _put(c, h, "job_cost_lines", t1, {"quantity_quoted": 6, "total_quoted": 900})
+    s.refresh(a)
+    assert a.accrued_stale is True
+
+
+def test_job_cost_line_delete_guarded(env):
+    c, s, h, _ = env
+    _, pu = _seed_project(c, h)
+    ju = _job(c, h, pu)
+    t1, t2 = U(), U()
+    for t in (t1, t2):
+        _put(c, h, "job_cost_lines", t, {"job_uuid": ju, "description": "X", "quantity_quoted": 1,
+                                         "unit": "hr"})
+    # Usata da un deliverable → bloccata
+    _put(c, h, "job_deliverables", U(), {"job_uuid": ju, "name": "DCP", "unit": "pc",
+                                         "quantity_planned": 1, "job_cost_line_uuid": t2})
+    r = c.delete(f"/v1/job_cost_lines/{t2}", headers=h)
+    assert r.status_code == 409 and "job_deliverables" in r.json()["detail"]
+    # Libera → cancellata
+    assert c.delete(f"/v1/job_cost_lines/{t1}", headers=h).status_code == 200
+    assert s.query(JobCostLine).filter(JobCostLine.uuid == t1).count() == 0
+
+
+def test_job_deliverable_descriptive_only(env):
+    c, s, h, _ = env
+    _, pu = _seed_project(c, h)
+    ju = _job(c, h, pu)
+    du = U()
+    r = _put(c, h, "job_deliverables", du, {"job_uuid": ju, "name": "Prores 422 HD HQ", "unit": "pc",
+                                            "quantity_planned": 2, "unit_price": 250,
+                                            "target_delivery_date": "2026-12-15"})
+    assert r.status_code == 200, r.text
+    d = s.query(JobDeliverable).filter(JobDeliverable.uuid == du).one()
+    assert d.unit_nature == DeliverableUnitNature.deliverable_qty
+    assert d.total_quoted == 500 and d.quantity_delivered == 0
+    assert d.nature is not None
+    # Stati operativi (QC/consegna) restano di Claqo
+    assert _put(c, h, "job_deliverables", du, {"status": "delivered"}).status_code == 422
+    # Cestino + ripristino
+    assert c.delete(f"/v1/job_deliverables/{du}", headers=h).status_code == 200
+    s.refresh(d)
+    assert d.deleted_at is not None
+    r = _put(c, h, "job_deliverables", du, {"notes": "di nuovo"})
+    assert r.status_code == 200 and "deleted_at" in r.json()["changed"]
+    s.refresh(d)
+    assert d.deleted_at is None
+    # Già consegnato → non cancellabile da PAWS
+    from datetime import date
+    d.delivered_date = date(2026, 12, 1); s.commit()
+    assert c.delete(f"/v1/job_deliverables/{du}", headers=h).status_code == 409

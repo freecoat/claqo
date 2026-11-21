@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Department, Resource, ResourceType, Client, Supplier, PriceCategory, PriceItem,
     Project, ProjectStatus, ExternalLink, Quote, QuoteLine, QuoteStatus,
+    Job, JobStatus, JobCostLine, JobDeliverable,
 )
 from app.models.models import PriceLevel
 from app.services.clock import now_utc
@@ -209,6 +210,107 @@ def _delete_quote(db: Session, obj: Quote, user) -> dict:
     return {"already_deleted": False}
 
 
+# ── Job, righe di costo, deliverable (blocco 3) ──────────────
+# Mappa PAWS (analisi 21/11/2026): progetto + commessa → Job (code = codice
+# commessa); task con ore → JobCostLine; task a pezzo/forfait → JobDeliverable
+# o riga a corpo. PAWS manda solo il quotato/descrittivo: ore svolte, maturato
+# e stati operativi dei deliverable (QC, consegna, asset) restano di Claqo.
+
+def _referencing_counts(db: Session, table: str, row_id: int, skip=("external_links",)) -> dict:
+    """Righe che puntano a `table.id` via FK, per tabella (scoperte dai metadati)."""
+    from sqlalchemy import func, select
+    from app.database import Base
+    out = {}
+    for t in Base.metadata.sorted_tables:
+        if t.name in skip:
+            continue
+        for fk in t.foreign_keys:
+            if fk.column.table.name == table and fk.column.name == "id":
+                n = db.execute(select(func.count()).select_from(t)
+                               .where(fk.parent == row_id)).scalar()
+                if n:
+                    out[f"{t.name}.{fk.parent.name}"] = n
+    return out
+
+
+def _job_rules(db: Session, obj, changed: set) -> None:
+    project = db.get(Project, obj.project_id) if obj.project_id else None
+    if project is not None:
+        obj.client_id = project.client_id
+
+
+def _delete_job(db: Session, obj, user) -> dict:
+    """Job senza cestino: la cancellazione da PAWS lo annulla (status
+    cancelled), conservando ore, costi e fatturazione già registrati."""
+    from app.models import JobStatus
+    already = obj.status == JobStatus.cancelled
+    obj.status = JobStatus.cancelled
+    return {"already_deleted": already}
+
+
+def _job_cost_line_rules(db: Session, obj, changed: set) -> None:
+    from app.services.cost_line_sync import is_lump_sum_unit
+    if "is_lump_sum" not in changed and ({"unit"} & changed or obj.is_lump_sum is None):
+        obj.is_lump_sum = is_lump_sum_unit(obj.unit)
+    if obj.total_expected in (None, 0) and obj.total_quoted:
+        obj.total_expected = obj.total_quoted
+    # Il maturato dipende dal quotato: lo ricalcola il cost report (lazy)
+    if changed & {"quantity_quoted", "unit", "unit_price", "total_quoted", "is_lump_sum", "job_uuid"}:
+        obj.accrued_stale = True
+
+
+def _delete_job_cost_line(db: Session, obj, user) -> dict:
+    """Definitiva solo se nulla la usa (prenotazioni, ore, costi, fatture,
+    deliverable): altrimenti 409, per non perdere dati di Claqo."""
+    used = _referencing_counts(db, "job_cost_lines", obj.id)
+    if used:
+        raise SyncError(409, f"Riga di costo usata da altri record, impossibile cancellarla: {used}")
+    from app.models import JCLBillingStatus
+    if obj.billing_status not in (None, JCLBillingStatus.not_billed):
+        raise SyncError(409, "Riga di costo già (in) fatturazione, impossibile cancellarla")
+    db.query(ExternalLink).filter(ExternalLink.system == EXTERNAL_SYSTEM,
+                                  ExternalLink.entity_type == "job_cost_lines",
+                                  ExternalLink.local_id == obj.id).delete()
+    db.delete(obj)
+    return {"already_deleted": False}
+
+
+def _job_deliverable_rules(db: Session, obj, changed: set) -> None:
+    from app.models import DeliverableUnitNature
+    from app.services.cost_line_sync import unit_nature_for
+    if "unit" in changed or obj.unit_nature is None:
+        obj.unit_nature = DeliverableUnitNature(unit_nature_for(obj.unit))
+    if obj.id is None or "price_item_uuid" in changed:
+        from app.routers.quotes import _infer_deliverable_nature
+        pi = db.get(PriceItem, obj.price_item_id) if obj.price_item_id else None
+        obj.nature = _infer_deliverable_nature(pi)
+    if "total_quoted" not in changed and changed & {"quantity_planned", "unit_price"}:
+        obj.total_quoted = round((obj.quantity_planned or 0.0) * (obj.unit_price or 0.0), 2)
+    if obj.quantity_delivered is None:
+        obj.quantity_delivered = 0.0
+    if changed & {"quantity_planned", "unit_price", "total_quoted", "unit"}:
+        obj.accrued_stale = True
+
+
+def _delete_job_deliverable(db: Session, obj, user) -> dict:
+    """Cestino di Claqo; bloccato se già consegnato o in fatturazione."""
+    from app.models import DeliverableBillingStatus
+    if obj.deleted_at is not None:
+        return {"already_deleted": True}
+    if obj.billing_status not in (None, DeliverableBillingStatus.not_billed):
+        raise SyncError(409, "Deliverable già (in) fatturazione, impossibile cancellarlo")
+    if obj.delivered_date is not None:
+        raise SyncError(409, "Deliverable già consegnato, impossibile cancellarlo")
+    obj.deleted_at = now_utc()
+    obj.deleted_by_user_id = getattr(user, "id", None)
+    return {"already_deleted": False}
+
+
+def _restore_job_deliverable(db: Session, obj) -> None:
+    obj.deleted_at = None
+    obj.deleted_by_user_id = None
+
+
 def _restore_quote(db: Session, obj: Quote) -> None:
     from app.services.soft_delete import restore_quote
     restore_quote(db, obj)
@@ -349,6 +451,49 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
               "parent_line_uuid": Ref(QuoteLine, "parent_line_id")},
         required=("description", "quantity", "unit", "unit_price", "total", "quote_uuid"),
         delete_mode="custom", delete_fn=_delete_quote_line, after_write=_quote_line_rules,
+    ),
+    EntitySpec(
+        # Commessa PAWS: code = codice commessa; un job per progetto/commessa
+        name="jobs", model=Job, permission="edit_cost_lines", read_permission="view_cost_report",
+        fields={"code": _to_str, "title": _to_str, "description": _to_str,
+                "status": _to_enum(JobStatus), "start_date": _to_date,
+                "end_date": _to_date, "budget_quoted": _to_float},
+        refs={"project_uuid": Ref(Project, "project_id", required=True),
+              # Facoltativo e unico: al più un job per preventivo
+              "quote_uuid": Ref(Quote, "quote_id")},
+        required=("code", "title", "project_uuid"),
+        delete_mode="custom", delete_fn=_delete_job, after_write=_job_rules,
+    ),
+    EntitySpec(
+        # Task PAWS con ore (o forfait non consegna → is_lump_sum)
+        name="job_cost_lines", model=JobCostLine, permission="edit_cost_lines",
+        read_permission="view_cost_report",
+        fields={"description": _to_str, "quantity_quoted": _to_float, "unit": _to_str,
+                "unit_price": _to_float, "total_quoted": _to_float,
+                "total_expected": _to_float, "is_lump_sum": _to_bool,
+                "is_billable": _to_bool, "work_date": _to_date, "notes": _to_str},
+        refs={"job_uuid": Ref(Job, "job_id", required=True),
+              "quote_line_uuid": Ref(QuoteLine, "quote_line_id"),
+              "price_item_uuid": Ref(PriceItem, "price_item_id")},
+        required=("description", "quantity_quoted", "unit", "job_uuid"),
+        delete_mode="custom", delete_fn=_delete_job_cost_line, after_write=_job_cost_line_rules,
+    ),
+    EntitySpec(
+        # Task PAWS a pezzo/consegna. Solo dati descrittivi: stati operativi
+        # (QC, consegna, asset collegati) restano di Claqo.
+        name="job_deliverables", model=JobDeliverable, permission="edit_deliverables",
+        read_permission="view_deliverables",
+        fields={"name": _to_str, "unit": _to_str, "unit_price": _to_float,
+                "quantity_planned": _to_float, "total_quoted": _to_float,
+                "estimated_hours": _to_float, "target_delivery_date": _to_date,
+                "section_label": _to_str, "file_naming": _to_str, "notes": _to_str},
+        refs={"job_uuid": Ref(Job, "job_id", required=True),
+              "quote_line_uuid": Ref(QuoteLine, "quote_line_id"),
+              "price_item_uuid": Ref(PriceItem, "price_item_id"),
+              "job_cost_line_uuid": Ref(JobCostLine, "job_cost_line_id")},
+        required=("name", "unit", "quantity_planned", "job_uuid"),
+        delete_mode="custom", delete_fn=_delete_job_deliverable, restore_fn=_restore_job_deliverable,
+        after_write=_job_deliverable_rules,
     ),
 )}
 

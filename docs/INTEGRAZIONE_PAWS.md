@@ -177,7 +177,7 @@ Backup del DB Claqo obbligatorio prima del passo 3.
 |---|---|---|
 | A ✅ | Chiavi API + auth Bearer + log chiamate (v3.5.0-alpha.172.303) | No |
 | B ✅ | Migrazione `uuid` / `updated_at` / `external_links` (v3.5.0-alpha.172.303; `origin` arriva con il registro eventi, fase F) | No |
-| C ◐ | API `/v1/` in **scrittura** (upsert per UUID, idempotenza) + contratto OpenAPI pubblicato al team PAWS. Blocco 1 (v3.5.0-alpha.172.304): anagrafiche + progetti. Blocco 2 (v3.5.0-alpha.172.305): preventivi + righe (totali e numero da PAWS). Restano job, booking/ore, fatture | No |
+| C ◐ | API `/v1/` in **scrittura** (upsert per UUID, idempotenza) + contratto OpenAPI pubblicato al team PAWS. Blocco 1 (v3.5.0-alpha.172.304): anagrafiche + progetti. Blocco 2 (v3.5.0-alpha.172.305): preventivi + righe (totali e numero da PAWS). Blocco 3 (v3.5.0-alpha.172.306): commesse, task, deliverable (§10). Restano timeline/prenotazioni, timesheet, fatture, costi esterni | No |
 | D | Dry-run e riconciliazione iniziale (§6) | Sì — PAWS deve inviare |
 | E | Blocco in Claqo dei record gestiti da PAWS (UI, API interne, emissione SDI) | No |
 | F | API `/v1/` in lettura + registro eventi + `GET /v1/events` (dati solo-Claqo verso PAWS) | No |
@@ -199,3 +199,24 @@ specifica per il team PAWS.
    il perimetro della fase F.
 2. Le prenotazioni si inseriscono anche in Claqo (planning) o solo in PAWS?
    Con PAWS master, il planning di Claqo diventa in sola lettura.
+3. Timesheet settimanali PAWS: vanno sincronizzati come ore in Claqo?
+4. Costi esterni PAWS (scheda Cost: freelance, lavori fuori, diritti,
+   materiali): righe di costo esterne o fatture fornitori in Claqo?
+
+## 10. Modello PAWS e corrispondenze (analisi su paws.frame.it, 21 nov 2026)
+
+PAWS v3.10.16. Nessun oggetto "job": il **progetto** (codice tipo
+`EBA_VID_26_POST`, cliente, unit, date, N preventivi) ha una **commessa**
+(codice tipo `C_EBAVID26`, gestita in /commesse) e dei **task**.
+
+| PAWS | Claqo | Note |
+|---|---|---|
+| Progetto | `projects` | |
+| Preventivo (Quotes/Preventivi) | `quotes` + `quote_lines` | totali e numero da PAWS |
+| Commessa del progetto | `jobs` (code = codice commessa) | 1 per progetto, creato all'invio della commessa |
+| Task con ore (categoria + voce listino, inizio, ore, stato) | `job_cost_lines` | "Import from quote" in PAWS |
+| Task a pezzo/forfait (non contano nelle ore) | `job_deliverables` o riga a corpo | |
+| Timeline (giorni pianificati dei task) | `bookings` | blocco 4 |
+| Actuals: venduto vs pianificato | calcolato in Claqo | PAWS non registra le ore svolte della post |
+| Timesheet settimanali per persona | da decidere (§9.3) | |
+| Cost: costi esterni stimati/effettivi | da decidere (§9.4) | costo persone interne non incluso in PAWS |

@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.306** — 21 novembre 2026 — Integrazione PAWS: commesse, task e deliverable via /v1
+
+### α.172.306 ✅ (21 nov, main NON pushato)
+
+Fase C blocco 3: `/v1/jobs` (commessa PAWS), `/v1/job_cost_lines` (task con ore), `/v1/job_deliverables` (task a pezzo). Modello PAWS analizzato con Matteo su paws.frame.it (vedi CHANGELOG e `docs/INTEGRAZIONE_PAWS.md` §10).
+
+**Prossimo step**: fase C blocco 4 — prenotazioni dalla **timeline** PAWS (giorni pianificati dei task) → `Booking` + `BookingAssignment`; timesheet settimanali PAWS → da decidere se `Timesheet` Claqo. Poi fatture (attive/passive) e costi esterni (scheda Cost di PAWS).
+
 **v3.5.0-alpha.172.305** — 21 novembre 2026 — Integrazione PAWS: preventivi e righe via /v1
 
 ### α.172.305 ✅ (21 nov, main NON pushato)
