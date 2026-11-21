@@ -1959,9 +1959,13 @@ def _auto_backfill_quote_v1_suffix():
         )
         # Pre-calcola index di tutti i number esistenti per collision check O(1)
         existing_numbers = {r.number for r in rows if r.number}
+        # Integrazione PAWS: il numero dei preventivi PAWS è di PAWS, mai rinominare
+        from app.models import ExternalLink
+        paws_quote_ids = {lid for (lid,) in db.query(ExternalLink.local_id).filter(
+            ExternalLink.entity_type == "quotes", ExternalLink.master == "external")}
         renamed = 0
         for q in rows:
-            if not q.number:
+            if not q.number or q.id in paws_quote_ids:
                 continue
             # Strip bin-prefix (se cestinata) per ispezionare il core
             bin_match = _BIN_PREFIX_RE.match(q.number)
@@ -2485,7 +2489,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.308", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.309", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -3020,6 +3024,15 @@ app.include_router(storage_admin.router)  # v3.5.0-alpha.172.211 (F1) — Admin 
 # Integrazione PAWS fase C — contratto /v1 (sotto-app: OpenAPI separato, /v1/docs)
 from app.routers.v1_sync import v1_app  # noqa: E402
 app.mount("/v1", v1_app)
+# Integrazione PAWS fase E — blocco dei record gestiti da PAWS (listener before_flush)
+from app.services.sync_lock import ManagedExternallyError as _ManagedExternally  # noqa: E402
+
+
+@app.exception_handler(_ManagedExternally)
+async def _managed_externally_handler(request, exc: _ManagedExternally):
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"detail": exc.detail, "managed_by": "paws",
+                         "entity": exc.entity, "id": exc.local_id}, status_code=409)
 app.include_router(pricelist.router)
 app.include_router(quotes.router)
 app.include_router(cr.router)

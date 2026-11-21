@@ -1,5 +1,16 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.309 — Integrazione PAWS: blocco dei dati gestiti da PAWS (21 nov 2026)
+
+Fase E (`docs/INTEGRAZIONE_PAWS.md`). Chiude il rischio noto: modificare in Claqo un preventivo PAWS ne sovrascriveva i totali.
+
+- **Blocco a livello ORM** (`app/services/sync_lock.py`, listener `before_flush`): su un record collegato a PAWS (`external_links`, master external) Claqo non può cambiare i campi che scrive PAWS né cancellarlo; un preventivo PAWS non riceve righe né nuove versioni da Claqo. Vale per UI, API interne, AI e processi automatici, senza toccare i router.
+- **Restano liberi**: le scritture di PAWS via `/v1`; i campi solo-Claqo dei record PAWS (storage del progetto, split lavorazioni/consegne, consuntivo delle righe di costo, collegamento hard cost delle fatture passive); i record creati in Claqo, anche dentro una commessa PAWS (lavorazioni extra).
+- Errore → **409** con messaggio leggibile in UI ("Il preventivo #39 è gestito da PAWS: modificalo in PAWS (campi bloccati in Claqo: …)"), `managed_by: "paws"`.
+- **Bug corretto**: il backfill all'avvio `_auto_backfill_quote_v1_suffix` aggiungeva `-v1` a ogni numero senza suffisso, quindi avrebbe rinominato al primo riavvio i preventivi arrivati da PAWS (es. `PS_09_26` → `PS_09_26-v1`). Ora li salta.
+
+**Verifica**: +8 test (`test_v1_lock.py`). E2E su copia del DB reale con preventivo PAWS e API interne come dall'interfaccia: modifica, cambio stato, sconto categoria, modifica/aggiunta/cancellazione riga, nuova versione, cancellazione → tutti 409, DB invariato (numero, titolo, stato, totale 1817,8, righe); numero intatto dopo il riavvio. Suite completa (a blocchi): 1719 passed.
+
 ## v3.5.0-alpha.172.308 — Integrazione PAWS: registro modifiche Claqo → PAWS (21 nov 2026)
 
 Fase F (`docs/INTEGRAZIONE_PAWS.md`): Claqo pubblica le modifiche ai dati di cui è master, PAWS le legge senza bisogno delle sue API.

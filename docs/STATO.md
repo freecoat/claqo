@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.309** — 21 novembre 2026 — Integrazione PAWS: blocco dei dati gestiti da PAWS
+
+### α.172.309 ✅ (21 nov, main NON pushato)
+
+Fase E: listener `before_flush` blocca in Claqo le modifiche ai campi PAWS dei record collegati (409 leggibile). Corretto il backfill `-v1` che avrebbe rinominato i preventivi PAWS. Dettagli in CHANGELOG.
+
+**Prossimo step**: UI — badge "gestito da PAWS" e campi disabilitati (oggi l'utente scopre il blocco solo al salvataggio, dal toast 409); fatture attive/acconti/incassi da PAWS (+ blocco emissione SDI); pulizia periodica del registro eventi. Aperto: accessi fisici (badge/porte).
+
 **v3.5.0-alpha.172.308** — 21 novembre 2026 — Integrazione PAWS: registro modifiche Claqo → PAWS
 
 ### α.172.308 ✅ (21 nov, main NON pushato)

@@ -209,7 +209,7 @@ Backup del DB Claqo obbligatorio prima del passo 3.
 | B ✅ | Migrazione `uuid` / `updated_at` / `external_links` (v3.5.0-alpha.172.303; `origin` arriva con il registro eventi, fase F) | No |
 | C ◐ | API `/v1/` in **scrittura** (upsert per UUID, idempotenza) + contratto OpenAPI pubblicato al team PAWS. Blocco 1 (v3.5.0-alpha.172.304): anagrafiche + progetti. Blocco 2 (v3.5.0-alpha.172.305): preventivi + righe (totali e numero da PAWS). Blocco 3 (v3.5.0-alpha.172.306): commesse, task, deliverable (§10). Restano timeline/prenotazioni, timesheet, fatture, costi esterni | No |
 | D | Dry-run e riconciliazione iniziale (§6) | Sì — PAWS deve inviare |
-| E | Blocco in Claqo dei record gestiti da PAWS (UI, API interne, emissione SDI) | No |
+| E ◐ | Blocco in Claqo dei record gestiti da PAWS a livello ORM (UI, API interne, AI, processi automatici) con 409 leggibile (v3.5.0-alpha.172.309). Restano: badge "gestito da PAWS" e campi disabilitati in UI; blocco emissione SDI quando arriveranno le fatture attive | No |
 | F ◐ | Registro modifiche Claqo → PAWS (`GET /v1/events`, outbox nella stessa transazione) + lettura e elenco per data delle entità master Claqo: personale, ruoli, risorse, orari, prenotazioni, assegnazioni, timesheet, timbrature, ferie/permessi, deliverable, consuntivo righe di costo, hard cost sulle fatture passive PAWS (v3.5.0-alpha.172.308) | No |
 | G | Webhook in tempo reale + bidirezionale con coda conflitti | Sì |
 
