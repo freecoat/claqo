@@ -101,6 +101,11 @@ def _after_flush(session: Session, flush_context) -> None:
     try:
         rows = collect_events(session)
         if rows:
+            # Integrazione spenta per il tenant → nessun evento
+            from app.services.integration_switch import enabled_tenants
+            on = enabled_tenants(session.connection(), {r["tenant_id"] for r in rows})
+            rows = [r for r in rows if r["tenant_id"] in on]
+        if rows:
             session.connection().execute(insert(IntegrationEvent.__table__), rows)
     except Exception:  # fail-soft: vedi docstring del modulo
         log.exception("[sync_events] registrazione eventi fallita")

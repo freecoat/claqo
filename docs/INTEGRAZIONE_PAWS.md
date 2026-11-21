@@ -158,6 +158,8 @@ Proposta (superata dalla decisione "comanda PAWS", tenuta per il futuro):
 - LAN: sufficiente. Internet: in più HTTPS obbligatorio, allowlist IP,
   rate limit per chiave, firma HMAC sui webhook.
 
+**Interruttore (v3.5.0-alpha.172.310):** Amministrazione → Chiavi API → "Integrazione PAWS". Default spenta. Spenta: `/v1` → 503, nessun evento registrato, dati PAWS modificabili in Claqo. Riaccensione: elenco dei record PAWS toccati in Claqo nel frattempo e conferma esplicita; PAWS recupera con `updated_since`.
+
 **Implementato (fase A):**
 - Amministrazione → Chiavi API (`/admin/api-keys`, permesso `manage_api_keys`).
 - Uso: `Authorization: Bearer clq_…` su qualunque endpoint JSON (`/api/`, `/v1/`).

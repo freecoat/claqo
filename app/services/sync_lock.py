@@ -22,7 +22,7 @@ from sqlalchemy import event, inspect as sa_inspect, select
 from sqlalchemy.orm import Session
 
 from app.models import ExternalLink, Quote, QuoteLine
-from app.services.sync_events import ORIGIN_KEY
+from app.services.sync_events import ORIGIN_KEY, _tenant_of
 
 SYSTEM_LABEL = "PAWS"
 
@@ -48,6 +48,7 @@ class ManagedExternallyError(Exception):
         self.entity = entity
         self.local_id = local_id
         self.detail = detail
+        self.tenant_id = None
 
 
 _by_model: dict | None = None
@@ -83,6 +84,16 @@ def is_managed(session: Session, entity: str, local_id) -> bool:
     return row is not None
 
 
+def _with_tenant(tenant_id, err: ManagedExternallyError) -> ManagedExternallyError:
+    err.tenant_id = tenant_id or 1
+    return err
+
+
+def _quote_tenant(session: Session, quote_id) -> int:
+    return session.connection().execute(
+        select(Quote.tenant_id).where(Quote.id == quote_id)).scalar() or 1
+
+
 def find_violations(session: Session) -> list[ManagedExternallyError]:
     if session.info.get(ORIGIN_KEY) == "paws":
         return []
@@ -96,33 +107,38 @@ def find_violations(session: Session) -> list[ManagedExternallyError]:
         changed = sorted({cols[a.key] for a in sa_inspect(obj).attrs
                           if a.key in cols and a.history.has_changes()})
         if changed and is_managed(session, spec.name, obj.id):
-            out.append(ManagedExternallyError(
+            out.append(_with_tenant(_tenant_of(session, spec, obj), ManagedExternallyError(
                 spec.name, obj.id,
                 f"{_label(spec.name, obj.id)} è gestito da {SYSTEM_LABEL}: modificalo in "
-                f"{SYSTEM_LABEL} (campi bloccati in Claqo: {', '.join(changed)})"))
+                f"{SYSTEM_LABEL} (campi bloccati in Claqo: {', '.join(changed)})")))
     for obj in session.deleted:
         spec = specs.get(type(obj))
         if spec is not None and is_managed(session, spec.name, obj.id):
-            out.append(ManagedExternallyError(
+            out.append(_with_tenant(_tenant_of(session, spec, obj), ManagedExternallyError(
                 spec.name, obj.id,
-                f"{_label(spec.name, obj.id)} è gestito da {SYSTEM_LABEL}: cancellalo in {SYSTEM_LABEL}"))
+                f"{_label(spec.name, obj.id)} è gestito da {SYSTEM_LABEL}: cancellalo in {SYSTEM_LABEL}")))
     for obj in session.new:
         # Nuova versione in Claqo di un preventivo PAWS: le versioni si fanno in PAWS
         if isinstance(obj, Quote) and obj.parent_quote_id and is_managed(
                 session, "quotes", obj.parent_quote_id):
-            out.append(ManagedExternallyError(
+            out.append(_with_tenant(obj.tenant_id, ManagedExternallyError(
                 "quotes", obj.parent_quote_id,
                 f"{_label('quotes', obj.parent_quote_id)} è gestito da {SYSTEM_LABEL}: "
-                f"le nuove versioni si creano in {SYSTEM_LABEL}"))
+                f"le nuove versioni si creano in {SYSTEM_LABEL}")))
         # Righe aggiunte in Claqo a un preventivo PAWS: totali e righe sono di PAWS
         qid = obj.quote_id if isinstance(obj, QuoteLine) else None
         if isinstance(obj, QuoteLine) and qid is None and getattr(obj, "quote", None) is not None:
             qid = obj.quote.id
         if qid and is_managed(session, "quotes", qid):
-            out.append(ManagedExternallyError(
+            out.append(_with_tenant(_quote_tenant(session, qid), ManagedExternallyError(
                 "quote_lines", None,
                 f"Il preventivo #{qid} è gestito da {SYSTEM_LABEL}: le righe si "
-                f"aggiungono in {SYSTEM_LABEL}. Per lavoro extra usa una proposta di extra."))
+                f"aggiungono in {SYSTEM_LABEL}. Per lavoro extra usa una proposta di extra.")))
+    # Integrazione spenta per il tenant → nessun blocco
+    if out:
+        from app.services.integration_switch import enabled_tenants
+        on = enabled_tenants(session.connection(), {v.tenant_id for v in out})
+        out = [v for v in out if v.tenant_id in on]
     return out
 
 

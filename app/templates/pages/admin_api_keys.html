@@ -9,6 +9,20 @@
 
 {% block content %}
 
+<!-- Interruttore integrazione PAWS -->
+<div class="card mb-3" id="integration-card">
+  <div style="padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+    <div style="font-size:13px;line-height:1.55;max-width:760px;">
+      <strong data-i18n="integration.title">Integrazione PAWS</strong>
+      <span class="badge" id="integration-badge" style="margin-left:8px;">…</span>
+      <div class="text-muted" style="margin-top:4px;" data-i18n="integration.help">Spenta: le API /v1 rispondono 503, il registro modifiche non registra e i dati arrivati da PAWS tornano modificabili in Claqo. Accesa: PAWS sincronizza e i suoi dati sono bloccati in Claqo.</div>
+      <div class="text-muted" style="margin-top:4px;font-size:12px;" id="integration-since"></div>
+    </div>
+    <button class="btn btn-sm" id="integration-toggle" onclick="toggleIntegration()" disabled>…</button>
+  </div>
+  <div id="integration-changed" style="display:none;padding:0 16px 14px;font-size:12px;"></div>
+</div>
+
 <div class="card mb-3" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.2);">
   <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
     <span data-i18n="apikeys.intro">Chiavi per sistemi esterni (es. PAWS). Uso: header Authorization: Bearer &lt;chiave&gt;, solo sugli endpoint API. La chiave agisce con i permessi dell'utente collegato: usa un utente dedicato con un ruolo limitato.</span>
@@ -275,6 +289,68 @@ async function showLogs(id) {
   }
 }
 
-document.addEventListener('DOMContentLoaded', loadKeys);
+let _integration = null;
+
+function _changedList(changed) {
+  if (!changed || !changed.count) return '';
+  const rows = changed.items.map(it =>
+    `<li><code>${escapeHtml(it.entity)}</code> #${it.id} — ${escapeHtml(_fmtDT(it.updated_at))}</li>`).join('');
+  const more = changed.count > changed.items.length ? `<li>… +${changed.count - changed.items.length}</li>` : '';
+  return `<div style="border-left:3px solid var(--amber, #f59e0b);padding:6px 10px;">
+    <strong>${escapeHtml(mfT('integration.changed_title').replace('{n}', changed.count))}</strong>
+    <div class="text-muted">${escapeHtml(mfT('integration.changed_help'))}</div>
+    <ul style="margin:6px 0 0 16px;">${rows}${more}</ul></div>`;
+}
+
+function renderIntegration() {
+  const st = _integration;
+  const badge = document.getElementById('integration-badge');
+  badge.className = 'badge ' + (st.enabled ? 'badge-active' : 'badge-cancelled');
+  badge.textContent = mfT(st.enabled ? 'integration.on' : 'integration.off');
+  const since = st.enabled ? st.enabled_at : st.disabled_at;
+  document.getElementById('integration-since').textContent =
+    since ? mfT(st.enabled ? 'integration.on_since' : 'integration.off_since') + ' ' + _fmtDT(since) : '';
+  const btn = document.getElementById('integration-toggle');
+  btn.textContent = mfT(st.enabled ? 'integration.turn_off' : 'integration.turn_on');
+  btn.className = 'btn btn-sm ' + (st.enabled ? 'btn-ghost' : 'btn-primary');
+  btn.disabled = !st.can_manage;
+  btn.title = st.can_manage ? '' : mfT('integration.no_perm');
+  const box = document.getElementById('integration-changed');
+  const html = st.enabled ? '' : _changedList(st.changed_while_disabled);
+  box.innerHTML = html;
+  box.style.display = html ? 'block' : 'none';
+}
+
+async function loadIntegration() {
+  try {
+    _integration = await api('GET', '/admin/api/integration');
+    renderIntegration();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function toggleIntegration() {
+  const turnOn = !_integration.enabled;
+  if (!confirm(mfT(turnOn ? 'integration.confirm_on' : 'integration.confirm_off'))) return;
+  const fd = new FormData();
+  fd.append('enabled', turnOn ? 'true' : 'false');
+  const changed = _integration.changed_while_disabled;
+  if (turnOn && changed && changed.count) {
+    // Record PAWS modificati in Claqo da spenta: PAWS li sovrascriverà
+    if (!confirm(mfT('integration.confirm_overwrite').replace('{n}', changed.count))) return;
+    fd.append('confirm', 'true');
+  }
+  try {
+    _integration = await api('POST', '/admin/api/integration', fd);
+    renderIntegration();
+    toast(mfT(turnOn ? 'integration.turned_on' : 'integration.turned_off'), 'success');
+  } catch (e) {
+    toast(e.message, 'error');
+    loadIntegration();
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => { loadIntegration(); loadKeys(); });
 </script>
 {% endblock %}

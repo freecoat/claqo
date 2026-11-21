@@ -857,3 +857,50 @@ async def api_key_logs(key_id: int, limit: int = 100, db: Session = Depends(get_
         "method": r.method, "path": r.path, "status_code": r.status_code,
         "duration_ms": r.duration_ms, "ip": r.ip,
     } for r in rows]
+
+
+# ── Interruttore integrazione PAWS (app/services/integration_switch.py) ──
+# Lettura: chi gestisce le chiavi. Modifica: solo impostazioni globali (admin),
+# perché spegnere/accendere cambia cosa è modificabile in Claqo.
+
+def _integration_state(db: Session, user: User) -> dict:
+    from app.models import Tenant
+    from app.services.integration_switch import changed_while_disabled
+    t = db.get(Tenant, current_tenant_id())
+    enabled = bool(t and t.paws_integration_enabled)
+    return {
+        "enabled": enabled,
+        "enabled_at": t.paws_integration_enabled_at.isoformat() if t and t.paws_integration_enabled_at else None,
+        "disabled_at": t.paws_integration_disabled_at.isoformat() if t and t.paws_integration_disabled_at else None,
+        # Solo da spenta: record PAWS toccati in Claqo che PAWS sovrascriverà
+        "changed_while_disabled": None if enabled else changed_while_disabled(db, current_tenant_id()),
+        "can_manage": has_permission(user, "manage_settings_global"),
+    }
+
+
+@router.get("/api/integration")
+async def get_integration(db: Session = Depends(get_db),
+                          me: User = Depends(requires_permission("manage_api_keys"))):
+    return _integration_state(db, me)
+
+
+@router.post("/api/integration")
+async def set_integration(
+    enabled: bool = Form(...),
+    confirm: bool = Form(False),
+    db: Session = Depends(get_db),
+    me: User = Depends(requires_permission("manage_settings_global")),
+):
+    """Accende/spegne l'integrazione. In riaccensione, se ci sono record PAWS
+    modificati in Claqo da spenta, serve `confirm=true` (PAWS li sovrascriverà
+    alla prossima scrittura): senza conferma 409 con l'elenco."""
+    from app.services.integration_switch import changed_while_disabled, set_enabled
+    if enabled and not confirm:
+        changed = changed_while_disabled(db, current_tenant_id())
+        if changed["count"]:
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "Conferma richiesta", "changed_while_disabled": changed},
+                                status_code=409)
+    set_enabled(db, current_tenant_id(), enabled)
+    db.commit()
+    return _integration_state(db, me)

@@ -740,6 +740,12 @@ class Tenant(Base):
     # questa lista non è None/vuota, il transfer è consentito solo se
     # destination contiene almeno una voce. Vuota/None = blocco totale.
     transfer_destination_whitelist: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    # Integrazione PAWS (docs/INTEGRAZIONE_PAWS.md): interruttore unico. Spenta =
+    # /v1 risponde 503, niente registro modifiche, record PAWS modificabili in Claqo.
+    paws_integration_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False)
+    paws_integration_enabled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    paws_integration_disabled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     # Stato
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False)

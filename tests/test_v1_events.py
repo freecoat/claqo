@@ -38,7 +38,8 @@ def env(monkeypatch):
     monkeypatch.setattr(database, "engine", e)
     monkeypatch.setattr(database, "SessionLocal", S)
     s = S()
-    s.add(Tenant(id=1, name="T", slug="t", is_active=True)); s.flush()
+    s.add(Tenant(id=1, name="T", slug="t", is_active=True,
+               paws_integration_enabled=True)); s.flush()
     full = Role(tenant_id=1, code="paws", name="PAWS", permissions=FULL, is_active=True)
     ro = Role(tenant_id=1, code="ro", name="Solo progetti", permissions=["view_projects"], is_active=True)
     s.add_all([full, ro]); s.flush()

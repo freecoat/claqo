@@ -16,7 +16,7 @@ from app.services.sync_lock import ManagedExternallyError
 
 PERMS = ["edit_clients", "view_clients", "edit_projects", "create_projects", "view_projects",
          "view_finance", "view_quotes", "edit_quotes", "edit_cost_lines", "view_cost_report",
-         "edit_invoices", "view_invoices"]
+         "edit_invoices", "view_invoices", "manage_api_keys", "manage_settings_global"]
 
 
 def U():
@@ -37,7 +37,8 @@ def env(monkeypatch):
     monkeypatch.setattr(database, "engine", e)
     monkeypatch.setattr(database, "SessionLocal", S)
     s = S()
-    s.add(Tenant(id=1, name="T", slug="t", is_active=True)); s.flush()
+    s.add(Tenant(id=1, name="T", slug="t", is_active=True,
+               paws_integration_enabled=True)); s.flush()
     role = Role(tenant_id=1, code="mgr", name="Manager", permissions=PERMS, is_active=True)
     s.add(role); s.flush()
     s.add(User(id=1, tenant_id=1, email="m@t.local", full_name="M", hashed_password="x",
@@ -181,3 +182,65 @@ def test_boot_backfill_keeps_paws_quote_number(env):
     s.expire_all()
     assert s.get(Quote, d["quote"].id).number == "PS_09_26"  # numero PAWS intatto
     assert s.get(Quote, legacy.id).number == "Q-2026-001-v1"
+
+
+# ── Interruttore integrazione ────────────────────────────────
+
+def _admin():
+    from app.services.auth import create_access_token
+    return {"Cookie": f"access_token={create_access_token({'sub': 'm@t.local', 'tid': 1})}"}
+
+
+def test_switch_off_unlocks_and_stops_api_and_events(env):
+    c, s, H, d = env
+    from app.models import IntegrationEvent
+    A = _admin()
+    st = c.get("/admin/api/integration", headers=A).json()
+    assert st["enabled"] is True and st["can_manage"] is True
+    r = c.post("/admin/api/integration", headers=A, data={"enabled": "false"})
+    assert r.status_code == 200 and r.json()["enabled"] is False
+    # /v1 spento anche con chiave valida
+    r = c.get(f"/v1/quotes/{d['uuids']['quote']}", headers=H)
+    assert r.status_code == 503 and "disattivata" in r.json()["detail"]
+    # Dati PAWS modificabili in Claqo
+    q = d["quote"]
+    r = c.put(f"/quotes/api/{q.id}", headers=H, data={"title": "Ritocco a integrazione spenta"})
+    assert r.status_code == 200, r.text
+    # Nessun evento registrato
+    n_events = s.query(IntegrationEvent).count()
+    jcl = d["jcl"]
+    jcl.quantity_actual = 7
+    s.commit()
+    assert s.query(IntegrationEvent).count() == n_events
+    # Avviso: record PAWS toccati da spenta
+    ch = c.get("/admin/api/integration", headers=A).json()["changed_while_disabled"]
+    assert ch["count"] >= 1 and any(i["entity"] == "quotes" and i["id"] == q.id for i in ch["items"])
+
+
+def test_switch_on_requires_confirm_when_records_changed(env):
+    c, s, H, d = env
+    A = _admin()
+    c.post("/admin/api/integration", headers=A, data={"enabled": "false"})
+    assert c.put(f"/quotes/api/{d['quote'].id}", headers=H, data={"title": "Toccato"}).status_code == 200
+    r = c.post("/admin/api/integration", headers=A, data={"enabled": "true"})
+    assert r.status_code == 409 and r.json()["changed_while_disabled"]["count"] >= 1
+    assert c.get("/admin/api/integration", headers=A).json()["enabled"] is False
+    r = c.post("/admin/api/integration", headers=A, data={"enabled": "true", "confirm": "true"})
+    assert r.status_code == 200 and r.json()["enabled"] is True
+    # Di nuovo bloccato e /v1 di nuovo attivo
+    assert c.put(f"/quotes/api/{d['quote'].id}", headers=H, data={"title": "No"}).status_code == 409
+    s.rollback()
+    assert c.get(f"/v1/quotes/{d['uuids']['quote']}", headers=H).status_code == 200
+
+
+def test_switch_not_reachable_with_api_key(env):
+    c, s, H, d = env
+    assert c.post("/admin/api/integration", headers=H, data={"enabled": "false"}).status_code == 403
+    assert c.get("/admin/api/integration", headers=H).status_code == 403
+
+
+def test_switch_default_off_for_new_tenant(db):
+    from app.models import Tenant
+    t = Tenant(id=5, name="Nuovo", slug="nuovo")
+    db.add(t); db.flush()
+    assert t.paws_integration_enabled is False

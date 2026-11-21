@@ -8,6 +8,12 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.310** — 21 novembre 2026 — Integrazione PAWS: interruttore on/off
+
+### α.172.310 ✅ (21 nov, main NON pushato)
+
+Interruttore unico per tenant (default spenta) in Amministrazione → Chiavi API: spenta = `/v1` 503, niente eventi, dati PAWS modificabili; riaccensione con avviso sui record toccati. **Per usare l'integrazione l'admin deve accenderla dopo il deploy.** Dettagli in CHANGELOG.
+
 **v3.5.0-alpha.172.309** — 21 novembre 2026 — Integrazione PAWS: blocco dei dati gestiti da PAWS
 
 ### α.172.309 ✅ (21 nov, main NON pushato)

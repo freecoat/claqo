@@ -1842,7 +1842,9 @@ def _auto_migrate_sync_identity():
     """Integrazione PAWS fase B: uuid + updated_at sul perimetro di sync.
     Idempotente; logica in app/services/sync_identity_migration.py."""
     from app.database import engine
-    from app.services.sync_identity_migration import migrate_sync_identity
+    from app.services.sync_identity_migration import migrate_sync_identity, migrate_integration_switch
+    for col in migrate_integration_switch(engine):
+        print(f"[auto-migrate] tenants.{col} mancante -> ALTER TABLE")
     for table, info in migrate_sync_identity(engine).items():
         print(f"[auto-migrate] {table}: colonne {info['added'] or '-'}, uuid assegnati {info['uuid_filled']}")
 
@@ -2489,7 +2491,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.309", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.310", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -2887,7 +2889,7 @@ async def auth_guard(request: Request, call_next):
 
 # Path mai raggiungibili con chiave API: una chiave non può creare/ruotare
 # altre chiavi (niente escalation né persistenza se viene compromessa).
-_API_KEY_BLOCKED_PREFIXES = ("/admin/api/api-keys",)
+_API_KEY_BLOCKED_PREFIXES = ("/admin/api/api-keys", "/admin/api/integration")
 
 
 async def _api_key_guard(request: Request, call_next, path: str, plain_key: str):

@@ -66,6 +66,29 @@ def migrate_sync_identity(engine) -> dict:
     return report
 
 
+_TENANT_INTEGRATION_COLS = (
+    ("paws_integration_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("paws_integration_enabled_at", "DATETIME"),
+    ("paws_integration_disabled_at", "DATETIME"),
+)
+
+
+def migrate_integration_switch(engine) -> list:
+    """Interruttore integrazione PAWS su `tenants` (default: spenta).
+    Ritorna le colonne aggiunte."""
+    insp = inspect(engine)
+    if "tenants" not in insp.get_table_names():
+        return []
+    cols = {c["name"] for c in insp.get_columns("tenants")}
+    added = []
+    with engine.begin() as conn:
+        for name, ddl in _TENANT_INTEGRATION_COLS:
+            if name not in cols:
+                conn.execute(text(f"ALTER TABLE tenants ADD COLUMN {name} {ddl}"))
+                added.append(name)
+    return added
+
+
 def _fill_missing_uuids(engine, table: str) -> int:
     with engine.begin() as conn:
         ids = [r[0] for r in conn.execute(text(f"SELECT id FROM {table} WHERE uuid IS NULL"))]

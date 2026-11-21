@@ -26,12 +26,25 @@ from app.services.rbac import current_user, has_permission
 
 API_VERSION = "1.0.0"
 
+
+def _require_integration_enabled(db: Session = Depends(get_db)) -> None:
+    """Interruttore unico (Amministrazione → Chiavi API): spenta → 503 su
+    tutte le rotte /v1 (la documentazione resta consultabile)."""
+    from app.services.integration_switch import is_enabled
+    if not is_enabled(db, current_tenant_id()):
+        raise HTTPException(503, "Integrazione PAWS disattivata in Claqo")
+
+
 v1_app = FastAPI(
+    dependencies=[Depends(_require_integration_enabled)],
     title="Claqo API v1 — sincronizzazione",
     version=API_VERSION,
     description=(
         "Contratto di sincronizzazione Claqo ↔ sistemi esterni (PAWS).\n\n"
         "**Auth**: `Authorization: Bearer clq_…` (chiave da Amministrazione → Chiavi API).\n\n"
+        "**Interruttore**: se l'integrazione è disattivata in Claqo, ogni rotta risponde **503**. "
+        "Alla riattivazione recuperare le modifiche perse con `GET /v1/<entità>?updated_since=` "
+        "(il registro eventi non registra mentre è spenta).\n\n"
         "**Identità**: ogni record ha un `uuid` globale, uguale nei due sistemi. "
         "I riferimenti tra entità si passano come `<nome>_uuid`. Ordine di sync: "
         "departments, suppliers, clients, price_categories, price_items, projects, "

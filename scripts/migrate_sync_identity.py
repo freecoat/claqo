@@ -15,11 +15,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.database import engine, create_tables
-from app.services.sync_identity_migration import migrate_sync_identity
+from app.services.sync_identity_migration import migrate_sync_identity, migrate_integration_switch
 
 
 def main() -> None:
     create_tables()
+    for col in migrate_integration_switch(engine):
+        print(f"[migrate_sync_identity] tenants.{col} aggiunta (integrazione PAWS spenta)")
     report = migrate_sync_identity(engine)
     if not report:
         print("[migrate_sync_identity] tutto già allineato, nulla da fare.")

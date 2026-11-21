@@ -1,5 +1,17 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.310 — Integrazione PAWS: interruttore on/off (21 nov 2026)
+
+Matteo: l'integrazione deve poter essere attivata e disattivata a piacere.
+
+- **Interruttore unico per tenant** (`tenants.paws_integration_enabled`, default **spenta**: finché l'admin non la accende Claqo si comporta come prima dell'integrazione). In Amministrazione → Chiavi API, riquadro "Integrazione PAWS" con stato, data e pulsante.
+- **Spenta**: `/v1` risponde 503 anche con chiave valida (documentazione `/v1/docs` consultabile); il registro modifiche non registra; i dati arrivati da PAWS tornano modificabili in Claqo. Le chiavi API restano gestibili a parte.
+- **Riaccensione con avviso**: elenco dei record PAWS modificati in Claqo mentre era spenta (PAWS li sovrascriverà alla prossima scrittura); senza conferma esplicita → 409. PAWS recupera le modifiche perse con `GET /v1/<entità>?updated_since=`.
+- Modifica dell'interruttore: permesso `manage_settings_global` (admin); lettura con `manage_api_keys`. Mai raggiungibile con una chiave API.
+- Migrazione automatica delle colonne su `tenants` all'avvio. 5 lingue.
+
+**Verifica**: +4 test in `test_v1_lock.py` (spegnimento: 503, sblocco, niente eventi, elenco record toccati; riaccensione con/senza conferma; 403 con chiave API; default spenta). Chromium su copia del DB reale: riquadro "Disattivata" di default, attivazione → "Attiva dal …", 0 errori JS. Suite completa (a blocchi): 1723 passed.
+
 ## v3.5.0-alpha.172.309 — Integrazione PAWS: blocco dei dati gestiti da PAWS (21 nov 2026)
 
 Fase E (`docs/INTEGRAZIONE_PAWS.md`). Chiude il rischio noto: modificare in Claqo un preventivo PAWS ne sovrascriveva i totali.
