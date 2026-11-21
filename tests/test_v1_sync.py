@@ -235,6 +235,9 @@ def test_openapi_contract_lists_entities(env):
         assert f"/{name}/{{uuid}}" in paths
     assert "ProjectsData" in spec["components"]["schemas"]
     assert "revision" in spec["components"]["schemas"]["QuotesData"]["properties"]
+    # Master Claqo: solo lettura
+    for name in ("resources", "job_deliverables"):
+        assert set(paths[f"/{name}/{{uuid}}"]) == {"get"}
     # Il contratto /v1 non espone le API interne
     assert not any(p.startswith("/projects/api") for p in paths)
 
@@ -445,9 +448,12 @@ def test_job_cost_line_delete_guarded(env):
     for t in (t1, t2):
         _put(c, h, "job_cost_lines", t, {"job_uuid": ju, "description": "X", "quantity_quoted": 1,
                                          "unit": "hr"})
-    # Usata da un deliverable → bloccata
-    _put(c, h, "job_deliverables", U(), {"job_uuid": ju, "name": "DCP", "unit": "pc",
-                                         "quantity_planned": 1, "job_cost_line_uuid": t2})
+    # Usata da un deliverable (creato in Claqo) → bloccata
+    job = s.query(Job).filter(Job.uuid == ju).one()
+    jcl2 = s.query(JobCostLine).filter(JobCostLine.uuid == t2).one()
+    s.add(JobDeliverable(tenant_id=1, job_id=job.id, name="DCP", unit="pc",
+                         job_cost_line_id=jcl2.id))
+    s.commit()
     r = c.delete(f"/v1/job_cost_lines/{t2}", headers=h)
     assert r.status_code == 409 and "job_deliverables" in r.json()["detail"]
     # Libera → cancellata
@@ -455,30 +461,50 @@ def test_job_cost_line_delete_guarded(env):
     assert s.query(JobCostLine).filter(JobCostLine.uuid == t1).count() == 0
 
 
-def test_job_deliverable_descriptive_only(env):
+def test_claqo_spawns_deliverables_from_paws_quote(env):
+    """Decisione 21/11/2026: i deliverable li crea Claqo dalle righe consegna
+    del preventivo PAWS quando arriva la commessa."""
     c, s, h, _ = env
     _, pu = _seed_project(c, h)
-    ju = _job(c, h, pu)
-    du = U()
-    r = _put(c, h, "job_deliverables", du, {"job_uuid": ju, "name": "Prores 422 HD HQ", "unit": "pc",
-                                            "quantity_planned": 2, "unit_price": 250,
-                                            "target_delivery_date": "2026-12-15"})
-    assert r.status_code == 200, r.text
-    d = s.query(JobDeliverable).filter(JobDeliverable.uuid == du).one()
-    assert d.unit_nature == DeliverableUnitNature.deliverable_qty
-    assert d.total_quoted == 500 and d.quantity_delivered == 0
-    assert d.nature is not None
-    # Stati operativi (QC/consegna) restano di Claqo
-    assert _put(c, h, "job_deliverables", du, {"status": "delivered"}).status_code == 422
-    # Cestino + ripristino
-    assert c.delete(f"/v1/job_deliverables/{du}", headers=h).status_code == 200
-    s.refresh(d)
-    assert d.deleted_at is not None
-    r = _put(c, h, "job_deliverables", du, {"notes": "di nuovo"})
-    assert r.status_code == 200 and "deleted_at" in r.json()["changed"]
-    s.refresh(d)
-    assert d.deleted_at is None
-    # Già consegnato → non cancellabile da PAWS
-    from datetime import date
-    d.delivered_date = date(2026, 12, 1); s.commit()
-    assert c.delete(f"/v1/job_deliverables/{du}", headers=h).status_code == 409
+    qu = _quote(c, h, pu)
+    _line(c, h, qu)  # Color, hr → lavorazione: nessun deliverable
+    l2 = _line(c, h, qu, description="Prores 422 HD HQ", quantity=2, unit="pc",
+               unit_price=250, total=500, is_deliverable=True)
+    assert s.query(JobDeliverable).count() == 0  # nessuna commessa ancora
+    ju = _job(c, h, pu, quote_uuid=qu)
+    job = s.query(Job).filter(Job.uuid == ju).one()
+    dl = s.query(JobDeliverable).filter(JobDeliverable.job_id == job.id).all()
+    # pc = deliverable_qty → 1 deliverable per unità
+    assert len(dl) == 2 and {d.name for d in dl} == {"Prores 422 HD HQ"}
+    assert all(d.total_quoted == 250 and d.unit_nature == DeliverableUnitNature.deliverable_qty
+               for d in dl)
+    line2 = s.query(QuoteLine).filter(QuoteLine.uuid == l2).one()
+    assert all(d.quote_line_id == line2.id for d in dl)
+    # Idempotente: rimandare commessa/riga non duplica
+    _put(c, h, "jobs", ju, {"title": "Commessa v2"})
+    _put(c, h, "quote_lines", l2, {"detail": "note"})
+    assert s.query(JobDeliverable).filter(JobDeliverable.job_id == job.id).count() == 2
+    # Riga consegna arrivata DOPO la commessa → deliverable creato
+    _line(c, h, qu, description="DCP", quantity=1, unit="pc", unit_price=900, total=900,
+          is_deliverable=True)
+    assert s.query(JobDeliverable).filter(JobDeliverable.job_id == job.id).count() == 3
+    # PAWS legge lo stato lavorazioni, non lo scrive
+    du = dl[0].uuid
+    g = c.get(f"/v1/job_deliverables/{du}", headers=h).json()
+    assert g["data"]["job_uuid"] == ju and "status" in g["data"]
+    assert c.put(f"/v1/job_deliverables/{du}", headers=h,
+                 json={"data": {"name": "x"}}).status_code == 405
+    assert c.delete(f"/v1/job_deliverables/{du}", headers=h).status_code == 405
+
+
+def test_resources_are_claqo_master(env):
+    c, s, h, _ = env
+    from app.models import Resource, ResourceType
+    s.add(Resource(tenant_id=1, name="Sala 2", type=ResourceType.studio)); s.commit()
+    r = s.query(Resource).one()
+    s.refresh(r)
+    assert c.get(f"/v1/resources/{r.uuid}", headers=h).json()["data"]["name"] == "Sala 2"
+    assert c.put(f"/v1/resources/{U()}", headers=h,
+                 json={"data": {"name": "X", "type": "studio"}}).status_code == 405
+    ents = {e["name"]: e for e in c.get("/v1/entities", headers=h).json()}
+    assert ents["resources"]["master"] == "claqo" and ents["quotes"]["master"] == "paws"

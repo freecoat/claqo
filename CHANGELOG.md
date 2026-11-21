@@ -1,5 +1,16 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.307 — Integrazione PAWS: master per area (21 nov 2026)
+
+Matteo: "portare le quotazioni e la parte relativa al financing da PAWS a Claqo. Claqo invece porta tutta la parte relativa alle attività, il mam, lo stato lavorazioni dei progetti, la gestione delle risorse […] ferie e orari di lavoro […] li compiliamo comunque da Claqo". Anche personale e gestione accessi vengono da Claqo. Progetti e reparti: master PAWS. Deliverable: li crea Claqo dai preventivi PAWS. Sostituisce la decisione "comanda PAWS su tutto" (tabella completa in `docs/INTEGRAZIONE_PAWS.md` §3).
+
+- Motore `/v1`: direzione per entità (`in` = PAWS scrive, `out` = master Claqo, solo GET). `GET /v1/entities` espone `master`. Scrittura su entità Claqo → 405.
+- **Risorse** e **deliverable** passano a master Claqo: niente più PUT/DELETE da PAWS. Il GET dei deliverable espone ora anche stato, QC, quantità e date di consegna.
+- **Deliverable creati da Claqo** dalle righe consegna del preventivo PAWS: all'arrivo della commessa (`/v1/jobs` con `quote_uuid`) e quando una riga consegna arriva dopo la commessa. Idempotente (una riga già convertita, anche cestinata, non viene rigenerata).
+- Refactoring: la creazione dei deliverable da una riga è ora `quotes._spawn_line_deliverables`, usata sia dalla conversione quote→job di Claqo sia dalla sync PAWS (comportamento invariato).
+
+**Verifica**: 26 test in `test_v1_sync.py` (deliverable generati, idempotenza, riga tardiva, 405 su entità Claqo). Test della conversione quote→job: 81 passed.
+
 ## v3.5.0-alpha.172.306 — Integrazione PAWS: commesse, task e deliverable via /v1 (21 nov 2026)
 
 Fase C blocco 3. Analisi di PAWS fatta con Matteo (paws.frame.it): niente job, il progetto ha una **commessa** e dei **task** (lavorazioni dal listino con ore, o a pezzo/forfait), una **timeline** che distribuisce le ore (= pianificato) e nessuna registrazione delle ore svolte per la post. Decisioni: una commessa per progetto; job creato quando PAWS invia la commessa; PAWS manda solo quotato e dati descrittivi, Claqo tiene ore svolte, maturato e stati operativi dei deliverable.

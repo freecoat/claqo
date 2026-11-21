@@ -32,16 +32,19 @@ v1_app = FastAPI(
         "**Auth**: `Authorization: Bearer clq_…` (chiave da Amministrazione → Chiavi API).\n\n"
         "**Identità**: ogni record ha un `uuid` globale, uguale nei due sistemi. "
         "I riferimenti tra entità si passano come `<nome>_uuid`. Ordine di sync: "
-        "departments, suppliers, resources, clients, price_categories, price_items, projects, "
-        "quotes, quote_lines, jobs, job_cost_lines, job_deliverables.\n\n"
+        "departments, suppliers, clients, price_categories, price_items, projects, "
+        "quotes, quote_lines, jobs, job_cost_lines.\n\n"
+        "**Master per area**: PAWS scrive quotazioni e finanza (entità con PUT). "
+        "Attività, risorse, personale, deliverable, prenotazioni, ore e ferie sono di Claqo: "
+        "via /v1 solo GET (`master` in `GET /v1/entities`).\n\n"
         "**Preventivi**: numero e totali (testata e righe) sono quelli di PAWS, salvati senza "
         "ricalcolo; `data.revision` = numero di revisione del preventivo (≠ `version` di sync). "
         "Nessuna conversione automatica in job: i job arrivano a parte.\n\n"
         "**Job** = commessa PAWS (`code` = codice commessa), uno per progetto, al più uno per "
-        "preventivo. **job_cost_lines** = task con ore (o forfait non consegna); "
-        "**job_deliverables** = task a pezzo/consegna. PAWS invia solo il quotato e i dati "
-        "descrittivi: ore svolte, maturato e stati operativi (QC, consegna, asset) li gestisce "
-        "Claqo. Cancellare un job lo annulla (`status=cancelled`).\n\n"
+        "preventivo. **job_cost_lines** = task con ore (o forfait non consegna): PAWS invia solo "
+        "il quotato, ore svolte e maturato li calcola Claqo. **job_deliverables** li crea Claqo "
+        "dalle righe consegna del preventivo quando arriva la commessa (sola lettura per PAWS). "
+        "Cancellare un job lo annulla (`status=cancelled`).\n\n"
         "**Upsert** `PUT /v1/<entità>/<uuid>`: crea se assente, altrimenti aggiorna solo i "
         "campi presenti in `data` (null = svuota). Idempotente. `version` opzionale: più vecchia "
         "dell'ultima applicata → 409, uguale → nessuna modifica. `?dry_run=true` valida senza salvare.\n\n"
@@ -80,6 +83,7 @@ class EntityInfo(BaseModel):
     refs: dict[str, str]
     required_on_create: list[str]
     delete_supported: bool
+    master: str  # "paws" = PAWS scrive; "claqo" = solo lettura via /v1
 
 
 def _py_type(conv):
@@ -118,6 +122,22 @@ def _register(spec: se.EntitySpec) -> None:
     tag = spec.name
     uuid_param = Path(..., min_length=1, max_length=36, description="UUID globale del record")
 
+    @v1_app.get(f"/{spec.name}/{{uuid}}", response_model=record_model, tags=[tag],
+                summary=f"Legge {spec.name}", operation_id=f"get_{spec.name}")
+    def _get(request: Request, uuid: str = uuid_param, db: Session = Depends(get_db)):
+        # Lettura: permesso di lettura o di scrittura dell'entità
+        if not any(has_permission(current_user(request), p)
+                   for p in (spec.read_permission, spec.permission) if p):
+            raise HTTPException(403, f"Permesso mancante: {spec.read_permission or spec.permission}")
+        obj = se.find_by_uuid(db, spec.model, current_tenant_id(), uuid)
+        if obj is None:
+            raise HTTPException(404, f"{spec.name} {uuid} non trovato")
+        return se.serialize(spec, db, obj)
+
+    # Master Claqo: niente scrittura da PAWS (solo GET e registro modifiche)
+    if spec.direction != "in":
+        return
+
     @v1_app.put(f"/{spec.name}/{{uuid}}", response_model=UpsertResult, tags=[tag],
                 summary=f"Crea o aggiorna {spec.name}", operation_id=f"upsert_{spec.name}")
     def _upsert(request: Request, body: upsert_model, uuid: str = uuid_param,  # type: ignore[valid-type]
@@ -140,18 +160,6 @@ def _register(spec: se.EntitySpec) -> None:
         else:
             db.commit()
         return {**res, "dry_run": dry_run}
-
-    @v1_app.get(f"/{spec.name}/{{uuid}}", response_model=record_model, tags=[tag],
-                summary=f"Legge {spec.name}", operation_id=f"get_{spec.name}")
-    def _get(request: Request, uuid: str = uuid_param, db: Session = Depends(get_db)):
-        # Lettura: permesso di lettura o di scrittura dell'entità
-        if not any(has_permission(current_user(request), p)
-                   for p in (spec.read_permission, spec.permission) if p):
-            raise HTTPException(403, f"Permesso mancante: {spec.read_permission or spec.permission}")
-        obj = se.find_by_uuid(db, spec.model, current_tenant_id(), uuid)
-        if obj is None:
-            raise HTTPException(404, f"{spec.name} {uuid} non trovato")
-        return se.serialize(spec, db, obj)
 
     if spec.delete_mode is None:
         return
@@ -183,7 +191,8 @@ def list_entities(request: Request):
         "fields": list(s.fields),
         "refs": {k: r.model.__tablename__ for k, r in s.refs.items()},
         "required_on_create": list(s.required),
-        "delete_supported": s.delete_mode is not None,
+        "delete_supported": s.direction == "in" and s.delete_mode is not None,
+        "master": "paws" if s.direction == "in" else "claqo",
     } for s in se.ENTITIES.values()]
 
 

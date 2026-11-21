@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Claqo API v1 — sincronizzazione",
-    "description": "Contratto di sincronizzazione Claqo ↔ sistemi esterni (PAWS).\n\n**Auth**: `Authorization: Bearer clq_…` (chiave da Amministrazione → Chiavi API).\n\n**Identità**: ogni record ha un `uuid` globale, uguale nei due sistemi. I riferimenti tra entità si passano come `<nome>_uuid`. Ordine di sync: departments, suppliers, resources, clients, price_categories, price_items, projects, quotes, quote_lines, jobs, job_cost_lines, job_deliverables.\n\n**Preventivi**: numero e totali (testata e righe) sono quelli di PAWS, salvati senza ricalcolo; `data.revision` = numero di revisione del preventivo (≠ `version` di sync). Nessuna conversione automatica in job: i job arrivano a parte.\n\n**Job** = commessa PAWS (`code` = codice commessa), uno per progetto, al più uno per preventivo. **job_cost_lines** = task con ore (o forfait non consegna); **job_deliverables** = task a pezzo/consegna. PAWS invia solo il quotato e i dati descrittivi: ore svolte, maturato e stati operativi (QC, consegna, asset) li gestisce Claqo. Cancellare un job lo annulla (`status=cancelled`).\n\n**Upsert** `PUT /v1/<entità>/<uuid>`: crea se assente, altrimenti aggiorna solo i campi presenti in `data` (null = svuota). Idempotente. `version` opzionale: più vecchia dell'ultima applicata → 409, uguale → nessuna modifica. `?dry_run=true` valida senza salvare.\n\n**Errori**: 401 chiave non valida · 403 permesso mancante · 404 record assente · 409 versione vecchia / vincolo di unicità (record locale equivalente da riconciliare) · 422 dati non validi o riferimento non ancora sincronizzato.",
+    "description": "Contratto di sincronizzazione Claqo ↔ sistemi esterni (PAWS).\n\n**Auth**: `Authorization: Bearer clq_…` (chiave da Amministrazione → Chiavi API).\n\n**Identità**: ogni record ha un `uuid` globale, uguale nei due sistemi. I riferimenti tra entità si passano come `<nome>_uuid`. Ordine di sync: departments, suppliers, clients, price_categories, price_items, projects, quotes, quote_lines, jobs, job_cost_lines.\n\n**Master per area**: PAWS scrive quotazioni e finanza (entità con PUT). Attività, risorse, personale, deliverable, prenotazioni, ore e ferie sono di Claqo: via /v1 solo GET (`master` in `GET /v1/entities`).\n\n**Preventivi**: numero e totali (testata e righe) sono quelli di PAWS, salvati senza ricalcolo; `data.revision` = numero di revisione del preventivo (≠ `version` di sync). Nessuna conversione automatica in job: i job arrivano a parte.\n\n**Job** = commessa PAWS (`code` = codice commessa), uno per progetto, al più uno per preventivo. **job_cost_lines** = task con ore (o forfait non consegna): PAWS invia solo il quotato, ore svolte e maturato li calcola Claqo. **job_deliverables** li crea Claqo dalle righe consegna del preventivo quando arriva la commessa (sola lettura per PAWS). Cancellare un job lo annulla (`status=cancelled`).\n\n**Upsert** `PUT /v1/<entità>/<uuid>`: crea se assente, altrimenti aggiorna solo i campi presenti in `data` (null = svuota). Idempotente. `version` opzionale: più vecchia dell'ultima applicata → 409, uguale → nessuna modifica. `?dry_run=true` valida senza salvare.\n\n**Errori**: 401 chiave non valida · 403 permesso mancante · 404 record assente · 409 versione vecchia / vincolo di unicità (record locale equivalente da riconciliare) · 422 dati non validi o riferimento non ancora sincronizzato.",
     "version": "1.0.0"
   },
   "paths": {
@@ -32,6 +32,50 @@
       }
     },
     "/departments/{uuid}": {
+      "get": {
+        "tags": [
+          "departments"
+        ],
+        "summary": "Legge departments",
+        "operationId": "get_departments",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentsRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "departments"
@@ -82,50 +126,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "departments"
-        ],
-        "summary": "Legge departments",
-        "operationId": "get_departments",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepartmentsRecord"
                 }
               }
             }
@@ -200,6 +200,50 @@
       }
     },
     "/suppliers/{uuid}": {
+      "get": {
+        "tags": [
+          "suppliers"
+        ],
+        "summary": "Legge suppliers",
+        "operationId": "get_suppliers",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuppliersRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "suppliers"
@@ -250,50 +294,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "suppliers"
-        ],
-        "summary": "Legge suppliers",
-        "operationId": "get_suppliers",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuppliersRecord"
                 }
               }
             }
@@ -368,72 +368,6 @@
       }
     },
     "/resources/{uuid}": {
-      "put": {
-        "tags": [
-          "resources"
-        ],
-        "summary": "Crea o aggiorna resources",
-        "operationId": "upsert_resources",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          },
-          {
-            "name": "dry_run",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Valida senza salvare",
-              "default": false,
-              "title": "Dry Run"
-            },
-            "description": "Valida senza salvare"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResourcesUpsert"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
       "get": {
         "tags": [
           "resources"
@@ -477,13 +411,15 @@
             }
           }
         }
-      },
-      "delete": {
+      }
+    },
+    "/clients/{uuid}": {
+      "get": {
         "tags": [
-          "resources"
+          "clients"
         ],
-        "summary": "Cancella (logicamente) resources",
-        "operationId": "delete_resources",
+        "summary": "Legge clients",
+        "operationId": "get_clients",
         "parameters": [
           {
             "name": "uuid",
@@ -497,18 +433,6 @@
               "title": "Uuid"
             },
             "description": "UUID globale del record"
-          },
-          {
-            "name": "dry_run",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Valida senza salvare",
-              "default": false,
-              "title": "Dry Run"
-            },
-            "description": "Valida senza salvare"
           }
         ],
         "responses": {
@@ -517,7 +441,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeleteResult"
+                  "$ref": "#/components/schemas/ClientsRecord"
                 }
               }
             }
@@ -533,9 +457,7 @@
             }
           }
         }
-      }
-    },
-    "/clients/{uuid}": {
+      },
       "put": {
         "tags": [
           "clients"
@@ -601,13 +523,15 @@
             }
           }
         }
-      },
+      }
+    },
+    "/price_categories/{uuid}": {
       "get": {
         "tags": [
-          "clients"
+          "price_categories"
         ],
-        "summary": "Legge clients",
-        "operationId": "get_clients",
+        "summary": "Legge price_categories",
+        "operationId": "get_price_categories",
         "parameters": [
           {
             "name": "uuid",
@@ -629,7 +553,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClientsRecord"
+                  "$ref": "#/components/schemas/PriceCategoriesRecord"
                 }
               }
             }
@@ -645,9 +569,7 @@
             }
           }
         }
-      }
-    },
-    "/price_categories/{uuid}": {
+      },
       "put": {
         "tags": [
           "price_categories"
@@ -698,50 +620,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "price_categories"
-        ],
-        "summary": "Legge price_categories",
-        "operationId": "get_price_categories",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceCategoriesRecord"
                 }
               }
             }
@@ -816,6 +694,50 @@
       }
     },
     "/price_items/{uuid}": {
+      "get": {
+        "tags": [
+          "price_items"
+        ],
+        "summary": "Legge price_items",
+        "operationId": "get_price_items",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceItemsRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "price_items"
@@ -866,50 +788,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "price_items"
-        ],
-        "summary": "Legge price_items",
-        "operationId": "get_price_items",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceItemsRecord"
                 }
               }
             }
@@ -984,6 +862,50 @@
       }
     },
     "/projects/{uuid}": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Legge projects",
+        "operationId": "get_projects",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectsRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "projects"
@@ -1034,50 +956,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "projects"
-        ],
-        "summary": "Legge projects",
-        "operationId": "get_projects",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectsRecord"
                 }
               }
             }
@@ -1152,6 +1030,50 @@
       }
     },
     "/quotes/{uuid}": {
+      "get": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Legge quotes",
+        "operationId": "get_quotes",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "quotes"
@@ -1202,50 +1124,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "quotes"
-        ],
-        "summary": "Legge quotes",
-        "operationId": "get_quotes",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QuotesRecord"
                 }
               }
             }
@@ -1320,6 +1198,50 @@
       }
     },
     "/quote_lines/{uuid}": {
+      "get": {
+        "tags": [
+          "quote_lines"
+        ],
+        "summary": "Legge quote_lines",
+        "operationId": "get_quote_lines",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteLinesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "quote_lines"
@@ -1370,50 +1292,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "quote_lines"
-        ],
-        "summary": "Legge quote_lines",
-        "operationId": "get_quote_lines",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QuoteLinesRecord"
                 }
               }
             }
@@ -1488,6 +1366,50 @@
       }
     },
     "/jobs/{uuid}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Legge jobs",
+        "operationId": "get_jobs",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "jobs"
@@ -1538,50 +1460,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "jobs"
-        ],
-        "summary": "Legge jobs",
-        "operationId": "get_jobs",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobsRecord"
                 }
               }
             }
@@ -1656,6 +1534,50 @@
       }
     },
     "/job_cost_lines/{uuid}": {
+      "get": {
+        "tags": [
+          "job_cost_lines"
+        ],
+        "summary": "Legge job_cost_lines",
+        "operationId": "get_job_cost_lines",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "UUID globale del record",
+              "title": "Uuid"
+            },
+            "description": "UUID globale del record"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCostLinesRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "job_cost_lines"
@@ -1706,50 +1628,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "job_cost_lines"
-        ],
-        "summary": "Legge job_cost_lines",
-        "operationId": "get_job_cost_lines",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobCostLinesRecord"
                 }
               }
             }
@@ -1824,72 +1702,6 @@
       }
     },
     "/job_deliverables/{uuid}": {
-      "put": {
-        "tags": [
-          "job_deliverables"
-        ],
-        "summary": "Crea o aggiorna job_deliverables",
-        "operationId": "upsert_job_deliverables",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          },
-          {
-            "name": "dry_run",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Valida senza salvare",
-              "default": false,
-              "title": "Dry Run"
-            },
-            "description": "Valida senza salvare"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/JobDeliverablesUpsert"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpsertResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
       "get": {
         "tags": [
           "job_deliverables"
@@ -1918,62 +1730,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobDeliverablesRecord"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "job_deliverables"
-        ],
-        "summary": "Cancella (logicamente) job_deliverables",
-        "operationId": "delete_job_deliverables",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 36,
-              "description": "UUID globale del record",
-              "title": "Uuid"
-            },
-            "description": "UUID globale del record"
-          },
-          {
-            "name": "dry_run",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Valida senza salvare",
-              "default": false,
-              "title": "Dry Run"
-            },
-            "description": "Valida senza salvare"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeleteResult"
                 }
               }
             }
@@ -2325,6 +2081,17 @@
         ],
         "title": "DeleteResult"
       },
+      "DeliverableStatus": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "in_progress",
+          "qc",
+          "delivered",
+          "closed"
+        ],
+        "title": "DeliverableStatus"
+      },
       "DepartmentsData": {
         "properties": {
           "code": {
@@ -2543,6 +2310,10 @@
           "delete_supported": {
             "type": "boolean",
             "title": "Delete Supported"
+          },
+          "master": {
+            "type": "string",
+            "title": "Master"
           }
         },
         "type": "object",
@@ -2551,7 +2322,8 @@
           "fields",
           "refs",
           "required_on_create",
-          "delete_supported"
+          "delete_supported",
+          "master"
         ],
         "title": "EntityInfo"
       },
@@ -2847,6 +2619,17 @@
             ],
             "title": "Quantity Planned"
           },
+          "quantity_delivered": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Delivered"
+          },
           "total_quoted": {
             "anyOf": [
               {
@@ -2880,6 +2663,50 @@
               }
             ],
             "title": "Target Delivery Date"
+          },
+          "delivered_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered Date"
+          },
+          "accepted_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Date"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliverableStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "qc_substatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QCSubstatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "section_label": {
             "anyOf": [
@@ -3006,44 +2833,6 @@
           "data"
         ],
         "title": "JobDeliverablesRecord"
-      },
-      "JobDeliverablesUpsert": {
-        "properties": {
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
-          },
-          "data": {
-            "$ref": "#/components/schemas/JobDeliverablesData"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "title": "JobDeliverablesUpsert"
       },
       "JobStatus": {
         "type": "string",
@@ -3958,6 +3747,15 @@
           "data"
         ],
         "title": "ProjectsUpsert"
+      },
+      "QCSubstatus": {
+        "type": "string",
+        "enum": [
+          "in_progress",
+          "passed",
+          "rejected"
+        ],
+        "title": "QCSubstatus"
       },
       "QuoteLinesData": {
         "properties": {
@@ -4929,44 +4727,6 @@
           "data"
         ],
         "title": "ResourcesRecord"
-      },
-      "ResourcesUpsert": {
-        "properties": {
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
-          },
-          "data": {
-            "$ref": "#/components/schemas/ResourcesData"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "title": "ResourcesUpsert"
       },
       "SuppliersData": {
         "properties": {

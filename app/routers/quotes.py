@@ -127,6 +127,55 @@ def _infer_deliverable_nature(price_item: Optional[PriceItem]) -> DeliverableNat
     return DeliverableNature.digital
 
 
+def _spawn_line_deliverables(db: Session, job: Job, line: QuoteLine, tenant_id: int) -> int:
+    """Crea i JobDeliverable di una riga di preventivo marcata consegna.
+    Estratto da `_promote_quote_to_job` (α.172.14 + α.172.302) per riusarlo
+    nella sync PAWS (deliverable creati da Claqo dai preventivi PAWS).
+    Regola per nature: deliverable_qty → 1 riga per unità (conferma e link
+    asset 1:1); volume/forfait → 1 riga aggregata. Ritorna quante righe crea.
+    """
+    from app.services.cost_line_sync import unit_nature_for
+    from app.models import JobDeliverable, DeliverableUnitNature, DeliverableBillingStatus
+    nature_code = unit_nature_for(line.unit)
+    nature = DeliverableUnitNature(nature_code)
+    qty_total = float(line.quantity or 0.0)
+    up = float(line.unit_price or 0.0)
+    if nature_code == "deliverable_qty":
+        n_rows = max(1, int(round(qty_total)))
+        per_row_qty = 1.0
+    else:
+        n_rows = 1
+        per_row_qty = qty_total if qty_total > 0 else 1.0
+    # v3.5.0-alpha.172.93 (Bundle K2) — auto-classify digital/physical
+    pi = db.query(PriceItem).filter(PriceItem.id == line.price_item_id).first() if line.price_item_id else None
+    phys_nature = _infer_deliverable_nature(pi)
+    for _ in range(n_rows):
+        db.add(JobDeliverable(
+            tenant_id=tenant_id,
+            job_id=job.id,
+            job_cost_line_id=None,
+            quote_line_id=line.id,
+            price_item_id=line.price_item_id,
+            name=line.description,
+            nature=phys_nature,
+            unit=line.unit,
+            unit_price=up,
+            unit_nature=nature,
+            quantity_planned=per_row_qty,
+            quantity_delivered=0.0,
+            total_quoted=round(per_row_qty * up, 2),
+            total_accrued=0.0,
+            total_cost_accrued=0.0,
+            billing_status=DeliverableBillingStatus.not_billed,
+            # α.172.161 — propaga il punto-di-partenza capitolato.
+            delivery_item_id=line.delivery_item_id,
+            # α.172.202 — propaga template + etichetta alla consegna.
+            delivery_template_id=line.delivery_template_id,
+            section_label=line.section_label,
+        ))
+    return n_rows
+
+
 def _next_job_code(db: Session, project: Project) -> str:
     """v3.5.0-alpha.66.14.8 — Genera codice job '{PROJECT_CODE}-J{N}'
     progressivo per il progetto.
@@ -220,10 +269,7 @@ def _create_job_from_quote(db: Session, q: Quote, user_id: Optional[int] = None)
     # v3.5.0-alpha.172.302 — deliverable SOLO se la riga è marcata (flag riga →
     # flag listino → regola legacy hr/day). Il resto è lavorazione: JCL a tempo
     # o a corpo (is_lump_sum) per unità non temporali (forfait, week, pc...).
-    from app.services.cost_line_sync import unit_nature_for, line_is_deliverable, is_lump_sum_unit
-    from app.models import JobDeliverable, DeliverableUnitNature, DeliverableBillingStatus
-    # Nature per cui spawn 1 row per qty unitaria (consegne discrete).
-    SPAWN_PER_UNIT_NATURES = ("deliverable_qty",)
+    from app.services.cost_line_sync import line_is_deliverable, is_lump_sum_unit
     for line in q.lines:
         if not line_is_deliverable(line):
             db.add(JobCostLine(
@@ -239,45 +285,7 @@ def _create_job_from_quote(db: Session, q: Quote, user_id: Optional[int] = None)
                 is_lump_sum=is_lump_sum_unit(line.unit),
             ))
         else:
-            nature_code = unit_nature_for(line.unit)
-            nature = DeliverableUnitNature(nature_code)
-            qty_total = float(line.quantity or 0.0)
-            up = float(line.unit_price or 0.0)
-            if nature_code in SPAWN_PER_UNIT_NATURES:
-                # Discreto: 1 row per unità (es. 3 DCP separati).
-                n_rows = max(1, int(round(qty_total)))
-                per_row_qty = 1.0
-            else:
-                # Volume/forfait: 1 row aggregato (TB cumulativo o lump sum).
-                n_rows = 1
-                per_row_qty = qty_total if qty_total > 0 else 1.0
-            # v3.5.0-alpha.172.93 (Bundle K2) — auto-classify digital/physical
-            pi = db.query(PriceItem).filter(PriceItem.id == line.price_item_id).first() if line.price_item_id else None
-            phys_nature = _infer_deliverable_nature(pi)
-            for idx in range(n_rows):
-                db.add(JobDeliverable(
-                    tenant_id=q.tenant_id,
-                    job_id=job.id,
-                    job_cost_line_id=None,
-                    quote_line_id=line.id,
-                    price_item_id=line.price_item_id,
-                    name=line.description,
-                    nature=phys_nature,
-                    unit=line.unit,
-                    unit_price=up,
-                    unit_nature=nature,
-                    quantity_planned=per_row_qty,
-                    quantity_delivered=0.0,
-                    total_quoted=round(per_row_qty * up, 2),
-                    total_accrued=0.0,
-                    total_cost_accrued=0.0,
-                    billing_status=DeliverableBillingStatus.not_billed,
-                    # α.172.161 — propaga il punto-di-partenza capitolato.
-                    delivery_item_id=line.delivery_item_id,
-                    # α.172.202 — propaga template + etichetta alla consegna.
-                    delivery_template_id=line.delivery_template_id,
-                    section_label=line.section_label,
-                ))
+            _spawn_line_deliverables(db, job, line, q.tenant_id)
     db.flush()  # Necessario: JCL.id + Deliverable.id servono al materialize_schedules
 
     # v3.5.0-alpha.144 — Materializza AdvancePayment(pending) da schedule quote.

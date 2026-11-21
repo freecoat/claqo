@@ -45,23 +45,53 @@ Se PAWS calcola diversamente, si espone il report di Claqo in sola lettura
 
 ## 3. Chi comanda su cosa
 
-**Decisione CIO (21 nov 2026): comanda PAWS su tutto il perimetro, per ora.**
+**Decisione (21 nov 2026, aggiornata): master per area.** Sostituisce la prima
+decisione "comanda PAWS su tutto".
+
+- **PAWS → Claqo**: quotazioni e finanza.
+- **Claqo → PAWS**: attività, MAM, stato lavorazioni, risorse, personale e
+  accessi, ferie e orari. Sono funzioni autogestite dal reparto, compilate in
+  Claqo e "integrate" in PAWS man mano.
+
+| Area | Master | Direzione | Entità Claqo |
+|---|---|---|---|
+| Clienti | PAWS | → Claqo | `clients` |
+| Progetti | PAWS | → Claqo | `projects` |
+| Reparti | PAWS | → Claqo | `departments` |
+| Listino | PAWS | → Claqo | `price_categories`, `price_items` |
+| Preventivi | PAWS | → Claqo | `quotes`, `quote_lines` |
+| Commessa (testata job, budget) | PAWS | → Claqo | `jobs` |
+| Task: parte quotata | PAWS | → Claqo | `job_cost_lines` (quotato) |
+| Task: ore svolte, maturato | Claqo | → PAWS | `job_cost_lines` (consuntivo) |
+| Fatture attive, acconti, incassi | PAWS | → Claqo | `invoices`, acconti |
+| Fornitori e fatture passive | PAWS | → Claqo | `suppliers`, `supplier_invoices` |
+| Hard cost collegati alle fatture passive | Claqo | → PAWS | ripartizione fatture passive sui job |
+| Personale e accessi (utenti, ruoli) | Claqo | → PAWS | `users`, `roles`, `resources` (persone) |
+| Risorse (sale, macchine, freelance) | Claqo | → PAWS | `resources` |
+| Prenotazioni (= timeline PAWS) | Claqo | → PAWS | `bookings`, `booking_assignments` |
+| Ore lavorate, timesheet, timbrature | Claqo | → PAWS | `timesheets`, `time_punches` |
+| Ferie, permessi, orari | Claqo | → PAWS | indisponibilità, orari di lavoro |
+| Deliverable e stato lavorazioni, QC | Claqo | → PAWS | `job_deliverables` |
+| MAM / asset | Claqo | → PAWS | asset (se servono a PAWS) |
+
+**Deliverable**: li crea Claqo a partire dalle righe dei preventivi PAWS
+(righe marcate consegna). Le aggiunte manuali in Claqo tornano a PAWS tramite
+prenotazioni/task, cost report e proposte di quotazioni aggiuntive.
+
+**Accessi**: per ora si intendono gli accessi applicativi (utenti, ruoli,
+stato attivo). Mai credenziali: PAWS usa il login Google, basta l'identità
+(email aziendale). Accessi fisici (badge, porte) esclusi finché non deciso.
 
 Conseguenze:
-- Flusso principale **PAWS → Claqo**: PAWS chiama le API `/v1/` di Claqo in
-  scrittura. Per questo senso **non servono le API di PAWS**: basta che PAWS
-  invii.
-- In Claqo i record sincronizzati sono **in sola lettura** (badge "gestito da
-  PAWS", campi bloccati in UI e nelle API interne). Restano modificabili i dati
-  che esistono solo in Claqo (DAM, KDM, QC, asset, note interne).
-- Niente conflitti in questa fase: vince sempre PAWS.
-- L'architettura resta predisposta al bidirezionale (eventi, versioni,
-  `origin`), così il passaggio successivo non richiede di rifare nulla.
+- In Claqo si bloccano (fase E) solo i record di cui PAWS è master.
+- Claqo → PAWS: PAWS legge il registro modifiche di Claqo
+  (`GET /v1/events` + `GET /v1/<entità>/<uuid>`), senza attendere le API PAWS.
+  Il push attivo verso PAWS arriva quando PAWS avrà le sue API.
 
-**Fatture (incluse nel perimetro).** Con PAWS master, la fattura si emette
-**solo in PAWS**: Claqo non deve generare né inviare a SDI le fatture arrivate
-da PAWS (rischio di doppia emissione fiscale). Blocco esplicito su emissione
-SDI e numerazione per i record con origine PAWS.
+**Fatture.** La fattura si emette **solo in PAWS**: Claqo non deve generare né
+inviare a SDI le fatture arrivate da PAWS (rischio di doppia emissione
+fiscale). Blocco esplicito su emissione SDI e numerazione per i record con
+origine PAWS.
 
 ### Riferimento: modalità possibili per il futuro bidirezionale
 
@@ -188,7 +218,7 @@ specifica per il team PAWS.
 
 ## 8. Decisioni prese (21 nov 2026)
 
-1. Comanda PAWS su tutto il perimetro, per ora.
+1. ~~Comanda PAWS su tutto il perimetro~~ → master per area (§3): PAWS quotazioni e finanza, Claqo attività, risorse, personale, accessi, ferie e orari.
 2. Fatture incluse (emissione solo in PAWS).
 3. Dati esistenti in PAWS → caricamento iniziale con riconciliazione (§6).
 4. Il team PAWS implementa lo stesso contratto `/v1`.
@@ -197,11 +227,12 @@ specifica per il team PAWS.
 
 1. Quali dati di Claqo servono a PAWS (DAM, deliverable, QC, KDM…)? Definisce
    il perimetro della fase F.
-2. Le prenotazioni si inseriscono anche in Claqo (planning) o solo in PAWS?
-   Con PAWS master, il planning di Claqo diventa in sola lettura.
-3. Timesheet settimanali PAWS: vanno sincronizzati come ore in Claqo?
-4. Costi esterni PAWS (scheda Cost: freelance, lavori fuori, diritti,
-   materiali): righe di costo esterne o fatture fornitori in Claqo?
+2. ~~Prenotazioni solo in PAWS?~~ Risolto: master Claqo, → PAWS.
+
+3. ~~Timesheet PAWS → Claqo?~~ Risolto: master Claqo, → PAWS.
+4. ~~Costi esterni PAWS?~~ Risolto: hard cost Claqo collegati alle fatture passive PAWS, → PAWS.
+5. Accessi fisici (badge, porte: Card manager / Open door in PAWS): inclusi negli "accessi" di Claqo?
+
 
 ## 10. Modello PAWS e corrispondenze (analisi su paws.frame.it, 21 nov 2026)
 

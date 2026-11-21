@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.307** — 21 novembre 2026 — Integrazione PAWS: master per area
+
+### α.172.307 ✅ (21 nov, main NON pushato)
+
+Decisione Matteo: PAWS master di quotazioni e finanza (+ clienti, progetti, reparti, listino, commesse, quotato dei task, fatture); Claqo master di attività, MAM, stato lavorazioni, risorse, personale e accessi, prenotazioni, ore, ferie e orari, deliverable, hard cost. Tabella in `docs/INTEGRAZIONE_PAWS.md` §3. Risorse e deliverable ora solo lettura via `/v1`; deliverable generati da Claqo dai preventivi PAWS.
+
+**Prossimo step**: fase F — registro modifiche Claqo → PAWS (`GET /v1/events`) + GET per personale, prenotazioni, ore/timbrature, ferie/permessi, orari, consuntivo righe di costo, hard cost. Domanda aperta: accessi fisici (badge/porte) inclusi?
+
 **v3.5.0-alpha.172.306** — 21 novembre 2026 — Integrazione PAWS: commesse, task e deliverable via /v1
 
 ### α.172.306 ✅ (21 nov, main NON pushato)

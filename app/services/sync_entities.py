@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Department, Resource, ResourceType, Client, Supplier, PriceCategory, PriceItem,
     Project, ProjectStatus, ExternalLink, Quote, QuoteLine, QuoteStatus,
-    Job, JobStatus, JobCostLine, JobDeliverable,
+    Job, JobStatus, JobCostLine, JobDeliverable, DeliverableStatus, QCSubstatus,
 )
 from app.models.models import PriceLevel
 from app.services.clock import now_utc
@@ -125,6 +125,9 @@ class EntitySpec:
     tenant_parent: Optional[tuple] = None
     # (db, obj): ripristino dal cestino quando PAWS rimanda un record cancellato
     restore_fn: Optional[Callable] = None
+    # "in" = master PAWS, PAWS scrive (PUT/DELETE); "out" = master Claqo, via
+    # /v1 solo lettura (GET + registro modifiche). Vedi §3 della specifica.
+    direction: str = "in"
 
     def column(self, api_name: str) -> str:
         return self.aliases.get(api_name, api_name)
@@ -140,10 +143,6 @@ def _price_item_rules(db: Session, obj: PriceItem, changed: set) -> None:
     if obj.is_deliverable and is_time_based_unit(obj.unit):
         obj.is_deliverable = False
 
-
-def _resource_rules(db: Session, obj: Resource, changed: set) -> None:
-    if obj.color is None:
-        obj.color = "#6272f5"
 
 
 # ── Preventivi (blocco 2) ────────────────────────────────────
@@ -195,6 +194,10 @@ def _quote_line_rules(db: Session, obj: QuoteLine, changed: set) -> None:
         q = db.get(Quote, qid) if qid else None
         if q is not None:
             refresh_quote_split(db, q)
+    # Riga consegna arrivata dopo la commessa: Claqo crea i suoi deliverable
+    job = db.query(Job).filter(Job.quote_id == obj.quote_id).first() if obj.quote_id else None
+    if job is not None:
+        ensure_job_deliverables(db, job)
 
 
 def _delete_quote(db: Session, obj: Quote, user) -> dict:
@@ -233,10 +236,33 @@ def _referencing_counts(db: Session, table: str, row_id: int, skip=("external_li
     return out
 
 
+def ensure_job_deliverables(db: Session, job) -> int:
+    """Deliverable creati da Claqo dalle righe consegna del preventivo PAWS
+    collegato al job (decisione 21/11/2026). Idempotente: una riga che ha già
+    deliverable su questo job (anche cestinati) non viene rigenerata. Ritorna
+    quante righe di deliverable crea."""
+    from app.routers.quotes import _spawn_line_deliverables
+    from app.services.cost_line_sync import line_is_deliverable
+    if not job.quote_id:
+        return 0
+    created = 0
+    lines = db.query(QuoteLine).filter(QuoteLine.quote_id == job.quote_id).all()
+    for line in lines:
+        if not line_is_deliverable(line):
+            continue
+        exists = db.query(JobDeliverable).execution_options(include_deleted=True).filter(
+            JobDeliverable.job_id == job.id, JobDeliverable.quote_line_id == line.id).first()
+        if exists is None:
+            created += _spawn_line_deliverables(db, job, line, job.tenant_id)
+    return created
+
+
 def _job_rules(db: Session, obj, changed: set) -> None:
     project = db.get(Project, obj.project_id) if obj.project_id else None
     if project is not None:
         obj.client_id = project.client_id
+    db.flush()  # serve job.id per i deliverable
+    ensure_job_deliverables(db, obj)
 
 
 def _delete_job(db: Session, obj, user) -> dict:
@@ -273,42 +299,6 @@ def _delete_job_cost_line(db: Session, obj, user) -> dict:
                                   ExternalLink.local_id == obj.id).delete()
     db.delete(obj)
     return {"already_deleted": False}
-
-
-def _job_deliverable_rules(db: Session, obj, changed: set) -> None:
-    from app.models import DeliverableUnitNature
-    from app.services.cost_line_sync import unit_nature_for
-    if "unit" in changed or obj.unit_nature is None:
-        obj.unit_nature = DeliverableUnitNature(unit_nature_for(obj.unit))
-    if obj.id is None or "price_item_uuid" in changed:
-        from app.routers.quotes import _infer_deliverable_nature
-        pi = db.get(PriceItem, obj.price_item_id) if obj.price_item_id else None
-        obj.nature = _infer_deliverable_nature(pi)
-    if "total_quoted" not in changed and changed & {"quantity_planned", "unit_price"}:
-        obj.total_quoted = round((obj.quantity_planned or 0.0) * (obj.unit_price or 0.0), 2)
-    if obj.quantity_delivered is None:
-        obj.quantity_delivered = 0.0
-    if changed & {"quantity_planned", "unit_price", "total_quoted", "unit"}:
-        obj.accrued_stale = True
-
-
-def _delete_job_deliverable(db: Session, obj, user) -> dict:
-    """Cestino di Claqo; bloccato se già consegnato o in fatturazione."""
-    from app.models import DeliverableBillingStatus
-    if obj.deleted_at is not None:
-        return {"already_deleted": True}
-    if obj.billing_status not in (None, DeliverableBillingStatus.not_billed):
-        raise SyncError(409, "Deliverable già (in) fatturazione, impossibile cancellarlo")
-    if obj.delivered_date is not None:
-        raise SyncError(409, "Deliverable già consegnato, impossibile cancellarlo")
-    obj.deleted_at = now_utc()
-    obj.deleted_by_user_id = getattr(user, "id", None)
-    return {"already_deleted": False}
-
-
-def _restore_job_deliverable(db: Session, obj) -> None:
-    obj.deleted_at = None
-    obj.deleted_by_user_id = None
 
 
 def _restore_quote(db: Session, obj: Quote) -> None:
@@ -359,7 +349,9 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
         required=("name",), delete_mode="deleted_at",
     ),
     EntitySpec(
+        # Master Claqo (gestione risorse): PAWS legge, non scrive
         name="resources", model=Resource, permission="edit_resources", read_permission="view_resources",
+        direction="out",
         fields={"name": _to_str, "type": _to_enum(ResourceType), "role": _to_str,
                 "description": _to_str, "daily_rate": _to_float, "hourly_rate": _to_float,
                 "freelance_hourly_cost": _to_float, "studio_hourly_cost": _to_float,
@@ -367,7 +359,7 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
                 "color": _to_str, "location_tag": _to_str, "is_active": _to_bool},
         refs={"department_uuid": Ref(Department, "department_id"),
               "supplier_uuid": Ref(Supplier, "supplier_id")},
-        required=("name", "type"), delete_mode="is_active", after_write=_resource_rules,
+        delete_mode="is_active",
     ),
     EntitySpec(
         name="clients", model=Client, permission="edit_clients", read_permission="view_clients",
@@ -479,21 +471,22 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
         delete_mode="custom", delete_fn=_delete_job_cost_line, after_write=_job_cost_line_rules,
     ),
     EntitySpec(
-        # Task PAWS a pezzo/consegna. Solo dati descrittivi: stati operativi
-        # (QC, consegna, asset collegati) restano di Claqo.
+        # Master Claqo: creati da Claqo dalle righe consegna dei preventivi PAWS
+        # (ensure_job_deliverables). PAWS legge stato lavorazioni e consegne.
         name="job_deliverables", model=JobDeliverable, permission="edit_deliverables",
-        read_permission="view_deliverables",
+        read_permission="view_deliverables", direction="out",
         fields={"name": _to_str, "unit": _to_str, "unit_price": _to_float,
-                "quantity_planned": _to_float, "total_quoted": _to_float,
-                "estimated_hours": _to_float, "target_delivery_date": _to_date,
+                "quantity_planned": _to_float, "quantity_delivered": _to_float,
+                "total_quoted": _to_float, "estimated_hours": _to_float,
+                "target_delivery_date": _to_date, "delivered_date": _to_date,
+                "accepted_date": _to_date, "status": _to_enum(DeliverableStatus),
+                "qc_substatus": _to_enum(QCSubstatus),
                 "section_label": _to_str, "file_naming": _to_str, "notes": _to_str},
         refs={"job_uuid": Ref(Job, "job_id", required=True),
               "quote_line_uuid": Ref(QuoteLine, "quote_line_id"),
               "price_item_uuid": Ref(PriceItem, "price_item_id"),
               "job_cost_line_uuid": Ref(JobCostLine, "job_cost_line_id")},
-        required=("name", "unit", "quantity_planned", "job_uuid"),
-        delete_mode="custom", delete_fn=_delete_job_deliverable, restore_fn=_restore_job_deliverable,
-        after_write=_job_deliverable_rules,
+        delete_mode="deleted_at",
     ),
 )}
 
@@ -552,6 +545,8 @@ def upsert(db: Session, spec: EntitySpec, tenant_id: int, uuid: str,
            data: Dict[str, Any], external_id: Optional[str] = None,
            version: Optional[str] = None) -> dict:
     """Crea o aggiorna. NON fa commit (lo decide il chiamante: dry_run)."""
+    if spec.direction != "in":
+        raise SyncError(405, f"{spec.name} è gestito da Claqo: via /v1 è in sola lettura")
     unknown = set(data) - set(spec.fields) - set(spec.refs)
     if unknown:
         raise SyncError(422, f"Campi non previsti per {spec.name}: {sorted(unknown)}")
@@ -663,6 +658,8 @@ def _touch_link(db: Session, entity: str, tenant_id: int, obj, external_id, vers
 def delete(db: Session, spec: EntitySpec, tenant_id: int, uuid: str, user=None) -> dict:
     """Cancellazione (logica, o definitiva per delete_mode="custom" che lo
     preveda). NON fa commit."""
+    if spec.direction != "in":
+        raise SyncError(405, f"{spec.name} è gestito da Claqo: via /v1 è in sola lettura")
     if spec.delete_mode is None:
         raise SyncError(409, f"La cancellazione di {spec.name} non è supportata "
                              f"(nessun cestino in Claqo per questa entità)")
