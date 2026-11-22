@@ -1,5 +1,28 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.313 — Archivio supporti: location, stato, riassegnazione, foto (porting Frame MAM, fase 1) (22 nov 2026)
+
+Matteo: integrare in Claqo le funzioni di Frame MAM (archivio supporti RAID/LTO). Fase 1 di 8 (piano: location → bolle firmate → copie → scanner/mobile → "segui" → sicurezza TPN → migrazione dati MAM → tablet firma).
+
+- **Location interne** (`physical_locations`): nome, tipo (accoglienza / sala di lavoro / archivio / area tecnica / altro), colore, ordine, codice stabile LOC01…; disattivazione senza perdere i collegamenti. Gestione dalla board ("📍 Gestisci location", permesso impostazioni).
+- **Board location** (`/physical-assets/board`): una colonna per location + "Da assegnare", contatori, ricerca, trascinamento delle schede (anche più selezionate insieme), "Sposta selezionati", **Assegna in blocco** per libreria / scaffale / tipo con anteprima.
+- **Sposta** dalla riga del supporto e dalla board; ogni spostamento resta nello **storico** (da → a, chi, nota, modo: manuale / board / in blocco).
+- **Supporto**: nuovi tipi RAID, SSD, scheda, dotazione; stato d'archivio (in archivio / da riconsegnare / in uso / uscito); volume, libreria / scaffale / scatola, master, colore, depositato / ritirato (con date), responsabile. Elenco con colonne progetto e location, filtri per location e stato, ricerca anche su volume, scaffale, progetto.
+- **Riassegnazione a un altro progetto** con motivo obbligatorio (in modifica il progetto cambia solo da "Riassegna"), registrata nello storico e nel registro accessi TPN.
+- **Foto** del supporto (anche da fotocamera del telefono) e **storico unificato**: spostamenti, progetti, ingressi/uscite DDT, foto, verifiche, deposito/ritiro, con filtro.
+- **DDT**: un'uscita mette il supporto "uscito" e lo toglie dalla location (resta nello storico); un rientro lo rimette "in archivio", da assegnare.
+- Migrazione automatica delle colonne all'avvio; i supporti già consegnati fuori partono come "uscito". 92 stringhe in 5 lingue.
+
+**Bug corretti**:
+- Pagina supporti: i pulsanti di riga ✓ (verifica) e 🚚 (movimenti/DDT) non facevano nulla, perché la cella fermava il click prima del listener. Ora il listener lavora in fase di cattura.
+- Modifica supporto: non si poteva svuotare un campo (FastAPI legge un campo form vuoto come "non inviato"). Nuovo parametro `clear_fields`, usato dalla scheda per i campi svuotati.
+
+- Supporto: creazione e modifica accettavano il `project_id` di un altro tenant (già prima per la creazione). Ora il progetto deve essere del tenant corrente; letture dei progetti filtrate per tenant.
+
+**Verifica**: +12 test (`test_physical_archive.py`: location, campi, spostamenti, board, riassegnazione, DDT, storico, foto, permessi, isolamento tenant, progetto di altro tenant rifiutato). Chromium su **copia** del DB reale (upload in cartella separata): migrazione, creazione location e supporti dalla UI, Sposta, modifica con campo svuotato, riassegnazione (motivo obbligatorio), foto, storico, board con trascinamento / selezione multipla / assegnazione in blocco / ricerca, pulsanti ✓ e 🚚 → 0 errori JS. DB reale non toccato.
+
+**Note**: la generazione di `/openapi.json` fallisce già sulla α.172.312 (una route senza response class), non legata a questa versione. A 1000 px di larghezza la topbar della pagina supporti sfora (già prima; il pulsante "Board location" aggiunge ~140 px).
+
 ## v3.5.0-alpha.172.312 — Planning: pulizia del codice della timeline vis (22 nov 2026)
 
 Seguito della α.172.311: rimosso il codice rimasto della vecchia timeline vis-timeline.

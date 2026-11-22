@@ -229,6 +229,11 @@ class PhysicalAssetKind(str, enum.Enum):
     dvd = "dvd"           # DVD disc
     case = "case"         # case/packaging fisico (per shipping)
     other = "other"       # tutto il resto fisico
+    # v3.5.0-alpha.172.313 — tipi del MAM (archivio supporti Frame)
+    raid = "raid"         # RAID / array multi-disco
+    ssd = "ssd"           # SSD esterno
+    card = "card"         # scheda di camera (CFexpress, SxS, SD…)
+    equipment = "equipment"  # dotazione (lettori, docking, cavi in prestito)
 
 
 # α.172.207 (audit F — lifecycle media) — stato di salute del supporto fisico.
@@ -3651,6 +3656,94 @@ class PhysicalAsset(Base):
     # Stato logistico corrente (derivato ma denormalizzato per query rapide)
     # Es. "in_storage", "transit_out", "delivered_external", "transit_in"
     logistics_status: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
+    # ── v3.5.0-alpha.172.313 — Archivio supporti (porting Frame MAM, fase 1) ──
+    # Location interna strutturata (la colonna `location` resta come testo
+    # libero legacy / "fuori sede"). NULL = da assegnare.
+    location_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("physical_locations.id"), nullable=True, index=True
+    )
+    # Stato d'archivio (MAM "stato"): in_archive | to_return | in_use | out.
+    # Ortogonale a logistics_status (che segue la spedizione).
+    archive_status: Mapped[str] = mapped_column(String(20), default="in_archive", index=True)
+    volume: Mapped[Optional[str]] = mapped_column(String(160), nullable=True, index=True)  # nome volume del disco
+    library: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)   # libreria
+    shelf: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)     # scaffale
+    box: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)       # scatola
+    master: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)   # master / copia di
+    color: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)     # colore del supporto
+    deposited_by: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    deposited_at: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    withdrawn_by: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    withdrawn_at: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # Responsabile interno come testo (valori importati senza utente Claqo).
+    custodian_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+
+    location_ref = relationship("PhysicalLocation", foreign_keys=[location_id])
+
+
+# v3.5.0-alpha.172.313 — Location interne (porting Frame MAM, fase 1):
+# luoghi fisici in sede (accoglienza, sale, archivi, CED). Soft delete via
+# is_active: i supporti restano collegati anche a una location disattivata.
+class PhysicalLocation(Base):
+    __tablename__ = "physical_locations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, index=True)  # es. LOC01
+    name: Mapped[str] = mapped_column(String(120))
+    # reception | workroom | archive | technical | other
+    kind: Mapped[str] = mapped_column(String(20), default="workroom")
+    color: Mapped[str] = mapped_column(String(9), default="#2563eb")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+
+
+# Storico spostamenti fra location (append-only). via: manual | scanner |
+# board | bulk | ingest | outgest.
+class PhysicalAssetLocationMove(Base):
+    __tablename__ = "physical_asset_location_moves"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    physical_asset_id: Mapped[int] = mapped_column(ForeignKey("physical_assets.id"), index=True)
+    from_location_id: Mapped[Optional[int]] = mapped_column(ForeignKey("physical_locations.id"), nullable=True)
+    to_location_id: Mapped[Optional[int]] = mapped_column(ForeignKey("physical_locations.id"), nullable=True)
+    via: Mapped[str] = mapped_column(String(20), default="manual")
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    moved_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    user_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+
+
+# Storico riassegnazioni del supporto fra progetti, con motivo (append-only).
+class PhysicalAssetProjectChange(Base):
+    __tablename__ = "physical_asset_project_changes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    physical_asset_id: Mapped[int] = mapped_column(ForeignKey("physical_assets.id"), index=True)
+    from_project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    to_project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    user_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+
+
+# Foto del supporto (o di un movimento). File in uploads/t{tenant}/physical_photos/.
+class PhysicalAssetPhoto(Base):
+    __tablename__ = "physical_asset_photos"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    physical_asset_id: Mapped[int] = mapped_column(ForeignKey("physical_assets.id"), index=True)
+    movement_id: Mapped[Optional[int]] = mapped_column(ForeignKey("asset_movements.id"), nullable=True, index=True)
+    file_path: Mapped[str] = mapped_column(String(512))
+    original_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    mime_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    taken_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
+    author_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    author_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
 
 
 # ── F1 (spec 2026-06-10) — Storage facility + agent + coda comandi ─────────

@@ -682,6 +682,20 @@ def _auto_migrate_columns():
             ("owner_label", "VARCHAR(255) NULL"),
             ("qr_code_token", "VARCHAR(64) NULL"),
             ("logistics_status", "VARCHAR(40) NULL"),
+            # v3.5.0-alpha.172.313 — archivio supporti (porting Frame MAM, fase 1)
+            ("location_id", "INTEGER NULL REFERENCES physical_locations(id)"),
+            ("archive_status", "VARCHAR(20) NOT NULL DEFAULT 'in_archive'"),
+            ("volume", "VARCHAR(160) NULL"),
+            ("library", "VARCHAR(80) NULL"),
+            ("shelf", "VARCHAR(80) NULL"),
+            ("box", "VARCHAR(80) NULL"),
+            ("master", "VARCHAR(120) NULL"),
+            ("color", "VARCHAR(40) NULL"),
+            ("deposited_by", "VARCHAR(160) NULL"),
+            ("deposited_at", "DATE NULL"),
+            ("withdrawn_by", "VARCHAR(160) NULL"),
+            ("withdrawn_at", "DATE NULL"),
+            ("custodian_name", "VARCHAR(160) NULL"),
         ]
         with engine.begin() as conn:
             for col, ddl in pa_alter:
@@ -699,6 +713,14 @@ def _auto_migrate_columns():
                 ), {"tk": _uuid.uuid4().hex, "id": aid})
             if rows:
                 print(f"[auto-migrate] populated qr_code_token su {len(rows)} physical_assets")
+            # v3.5.0-alpha.172.313 — supporti già consegnati fuori: stato "out"
+            if "archive_status" not in pacols:
+                n = conn.execute(text(
+                    "UPDATE physical_assets SET archive_status = 'out' "
+                    "WHERE logistics_status = 'delivered_external'"
+                )).rowcount
+                if n:
+                    print(f"[auto-migrate] archive_status='out' su {n} physical_assets consegnati")
     # v3.5.0-alpha.70.3 — TPN security policy fields su projects.
     if "projects" in insp.get_table_names():
         pcols = {c["name"] for c in insp.get_columns("projects")}
@@ -2491,7 +2513,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.312", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.313", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -3057,6 +3079,9 @@ app.include_router(team.router)
 app.include_router(admin_data.router)
 from app.routers import physical_assets as physical_assets_router
 app.include_router(physical_assets_router.router)
+# v3.5.0-alpha.172.313 — archivio supporti (porting Frame MAM, fase 1)
+from app.routers import physical_archive as physical_archive_router
+app.include_router(physical_archive_router.router)
 app.include_router(help_router.router)
 app.include_router(suppliers_router.router)
 app.include_router(overhead.router)  # v3.5.0-alpha.87 — Pozzo costi / Spese aziendali

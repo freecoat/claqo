@@ -1,0 +1,505 @@
+"""Archivio supporti fisici — board location, spostamenti, storico, foto.
+
+v3.5.0-alpha.172.313 — porting di Frame MAM, fase 1. Completa il router
+`physical_assets.py` (scheda supporto, DDT, contenuti) con:
+
+- location interne (CRUD, soft delete) e board a colonne;
+- "Sposta" singolo o multiplo, con storico (via manuale/board/blocco/scanner);
+- riassegnazione a un altro progetto con motivo obbligatorio;
+- storico unificato del supporto (location, progetti, DDT, foto, verifiche);
+- foto del supporto.
+
+I percorsi API stanno sotto /physical-assets/archive/api/… per non collidere
+con /physical-assets/api/{asset_id} del router principale.
+"""
+from __future__ import annotations
+
+import mimetypes
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.context import current_tenant_id
+from app.database import get_db
+from app.models import (
+    AssetMovement, PhysicalAsset, PhysicalAssetKind, PhysicalAssetLocationMove,
+    PhysicalAssetPhoto, PhysicalAssetProjectChange, PhysicalLocation, Project,
+)
+from app.routers.physical_assets import _require_perm
+from app.services.clock import now_utc
+from app.services.physical_archive import (
+    ARCHIVE_STATUSES, LOCATION_KINDS, MOVE_VIAS, get_location, location_dict,
+    next_location_code, record_location_move, record_project_change, safe_color,
+    user_label,
+)
+
+router = APIRouter(prefix="/physical-assets", tags=["physical_archive"])
+
+PHOTO_MIME = {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}
+
+
+def _tpl():
+    from app.main import templates
+    return templates
+
+
+def _asset_or_404(db: Session, asset_id: int) -> PhysicalAsset:
+    a = db.query(PhysicalAsset).filter(
+        PhysicalAsset.id == asset_id,
+        PhysicalAsset.tenant_id == current_tenant_id(),
+    ).first()
+    if not a:
+        raise HTTPException(404, "Asset fisico non trovato")
+    return a
+
+
+# ── Pagina board ─────────────────────────────────────────────
+
+@router.get("/board", response_class=HTMLResponse)
+async def physical_board_page(request: Request):
+    return _tpl().TemplateResponse(
+        "pages/physical_assets_board.html",
+        {"request": request, "kinds": [k.value for k in PhysicalAssetKind]},
+    )
+
+
+@router.get("/archive/api/board")
+async def board_data(db: Session = Depends(get_db)):
+    """Supporti in sede (non usciti, non nel cestino) + location attive."""
+    tid = current_tenant_id()
+    locs = db.query(PhysicalLocation).filter(
+        PhysicalLocation.tenant_id == tid, PhysicalLocation.is_active == True,  # noqa: E712
+    ).order_by(PhysicalLocation.sort_order, func.lower(PhysicalLocation.name)).all()
+    rows = db.query(PhysicalAsset).filter(
+        PhysicalAsset.tenant_id == tid,
+        PhysicalAsset.deleted_at.is_(None),
+        PhysicalAsset.archive_status != "out",
+    ).all()
+    pids = {a.project_id for a in rows if a.project_id}
+    pmap = {p.id: p for p in db.query(Project).filter(
+        Project.id.in_(pids), Project.tenant_id == tid).all()} if pids else {}
+    active_ids = {l.id for l in locs}
+    assets = []
+    for a in rows:
+        p = pmap.get(a.project_id)
+        assets.append({
+            "id": a.id,
+            "label": a.label,
+            "volume": a.volume,
+            "kind": a.kind.value if a.kind else None,
+            "shelf": a.shelf,
+            "library": a.library,
+            "custodian_name": a.custodian_name,
+            "archive_status": a.archive_status or "in_archive",
+            "project_code": p.code if p else None,
+            "project_title": p.title if p else None,
+            # una location disattivata finisce fra "da assegnare" sulla board
+            "location_id": a.location_id if a.location_id in active_ids else None,
+        })
+    return {"locations": [location_dict(l) for l in locs], "assets": assets}
+
+
+# ── Location interne ─────────────────────────────────────────
+
+@router.get("/archive/api/locations")
+async def list_locations(include_inactive: bool = False, db: Session = Depends(get_db)):
+    tid = current_tenant_id()
+    q = db.query(PhysicalLocation).filter(PhysicalLocation.tenant_id == tid)
+    if not include_inactive:
+        q = q.filter(PhysicalLocation.is_active == True)  # noqa: E712
+    locs = q.order_by(PhysicalLocation.sort_order, func.lower(PhysicalLocation.name)).all()
+    counts = dict(db.query(PhysicalAsset.location_id, func.count(PhysicalAsset.id)).filter(
+        PhysicalAsset.tenant_id == tid,
+        PhysicalAsset.deleted_at.is_(None),
+        PhysicalAsset.archive_status != "out",
+        PhysicalAsset.location_id.is_not(None),
+    ).group_by(PhysicalAsset.location_id).all())
+    return [location_dict(l, counts.get(l.id, 0)) for l in locs]
+
+
+def _validate_location_fields(name: Optional[str], kind: Optional[str]):
+    if name is not None and not name.strip():
+        raise HTTPException(400, "Nome della location obbligatorio")
+    if kind is not None and kind not in LOCATION_KINDS:
+        raise HTTPException(400, f"Tipo di location non valido: {kind}")
+
+
+@router.post("/archive/api/locations")
+async def create_location(
+    request: Request,
+    name: str = Form(...),
+    kind: str = Form("workroom"),
+    color: Optional[str] = Form(None),
+    sort_order: Optional[int] = Form(None),
+    notes: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    _require_perm(request, "edit_settings")
+    _validate_location_fields(name, kind)
+    tid = current_tenant_id()
+    dup = db.query(PhysicalLocation.id).filter(
+        PhysicalLocation.tenant_id == tid,
+        func.lower(PhysicalLocation.name) == name.strip().lower(),
+    ).first()
+    if dup:
+        raise HTTPException(409, f"Esiste già una location «{name.strip()}»")
+    if sort_order is None:
+        sort_order = (db.query(func.max(PhysicalLocation.sort_order)).filter(
+            PhysicalLocation.tenant_id == tid).scalar() or 0) + 10
+    loc = PhysicalLocation(
+        tenant_id=tid, code=next_location_code(db), name=name.strip()[:120], kind=kind,
+        color=safe_color(color, "#2563eb"), sort_order=sort_order,
+        notes=(notes or "").strip() or None, is_active=True,
+    )
+    db.add(loc); db.commit(); db.refresh(loc)
+    return location_dict(loc, 0)
+
+
+@router.put("/archive/api/locations/{location_id}")
+async def update_location(
+    location_id: int,
+    request: Request,
+    name: Optional[str] = Form(None),
+    kind: Optional[str] = Form(None),
+    color: Optional[str] = Form(None),
+    sort_order: Optional[int] = Form(None),
+    notes: Optional[str] = Form(None),
+    is_active: Optional[bool] = Form(None),
+    db: Session = Depends(get_db),
+):
+    _require_perm(request, "edit_settings")
+    loc = get_location(db, location_id)
+    if not loc:
+        raise HTTPException(404, "Location non trovata")
+    _validate_location_fields(name, kind)
+    if name is not None:
+        dup = db.query(PhysicalLocation.id).filter(
+            PhysicalLocation.tenant_id == loc.tenant_id,
+            PhysicalLocation.id != loc.id,
+            func.lower(PhysicalLocation.name) == name.strip().lower(),
+        ).first()
+        if dup:
+            raise HTTPException(409, f"Esiste già una location «{name.strip()}»")
+        loc.name = name.strip()[:120]
+    if kind is not None:
+        loc.kind = kind
+    if color is not None:
+        loc.color = safe_color(color, loc.color or "#2563eb")
+    if sort_order is not None:
+        loc.sort_order = sort_order
+    if notes is not None:
+        loc.notes = notes.strip() or None
+    if is_active is not None:
+        loc.is_active = is_active
+    db.commit(); db.refresh(loc)
+    return location_dict(loc)
+
+
+@router.delete("/archive/api/locations/{location_id}")
+async def deactivate_location(location_id: int, request: Request, db: Session = Depends(get_db)):
+    """Soft delete: i supporti restano collegati (sulla board vanno fra
+    "da assegnare" finché non si riattiva o li si sposta)."""
+    _require_perm(request, "edit_settings")
+    loc = get_location(db, location_id)
+    if not loc:
+        raise HTTPException(404, "Location non trovata")
+    loc.is_active = False
+    db.commit()
+    return {"ok": True, "id": location_id}
+
+
+# ── Spostamenti ──────────────────────────────────────────────
+
+def _parse_ids(raw: str) -> list[int]:
+    try:
+        ids = [int(x) for x in (raw or "").replace(";", ",").split(",") if x.strip()]
+    except ValueError:
+        raise HTTPException(400, "asset_ids non validi")
+    if not ids:
+        raise HTTPException(400, "Nessun supporto indicato")
+    if len(ids) > 5000:
+        raise HTTPException(400, "Troppi supporti in una sola operazione (max 5000)")
+    return list(dict.fromkeys(ids))
+
+
+@router.post("/archive/api/move")
+async def move_assets(
+    request: Request,
+    asset_ids: str = Form(...),
+    location_id: Optional[int] = Form(None),
+    note: Optional[str] = Form(None),
+    via: str = Form("manual"),
+    db: Session = Depends(get_db),
+):
+    """Sposta uno o più supporti. `location_id` vuoto/0 = da assegnare.
+    I supporti usciti (fuori sede) non si spostano: vanno prima fatti rientrare."""
+    user = _require_perm(request)
+    if via not in MOVE_VIAS or via in ("ingest", "outgest"):
+        raise HTTPException(400, f"via non valida: {via}")
+    if location_id and not get_location(db, location_id):
+        raise HTTPException(400, "Location non trovata")
+    ids = _parse_ids(asset_ids)
+    assets = db.query(PhysicalAsset).filter(
+        PhysicalAsset.tenant_id == current_tenant_id(),
+        PhysicalAsset.id.in_(ids),
+        PhysicalAsset.deleted_at.is_(None),
+    ).all()
+    moved, skipped_out, unchanged = 0, [], 0
+    for a in assets:
+        if (a.archive_status or "in_archive") == "out":
+            skipped_out.append(a.label)
+            continue
+        if record_location_move(db, a, location_id or None, via=via, note=note, user=user):
+            moved += 1
+        else:
+            unchanged += 1
+    db.commit()
+    return {
+        "moved": moved,
+        "unchanged": unchanged,
+        "skipped_out": skipped_out,
+        "not_found": len(ids) - len(assets),
+    }
+
+
+@router.post("/archive/api/{asset_id}/reassign-project")
+async def reassign_project(
+    asset_id: int,
+    request: Request,
+    project_id: Optional[int] = Form(None),
+    reason: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Riassegna il supporto a un altro progetto (0/vuoto = nessuno). Motivo obbligatorio."""
+    user = _require_perm(request)
+    if not (reason or "").strip():
+        raise HTTPException(400, "Indica il motivo della riassegnazione")
+    a = _asset_or_404(db, asset_id)
+    if project_id:
+        p = db.query(Project.id).filter(
+            Project.id == project_id, Project.tenant_id == current_tenant_id()).first()
+        if not p:
+            raise HTTPException(400, "Progetto non trovato")
+    changed = record_project_change(db, a, project_id or None, reason=reason, user=user)
+    if changed:
+        from app.services.project_access import log_asset_access
+        from app.models import AssetAccessAction
+        log_asset_access(db, user=user, action=AssetAccessAction.update,
+                         project_id=project_id or None, request=request,
+                         extra=f"physical_asset_id={a.id} riassegnato a project_id={project_id or None}: {reason.strip()[:200]}",
+                         commit=False)
+    db.commit()
+    return {"ok": True, "changed": changed, "project_id": a.project_id}
+
+
+# ── Storico unificato ────────────────────────────────────────
+
+_VIA_LABEL = {"manual": "manuale", "scanner": "con scanner", "board": "dalla board",
+              "bulk": "in blocco", "ingest": "all'ingresso", "outgest": "in uscita"}
+
+
+def _iso(v) -> Optional[str]:
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return v.isoformat() + ("" if v.tzinfo else "Z")
+    return v.isoformat()
+
+
+@router.get("/archive/api/{asset_id}/history")
+async def asset_history(asset_id: int, db: Session = Depends(get_db)):
+    a = _asset_or_404(db, asset_id)
+    tid = current_tenant_id()
+    moves = db.query(PhysicalAssetLocationMove).filter(
+        PhysicalAssetLocationMove.tenant_id == tid,
+        PhysicalAssetLocationMove.physical_asset_id == a.id).all()
+    changes = db.query(PhysicalAssetProjectChange).filter(
+        PhysicalAssetProjectChange.tenant_id == tid,
+        PhysicalAssetProjectChange.physical_asset_id == a.id).all()
+    movements = db.query(AssetMovement).filter(
+        AssetMovement.tenant_id == tid, AssetMovement.physical_asset_id == a.id).all()
+    photos = db.query(PhysicalAssetPhoto).filter(
+        PhysicalAssetPhoto.tenant_id == tid, PhysicalAssetPhoto.physical_asset_id == a.id).all()
+
+    loc_ids = {m.from_location_id for m in moves} | {m.to_location_id for m in moves}
+    loc_ids.discard(None)
+    locs = {l.id: l for l in db.query(PhysicalLocation).filter(
+        PhysicalLocation.id.in_(loc_ids), PhysicalLocation.tenant_id == tid).all()} if loc_ids else {}
+    proj_ids = {c.from_project_id for c in changes} | {c.to_project_id for c in changes}
+    proj_ids.discard(None)
+    projs = {p.id: p for p in db.query(Project).filter(
+        Project.id.in_(proj_ids), Project.tenant_id == tid).all()} if proj_ids else {}
+
+    def lname(lid, out=False):
+        if lid is None:
+            return "fuori sede" if out else "da assegnare"
+        l = locs.get(lid)
+        return l.name if l else f"location #{lid}"
+
+    def pname(pid):
+        if pid is None:
+            return "nessun progetto"
+        p = projs.get(pid)
+        return f"{p.code} — {p.title}" if p else f"progetto #{pid}"
+
+    ev = []
+    for m in moves:
+        out = m.via == "outgest"
+        ev.append({"ts": _iso(m.moved_at), "kind": "location",
+                   "title": (f"Uscito da {lname(m.from_location_id)}" if out
+                             else f"Spostato: {lname(m.from_location_id)} → {lname(m.to_location_id)}"),
+                   "detail": " · ".join(x for x in (m.user_name, m.note, _VIA_LABEL.get(m.via)) if x)})
+    for c in changes:
+        ev.append({"ts": _iso(c.changed_at), "kind": "project",
+                   "title": f"Progetto: {pname(c.from_project_id)} → {pname(c.to_project_id)}",
+                   "detail": " · ".join(x for x in (c.user_name, c.reason) if x)})
+    for mv in movements:
+        mt = mv.movement_type.value if mv.movement_type else ""
+        inbound = mt in ("ingest", "return_from_client")
+        ev.append({"ts": _iso(mv.movement_date), "kind": "movement",
+                   "title": f"{'Ingresso' if inbound else 'Uscita' if mt in ('outgest', 'return_to_client') else 'Movimento'}"
+                            f"{' · DDT ' + mv.delivery_note_number if mv.delivery_note_number else ''}",
+                   "detail": " · ".join(x for x in (mv.from_party if inbound else mv.to_party,
+                                                     mv.contents_description) if x),
+                   "movement_id": mv.id})
+        if mv.confirmed_at:
+            ev.append({"ts": _iso(mv.confirmed_at), "kind": "movement",
+                       "title": f"Confermato DDT {mv.delivery_note_number or ''}".strip(),
+                       "detail": mv.confirmed_by_name or ""})
+    for ph in photos:
+        ev.append({"ts": _iso(ph.taken_at), "kind": "photo", "title": "Foto aggiunta",
+                   "detail": " · ".join(x for x in (ph.author_name, ph.note) if x),
+                   "photo_id": ph.id})
+    if a.deposited_at:
+        ev.append({"ts": _iso(a.deposited_at), "kind": "movement", "title": "Deposito in archivio",
+                   "detail": f"depositato da {a.deposited_by}" if a.deposited_by else ""})
+    if a.withdrawn_at:
+        ev.append({"ts": _iso(a.withdrawn_at), "kind": "movement", "title": "Ritiro / riconsegna",
+                   "detail": a.withdrawn_by or ""})
+    if a.last_verified_at:
+        ev.append({"ts": _iso(a.last_verified_at), "kind": "verify", "title": "Verifica integrità",
+                   "detail": a.condition or ""})
+    if a.created_at:
+        ev.append({"ts": _iso(a.created_at), "kind": "created", "title": "Supporto registrato", "detail": ""})
+    ev.sort(key=lambda e: e["ts"] or "", reverse=True)
+    return ev
+
+
+# ── Foto ─────────────────────────────────────────────────────
+
+def _photo_dir(asset_id: int) -> Path:
+    return settings.upload_dir / f"t{current_tenant_id()}" / "physical_photos" / str(asset_id)
+
+
+def _photo_dict(p: PhysicalAssetPhoto) -> dict:
+    return {
+        "id": p.id,
+        "physical_asset_id": p.physical_asset_id,
+        "movement_id": p.movement_id,
+        "url": f"/physical-assets/archive/api/photos/{p.id}/file",
+        "original_name": p.original_name,
+        "file_size": p.file_size,
+        "note": p.note,
+        "taken_at": _iso(p.taken_at),
+        "author_name": p.author_name,
+    }
+
+
+@router.get("/archive/api/{asset_id}/photos")
+async def list_photos(asset_id: int, db: Session = Depends(get_db)):
+    a = _asset_or_404(db, asset_id)
+    rows = db.query(PhysicalAssetPhoto).filter(
+        PhysicalAssetPhoto.tenant_id == current_tenant_id(),
+        PhysicalAssetPhoto.physical_asset_id == a.id,
+    ).order_by(PhysicalAssetPhoto.taken_at.desc()).all()
+    return [_photo_dict(p) for p in rows]
+
+
+@router.post("/archive/api/{asset_id}/photos")
+async def upload_photos(
+    asset_id: int,
+    request: Request,
+    files: list[UploadFile] = File(...),
+    note: Optional[str] = Form(None),
+    movement_id: Optional[int] = Form(None),
+    db: Session = Depends(get_db),
+):
+    user = _require_perm(request)
+    a = _asset_or_404(db, asset_id)
+    if movement_id:
+        mv = db.query(AssetMovement.id).filter(
+            AssetMovement.id == movement_id, AssetMovement.tenant_id == current_tenant_id(),
+            AssetMovement.physical_asset_id == a.id).first()
+        if not mv:
+            raise HTTPException(400, "Movimento non trovato per questo supporto")
+    max_bytes = int(settings.max_upload_mb) * 1024 * 1024
+    dest = _photo_dir(a.id)
+    out = []
+    for f in files:
+        mime = (f.content_type or mimetypes.guess_type(f.filename or "")[0] or "").lower()
+        if mime not in PHOTO_MIME:
+            raise HTTPException(400, f"«{f.filename}» non è una foto (JPEG, PNG, WebP, HEIC)")
+        data = await f.read()
+        if not data:
+            raise HTTPException(400, f"«{f.filename}» è vuoto")
+        if len(data) > max_bytes:
+            raise HTTPException(413, f"«{f.filename}» supera {settings.max_upload_mb} MB")
+        dest.mkdir(parents=True, exist_ok=True)
+        ext = (Path(f.filename or "").suffix.lower() or mimetypes.guess_extension(mime) or ".jpg")[:8]
+        path = dest / f"{now_utc().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}{ext}"
+        path.write_bytes(data)
+        p = PhysicalAssetPhoto(
+            tenant_id=a.tenant_id, physical_asset_id=a.id, movement_id=movement_id or None,
+            file_path=str(path), original_name=(f.filename or "")[:255] or None, mime_type=mime,
+            file_size=len(data), note=(note or "").strip() or None, taken_at=now_utc(),
+            author_user_id=getattr(user, "id", None), author_name=user_label(user),
+        )
+        db.add(p); db.flush()
+        out.append(p)
+    db.commit()
+    return [_photo_dict(p) for p in out]
+
+
+def _photo_or_404(db: Session, photo_id: int) -> PhysicalAssetPhoto:
+    p = db.query(PhysicalAssetPhoto).filter(
+        PhysicalAssetPhoto.id == photo_id,
+        PhysicalAssetPhoto.tenant_id == current_tenant_id(),
+    ).first()
+    if not p:
+        raise HTTPException(404, "Foto non trovata")
+    return p
+
+
+@router.get("/archive/api/photos/{photo_id}/file")
+async def photo_file(photo_id: int, db: Session = Depends(get_db)):
+    p = _photo_or_404(db, photo_id)
+    path = Path(p.file_path)
+    if not path.is_file():
+        raise HTTPException(404, "File della foto mancante")
+    return FileResponse(str(path), media_type=p.mime_type or "image/jpeg")
+
+
+@router.delete("/archive/api/photos/{photo_id}")
+async def delete_photo(photo_id: int, request: Request, db: Session = Depends(get_db)):
+    _require_perm(request)
+    p = _photo_or_404(db, photo_id)
+    path = Path(p.file_path)
+    db.delete(p)
+    db.commit()
+    try:
+        if path.is_file():
+            path.unlink()
+    except OSError:
+        pass  # il record è già sparito: un file orfano non blocca l'utente
+    return {"ok": True, "id": photo_id}
+
+
+# Esportati per i test / per altri router.
+__all__ = ["router", "ARCHIVE_STATUSES"]

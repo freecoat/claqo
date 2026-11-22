@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% set active_page = "physical_assets" %}
+{% block title %}Board location — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="pa.arch.board">Board location</span>{% endblock %}
+{% block topbar_actions %}
+  <a href="/physical-assets/" class="btn btn-secondary btn-sm">← <span data-i18n="pa.arch.items">supporti</span></a>
+  <button class="btn btn-secondary btn-sm" onclick="PaArchive.openLocationsManager(pbLoad)">📍 <span data-i18n="pa.arch.manage_locations">Gestisci location</span></button>
+{% endblock %}
+
+{% block head %}
+<style>
+  /* v3.5.0-alpha.172.313 — board location (porting Frame MAM) */
+  .pb-kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
+  .pb-kpi { padding:10px 12px; border-top:3px solid var(--border); cursor:pointer; }
+  .pb-kpi .l { font-size:11px; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pb-kpi .n { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+  /* contain: le colonne scorrono dentro la board senza allargare la pagina */
+  .pb-board { display:flex; gap:12px; overflow-x:auto; padding-bottom:10px; align-items:flex-start;
+              contain:inline-size; width:100%; }
+  .pb-col { flex:0 0 250px; background:var(--bg2); border:1px solid var(--border); border-top:3px solid var(--border);
+            border-radius:8px; padding:8px; min-height:120px; transition:background .12s; }
+  .pb-col.drop { background:rgba(98,114,245,.12); }
+  .pb-col h4 { display:flex; justify-content:space-between; align-items:center; margin:2px 4px 8px; font-size:13px; }
+  .pb-col h4 span { font-size:11px; color:var(--text3); font-variant-numeric:tabular-nums; }
+  .pb-card { background:var(--bg); border:1px solid var(--border); border-left:3px solid var(--border); border-radius:6px;
+             padding:6px 8px; margin-bottom:6px; cursor:pointer; font-size:12px; }
+  .pb-card:hover { border-color:var(--border2); }
+  .pb-card.sel { outline:2px solid var(--indigo); }
+  .pb-card .t { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pb-card .m { color:var(--text2); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @media (max-width: 640px) { .pb-col { flex-basis:80vw; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<p class="text-sm text-muted" style="margin-top:0;">
+  <span data-i18n="pa.arch.board_lead">Dove si trovano i supporti presenti in sede.</span>
+  <span data-i18n="pa.arch.drag_hint">Trascina una scheda su un'altra colonna per spostarla, oppure selezionane più di una.</span>
+</p>
+<div class="pb-kpis" id="pb-kpis"></div>
+<div class="card mb-3" style="padding:10px 14px;">
+  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <div class="search-bar" style="min-width:240px;flex:1;">
+      <span>🔍</span>
+      <input type="text" id="pb-q" data-i18n="pa.arch.search_ph" data-i18n-attr="placeholder"
+             placeholder="Supporto, volume, progetto, scaffale, responsabile…">
+    </div>
+    <label class="text-sm" style="display:flex;align-items:center;gap:6px;"><span data-i18n="pa.arch.kind">Tipo</span>
+      <select id="pb-kind" class="form-select" data-no-search="true" style="width:auto;">
+        <option value="" data-i18n="pa.arch.all">Tutti</option>
+        {% for k in kinds %}<option value="{{ k }}">{{ k.upper() }}</option>{% endfor %}
+      </select></label>
+    <span id="pb-sel-n" class="text-sm text-muted"></span>
+    <button class="btn btn-primary btn-sm" id="pb-move-sel" disabled onclick="pbMoveSelected()" data-i18n="pa.arch.move_selected">Sposta selezionati</button>
+    <button class="btn btn-ghost btn-sm" id="pb-clear" disabled onclick="pbClear()" data-i18n="pa.arch.deselect">Deseleziona</button>
+    <button class="btn btn-secondary btn-sm" onclick="pbBulkAssign()">⇄ <span data-i18n="pa.arch.bulk_assign">Assegna in blocco</span></button>
+  </div>
+</div>
+<div class="pb-board" id="pb-board"><div class="text-muted">…</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/physical_archive.js?v={{ app_version }}"></script>
+<script>
+const PB = { data: { locations: [], assets: [] }, sel: new Set(), open: {} };
+const PB_LIMIT = 30;
+
+async function pbLoad() {
+  try { PB.data = await api('GET', '/physical-assets/archive/api/board'); }
+  catch (e) { document.getElementById('pb-board').innerHTML = `<div style="color:var(--rose);">${escapeHtml(e.message)}</div>`; return; }
+  for (const id of [...PB.sel]) if (!PB.data.assets.some(a => a.id === id)) PB.sel.delete(id);
+  pbRender();
+}
+
+function pbColumns() {
+  return [{ id: null, name: mfT('pa.arch.unassigned'), color: '#94a3b8' }, ...PB.data.locations];
+}
+
+function pbFiltered() {
+  const q = document.getElementById('pb-q').value.trim().toLowerCase();
+  const kind = document.getElementById('pb-kind').value;
+  return PB.data.assets.filter(a => (!kind || a.kind === kind) && (!q || [a.label, a.volume, a.project_code, a.project_title, a.shelf, a.library, a.custodian_name]
+    .some(v => (v || '').toLowerCase().includes(q))));
+}
+
+function pbRender() {
+  const cols = pbColumns();
+  const list = pbFiltered();
+  const by = new Map(cols.map(c => [c.id, []]));
+  for (const a of list) (by.get(a.location_id) || by.get(null)).push(a);
+  for (const arr of by.values()) arr.sort((x, y) => (x.volume || x.label || '').localeCompare(y.volume || y.label || '', undefined, { numeric: true, sensitivity: 'base' }));
+
+  document.getElementById('pb-kpis').innerHTML = cols.map(c => `
+    <div class="card pb-kpi" data-jump="${c.id ?? ''}" style="border-top-color:${PaArchive.safeCol(c.color)};">
+      <div class="l">${escapeHtml(c.name)}</div><div class="n">${(by.get(c.id) || []).length.toLocaleString()}</div></div>`).join('');
+
+  document.getElementById('pb-board').innerHTML = cols.map(c => {
+    const items = by.get(c.id) || [];
+    const key = String(c.id ?? '');
+    const lim = PB.open[key] ? 2000 : PB_LIMIT;
+    const col = PaArchive.safeCol(c.color);
+    return `<div class="pb-col" data-col="${key}" style="border-top-color:${col};">
+      <h4>${escapeHtml(c.name)}<span>${items.length}</span></h4>
+      ${items.slice(0, lim).map(a => `
+        <div class="pb-card ${PB.sel.has(a.id) ? 'sel' : ''}" draggable="true" data-id="${a.id}" style="border-left-color:${col};">
+          <div style="display:flex;justify-content:space-between;gap:6px;">
+            <div class="t">${escapeHtml(a.volume || a.label)}</div>
+            <input type="checkbox" data-sel="${a.id}" ${PB.sel.has(a.id) ? 'checked' : ''}>
+          </div>
+          <div class="m">${escapeHtml(a.label)} · ${escapeHtml((a.kind || '').toUpperCase())}${a.shelf ? ' · ' + escapeHtml(a.shelf) : ''}</div>
+          <div class="m">${escapeHtml(a.project_code || '—')}${a.custodian_name ? ' · ' + escapeHtml(a.custodian_name) : ''}
+            ${a.archive_status && a.archive_status !== 'in_archive' ? ' · ' + PaArchive.statusBadge(a.archive_status) : ''}</div>
+        </div>`).join('')}
+      ${items.length > lim ? `<button class="btn btn-ghost btn-sm" data-more="${key}" style="width:100%;justify-content:center;">${escapeHtml(mfT('pa.arch.show_more'))} (${items.length - lim})</button>` : ''}
+      ${!items.length ? `<div class="text-xs text-muted" style="text-align:center;padding:14px 4px;">${escapeHtml(mfT('pa.arch.empty'))}</div>` : ''}
+    </div>`;
+  }).join('');
+  pbBind();
+  pbSyncSel();
+}
+
+function pbBind() {
+  const board = document.getElementById('pb-board');
+  board.querySelectorAll('.pb-card').forEach(card => {
+    const id = Number(card.dataset.id);
+    card.onclick = (e) => { if (e.target.matches('input')) return; location.href = `/physical-assets/?open=${id}`; };
+    card.ondragstart = (e) => {
+      const ids = PB.sel.has(id) ? [...PB.sel] : [id];
+      e.dataTransfer.setData('text/plain', JSON.stringify(ids));
+    };
+  });
+  board.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => {
+    const id = Number(cb.dataset.sel);
+    cb.checked ? PB.sel.add(id) : PB.sel.delete(id);
+    cb.closest('.pb-card').classList.toggle('sel', cb.checked);
+    pbSyncSel();
+  });
+  board.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { PB.open[b.dataset.more] = true; pbRender(); });
+  board.querySelectorAll('.pb-col').forEach(col => {
+    col.ondragover = (e) => { e.preventDefault(); col.classList.add('drop'); };
+    col.ondragleave = () => col.classList.remove('drop');
+    col.ondrop = async (e) => {
+      e.preventDefault(); col.classList.remove('drop');
+      let ids = [];
+      try { ids = JSON.parse(e.dataTransfer.getData('text/plain')); } catch (_) { return; }
+      if (!ids.length) return;
+      try { await PaArchive.moveAssets(ids, col.dataset.col || null, '', 'board'); PB.sel.clear(); await pbLoad(); }
+      catch (err) { toast(err.message || 'Errore', 'error'); }
+    };
+  });
+  document.querySelectorAll('#pb-kpis [data-jump]').forEach(k => k.onclick = () => {
+    const col = document.querySelector(`.pb-col[data-col="${k.dataset.jump}"]`);
+    if (col) col.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+  });
+}
+
+function pbSyncSel() {
+  const n = PB.sel.size;
+  document.getElementById('pb-sel-n').textContent = n ? `${n} ${mfT('pa.arch.selected')}` : '';
+  document.getElementById('pb-move-sel').disabled = !n;
+  document.getElementById('pb-clear').disabled = !n;
+}
+function pbClear() { PB.sel.clear(); pbRender(); }
+function pbMoveSelected() {
+  PaArchive.openMoveDialog([...PB.sel], { via: 'manual', onDone: () => { PB.sel.clear(); pbLoad(); } });
+}
+
+// Assegna in blocco per libreria / scaffale / tipo (utile alla prima configurazione)
+function pbBulkAssign() {
+  const A = PB.data.assets;
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  const libs = uniq(A.map(a => a.library));
+  const kinds = uniq(A.map(a => a.kind));
+  const opt = (vals, lbl) => `<option value="">${escapeHtml(mfT('pa.arch.all'))}</option>` + vals.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(lbl ? lbl(v) : v)}</option>`).join('');
+  let m = document.getElementById('modal-pb-bulk');
+  if (!m) {
+    m = document.createElement('div'); m.className = 'modal-overlay'; m.id = 'modal-pb-bulk';
+    document.body.appendChild(m);
+  }
+  m.innerHTML = `<div class="modal" style="max-width:560px;">
+    <div class="modal-header"><span class="modal-title">${escapeHtml(mfT('pa.arch.bulk_assign'))}</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-pb-bulk')">✕</button></div>
+    <div class="modal-body">
+      <p class="text-sm text-muted" style="margin-top:0;">${escapeHtml(mfT('pa.arch.bulk_lead'))}</p>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">${escapeHtml(mfT('pa.arch.library'))}</label><select class="form-select" id="ba-lib" data-no-search="true">${opt(libs)}</select></div>
+        <div class="form-group"><label class="form-label">${escapeHtml(mfT('pa.arch.shelf_starts'))}</label><input class="form-input" id="ba-shelf" placeholder="A1, B, GABBIA"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">${escapeHtml(mfT('pa.arch.kind'))}</label><select class="form-select" id="ba-kind" data-no-search="true">${opt(kinds, k => k.toUpperCase())}</select></div>
+        <div class="form-group"><label class="form-label">${escapeHtml(mfT('pa.arch.only_if'))}</label><select class="form-select" id="ba-only" data-no-search="true">
+          <option value="none">${escapeHtml(mfT('pa.arch.only_unassigned'))}</option><option value="all">${escapeHtml(mfT('pa.arch.always'))}</option></select></div>
+      </div>
+      <div class="form-group"><label class="form-label">${escapeHtml(mfT('pa.arch.destination'))}</label>
+        <select class="form-select" id="ba-dest" data-no-search="true">${PaArchive.locationOptions(PB.data.locations, '', false)}</select></div>
+      <div class="text-sm" id="ba-n" style="padding:8px 10px;border-radius:6px;background:var(--bg3);"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('modal-pb-bulk')">${escapeHtml(mfT('pa.arch.cancel'))}</button>
+      <button class="btn btn-primary" id="ba-go">${escapeHtml(mfT('pa.arch.assign'))}</button></div></div>`;
+  const pick = () => {
+    const L = m.querySelector('#ba-lib').value, S = m.querySelector('#ba-shelf').value.trim().toUpperCase();
+    const K = m.querySelector('#ba-kind').value, O = m.querySelector('#ba-only').value;
+    return A.filter(a => (!L || a.library === L) && (!S || (a.shelf || '').toUpperCase().startsWith(S))
+      && (!K || a.kind === K) && (O === 'all' || !a.location_id));
+  };
+  const upd = () => {
+    const dest = PB.data.locations.find(l => String(l.id) === m.querySelector('#ba-dest').value);
+    m.querySelector('#ba-n').innerHTML = `<b>${pick().length.toLocaleString()}</b> ${escapeHtml(mfT('pa.arch.will_be_assigned'))} <b>${escapeHtml(dest ? dest.name : '—')}</b>`;
+  };
+  m.querySelectorAll('select,input').forEach(el => { el.oninput = upd; el.onchange = upd; });
+  upd();
+  m.querySelector('#ba-go').onclick = async () => {
+    const rows = pick();
+    const dest = m.querySelector('#ba-dest').value;
+    if (!dest) return;
+    if (!rows.length) { toast(mfT('pa.arch.none_match'), 'warning'); return; }
+    if (rows.length > 200 && !confirm(`${rows.length} ${mfT('pa.arch.items')}?`)) return;
+    try { await PaArchive.moveAssets(rows.map(a => a.id), dest, mfT('pa.arch.bulk_assign'), 'bulk'); closeModal('modal-pb-bulk'); await pbLoad(); }
+    catch (e) { toast(e.message || 'Errore', 'error'); }
+  };
+  openModal('modal-pb-bulk');
+}
+
+let _pbT = null;
+document.getElementById('pb-q').addEventListener('input', () => { clearTimeout(_pbT); _pbT = setTimeout(pbRender, 200); });
+document.getElementById('pb-kind').addEventListener('change', pbRender);
+pbLoad();
+</script>
+{% endblock %}

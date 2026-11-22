@@ -28,6 +28,10 @@ from app.models import (
 )
 from app.models.models import PhysicalAssetCondition
 from app.context import current_tenant_id
+from app.services.physical_archive import (
+    safe_color as _safe_color, ARCHIVE_STATUSES, get_location,
+    record_location_move, record_project_change,
+)
 
 router = APIRouter(prefix="/physical-assets", tags=["physical_assets"])
 
@@ -92,7 +96,40 @@ def _serialize(a: PhysicalAsset) -> dict:
         "qr_url": f"/physical-assets/api/{a.id}/qr.png" if a.qr_code_token else None,
         "label_url": f"/physical-assets/api/{a.id}/label.png" if a.qr_code_token else None,
         "logistics_status": a.logistics_status,
+        # v3.5.0-alpha.172.313 — archivio supporti (porting Frame MAM, fase 1)
+        "location_id": a.location_id,
+        "location_name": a.location_ref.name if a.location_id and a.location_ref else None,
+        "location_color": (_safe_color(a.location_ref.color)
+                           if a.location_id and a.location_ref else None),
+        "archive_status": a.archive_status or "in_archive",
+        "volume": a.volume,
+        "library": a.library,
+        "shelf": a.shelf,
+        "box": a.box,
+        "master": a.master,
+        "color": a.color,
+        "deposited_by": a.deposited_by,
+        "deposited_at": a.deposited_at.isoformat() if a.deposited_at else None,
+        "withdrawn_by": a.withdrawn_by,
+        "withdrawn_at": a.withdrawn_at.isoformat() if a.withdrawn_at else None,
+        "custodian_name": a.custodian_name,
     }
+
+
+def _attach_projects(db: Session, rows: list[dict]) -> list[dict]:
+    """Aggiunge project_code / project_title / client_name in batch (no N+1)."""
+    pids = {r["project_id"] for r in rows if r.get("project_id")}
+    pmap = {}
+    if pids:
+        for p in db.query(Project).options(joinedload(Project.client)).filter(
+                Project.id.in_(pids), Project.tenant_id == current_tenant_id()).all():
+            pmap[p.id] = p
+    for r in rows:
+        p = pmap.get(r.get("project_id"))
+        r["project_code"] = p.code if p else None
+        r["project_title"] = p.title if p else None
+        r["client_name"] = p.client.name if p and p.client else None
+    return rows
 
 
 @router.get("/api")
@@ -109,11 +146,30 @@ async def list_physical_assets(
     overdue_only: bool = False,
     include_deleted: bool = False,
     limit: Optional[int] = None,
+    location_id: Optional[str] = None,
+    archive_status: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """v3.5.0-alpha.88 — Filtri estesi: client_id (via owner_client_id OR
-    project.client_id), q (search su label/serial/barcode), period."""
-    query = db.query(PhysicalAsset).filter(PhysicalAsset.tenant_id == current_tenant_id())
+    project.client_id), q (search su label/serial/barcode), period.
+
+    v3.5.0-alpha.172.313 — `location_id` (id, oppure "none" = da assegnare),
+    `archive_status`; `q` cerca anche volume, descrizione, libreria/scaffale/
+    scatola, master e codice/titolo del progetto."""
+    query = db.query(PhysicalAsset).options(joinedload(PhysicalAsset.location_ref)).filter(
+        PhysicalAsset.tenant_id == current_tenant_id())
+    if location_id:
+        if location_id == "none":
+            query = query.filter(PhysicalAsset.location_id.is_(None))
+        else:
+            try:
+                query = query.filter(PhysicalAsset.location_id == int(location_id))
+            except ValueError:
+                raise HTTPException(400, f"location_id invalido: {location_id}")
+    if archive_status:
+        if archive_status not in ARCHIVE_STATUSES:
+            raise HTTPException(400, f"archive_status invalido: {archive_status}")
+        query = query.filter(PhysicalAsset.archive_status == archive_status)
     if not include_deleted:
         query = query.filter(PhysicalAsset.deleted_at.is_(None))
     if kind:
@@ -135,13 +191,25 @@ async def list_physical_assets(
         )
     if q:
         like = f"%{q}%"
-        query = query.filter(
-            or_(
-                PhysicalAsset.label.ilike(like),
-                PhysicalAsset.serial_number.ilike(like),
-                PhysicalAsset.barcode.ilike(like),
-            )
-        )
+        proj_ids = [pid for (pid,) in db.query(Project.id).filter(
+            Project.tenant_id == current_tenant_id(),
+            or_(Project.code.ilike(like), Project.title.ilike(like)),
+        ).all()]
+        conds = [
+            PhysicalAsset.label.ilike(like),
+            PhysicalAsset.serial_number.ilike(like),
+            PhysicalAsset.barcode.ilike(like),
+            PhysicalAsset.volume.ilike(like),
+            PhysicalAsset.description.ilike(like),
+            PhysicalAsset.library.ilike(like),
+            PhysicalAsset.shelf.ilike(like),
+            PhysicalAsset.box.ilike(like),
+            PhysicalAsset.master.ilike(like),
+            PhysicalAsset.custodian_name.ilike(like),
+        ]
+        if proj_ids:
+            conds.append(PhysicalAsset.project_id.in_(proj_ids))
+        query = query.filter(or_(*conds))
     if from_date:
         query = query.filter(PhysicalAsset.created_at >= datetime.combine(from_date, time.min))
     if to_date:
@@ -157,7 +225,7 @@ async def list_physical_assets(
     if limit and limit > 0:
         query = query.limit(min(limit, 1000))
     items = query.all()
-    return [_serialize(a) for a in items]
+    return _attach_projects(db, [_serialize(a) for a in items])
 
 
 @router.get("/api/ingest-batches/{batch_id}")
@@ -395,7 +463,50 @@ async def get_physical_asset(asset_id: int, db: Session = Depends(get_db)):
     ).first()
     if not a:
         raise HTTPException(404, "Asset fisico non trovato")
-    return _serialize(a)
+    return _attach_projects(db, [_serialize(a)])[0]
+
+
+_CLEARABLE_FIELDS = {
+    "description", "serial_number", "manufacturer", "barcode", "capacity_gb", "used_gb",
+    "unit_cost", "notes", "delivered_at", "delivered_to", "courier", "tracking_number",
+    "checksum_md5", "checksum_xxhash", "last_verified_at", "next_verification_due",
+    "volume", "library", "shelf", "box", "master", "color", "deposited_by", "deposited_at",
+    "withdrawn_by", "withdrawn_at", "custodian_name", "custodian_user_id",
+}
+
+
+def _check_project(db: Session, project_id: Optional[int]) -> None:
+    """Il progetto deve esistere nel tenant corrente (no riferimenti cross-tenant)."""
+    if project_id and not db.query(Project.id).filter(
+        Project.id == project_id, Project.tenant_id == current_tenant_id(),
+    ).first():
+        raise HTTPException(400, "Progetto non trovato")
+
+
+def _clean(s: Optional[str], n: int) -> Optional[str]:
+    return (s or "").strip()[:n] or None
+
+
+def _apply_archive_fields(a: PhysicalAsset, *, archive_status, volume, library, shelf, box,
+                          master, color, deposited_by, deposited_at, withdrawn_by,
+                          withdrawn_at, custodian_name, partial: bool):
+    """v3.5.0-alpha.172.313 — campi d'archivio del MAM. `partial` (PUT): None =
+    non toccare; stringa vuota = svuota."""
+    if archive_status is not None or not partial:
+        st = (archive_status or "in_archive").strip()
+        if st not in ARCHIVE_STATUSES:
+            raise HTTPException(400, f"archive_status invalido: {st}")
+        a.archive_status = st
+    for attr, val, n in (("volume", volume, 160), ("library", library, 80), ("shelf", shelf, 80),
+                         ("box", box, 80), ("master", master, 120), ("color", color, 40),
+                         ("deposited_by", deposited_by, 160), ("withdrawn_by", withdrawn_by, 160),
+                         ("custodian_name", custodian_name, 160)):
+        if val is not None or not partial:
+            setattr(a, attr, _clean(val, n))
+    if deposited_at is not None or not partial:
+        a.deposited_at = _parse_date(deposited_at)
+    if withdrawn_at is not None or not partial:
+        a.withdrawn_at = _parse_date(withdrawn_at)
 
 
 def _parse_date(s: Optional[str]) -> Optional[date]:
@@ -492,9 +603,25 @@ async def create_physical_asset(
     owner_client_id: Optional[int] = Form(None),
     owner_supplier_id: Optional[int] = Form(None),
     owner_label: Optional[str] = Form(None),
+    location_id: Optional[int] = Form(None),
+    archive_status: Optional[str] = Form(None),
+    volume: Optional[str] = Form(None),
+    library: Optional[str] = Form(None),
+    shelf: Optional[str] = Form(None),
+    box: Optional[str] = Form(None),
+    master: Optional[str] = Form(None),
+    color: Optional[str] = Form(None),
+    deposited_by: Optional[str] = Form(None),
+    deposited_at: Optional[str] = Form(None),
+    withdrawn_by: Optional[str] = Form(None),
+    withdrawn_at: Optional[str] = Form(None),
+    custodian_name: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    _require_perm(request)
+    user = _require_perm(request)
+    if location_id and not get_location(db, location_id):
+        raise HTTPException(400, "Location non trovata")
+    _check_project(db, project_id)
     try:
         kind_enum = PhysicalAssetKind(kind)
     except ValueError:
@@ -544,8 +671,18 @@ async def create_physical_asset(
         qr_code_token=new_token(),
         logistics_status="in_storage",
     )
-    db.add(a); db.commit(); db.refresh(a)
-    return _serialize(a)
+    _apply_archive_fields(
+        a, archive_status=archive_status, volume=volume, library=library, shelf=shelf,
+        box=box, master=master, color=color, deposited_by=deposited_by,
+        deposited_at=deposited_at, withdrawn_by=withdrawn_by, withdrawn_at=withdrawn_at,
+        custodian_name=custodian_name, partial=False,
+    )
+    db.add(a); db.flush()
+    if location_id:
+        # Prima posizione: registrata nello storico come gli spostamenti.
+        record_location_move(db, a, location_id, via="manual", note="creazione", user=user)
+    db.commit(); db.refresh(a)
+    return _attach_projects(db, [_serialize(a)])[0]
 
 
 @router.put("/api/{asset_id}")
@@ -578,15 +715,48 @@ async def update_physical_asset(
     last_verified_at: Optional[str] = Form(None),
     next_verification_due: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
+    location_id: Optional[int] = Form(None),
+    archive_status: Optional[str] = Form(None),
+    volume: Optional[str] = Form(None),
+    library: Optional[str] = Form(None),
+    shelf: Optional[str] = Form(None),
+    box: Optional[str] = Form(None),
+    master: Optional[str] = Form(None),
+    color: Optional[str] = Form(None),
+    deposited_by: Optional[str] = Form(None),
+    deposited_at: Optional[str] = Form(None),
+    withdrawn_by: Optional[str] = Form(None),
+    withdrawn_at: Optional[str] = Form(None),
+    custodian_name: Optional[str] = Form(None),
+    project_change_reason: Optional[str] = Form(None),
+    clear_fields: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    _require_perm(request)
+    user = _require_perm(request)
     a = db.query(PhysicalAsset).filter(
         PhysicalAsset.id == asset_id,
         PhysicalAsset.tenant_id == current_tenant_id(),
     ).first()
     if not a:
         raise HTTPException(404, "Asset fisico non trovato")
+
+    # v3.5.0-alpha.172.313 — progetto e location passano dallo storico.
+    # location_id=0 → da assegnare; project_id=0 → nessun progetto.
+    if project_id is not None:
+        _check_project(db, project_id)
+        record_project_change(db, a, project_id or None,
+                              reason=project_change_reason or "modifica della scheda", user=user)
+        project_id = None  # già applicato sopra
+    if location_id is not None:
+        if location_id and not get_location(db, location_id):
+            raise HTTPException(400, "Location non trovata")
+        record_location_move(db, a, location_id or None, via="manual", user=user)
+    _apply_archive_fields(
+        a, archive_status=archive_status, volume=volume, library=library, shelf=shelf,
+        box=box, master=master, color=color, deposited_by=deposited_by,
+        deposited_at=deposited_at, withdrawn_by=withdrawn_by, withdrawn_at=withdrawn_at,
+        custodian_name=custodian_name, partial=True,
+    )
 
     if kind is not None:
         try: a.kind = PhysicalAssetKind(kind)
@@ -617,8 +787,18 @@ async def update_physical_asset(
     if next_verification_due is not None: a.next_verification_due = _parse_date(next_verification_due)
     if notes is not None: a.notes = notes.strip() or None
 
+    # v3.5.0-alpha.172.313 — FastAPI converte un campo form vuoto in None, quindi
+    # "vuoto" non si distingue da "non inviato": i campi da svuotare arrivano
+    # per nome in clear_fields (CSV). Solo campi descrittivi, non chiavi.
+    if clear_fields:
+        for f in {x.strip() for x in clear_fields.split(",") if x.strip()}:
+            if f not in _CLEARABLE_FIELDS:
+                raise HTTPException(400, f"Campo non azzerabile: {f}")
+            setattr(a, f, None)
+
     db.commit()
-    return _serialize(a)
+    db.refresh(a)
+    return _attach_projects(db, [_serialize(a)])[0]
 
 
 @router.delete("/api/{asset_id}")
@@ -1151,6 +1331,16 @@ async def create_movement(
         AssetMovementType.return_from_client: "in_storage",
     }
     a.logistics_status = status_map.get(mt, a.logistics_status)
+    # v3.5.0-alpha.172.313 — stato d'archivio + location (MAM: uscita = fuori
+    # sede, la location si svuota e resta nello storico; ingresso = in archivio,
+    # "da assegnare" finché qualcuno non lo sposta).
+    if mt in (AssetMovementType.outgest, AssetMovementType.return_to_client):
+        a.archive_status = "out"
+        if a.location_id:
+            record_location_move(db, a, None, via="outgest",
+                                 note=f"DDT {delivery_note_number}", user=user)
+    elif mt in (AssetMovementType.ingest, AssetMovementType.return_from_client):
+        a.archive_status = "in_archive"
     # v3.5.0-alpha.78.1 — TPN audit log per movimento fisico
     from app.services.project_access import log_asset_access
     from app.models import AssetAccessAction

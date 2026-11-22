@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.313** — 22 novembre 2026 — Archivio supporti: porting Frame MAM, fase 1
+
+### α.172.313 ✅ (22 nov, main NON pushato)
+
+Porting Frame MAM in Claqo deciso da Matteo (piano in 8 fasi in CHANGELOG). Fase 1: location interne + board con trascinamento / assegnazione in blocco, storico spostamenti, stato e campi d'archivio del supporto, riassegnazione progetto con motivo, foto, storico unificato. Corretti i pulsanti ✓/🚚 della pagina supporti (non funzionavano) e lo svuotamento dei campi in modifica.
+
+**Prossimo step**: fase 2 — **bolle** multi-supporto (numero AAAA/NNNN dal server, firma Frame + cliente disegnate, sigillo SHA-256 e verifica integrità, blocco dopo la firma, annullamento, PDF). Sorgente MAM: zip `drive-download-20261122T194957Z-1-001.zip` nella root (dati reali in `db/02_dati_iniziali.sql`, riservati). Tablet firma rimandato a dopo le bolle.
+
 **v3.5.0-alpha.172.312** — 22 novembre 2026 — Planning: pulizia del codice della timeline vis
 
 ### α.172.312 ✅ (22 nov, main NON pushato)

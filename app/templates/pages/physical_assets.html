@@ -3,6 +3,7 @@
 {% block title %}Asset Fisici — Claqo{% endblock %}
 {% block topbar_title %}Asset Fisici{% endblock %}
 {% block topbar_actions %}
+  <a href="/physical-assets/board" class="btn btn-secondary btn-sm">🗂 <span data-i18n="pa.arch.board">Board location</span></a>
   <button class="btn btn-secondary btn-sm" onclick="openBatchImportModal()">📦 Batch import</button>
   <button class="btn btn-secondary btn-sm" onclick="openNumberingSettings()">🔢 Numerazione</button>
   <button class="btn btn-primary btn-sm" onclick="openNewPhysicalAsset()"><i data-lucide="plus" style="width:14px;height:14px;vertical-align:-2px;"></i> Nuovo asset fisico</button>
@@ -33,6 +34,22 @@
         {% endfor %}
       </select>
     </label>
+    <!-- v3.5.0-alpha.172.313 — location interna + stato d'archivio -->
+    <label class="text-sm" style="display:flex; align-items:center; gap:6px;"><span data-i18n="pa.arch.location">Location</span>:
+      <select id="f-location" class="form-select" onchange="loadAssets()" style="max-width:180px;">
+        <option value="" data-i18n="pa.arch.all">Tutti</option>
+        <option value="none" data-i18n="pa.arch.unassigned">Da assegnare</option>
+      </select>
+    </label>
+    <label class="text-sm" style="display:flex; align-items:center; gap:6px;"><span data-i18n="pa.arch.archive_status">Stato archivio</span>:
+      <select id="f-archive-status" class="form-select" data-no-search="true" onchange="loadAssets()" style="max-width:170px;">
+        <option value="" data-i18n="pa.arch.all">Tutti</option>
+        <option value="in_archive" data-i18n="pa.arch.st.in_archive">In archivio</option>
+        <option value="to_return" data-i18n="pa.arch.st.to_return">Da riconsegnare</option>
+        <option value="in_use" data-i18n="pa.arch.st.in_use">In uso</option>
+        <option value="out" data-i18n="pa.arch.st.out">Uscito</option>
+      </select>
+    </label>
     <label class="text-sm" style="display:flex; align-items:center; gap:6px;">
       <input type="checkbox" id="f-internal" onchange="loadAssets()"> Solo archivio interno
     </label>
@@ -58,6 +75,7 @@
         <tr>
           <th style="width:60px;" data-i18n="col.type">Tipo</th>
           <th data-i18n="col.label">Etichetta</th>
+          <th data-i18n="pa.arch.project">Progetto</th>
           <th data-i18n="col.serial">Serial / Barcode</th>
           <th class="text-right" data-i18n="col.capacity">Capacità</th>
           <th data-i18n="col.location">Location</th>
@@ -68,7 +86,7 @@
         </tr>
       </thead>
       <tbody id="assets-tbody">
-        <tr><td colspan="9" class="text-muted" style="text-align:center;padding:30px;">Caricamento…</td></tr>
+        <tr><td colspan="10" class="text-muted" style="text-align:center;padding:30px;">Caricamento…</td></tr>
       </tbody>
     </table>
   </div>
@@ -120,7 +138,56 @@
             <option value="failed">Fallito</option>
           </select></div>
       </div>
-      <div class="form-group"><label class="form-label">Location fisica</label>
+      <!-- v3.5.0-alpha.172.313 — archivio supporti (porting Frame MAM, fase 1) -->
+      <div class="form-row">
+        <div class="form-group" style="flex:2;"><label class="form-label" data-i18n="pa.arch.project">Progetto</label>
+          <div style="display:flex;gap:6px;">
+            <select class="form-select" id="pa-project" style="flex:1;"></select>
+            <button type="button" class="btn btn-secondary btn-sm" id="pa-reassign-btn" style="display:none;white-space:nowrap;"
+                    onclick="openReassignFromEdit()" data-i18n="pa.arch.reassign">Riassegna progetto</button>
+          </div></div>
+        <div class="form-group"><label class="form-label" data-i18n="pa.arch.location">Location</label>
+          <select class="form-select" id="pa-location-id"></select></div>
+        <div class="form-group" style="max-width:170px;"><label class="form-label" data-i18n="pa.arch.archive_status">Stato archivio</label>
+          <select class="form-select" id="pa-archive-status" data-no-search="true">
+            <option value="in_archive" data-i18n="pa.arch.st.in_archive">In archivio</option>
+            <option value="to_return" data-i18n="pa.arch.st.to_return">Da riconsegnare</option>
+            <option value="in_use" data-i18n="pa.arch.st.in_use">In uso</option>
+            <option value="out" data-i18n="pa.arch.st.out">Uscito</option>
+          </select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:2;"><label class="form-label" data-i18n="pa.arch.volume">Volume</label>
+          <input class="form-input" id="pa-volume" maxlength="160" placeholder="ART25_RAW_01"></div>
+        <div class="form-group"><label class="form-label" data-i18n="pa.arch.master">Master / copia di</label>
+          <input class="form-input" id="pa-master" maxlength="120"></div>
+        <div class="form-group" style="max-width:140px;"><label class="form-label" data-i18n="pa.arch.media_color">Colore supporto</label>
+          <input class="form-input" id="pa-color" maxlength="40"></div>
+      </div>
+      <fieldset style="border:1px solid var(--border); border-radius:6px; padding:10px 14px; margin-top:4px;">
+        <legend style="padding:0 8px; font-weight:500;" data-i18n="pa.arch.position">Posizione in archivio</legend>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.library">Libreria</label>
+            <input class="form-input" id="pa-library" maxlength="80"></div>
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.shelf">Scaffale</label>
+            <input class="form-input" id="pa-shelf" maxlength="80"></div>
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.box">Scatola</label>
+            <input class="form-input" id="pa-box" maxlength="80"></div>
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.custodian">Responsabile</label>
+            <input class="form-input" id="pa-custodian-name" maxlength="160"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.deposited_by">Depositato da</label>
+            <input class="form-input" id="pa-deposited-by" maxlength="160"></div>
+          <div class="form-group" style="max-width:170px;"><label class="form-label" data-i18n="pa.arch.deposited_at">Data deposito</label>
+            <input class="form-input" id="pa-deposited-at" type="date"></div>
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.withdrawn_by">Ritirato da</label>
+            <input class="form-input" id="pa-withdrawn-by" maxlength="160"></div>
+          <div class="form-group" style="max-width:170px;"><label class="form-label" data-i18n="pa.arch.withdrawn_at">Data ritiro</label>
+            <input class="form-input" id="pa-withdrawn-at" type="date"></div>
+        </div>
+      </fieldset>
+      <div class="form-group" style="margin-top:12px;"><label class="form-label">Location fisica (testo libero)</label>
         <input class="form-input" id="pa-location" placeholder="es. Cassaforte sala server, Spedito al cliente, ecc."></div>
 
       <fieldset style="border:1px solid var(--border); border-radius:6px; padding:10px 14px; margin-top:12px;">
@@ -193,6 +260,34 @@
         </summary>
         <div style="padding:10px 0;">
           <div id="pa-deliverables-host" style="font-size:12px;"></div>
+        </div>
+      </details>
+
+      <!-- v3.5.0-alpha.172.313 — Foto e storico unificato del supporto -->
+      <details id="pa-photos-wrap" style="margin-top:14px;display:none;">
+        <summary class="form-label" style="cursor:pointer;font-size:13px;">
+          📷 <span data-i18n="pa.arch.photos">Foto</span>
+          <span id="pa-photos-count" class="text-xs text-muted" style="margin-left:6px;"></span>
+        </summary>
+        <div style="padding:10px 0;">
+          <div id="pa-photos-host" style="font-size:12px;"></div>
+          <div style="margin-top:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('pa-photo-file').click()">📷 <span data-i18n="pa.arch.add_photo">Aggiungi foto</span></button>
+            <input type="file" id="pa-photo-file" accept="image/*" capture="environment" multiple style="display:none;" onchange="uploadPaPhotos(this)">
+          </div>
+        </div>
+      </details>
+      <details id="pa-history-wrap" style="margin-top:14px;display:none;">
+        <summary class="form-label" style="cursor:pointer;font-size:13px;">🕘 <span data-i18n="pa.arch.history">Storico</span></summary>
+        <div style="padding:10px 0;">
+          <select class="form-select" id="pa-history-filter" data-no-search="true" style="width:auto;height:30px;font-size:12px;margin-bottom:8px;">
+            <option value="" data-i18n="pa.arch.all_events">Tutti gli eventi</option>
+            <option value="location" data-i18n="pa.arch.ev.location">Spostamenti</option>
+            <option value="project" data-i18n="pa.arch.ev.project">Progetti</option>
+            <option value="movement" data-i18n="pa.arch.ev.movement">Ingressi e uscite</option>
+            <option value="photo" data-i18n="pa.arch.ev.photo">Foto</option>
+          </select>
+          <div id="pa-history-host" style="font-size:12px;max-height:320px;overflow:auto;"></div>
         </div>
       </details>
 
@@ -445,11 +540,70 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/physical_archive.js?v={{ app_version }}"></script>
 <script>
-const KIND_LABEL = {lto:'LTO', hdd:'HDD', cru:'CRU', bluray:'Blu-Ray', dvd:'DVD', case:'Case', other:'Altro'};
-const KIND_COLOR = {lto:'#0ea5e9', hdd:'#22c55e', cru:'#f59e0b', bluray:'#a855f7', dvd:'#6366f1', case:'#9ca3af', other:'#6b7280'};
+const KIND_LABEL = {lto:'LTO', hdd:'HDD', cru:'CRU', bluray:'Blu-Ray', dvd:'DVD', case:'Case', other:'Altro',
+                    raid:'RAID', ssd:'SSD', card:mfT('pa.kind.card'), equipment:mfT('pa.kind.equipment')};
+const KIND_COLOR = {lto:'#0ea5e9', hdd:'#22c55e', cru:'#f59e0b', bluray:'#a855f7', dvd:'#6366f1', case:'#9ca3af', other:'#6b7280',
+                    raid:'#ef4444', ssd:'#14b8a6', card:'#eab308', equipment:'#64748b'};
 const COND_LABEL = {unknown:'Sconosciuto', verified:'Verificato', suspect:'Sospetto', degraded:'Degradato', failed:'Fallito'};
 const COND_COLOR = {unknown:'#9ca3af', verified:'#3b82f6', suspect:'#f59e0b', degraded:'#f97316', failed:'#ef4444'};
+
+// ── v3.5.0-alpha.172.313 — Archivio supporti (porting Frame MAM, fase 1) ──
+const PA_ARCH_TEXT = {           // id input → campo API
+  'pa-volume': 'volume', 'pa-master': 'master', 'pa-color': 'color',
+  'pa-library': 'library', 'pa-shelf': 'shelf', 'pa-box': 'box', 'pa-custodian-name': 'custodian_name',
+  'pa-deposited-by': 'deposited_by', 'pa-deposited-at': 'deposited_at',
+  'pa-withdrawn-by': 'withdrawn_by', 'pa-withdrawn-at': 'withdrawn_at',
+};
+// Allineato a _CLEARABLE_FIELDS in app/routers/physical_assets.py
+const PA_CLEARABLE = new Set(['description', 'serial_number', 'manufacturer', 'barcode', 'capacity_gb',
+  'used_gb', 'unit_cost', 'notes', 'delivered_at', 'delivered_to', 'courier', 'tracking_number',
+  'checksum_md5', 'checksum_xxhash', 'last_verified_at', 'next_verification_due', 'volume', 'library',
+  'shelf', 'box', 'master', 'color', 'deposited_by', 'deposited_at', 'withdrawn_by', 'withdrawn_at',
+  'custodian_name']);
+let _paOrig = {};
+let _paLocations = [];
+
+function _paFillProjectSelect(selected) {
+  const list = [...(typeof _paProjects !== 'undefined' ? _paProjects : [])]
+    .sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { sensitivity: 'base' }));
+  document.getElementById('pa-project').innerHTML =
+    `<option value="0">${escapeHtml(mfT('pa.arch.no_project'))}</option>`
+    + list.map(p => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${escapeHtml(p.code)} — ${escapeHtml(p.title || '')}</option>`).join('');
+}
+
+async function _paReloadLocations() {
+  try { _paLocations = await PaArchive.loadLocations(true); } catch (e) { _paLocations = []; }
+  const f = document.getElementById('f-location');
+  const cur = f.value;
+  f.innerHTML = `<option value="">${escapeHtml(mfT('pa.arch.all'))}</option>`
+    + `<option value="none">${escapeHtml(mfT('pa.arch.unassigned'))}</option>`
+    + _paLocations.map(l => `<option value="${l.id}">${escapeHtml(l.name)}</option>`).join('');
+  f.value = [...f.options].some(o => o.value === cur) ? cur : '';
+  loadAssets();
+}
+
+function openReassignFromEdit() {
+  const id = parseInt(document.getElementById('pa-id').value);
+  if (!id) return;
+  PaArchive.openReassignDialog(id, _paOrig.project_id || null, _paProjects, async () => {
+    await openEditPhysicalAsset(id);
+    loadAssets();
+  });
+}
+
+async function uploadPaPhotos(input) {
+  const id = parseInt(document.getElementById('pa-id').value);
+  if (!id || !input.files.length) return;
+  try {
+    await PaArchive.uploadPhotos(id, input.files);
+    input.value = '';
+    PaArchive.renderPhotos(document.getElementById('pa-photos-host'), id,
+      n => { document.getElementById('pa-photos-count').textContent = n ? `(${n})` : ''; });
+    PaArchive.renderHistory(document.getElementById('pa-history-host'), id, document.getElementById('pa-history-filter'));
+  } catch (e) { toast(e.message || 'Errore', 'error'); }
+}
 
 async function loadAssets() {
   const params = new URLSearchParams();
@@ -467,19 +621,23 @@ async function loadAssets() {
   if (document.getElementById('f-delivered').checked) params.set('only_delivered_external', 'true');
   if (document.getElementById('f-deleted').checked) params.set('include_deleted', 'true');
   if (document.getElementById('f-overdue').checked) params.set('overdue_only', 'true');
+  const fLoc = document.getElementById('f-location').value;
+  if (fLoc) params.set('location_id', fLoc);
+  const fSt = document.getElementById('f-archive-status').value;
+  if (fSt) params.set('archive_status', fSt);
   const tbody = document.getElementById('assets-tbody');
-  tbody.innerHTML = '<tr><td colspan="9" class="text-muted" style="text-align:center;padding:30px;">Caricamento…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="10" class="text-muted" style="text-align:center;padding:30px;">Caricamento…</td></tr>';
   try {
     const list = await api('GET', '/physical-assets/api?' + params.toString());
     document.getElementById('count-info').textContent = `${list.length} asset`;
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="9" class="text-muted" style="text-align:center;padding:30px;">Nessun asset fisico. Crea il primo con "+ Nuovo asset fisico".</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="text-muted" style="text-align:center;padding:30px;">Nessun asset fisico. Crea il primo con "+ Nuovo asset fisico".</td></tr>';
       return;
     }
     tbody.innerHTML = list.map(a => renderRow(a)).join('');
     if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="9" class="text-muted" style="text-align:center;padding:30px;color:var(--rose);">${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="text-muted" style="text-align:center;padding:30px;color:var(--rose);">${escapeHtml(e.message)}</td></tr>`;
   }
 }
 
@@ -487,7 +645,16 @@ function renderRow(a) {
   const kindBadge = `<span style="display:inline-block;padding:2px 8px;border-radius:3px;background:${KIND_COLOR[a.kind]||'#6b7280'};color:#fff;font-size:11px;font-weight:500;">${KIND_LABEL[a.kind]||a.kind}</span>`;
   const serial = a.serial_number || a.barcode || '—';
   const cap = a.capacity_gb ? `${a.capacity_gb >= 1000 ? (a.capacity_gb/1000).toFixed(1)+'TB' : a.capacity_gb+'GB'}${a.used_gb ? ' · '+(a.used_gb >= 1000 ? (a.used_gb/1000).toFixed(1)+'TB' : a.used_gb+'GB')+' usati' : ''}` : '—';
-  const loc = a.location || '—';
+  // v3.5.0-alpha.172.313 — location interna strutturata; il testo libero resta come sottotitolo
+  const loc = (a.archive_status === 'out'
+      ? `<span class="text-xs text-muted">↗ ${escapeHtml(mfT('pa.arch.out_of_site'))}</span>`
+      : PaArchive.locationBadge(a.location_name, a.location_color))
+    + (a.location ? `<div class="text-xs text-muted">${escapeHtml(a.location)}</div>` : '')
+    + ([a.library, a.shelf, a.box].some(Boolean)
+        ? `<div class="text-xs text-muted mono">${escapeHtml([a.library, a.shelf, a.box].filter(Boolean).join(' · '))}</div>` : '');
+  const proj = a.project_code
+    ? `<span class="mono text-xs">${escapeHtml(a.project_code)}</span><div class="text-xs text-muted">${escapeHtml(a.client_name || '')}</div>`
+    : '<span class="text-muted">—</span>';
   const condBadge = a.condition ? `<span style="display:inline-block;padding:1px 6px;border-radius:3px;background:${COND_COLOR[a.condition]||'#6b7280'};color:#fff;font-size:10px;">${COND_LABEL[a.condition]||a.condition}</span>` : '';
   const overdueBadge = a.verification_overdue ? `<span style="display:inline-block;padding:1px 7px;border-radius:3px;background:rgba(239,68,68,0.15);color:#ef4444;font-size:10px;font-weight:600;margin-left:4px;">⚠ verifica scaduta</span>` : '';
   let statusFlags = '';
@@ -509,11 +676,12 @@ function renderRow(a) {
   return `
     <tr style="cursor:pointer;${opacity}" onclick='openEditPhysicalAsset(${a.id})'>
       <td>${kindBadge}</td>
-      <td><strong>${escapeHtml(a.label)}</strong>${a.description ? `<div class="text-xs text-muted">${escapeHtml(a.description.substring(0,80))}${a.description.length > 80 ? '…' : ''}</div>` : ''}${overdueBadge}</td>
+      <td><strong>${escapeHtml(a.label)}</strong>${a.volume ? `<div class="text-xs mono">${escapeHtml(a.volume)}</div>` : ''}${a.description ? `<div class="text-xs text-muted">${escapeHtml(a.description.substring(0,80))}${a.description.length > 80 ? '…' : ''}</div>` : ''}${overdueBadge}</td>
+      <td>${proj}</td>
       <td class="mono text-xs">${escapeHtml(serial)}</td>
       <td class="text-right text-sm">${cap}</td>
-      <td class="text-sm">${escapeHtml(loc)}</td>
-      <td>${condBadge} ${statusFlags}</td>
+      <td class="text-sm">${loc}</td>
+      <td>${PaArchive.statusBadge(a.archive_status)} ${condBadge} ${statusFlags}</td>
       <td>${delivery}</td>
       <td>${verifyCell}</td>
       <td class="text-right" onclick="event.stopPropagation()" style="white-space:nowrap;">
@@ -522,6 +690,7 @@ function renderRow(a) {
           : `
             <button class="btn btn-ghost btn-sm" data-verify-id="${a.id}" title="Segna verificato" style="color:var(--green);">✓</button>
             <a href="/physical-assets/api/${a.id}/label.png" target="_blank" class="btn btn-ghost btn-sm" title="Etichetta QR stampabile">🏷</a>
+            ${a.archive_status !== 'out' ? `<button class="btn btn-ghost btn-sm" data-move-id="${a.id}" title="${escapeHtml(mfT('pa.arch.move'))}">⇄</button>` : ''}
             <button class="btn btn-ghost btn-sm" data-mv-id="${a.id}" data-mv-label="${escapeHtml(a.label).replace(/"/g, '&quot;')}" title="Movimenti / DDT">🚚</button>
             <button class="btn btn-ghost btn-sm" onclick="openEditPhysicalAsset(${a.id})" title="Modifica"><i data-lucide="pencil" style="width:13px;height:13px;"></i></button>
           `}
@@ -550,10 +719,21 @@ function resetPaForm() {
   ['pa-label','pa-description','pa-serial','pa-manufacturer','pa-barcode',
    'pa-capacity','pa-used','pa-cost','pa-location','pa-delivered-to',
    'pa-delivered-at','pa-courier','pa-tracking','pa-md5','pa-xxhash',
-   'pa-last-verified','pa-next-verify','pa-notes'].forEach(id => {
+   'pa-last-verified','pa-next-verify','pa-notes',
+   'pa-volume','pa-master','pa-color','pa-library','pa-shelf','pa-box','pa-custodian-name',
+   'pa-deposited-by','pa-deposited-at','pa-withdrawn-by','pa-withdrawn-at'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
+  // v3.5.0-alpha.172.313 — archivio supporti
+  _paOrig = {};
+  _paFillProjectSelect(null);
+  const pSel = document.getElementById('pa-project');
+  pSel.disabled = false;
+  document.getElementById('pa-reassign-btn').style.display = 'none';
+  document.getElementById('pa-location-id').innerHTML = PaArchive.locationOptions(_paLocations, '', true);
+  document.getElementById('pa-archive-status').value = 'in_archive';
+  ['pa-photos-wrap', 'pa-history-wrap'].forEach(id => { document.getElementById(id).style.display = 'none'; });
   document.getElementById('pa-condition').value = '';
   document.getElementById('pa-kind').value = 'lto';
   document.getElementById('pa-internal').checked = true;
@@ -601,6 +781,21 @@ async function openEditPhysicalAsset(id) {
     document.getElementById('pa-last-verified').value = a.last_verified_at ? a.last_verified_at.substring(0,10) : '';
     document.getElementById('pa-next-verify').value = a.next_verification_due || '';
     document.getElementById('pa-notes').value = a.notes || '';
+    // v3.5.0-alpha.172.313 — archivio supporti
+    for (const [dom, f] of Object.entries(PA_ARCH_TEXT)) document.getElementById(dom).value = a[f] || '';
+    document.getElementById('pa-archive-status').value = a.archive_status || 'in_archive';
+    document.getElementById('pa-location-id').innerHTML = PaArchive.locationOptions(_paLocations, a.location_id, true);
+    _paFillProjectSelect(a.project_id);
+    // In modifica il progetto cambia solo con "Riassegna" (motivo obbligatorio, resta nello storico).
+    document.getElementById('pa-project').disabled = true;
+    document.getElementById('pa-reassign-btn').style.display = '';
+    _paOrig = { ...a };
+    document.getElementById('pa-photos-wrap').style.display = '';
+    document.getElementById('pa-history-wrap').style.display = '';
+    document.getElementById('pa-history-filter').value = '';
+    PaArchive.renderPhotos(document.getElementById('pa-photos-host'), a.id,
+      n => { document.getElementById('pa-photos-count').textContent = n ? `(${n})` : ''; });
+    PaArchive.renderHistory(document.getElementById('pa-history-host'), a.id, document.getElementById('pa-history-filter'));
     togglePaDelivery();
     // v3.5.0-alpha.92 — mostra sezione contenuti solo in edit (richiede asset_id)
     document.getElementById('pa-contents-wrap').style.display = '';
@@ -888,17 +1083,35 @@ async function savePhysicalAsset() {
     next_verification_due: 'pa-next-verify',
     notes: 'pa-notes',
   };
+  // v3.5.0-alpha.172.313 — campi d'archivio (porting Frame MAM)
+  for (const [dom_id, api_field] of Object.entries(PA_ARCH_TEXT)) fields[api_field] = dom_id;
+  // Un campo vuoto non arriva al server (FastAPI lo legge come "non inviato"):
+  // quelli svuotati rispetto all'apertura vanno in clear_fields.
+  const clear = [];
+  const wasSet = (f) => id && _paOrig[f] !== null && _paOrig[f] !== undefined && _paOrig[f] !== '';
   for (const [api_field, dom_id] of Object.entries(fields)) {
     const v = document.getElementById(dom_id).value.trim();
     if (v !== '') fd.append(api_field, v);
+    else if (PA_CLEARABLE.has(api_field) && wasSet(api_field)) clear.push(api_field);
   }
   fd.append('is_internal_archive', document.getElementById('pa-internal').checked ? 'true' : 'false');
   fd.append('is_delivered_external', document.getElementById('pa-delivered').checked ? 'true' : 'false');
   // Date → datetime ISO (yyyy-mm-ddT00:00)
   const dDel = document.getElementById('pa-delivered-at').value;
   if (dDel) fd.append('delivered_at', dDel + 'T00:00');
+  else if (wasSet('delivered_at')) clear.push('delivered_at');
   const dLast = document.getElementById('pa-last-verified').value;
   if (dLast) fd.append('last_verified_at', dLast + 'T00:00');
+  else if (wasSet('last_verified_at')) clear.push('last_verified_at');
+  if (clear.length) fd.append('clear_fields', clear.join(','));
+  fd.append('archive_status', document.getElementById('pa-archive-status').value);
+  // location: 0 = da assegnare (lo storico registra lo spostamento)
+  fd.append('location_id', document.getElementById('pa-location-id').value || '0');
+  // progetto: solo in creazione; in modifica passa da "Riassegna"
+  if (!id) {
+    const pid = document.getElementById('pa-project').value;
+    if (pid && pid !== '0') fd.append('project_id', pid);
+  }
 
   try {
     const url = id ? `/physical-assets/api/${id}` : '/physical-assets/api';
@@ -931,12 +1144,18 @@ async function restorePhysicalAsset(id) {
 }
 
 // Delega click sulla tbody per verify e movements (evita JSON.stringify in onclick)
+// v3.5.0-alpha.172.313 — fase di CATTURA: la cella azioni ha
+// onclick="event.stopPropagation()" (per non aprire la scheda) e in bubbling
+// il click non arrivava mai qui → ✓ e 🚚 non facevano nulla.
 document.getElementById('assets-tbody').addEventListener('click', function(e) {
   const vBtn = e.target.closest('[data-verify-id]');
   if (vBtn) { e.stopPropagation(); openVerifyModal(parseInt(vBtn.dataset.verifyId)); return; }
   const mBtn = e.target.closest('[data-mv-id]');
   if (mBtn) { e.stopPropagation(); openMovementsModal(parseInt(mBtn.dataset.mvId), mBtn.dataset.mvLabel); return; }
-});
+  // v3.5.0-alpha.172.313 — Sposta (location interna)
+  const lBtn = e.target.closest('[data-move-id]');
+  if (lBtn) { e.stopPropagation(); PaArchive.openMoveDialog([parseInt(lBtn.dataset.moveId)], { onDone: loadAssets }); return; }
+}, true);
 
 function openVerifyModal(id) {
   document.getElementById('vfy-asset-id').value = id;
@@ -1247,7 +1466,15 @@ async function _initPaFilters() {
     },
   });
 }
-_initPaFilters();
-loadAssets();
+// v3.5.0-alpha.172.313 — avvio: location per filtri/modal; ?open=ID apre la
+// scheda (link dalla board location).
+(async () => {
+  await Promise.all([_initPaFilters(), _paReloadLocations()]);
+  const openId = parseInt(new URLSearchParams(location.search).get('open') || '');
+  if (openId) {
+    history.replaceState(null, '', location.pathname);
+    openEditPhysicalAsset(openId);
+  }
+})();
 </script>
 {% endblock %}
