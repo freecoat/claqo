@@ -32,7 +32,7 @@ from app.models import (
     AssetMovement, PhysicalAsset, PhysicalAssetKind, PhysicalAssetLocationMove,
     PhysicalAssetPhoto, PhysicalAssetProjectChange, PhysicalLocation, Project,
 )
-from app.routers.physical_assets import _require_perm
+from app.routers.physical_assets import _require_admin, _require_perm
 from app.services.clock import now_utc
 from app.services.physical_archive import (
     ARCHIVE_STATUSES, LOCATION_KINDS, MOVE_VIAS, get_location, location_dict,
@@ -141,7 +141,7 @@ async def create_location(
     notes: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    _require_perm(request, "edit_settings")
+    _require_admin(request)
     _validate_location_fields(name, kind)
     tid = current_tenant_id()
     dup = db.query(PhysicalLocation.id).filter(
@@ -174,7 +174,7 @@ async def update_location(
     is_active: Optional[bool] = Form(None),
     db: Session = Depends(get_db),
 ):
-    _require_perm(request, "edit_settings")
+    _require_admin(request)
     loc = get_location(db, location_id)
     if not loc:
         raise HTTPException(404, "Location non trovata")
@@ -206,7 +206,7 @@ async def update_location(
 async def deactivate_location(location_id: int, request: Request, db: Session = Depends(get_db)):
     """Soft delete: i supporti restano collegati (sulla board vanno fra
     "da assegnare" finché non si riattiva o li si sposta)."""
-    _require_perm(request, "edit_settings")
+    _require_admin(request)
     loc = get_location(db, location_id)
     if not loc:
         raise HTTPException(404, "Location non trovata")
@@ -328,6 +328,11 @@ async def asset_history(asset_id: int, db: Session = Depends(get_db)):
     photos = db.query(PhysicalAssetPhoto).filter(
         PhysicalAssetPhoto.tenant_id == tid, PhysicalAssetPhoto.physical_asset_id == a.id).all()
 
+    # v3.5.0-alpha.172.314 — DDT con bolla firmabile: link dallo storico
+    from app.models import DeliveryNote
+    dn_numbers = {mv.delivery_note_number for mv in movements if mv.delivery_note_number}
+    dn_map = {d.number: d.id for d in db.query(DeliveryNote).filter(
+        DeliveryNote.tenant_id == tid, DeliveryNote.number.in_(dn_numbers)).all()} if dn_numbers else {}
     loc_ids = {m.from_location_id for m in moves} | {m.to_location_id for m in moves}
     loc_ids.discard(None)
     locs = {l.id: l for l in db.query(PhysicalLocation).filter(
@@ -368,7 +373,8 @@ async def asset_history(asset_id: int, db: Session = Depends(get_db)):
                             f"{' · DDT ' + mv.delivery_note_number if mv.delivery_note_number else ''}",
                    "detail": " · ".join(x for x in (mv.from_party if inbound else mv.to_party,
                                                      mv.contents_description) if x),
-                   "movement_id": mv.id})
+                   "movement_id": mv.id,
+                   "delivery_note_id": dn_map.get(mv.delivery_note_number)})
         if mv.confirmed_at:
             ev.append({"ts": _iso(mv.confirmed_at), "kind": "movement",
                        "title": f"Confermato DDT {mv.delivery_note_number or ''}".strip(),

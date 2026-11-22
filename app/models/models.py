@@ -3746,6 +3746,78 @@ class PhysicalAssetPhoto(Base):
     author_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
 
 
+# ── v3.5.0-alpha.172.314 — Bolle di entrata/uscita firmate (porting Frame MAM, fase 2) ──
+# Documento multi-supporto con numero dal server (NumberingConfig "ddt"),
+# firma Frame + firma cliente disegnate, sigillo SHA-256 quando entrambe sono
+# presenti. Dopo la prima firma il contenuto non cambia più; una bolla firmata
+# non si annulla né si cancella. Le righe con un supporto generano un
+# AssetMovement (ingest/outgest) con lo stesso numero.
+class DeliveryNote(Base):
+    __tablename__ = "delivery_notes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    number: Mapped[str] = mapped_column(String(80), index=True)
+    direction: Mapped[str] = mapped_column(String(3))  # in | out
+    note_date: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)
+    referent: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)   # chi consegna / ritira
+    po: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)         # preventivo o PO
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Snapshot al momento della bolla (non cambiano se cambia l'anagrafica)
+    recipient: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # controparte: name, address, zip_city, country, attn
+    sender: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)     # dati azienda del tenant
+    operator_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    operator_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    is_signed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    signed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    hash_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    is_cancelled: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    cancelled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    cancel_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    cancelled_by_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+
+    lines = relationship("DeliveryNoteLine", order_by="DeliveryNoteLine.pos",
+                         cascade="all, delete-orphan", back_populates="note")
+    signatures = relationship("DeliveryNoteSignature", order_by="DeliveryNoteSignature.party",
+                              cascade="all, delete-orphan", back_populates="note")
+
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_delivery_note_tenant_number"),)
+
+
+class DeliveryNoteLine(Base):
+    __tablename__ = "delivery_note_lines"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    note_id: Mapped[int] = mapped_column(ForeignKey("delivery_notes.id"), index=True)
+    pos: Mapped[int] = mapped_column(Integer)
+    physical_asset_id: Mapped[Optional[int]] = mapped_column(ForeignKey("physical_assets.id"), nullable=True, index=True)
+    movement_id: Mapped[Optional[int]] = mapped_column(ForeignKey("asset_movements.id"), nullable=True, index=True)
+    item_label: Mapped[str] = mapped_column(String(255))      # supporto / materiale
+    contents: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    note = relationship("DeliveryNote", back_populates="lines")
+
+
+class DeliveryNoteSignature(Base):
+    __tablename__ = "delivery_note_signatures"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    note_id: Mapped[int] = mapped_column(ForeignKey("delivery_notes.id"), index=True)
+    party: Mapped[str] = mapped_column(String(10))            # company | client
+    signer_name: Mapped[str] = mapped_column(String(160))
+    image_png: Mapped[str] = mapped_column(Text)              # data:image/png;base64,…
+    signed_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    operator_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    device: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
+    note = relationship("DeliveryNote", back_populates="signatures")
+
+    __table_args__ = (UniqueConstraint("note_id", "party", name="uq_delivery_note_signature_party"),)
+
+
 # ── F1 (spec 2026-06-10) — Storage facility + agent + coda comandi ─────────
 class StorageVolume(Base):
     """Volume montato della facility (SAN/NAS). Per-TENANT: la SAN è

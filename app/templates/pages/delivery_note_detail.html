@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% set active_page = "physical_assets" %}
+{% block title %}Bolla — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="dn.title">Bolle</span>{% endblock %}
+{% block topbar_actions %}
+  <a href="/physical-assets/delivery-notes/" class="btn btn-secondary btn-sm">← <span data-i18n="dn.title">Bolle</span></a>
+{% endblock %}
+
+{% block head %}
+<style>
+  .dnd { max-width:900px; margin:0 auto; }
+  .dnd-actions { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 14px; }
+  .dnd-doc { background:#fff; color:#111827; border-radius:8px; padding:28px 32px; box-shadow:0 2px 12px rgba(0,0,0,.25); }
+  .dnd-doc .muted { color:#6b7280; }
+  .dnd-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .dnd-co { font-size:20px; font-weight:800; }
+  .dnd-stamp { border:2px solid currentColor; border-radius:6px; padding:3px 10px; font-weight:800; font-size:12px; letter-spacing:.04em; }
+  .dnd-addr { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:18px 0; font-size:13.5px; }
+  .dnd-addr .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:#6b7280; margin-bottom:3px; }
+  .dnd-refs { font-size:13.5px; line-height:1.6; }
+  .dnd-doc table { width:100%; border-collapse:collapse; margin:14px 0; font-size:13px; }
+  .dnd-doc th, .dnd-doc td { border:1px solid #d1d5db; padding:6px 8px; text-align:left; vertical-align:top; color:#111827; }
+  .dnd-doc th { background:#f3f4f6; }
+  .dnd-sigs { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+  .dnd-sig { border:1px solid #d1d5db; border-radius:6px; padding:10px; min-height:140px; font-size:13px; }
+  .dnd-sig img { max-width:100%; height:70px; object-fit:contain; display:block; margin:6px 0; }
+  .dnd-hash { font-size:11.5px; color:#4b5563; margin-top:14px; word-break:break-all; }
+  @media (max-width: 640px) { .dnd-doc { padding:16px; } .dnd-addr, .dnd-sigs { grid-template-columns:1fr; } }
+  .sig-wrap { position:relative; border:1px dashed var(--border2); border-radius:8px; background:#fff; touch-action:none; }
+  .sig-wrap canvas { width:100%; height:200px; display:block; cursor:crosshair; }
+  .sig-wrap .ph { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#9ca3af; pointer-events:none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dnd">
+  <div id="dnd-alert"></div>
+  <div class="dnd-actions" id="dnd-actions"></div>
+  <div class="dnd-doc" id="dnd-doc"><div class="muted">…</div></div>
+</div>
+
+<div class="modal-overlay" id="modal-dn-sign">
+  <div class="modal" style="max-width:620px;">
+    <div class="modal-header"><span class="modal-title" id="sg-title"></span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-dn-sign')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label" data-i18n="dn.signer_name">Nome e cognome del firmatario</label>
+        <input class="form-input" id="sg-name"></div>
+      <div class="sig-wrap"><canvas id="sg-canvas"></canvas><div class="ph" id="sg-ph" data-i18n="dn.sign_here">Firma qui con il dito o la penna</div></div>
+      <p class="text-xs text-muted" style="margin:10px 0 0;" data-i18n="dn.sign_text">Firmando, il firmatario conferma i materiali elencati nella bolla.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="sg-clear" data-i18n="dn.clear">Cancella</button>
+      <span style="flex:1;"></span>
+      <button class="btn btn-secondary" onclick="closeModal('modal-dn-sign')" data-i18n="dn.cancel_btn">Annulla</button>
+      <button class="btn btn-primary" id="sg-ok">✓ <span data-i18n="dn.confirm_sig">Conferma firma</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-dn-edit">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header"><span class="modal-title" data-i18n="dn.edit_header">Modifica intestazione</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-dn-edit')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label" data-i18n="dn.recipient">Destinatario</label>
+        <input class="form-input" id="ed-addr" data-i18n="dn.street" data-i18n-attr="placeholder" placeholder="Via e numero civico">
+        <div style="display:flex;gap:8px;margin-top:6px;">
+          <input class="form-input" id="ed-zip" data-i18n="dn.zip_city" data-i18n-attr="placeholder" placeholder="CAP e città" style="flex:2;">
+          <input class="form-input" id="ed-country" data-i18n="dn.country" data-i18n-attr="placeholder" placeholder="Paese" style="flex:1;">
+          <input class="form-input" id="ed-attn" data-i18n="dn.attn" data-i18n-attr="placeholder" placeholder="C.a." style="flex:1.5;">
+        </div></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label" id="ed-ref-lbl"></label><input class="form-input" id="ed-ref"></div>
+        <div class="form-group"><label class="form-label" data-i18n="dn.po">Preventivo o PO</label><input class="form-input" id="ed-po"></div>
+      </div>
+      <div class="form-group"><label class="form-label" data-i18n="dn.notes">Note per la bolla</label><textarea class="form-input" id="ed-notes" rows="3"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-dn-edit')" data-i18n="dn.cancel_btn">Annulla</button>
+      <button class="btn btn-primary" id="ed-ok" data-i18n="dn.save">Salva</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const NOTE_ID = {{ note_id }};
+const ME_NAME = {{ ((request.state.current_user.full_name or request.state.current_user.email) if request.state.current_user else '')|tojson }};
+const T = k => mfT(k), E = s => escapeHtml(s);
+let N = null;
+const fmtDT = iso => iso ? new Date(iso.endsWith('Z') ? iso : iso + 'Z').toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '';
+const ST_COLOR = { to_sign: '#b45309', partially_signed: '#1d4ed8', signed: '#15803d', cancelled: '#b91c1c' };
+
+function roles() {
+  const out = N.direction === 'out';
+  const S = N.sender || {}, R = N.recipient || {};
+  return out
+    ? [['company', T('dn.role.delivers'), S.name], ['client', T('dn.role.receives'), R.name]]
+    : [['client', T('dn.role.delivers'), R.name], ['company', T('dn.role.receives'), S.name]];
+}
+
+function addrHtml(o) {
+  return [o.address, o.zip_city, o.country && !/^(it|ital)/i.test(o.country) ? o.country : ''].filter(Boolean).map(E).join('<br>');
+}
+
+function render() {
+  const out = N.direction === 'out';
+  const S = N.sender || {}, R = N.recipient || {};
+  const frm = out ? S : R, to = out ? R : S;
+  const sigs = Object.fromEntries((N.signatures || []).map(s => [s.party, s]));
+  const open = !N.is_cancelled && !N.is_signed;
+  const editable = open && !(N.signatures || []).length;
+  const stCol = ST_COLOR[N.status] || '#6b7280';
+
+  document.getElementById('dnd-alert').innerHTML = N.is_cancelled
+    ? `<div class="card" style="padding:10px 14px;border-color:rgba(239,68,68,.4);color:var(--rose);margin-bottom:8px;">
+        <b>${E(T('dn.st.cancelled'))}</b> · ${E(T('dn.cancelled_by'))} ${E(N.cancelled_by_name || '')} · ${fmtDT(N.cancelled_at)} — ${E(N.cancel_reason || '')}</div>` : '';
+
+  document.getElementById('dnd-actions').innerHTML = `
+    <a class="btn btn-secondary btn-sm" href="${N.pdf_url}" target="_blank" rel="noopener">🖨 ${E(T('dn.pdf'))}</a>
+    <button class="btn btn-secondary btn-sm" id="act-verify">🛡 ${E(T('dn.verify'))}</button>
+    ${editable ? `<button class="btn btn-secondary btn-sm" id="act-edit">✎ ${E(T('dn.edit_header'))}</button>` : ''}
+    ${open ? `<button class="btn btn-ghost btn-sm" id="act-cancel" style="color:var(--rose);">⊘ ${E(T('dn.cancel'))}</button>` : ''}
+    ${!editable && open ? `<span class="text-xs text-muted" style="align-self:center;">${E(T('dn.locked_hint'))}</span>` : ''}`;
+
+  document.getElementById('dnd-doc').innerHTML = `
+    <div class="dnd-head">
+      <div><div class="dnd-co">${E(S.name || '')}</div><div class="muted" style="font-size:12.5px;">${E(S.city || '')}${S.city ? ', ' : ''}${fmtDT(N.note_date)}</div></div>
+      <span class="dnd-stamp" style="color:${stCol};">${E(T('dn.st.' + N.status)).toUpperCase()}</span>
+    </div>
+    <div class="dnd-addr">
+      <div><div class="lbl">${E(T('dn.sender'))}</div><b>${E(frm.name || '')}</b><br>${addrHtml(frm) || '<span class="muted">—</span>'}</div>
+      <div><div class="lbl">${E(T('dn.recipient'))}</div>Spett.le <b>${E(to.name || '')}</b><br>${addrHtml(to) || '<span class="muted">—</span>'}${out && R.attn ? `<br>${E(T('dn.attn'))} <b>${E(R.attn)}</b>` : ''}</div>
+    </div>
+    <div class="dnd-refs">
+      ${E(T('dn.number'))} <b>${E(N.number)}</b> · ${E(T('dn.dir.' + N.direction))}<br>
+      ${N.project_code ? `${E(T('dn.col.project'))}: <b>${E(N.project_code)}</b> — ${E(N.project_title || '')}<br>` : ''}
+      ${N.po ? `${E(T('dn.po'))}: <b>${E(N.po)}</b><br>` : ''}
+      ${N.referent ? `${E(T(out ? 'dn.referent_out' : 'dn.referent_in'))}: <b>${E(N.referent)}</b>` : ''}
+    </div>
+    <table><thead><tr><th style="width:34px;">#</th><th>${E(T('dn.material'))}</th><th>${E(T('dn.contents'))}</th></tr></thead>
+      <tbody>${(N.lines || []).map(l => `<tr><td>${l.pos}</td>
+        <td><b>${E(l.item_label)}</b>${l.physical_asset_id ? `<div class="muted" style="font-size:11.5px;"><a href="/physical-assets/?open=${l.physical_asset_id}" style="color:#4f46e5;">${E(l.asset_label || '')}</a>${l.asset_kind ? ' · ' + E(l.asset_kind.toUpperCase()) : ''}${l.asset_serial ? ' · S/N ' + E(l.asset_serial) : ''}</div>` : ''}</td>
+        <td style="white-space:pre-wrap;">${E(l.contents || '')}</td></tr>`).join('')}</tbody></table>
+    ${N.notes ? `<div style="font-size:13px;white-space:pre-wrap;"><b>${E(T('dn.notes'))}:</b> ${E(N.notes)}</div>` : ''}
+    <div class="muted" style="font-size:12px;margin-top:4px;">${E(T('dn.operator'))}: ${E(N.operator_name || '')}</div>
+    <div class="dnd-sigs">${roles().map(([party, lab, ent]) => {
+      const s = sigs[party];
+      return `<div class="dnd-sig"><div><b>${E(lab)}</b> — ${E(ent || '')}</div>
+        ${s ? `<img src="${s.image_png.startsWith('data:image/png;base64,') ? s.image_png : ''}" alt="">
+               <div><b>${E(s.signer_name)}</b></div><div class="muted" style="font-size:12px;">${E(T('dn.signed_on'))} ${fmtDT(s.signed_at)}</div>`
+            : `<div style="height:70px;"></div>${open ? `<button class="btn btn-primary btn-sm" data-sign="${party}">✍ ${E(T('dn.sign'))} — ${E(lab.toLowerCase())}</button>`
+                                                  : `<span class="muted">${E(T('dn.awaiting_sig'))}</span>`}`}
+      </div>`; }).join('')}</div>
+    ${N.is_signed ? `<div class="dnd-hash">${E(T('dn.sealed_text'))} ${fmtDT(N.signed_at)}<br>${E(T('dn.hash'))}: <span class="mono">${E(N.hash_sha256 || '')}</span></div>` : ''}`;
+  bindActions();
+}
+
+function bindActions() {
+  document.getElementById('act-verify').onclick = async () => {
+    try {
+      const v = await api('GET', `/physical-assets/delivery-notes/api/${NOTE_ID}/verify`);
+      if (!v.is_signed) toast(T('dn.not_sealed'), 'info', 5000);
+      else toast(v.intact ? '🛡 ' + T('dn.intact') : '⚠ ' + T('dn.not_intact'), v.intact ? 'success' : 'error', 7000);
+    } catch (e) { toast(e.message || 'Errore', 'error'); }
+  };
+  const ed = document.getElementById('act-edit');
+  if (ed) ed.onclick = openEdit;
+  const cn = document.getElementById('act-cancel');
+  if (cn) cn.onclick = async () => {
+    const why = prompt(T('dn.cancel_reason') + '\n\n' + T('dn.cancel_hint'));
+    if (why == null) return;
+    if (!why.trim()) { toast(T('dn.cancel_reason'), 'error'); return; }
+    const fd = new FormData(); fd.append('reason', why.trim());
+    try { N = await api('POST', `/physical-assets/delivery-notes/api/${NOTE_ID}/cancel`, fd); render(); }
+    catch (e) { toast(e.message || 'Errore', 'error'); }
+  };
+  document.querySelectorAll('[data-sign]').forEach(b => b.onclick = () => openSign(b.dataset.sign));
+}
+
+function openEdit() {
+  const R = N.recipient || {};
+  document.getElementById('ed-addr').value = R.address || '';
+  document.getElementById('ed-zip').value = R.zip_city || '';
+  document.getElementById('ed-country').value = R.country || '';
+  document.getElementById('ed-attn').value = R.attn || '';
+  document.getElementById('ed-ref-lbl').textContent = T(N.direction === 'out' ? 'dn.referent_out' : 'dn.referent_in');
+  document.getElementById('ed-ref').value = N.referent || '';
+  document.getElementById('ed-po').value = N.po || '';
+  document.getElementById('ed-notes').value = N.notes || '';
+  document.getElementById('ed-ok').onclick = async () => {
+    const fd = new FormData();
+    fd.append('recipient_json', JSON.stringify({ name: R.name, address: document.getElementById('ed-addr').value.trim(),
+      zip_city: document.getElementById('ed-zip').value.trim(), country: document.getElementById('ed-country').value.trim(),
+      attn: document.getElementById('ed-attn').value.trim() }));
+    fd.append('referent', document.getElementById('ed-ref').value.trim());
+    fd.append('po', document.getElementById('ed-po').value.trim());
+    fd.append('notes', document.getElementById('ed-notes').value.trim());
+    try { N = await api('PUT', `/physical-assets/delivery-notes/api/${NOTE_ID}`, fd); closeModal('modal-dn-edit'); render(); }
+    catch (e) { toast(e.message || 'Errore', 'error'); }
+  };
+  openModal('modal-dn-edit');
+}
+
+// ── Tavoletta firma (pointer events: mouse, dito, penna) ──
+const SG = { party: null, has: false, drawing: false, last: null };
+function openSign(party) {
+  const r = roles().find(x => x[0] === party);
+  SG.party = party; SG.has = false;
+  document.getElementById('sg-title').textContent = `${T('dn.sign')} — ${r[1]} (${r[2] || ''})`;
+  document.getElementById('sg-name').value = party === 'company' ? ME_NAME : (N.referent || '');
+  document.getElementById('sg-ph').style.display = '';
+  openModal('modal-dn-sign');
+  requestAnimationFrame(fitCanvas);
+}
+function fitCanvas() {
+  const c = document.getElementById('sg-canvas');
+  const ratio = Math.max(window.devicePixelRatio || 1, 1);
+  c.width = c.offsetWidth * ratio; c.height = c.offsetHeight * ratio;
+  const x = c.getContext('2d'); x.setTransform(ratio, 0, 0, ratio, 0, 0);
+  x.lineWidth = 2.4; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#0f172a';
+}
+(function bindPad() {
+  const c = document.getElementById('sg-canvas');
+  const pos = e => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  c.addEventListener('pointerdown', e => { SG.drawing = true; SG.last = pos(e); try { c.setPointerCapture(e.pointerId); } catch (_) {} document.getElementById('sg-ph').style.display = 'none'; e.preventDefault(); });
+  c.addEventListener('pointermove', e => {
+    if (!SG.drawing) return;
+    const p = pos(e), x = c.getContext('2d');
+    x.beginPath(); x.moveTo(SG.last.x, SG.last.y); x.lineTo(p.x, p.y); x.stroke();
+    SG.last = p; SG.has = true; e.preventDefault();
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => c.addEventListener(t, () => { SG.drawing = false; }));
+  document.getElementById('sg-clear').onclick = () => { fitCanvas(); SG.has = false; document.getElementById('sg-ph').style.display = ''; };
+  document.getElementById('sg-ok').onclick = async () => {
+    const name = document.getElementById('sg-name').value.trim();
+    if (!name) { toast(T('dn.missing_name'), 'error'); return; }
+    if (!SG.has) { toast(T('dn.missing_sig'), 'error'); return; }
+    const btn = document.getElementById('sg-ok'); btn.disabled = true;
+    const fd = new FormData();
+    fd.append('party', SG.party); fd.append('signer_name', name);
+    fd.append('image_png', c.toDataURL('image/png'));
+    try {
+      N = await api('POST', `/physical-assets/delivery-notes/api/${NOTE_ID}/sign`, fd);
+      closeModal('modal-dn-sign');
+      toast(N.is_signed ? T('dn.sealed_ok') : T('dn.sig_saved'), 'success');
+      render();
+    } catch (e) { toast(e.message || 'Errore', 'error'); }
+    btn.disabled = false;
+  };
+})();
+
+(async () => {
+  try { N = await api('GET', `/physical-assets/delivery-notes/api/${NOTE_ID}`); render(); }
+  catch (e) { document.getElementById('dnd-doc').innerHTML = `<div style="color:#b91c1c;">${E(e.message)}</div>`; }
+})();
+</script>
+{% endblock %}

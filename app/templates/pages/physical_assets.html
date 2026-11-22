@@ -4,6 +4,7 @@
 {% block topbar_title %}Asset Fisici{% endblock %}
 {% block topbar_actions %}
   <a href="/physical-assets/board" class="btn btn-secondary btn-sm">🗂 <span data-i18n="pa.arch.board">Board location</span></a>
+  <a href="/physical-assets/delivery-notes/" class="btn btn-secondary btn-sm">📄 <span data-i18n="dn.title">Bolle</span></a>
   <button class="btn btn-secondary btn-sm" onclick="openBatchImportModal()">📦 Batch import</button>
   <button class="btn btn-secondary btn-sm" onclick="openNumberingSettings()">🔢 Numerazione</button>
   <button class="btn btn-primary btn-sm" onclick="openNewPhysicalAsset()"><i data-lucide="plus" style="width:14px;height:14px;vertical-align:-2px;"></i> Nuovo asset fisico</button>
@@ -310,6 +311,7 @@
       <div style="flex:1;display:flex;gap:8px;align-items:center;">
         <button class="btn btn-ghost btn-sm" id="pa-delete-btn" onclick="deletePhysicalAsset()" style="display:none;color:var(--rose);"><i data-lucide="trash-2" style="width:14px;height:14px;vertical-align:-2px;"></i> Sposta nel cestino</button>
         <button class="btn btn-ghost btn-sm" id="pa-verify-btn" onclick="openVerifyFromEdit()" style="display:none;color:var(--green);">✓ Segna verificato</button>
+        <a class="btn btn-ghost btn-sm" id="pa-note-btn" style="display:none;" href="#"></a>
       </div>
       <button class="btn btn-secondary" onclick="closeModal('modal-physical-asset')">Annulla</button>
       <button class="btn btn-primary" onclick="savePhysicalAsset()">Salva</button>
@@ -733,7 +735,7 @@ function resetPaForm() {
   document.getElementById('pa-reassign-btn').style.display = 'none';
   document.getElementById('pa-location-id').innerHTML = PaArchive.locationOptions(_paLocations, '', true);
   document.getElementById('pa-archive-status').value = 'in_archive';
-  ['pa-photos-wrap', 'pa-history-wrap'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+  ['pa-photos-wrap', 'pa-history-wrap', 'pa-note-btn'].forEach(id => { document.getElementById(id).style.display = 'none'; });
   document.getElementById('pa-condition').value = '';
   document.getElementById('pa-kind').value = 'lto';
   document.getElementById('pa-internal').checked = true;
@@ -790,6 +792,12 @@ async function openEditPhysicalAsset(id) {
     document.getElementById('pa-project').disabled = true;
     document.getElementById('pa-reassign-btn').style.display = '';
     _paOrig = { ...a };
+    // v3.5.0-alpha.172.314 — bolla dal supporto: uscita se in sede, entrata se è fuori
+    const nb = document.getElementById('pa-note-btn');
+    const dir = a.archive_status === 'out' ? 'in' : 'out';
+    nb.href = `/physical-assets/delivery-notes/new?direction=${dir}&asset=${a.id}`;
+    nb.textContent = (dir === 'out' ? '⬆ ' : '⬇ ') + mfT(dir === 'out' ? 'dn.new_out' : 'dn.new_in');
+    nb.style.display = '';
     document.getElementById('pa-photos-wrap').style.display = '';
     document.getElementById('pa-history-wrap').style.display = '';
     document.getElementById('pa-history-filter').value = '';

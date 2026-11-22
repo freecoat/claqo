@@ -8,6 +8,12 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.314** — 22 novembre 2026 — Bolle firmate (porting Frame MAM, fase 2)
+
+### α.172.314 ⚠ (22 nov, main NON pushato)
+
+Bolle multi-supporto con firma azienda + cliente, sigillo SHA-256, verifica, annullamento, PDF. Test backend verdi. **Alla ripresa**: verifica nel browser su copia del DB (procedura in 3 passi, firma su tavoletta, PDF, verifica integrità) + suite completa; poi fase 3 (registro copie YoYotta).
+
 **v3.5.0-alpha.172.313** — 22 novembre 2026 — Archivio supporti: porting Frame MAM, fase 1
 
 ### α.172.313 ✅ (22 nov, main NON pushato)

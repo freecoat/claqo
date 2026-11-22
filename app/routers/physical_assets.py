@@ -565,8 +565,22 @@ def _require_perm(request: Request, perm: str = "edit_planning_all"):
     """
     from app.services.rbac import current_user_optional, has_permission
     user = current_user_optional(request)
-    if not has_permission(user, perm) and not has_permission(user, "assign_resources"):
+    # v3.5.0-alpha.172.314 — anche manage_assets (permesso dedicato Media Library)
+    if not (has_permission(user, perm) or has_permission(user, "assign_resources")
+            or has_permission(user, "manage_assets")):
         raise HTTPException(403, f"Permesso '{perm}' o 'assign_resources' richiesto")
+    return user
+
+
+def _require_admin(request: Request):
+    """v3.5.0-alpha.172.314 — azioni da amministratore dell'archivio (location,
+    numerazione, annullamento bolle). Prima si usava _require_perm(request,
+    "edit_settings"), ma "edit_settings" non è un permesso esistente: passava
+    chiunque avesse assign_resources."""
+    from app.services.rbac import current_user_optional, has_permission
+    user = current_user_optional(request)
+    if not has_permission(user, "manage_settings_global"):
+        raise HTTPException(403, "Permesso 'manage_settings_global' richiesto")
     return user
 
 
@@ -890,7 +904,7 @@ async def update_numbering_config(
     db: Session = Depends(get_db),
 ):
     """PUT JSON string config (es. {"LTO":{"prefix":"LTO-","counter":1,"pad":3}})."""
-    _require_perm(request, "edit_settings")
+    _require_admin(request)
     import json as _json
     try:
         new = _json.loads(config)

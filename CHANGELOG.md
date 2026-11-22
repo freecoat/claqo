@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.314 — Bolle firmate (porting Frame MAM, fase 2) (22 nov 2026)
+
+- **Bolle di entrata/uscita** (`/physical-assets/delivery-notes`): elenco con tab da firmare / firmate / annullate, procedura in 3 passi (chi e cosa → materiali → conferma), dettaglio con documento, PDF, firme.
+- Numero dal server (Impostazioni → Numerazione "DDT", es. `{YYYY}/{NNNN}` come il MAM), unico per tenant.
+- Ogni riga con un supporto crea il movimento DDT e aggiorna stato/location (uscita → uscito, ritirato da; entrata → in archivio, location d'ingresso). Materiale nuovo in entrata: scheda creata al volo.
+- **Firma** azienda + cliente disegnata (dito, penna, mouse); dopo la prima firma la bolla non si modifica; con entrambe è **sigillata** (SHA-256 di dati, righe, firme); **Verifica integrità**; annullamento con motivo solo se non firmata. Mittente/destinatario fotografati sulla bolla.
+- Link: "📄 Bolle" nella pagina supporti, "⬆/⬇ bolla" dalla scheda del supporto, storico del supporto con link alla bolla.
+- 95 stringhe in 5 lingue.
+
+**Sicurezza**: `"edit_settings"` non è un permesso Claqo: i controlli che lo usavano (numerazione supporti, location della fase 1) lasciavano passare chiunque avesse `assign_resources`. Ora richiedono `manage_settings_global`; le operazioni sui supporti accettano anche `manage_assets`.
+
+**Verifica**: +17 test (`test_delivery_notes.py`), fasi 1-2: 43 passed. **Da fare**: verifica nel browser (procedura, firma su tavoletta, PDF) e suite completa — non eseguite per limite di utilizzo.
+
 ## v3.5.0-alpha.172.313 — Archivio supporti: location, stato, riassegnazione, foto (porting Frame MAM, fase 1) (22 nov 2026)
 
 Matteo: integrare in Claqo le funzioni di Frame MAM (archivio supporti RAID/LTO). Fase 1 di 8 (piano: location → bolle firmate → copie → scanner/mobile → "segui" → sicurezza TPN → migrazione dati MAM → tablet firma).

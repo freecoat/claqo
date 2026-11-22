@@ -31,6 +31,7 @@ from app.models.models import (
     ProjectAccessGrant, AssetAccessAction, AssetAccessLog,
     PhysicalAsset, PhysicalAssetKind, AssetOwnerType,
     PhysicalLocation, PhysicalAssetLocationMove, PhysicalAssetProjectChange, PhysicalAssetPhoto,
+    DeliveryNote, DeliveryNoteLine, DeliveryNoteSignature,
     AssetMovement, AssetMovementType, IngestBatch, AssetMembership,
     ArchiveTicket,
     TransferOrder,

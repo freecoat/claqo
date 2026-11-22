@@ -2513,7 +2513,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.313", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.314", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -3082,6 +3082,9 @@ app.include_router(physical_assets_router.router)
 # v3.5.0-alpha.172.313 — archivio supporti (porting Frame MAM, fase 1)
 from app.routers import physical_archive as physical_archive_router
 app.include_router(physical_archive_router.router)
+# v3.5.0-alpha.172.314 — bolle firmate (porting Frame MAM, fase 2)
+from app.routers import delivery_notes as delivery_notes_router
+app.include_router(delivery_notes_router.router)
 app.include_router(help_router.router)
 app.include_router(suppliers_router.router)
 app.include_router(overhead.router)  # v3.5.0-alpha.87 — Pozzo costi / Spese aziendali

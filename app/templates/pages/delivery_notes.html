@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% set active_page = "physical_assets" %}
+{% block title %}Bolle — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="dn.title">Bolle</span>{% endblock %}
+{% block topbar_actions %}
+  <a href="/physical-assets/delivery-notes/new?direction=in" class="btn btn-secondary btn-sm">⬇ <span data-i18n="dn.new_in">Bolla di entrata</span></a>
+  <a href="/physical-assets/delivery-notes/new?direction=out" class="btn btn-primary btn-sm">⬆ <span data-i18n="dn.new_out">Bolla di uscita</span></a>
+{% endblock %}
+
+{% block content %}
+<p class="text-sm text-muted" style="margin-top:0;" data-i18n="dn.lead">Documenti di entrata e uscita dei supporti, con firma elettronica e PDF.</p>
+<div class="card mb-3" style="padding:10px 14px;">
+  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <div class="btn-group" id="dn-tabs">
+      <button class="btn btn-secondary btn-sm active" data-st=""><span data-i18n="dn.tab.all">Tutte</span> <span class="text-xs" data-cnt="all"></span></button>
+      <button class="btn btn-secondary btn-sm" data-st="to_sign"><span data-i18n="dn.tab.to_sign">Da firmare</span> <span class="text-xs" data-cnt="to_sign"></span></button>
+      <button class="btn btn-secondary btn-sm" data-st="signed"><span data-i18n="dn.tab.signed">Firmate</span> <span class="text-xs" data-cnt="signed"></span></button>
+      <button class="btn btn-secondary btn-sm" data-st="cancelled"><span data-i18n="dn.tab.cancelled">Annullate</span> <span class="text-xs" data-cnt="cancelled"></span></button>
+    </div>
+    <select id="dn-dir" class="form-select" data-no-search="true" style="width:auto;">
+      <option value="" data-i18n="pa.arch.all">Tutti</option>
+      <option value="in" data-i18n="dn.dir.in">Entrata</option>
+      <option value="out" data-i18n="dn.dir.out">Uscita</option>
+    </select>
+    <div class="search-bar" style="min-width:220px;flex:1;">
+      <span>🔍</span>
+      <input type="text" id="dn-q" data-i18n="dn.search_ph" data-i18n-attr="placeholder" placeholder="Numero, cliente, referente, PO…">
+    </div>
+  </div>
+</div>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th data-i18n="dn.col.number">N°</th>
+        <th data-i18n="dn.col.date">Data</th>
+        <th data-i18n="dn.col.type">Tipo</th>
+        <th data-i18n="dn.col.client">Cliente</th>
+        <th data-i18n="dn.col.project">Progetto</th>
+        <th class="text-right" data-i18n="dn.col.lines">Righe</th>
+        <th data-i18n="dn.col.status">Stato</th>
+      </tr></thead>
+      <tbody id="dn-body"><tr><td colspan="7" class="text-muted" style="text-align:center;padding:30px;">…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const DN_ST_COLOR = { to_sign: '#f59e0b', partially_signed: '#3b82f6', signed: '#22c55e', cancelled: '#ef4444' };
+let dnStatus = '';
+
+function dnBadge(st) {
+  const c = DN_ST_COLOR[st] || '#9ca3af';
+  return `<span style="display:inline-block;padding:1px 8px;border-radius:3px;background:${c}22;color:${c};font-size:11px;font-weight:600;">${escapeHtml(mfT('dn.st.' + st))}</span>`;
+}
+
+async function dnLoad() {
+  const p = new URLSearchParams();
+  if (dnStatus) p.set('status', dnStatus);
+  const dir = document.getElementById('dn-dir').value;
+  if (dir) p.set('direction', dir);
+  const q = document.getElementById('dn-q').value.trim();
+  if (q) p.set('q', q);
+  const body = document.getElementById('dn-body');
+  try {
+    const [list, cnt] = await Promise.all([
+      api('GET', '/physical-assets/delivery-notes/api?' + p.toString()),
+      api('GET', '/physical-assets/delivery-notes/api/counts'),
+    ]);
+    document.querySelectorAll('[data-cnt]').forEach(el => { el.textContent = `(${cnt[el.dataset.cnt] ?? 0})`; });
+    if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="text-muted" style="text-align:center;padding:30px;">${escapeHtml(mfT('dn.empty'))}</td></tr>`; return; }
+    body.innerHTML = list.map(n => `
+      <tr style="cursor:pointer;" data-id="${n.id}">
+        <td class="mono"><b>${escapeHtml(n.number)}</b></td>
+        <td class="text-sm">${n.note_date ? new Date(n.note_date + (n.note_date.endsWith('Z') ? '' : 'Z')).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''}</td>
+        <td>${n.direction === 'out' ? '⬆' : '⬇'} ${escapeHtml(mfT('dn.dir.' + n.direction))}</td>
+        <td>${escapeHtml(n.client_name || '')}</td>
+        <td class="mono text-xs">${escapeHtml(n.project_code || '—')}</td>
+        <td class="text-right">${n.line_count}</td>
+        <td>${dnBadge(n.status)}</td>
+      </tr>`).join('');
+    body.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => { location.href = `/physical-assets/delivery-notes/${tr.dataset.id}`; });
+  } catch (e) {
+    body.innerHTML = `<tr><td colspan="7" style="color:var(--rose);padding:20px;">${escapeHtml(e.message)}</td></tr>`;
+  }
+}
+
+document.querySelectorAll('#dn-tabs [data-st]').forEach(b => b.onclick = () => {
+  dnStatus = b.dataset.st;
+  document.querySelectorAll('#dn-tabs [data-st]').forEach(x => x.classList.toggle('active', x === b));
+  dnLoad();
+});
+document.getElementById('dn-dir').onchange = dnLoad;
+let _dnT = null;
+document.getElementById('dn-q').addEventListener('input', () => { clearTimeout(_dnT); _dnT = setTimeout(dnLoad, 250); });
+dnLoad();
+</script>
+{% endblock %}

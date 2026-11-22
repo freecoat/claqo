@@ -46,11 +46,14 @@ def env(monkeypatch, tmp_path):
     s.add_all([Tenant(id=1, name="T1", slug="t1", is_active=True),
                Tenant(id=2, name="T2", slug="t2", is_active=True)])
     s.flush()
-    perms = ["edit_planning_all", "assign_resources", "edit_settings"]
+    perms = ["edit_planning_all", "assign_resources", "manage_settings_global"]
     r1 = Role(tenant_id=1, code="admin", name="Admin", permissions=perms, is_system=True, is_active=True)
     r2 = Role(tenant_id=2, code="admin_t2", name="Admin", permissions=perms, is_system=True, is_active=True)
     rv = Role(tenant_id=1, code="viewer", name="Viewer", permissions=[], is_system=True, is_active=True)
-    s.add_all([r1, r2, rv]); s.flush()
+    rop = Role(tenant_id=1, code="op", name="Op", permissions=["assign_resources"], is_system=True, is_active=True)
+    s.add_all([r1, r2, rv, rop]); s.flush()
+    s.add(User(tenant_id=1, email="o@t1.it", full_name="Oscar Op", hashed_password="x",
+               role=UserRole.viewer, role_id=rop.id, is_active=True))
     s.add_all([
         User(tenant_id=1, email="a@t1.it", full_name="Anna Admin", hashed_password="x",
              role=UserRole.admin, role_id=r1.id, is_active=True),
@@ -128,6 +131,14 @@ def test_location_requires_settings_permission(env):
         assert viewer.post("/physical-assets/archive/api/locations", data={"name": "Z"}).status_code == 403
         assert viewer.post("/physical-assets/archive/api/move",
                            data={"asset_ids": str(env["a1"])}).status_code == 403
+    # operatore: sposta i supporti ma non gestisce le location (prima passava:
+    # "edit_settings" non esiste e il controllo ripiegava su assign_resources)
+    op = env["client_for"]("o@t1.it", 1)
+    with op:
+        assert op.post("/physical-assets/archive/api/locations", data={"name": "Z"}).status_code == 403
+        assert op.post("/physical-assets/archive/api/move",
+                       data={"asset_ids": str(env["a1"])}).status_code == 200
+        assert op.put("/physical-assets/api/numbering/config", data={"config": "{}"}).status_code == 403
 
 
 # ── Campi d'archivio ────────────────────────────────────────

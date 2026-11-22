@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% set active_page = "physical_assets" %}
+{% block title %}Nuova bolla — Claqo{% endblock %}
+{% block topbar_title %}<span id="dn-w-title" data-i18n="dn.title">Bolle</span>{% endblock %}
+{% block topbar_actions %}
+  <a href="/physical-assets/delivery-notes/" class="btn btn-secondary btn-sm">← <span data-i18n="dn.title">Bolle</span></a>
+{% endblock %}
+
+{% block head %}
+<style>
+  .dnw { max-width:880px; margin:0 auto; }
+  .dnw-steps { display:flex; gap:6px; margin:8px 0 16px; }
+  .dnw-steps div { flex:1; height:4px; border-radius:2px; background:var(--bg3); }
+  .dnw-steps div.on { background:var(--indigo); }
+  .dnw-seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-bottom:14px; }
+  .dnw-seg button { border:0; background:transparent; color:var(--text2); padding:8px 16px; cursor:pointer; font:inherit; }
+  .dnw-seg button.on { background:var(--indigo); color:#fff; }
+  .dnw-item { display:grid; grid-template-columns: 1fr 1.3fr auto; gap:8px; align-items:start; padding:8px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; }
+  .dnw-item .nm { font-weight:600; }
+  @media (max-width: 640px) { .dnw-item { grid-template-columns: 1fr; } }
+  .dnw-assets { max-height:260px; overflow:auto; border:1px solid var(--border); border-radius:8px; }
+  .dnw-assets table { font-size:12.5px; }
+  .dnw-dl { display:grid; grid-template-columns: 160px 1fr; gap:4px 12px; font-size:13px; }
+  .dnw-dl dt { color:var(--text2); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dnw">
+  <h2 id="dn-w-h" style="margin:0;"></h2>
+  <div class="text-sm text-muted" id="dn-w-sub"></div>
+  <div class="dnw-steps" id="dn-w-steps"><div></div><div></div><div></div></div>
+  <div class="card"><div style="padding:16px;" id="dn-w-body"></div>
+    <div style="display:flex;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--border);">
+      <button class="btn btn-secondary" id="dn-w-back"></button>
+      <button class="btn btn-primary" id="dn-w-next"></button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/physical_archive.js?v={{ app_version }}"></script>
+<script>
+const DN_KINDS = {{ kinds|tojson }};
+const qs = new URLSearchParams(location.search);
+const pad = n => String(n).padStart(2, '0');
+const localNow = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const W = {
+  direction: qs.get('direction') === 'out' ? 'out' : 'in', step: 1, busy: false,
+  client_id: null, recipient: { name: '', address: '', zip_city: '', country: '', attn: '' },
+  project_id: '', referent: '', po: '', date: localNow(), intake_location_id: '',
+  lines: [], notes: '',
+};
+let CLIENTS = [], PROJECTS = [], LOCS = [], CLIENT_ASSETS = [], ALL_ASSETS = null;
+const T = k => mfT(k);
+const E = s => escapeHtml(s);
+const byText = (a, b) => (a || '').localeCompare(b || '', undefined, { sensitivity: 'base', numeric: true });
+
+function assetToLine(a) {
+  return { physical_asset_id: a.id, item_label: a.volume || a.label, contents: (a.description || '').split('\n')[0].slice(0, 140), asset_label: a.label, kind: a.kind };
+}
+function addAsset(a) {
+  if (W.lines.some(l => l.physical_asset_id === a.id)) { toast(`${a.label} ${T('dn.already_listed')}`, 'info'); return false; }
+  W.lines.push(assetToLine(a));
+  return true;
+}
+
+async function loadClientData() {
+  PROJECTS = []; CLIENT_ASSETS = [];
+  if (!W.client_id) return;
+  const [projs, assets, addr] = await Promise.all([
+    api('GET', '/projects/api').catch(() => []),
+    api('GET', `/physical-assets/api?client_id=${W.client_id}`).catch(() => []),
+    api('GET', `/physical-assets/delivery-notes/api/client-address/${W.client_id}`).catch(() => null),
+  ]);
+  PROJECTS = projs.filter(p => p.client_id === W.client_id).sort((a, b) => byText(a.code, b.code));
+  CLIENT_ASSETS = assets.sort((a, b) => byText(a.volume || a.label, b.volume || b.label));
+  if (addr) W.recipient = { ...addr };
+}
+
+function draw() {
+  const out = W.direction === 'out';
+  document.getElementById('dn-w-h').textContent = T(out ? 'dn.new_out' : 'dn.new_in');
+  document.getElementById('dn-w-sub').textContent = `${T('dn.step')} ${W.step} ${T('dn.of')} 3 · ${T('dn.step' + W.step)}`;
+  document.querySelectorAll('#dn-w-steps div').forEach((d, i) => d.classList.toggle('on', i < W.step));
+  document.getElementById('dn-w-back').textContent = W.step === 1 ? T('dn.cancel_btn') : '‹ ' + T('dn.back');
+  document.getElementById('dn-w-next').textContent = W.step === 3 ? '✓ ' + T('dn.create') : T('dn.next') + ' ›';
+  const B = document.getElementById('dn-w-body');
+  if (W.step === 1) B.innerHTML = step1(out);
+  else if (W.step === 2) B.innerHTML = step2(out);
+  else B.innerHTML = step3(out);
+  bind();
+}
+
+function step1(out) {
+  const clientOpts = `<option value=""></option>` + [...CLIENTS].sort((a, b) => byText(a.name, b.name))
+    .map(c => `<option value="${c.id}" ${c.id === W.client_id ? 'selected' : ''}>${E(c.name)}</option>`).join('');
+  const projOpts = `<option value="">— ${E(T('dn.none_selected'))} —</option>` + PROJECTS
+    .map(p => `<option value="${p.id}" ${String(p.id) === String(W.project_id) ? 'selected' : ''}>${E(p.code)} — ${E(p.title || '')}</option>`).join('');
+  const R = W.recipient;
+  return `
+    <div class="dnw-seg"><button data-dir="in" class="${out ? '' : 'on'}">⬇ ${E(T('dn.dir.in'))}</button><button data-dir="out" class="${out ? 'on' : ''}">⬆ ${E(T('dn.dir.out'))}</button></div>
+    <div class="form-group"><label class="form-label">${E(T(out ? 'dn.client_out' : 'dn.client_in'))} *</label>
+      <select class="form-select" id="w-client">${clientOpts}</select></div>
+    ${W.client_id ? `
+    <div class="form-group"><label class="form-label">${E(T(out ? 'dn.address_out' : 'dn.address_in'))}</label>
+      <input class="form-input" id="w-addr" value="${E(R.address)}" placeholder="${E(T('dn.street'))}">
+      <div style="display:flex;gap:8px;margin-top:6px;">
+        <input class="form-input" id="w-zip" value="${E(R.zip_city)}" placeholder="${E(T('dn.zip_city'))}" style="flex:2;">
+        <input class="form-input" id="w-country" value="${E(R.country)}" placeholder="${E(T('dn.country'))}" style="flex:1;">
+        ${out ? `<input class="form-input" id="w-attn" value="${E(R.attn)}" placeholder="${E(T('dn.attn'))}" style="flex:1.5;">` : ''}
+      </div>
+      <div class="text-xs text-muted" style="margin-top:4px;">${E(T('dn.address_hint'))}</div></div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">${E(T('dn.col.project'))}</label><select class="form-select" id="w-project">${projOpts}</select></div>
+      <div class="form-group"><label class="form-label">${E(T(out ? 'dn.referent_out' : 'dn.referent_in'))}</label><input class="form-input" id="w-ref" value="${E(W.referent)}"></div>
+    </div>` : ''}
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">${E(T('dn.po'))}</label><input class="form-input" id="w-po" value="${E(W.po)}"></div>
+      <div class="form-group"><label class="form-label">${E(T('dn.datetime'))} *</label>
+        <div style="display:flex;gap:6px;"><input class="form-input" type="datetime-local" id="w-date" value="${E(W.date)}" style="flex:1;">
+          <button type="button" class="btn btn-secondary btn-sm" id="w-now">${E(T('dn.now'))}</button></div></div>
+      ${!out && LOCS.length ? `<div class="form-group"><label class="form-label">${E(T('dn.intake_location'))}</label>
+        <select class="form-select" id="w-loc" data-no-search="true">${PaArchive.locationOptions(LOCS, W.intake_location_id, true)}</select></div>` : ''}
+    </div>`;
+}
+
+function step2(out) {
+  // Uscita: supporti in sede. Entrata: quelli usciti, che rientrano.
+  const avail = CLIENT_ASSETS.filter(a => out ? a.archive_status !== 'out' : a.archive_status === 'out');
+  const listTitle = `${T('dn.client_assets')} (${avail.length})`;
+  const kindOpts = sel => DN_KINDS.map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${E(k.toUpperCase())}</option>`).join('');
+  return `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      <div class="search-bar" style="flex:1;min-width:220px;"><span>🔍</span><input type="text" id="w-find" placeholder="${E(T('dn.find_asset'))}"></div>
+      <button class="btn btn-secondary btn-sm" id="w-free">＋ ${E(T('dn.free_item'))}</button>
+    </div>
+    <div id="w-find-res" style="margin-bottom:10px;"></div>
+    ${avail.length ? `<details open style="margin-bottom:12px;"><summary style="cursor:pointer;font-weight:600;margin-bottom:8px;">${E(listTitle)}</summary>
+      <div class="dnw-assets"><table><tbody>${avail.map(a => `<tr>
+        <td style="width:30px;"><input type="checkbox" data-as="${a.id}" ${W.lines.some(l => l.physical_asset_id === a.id) ? 'checked' : ''}></td>
+        <td class="mono text-xs">${E(a.label)}</td><td><b>${E(a.volume || '')}</b><div class="text-xs text-muted">${E(a.project_code || '')}</div></td>
+        <td class="text-xs">${E(a.shelf || '')}</td><td>${PaArchive.statusBadge(a.archive_status)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    <div>${W.lines.map((l, i) => `
+      <div class="dnw-item">
+        <div>${l.physical_asset_id
+          ? `<div class="nm">${E(l.item_label)}</div><div class="text-xs text-muted mono">${E(l.asset_label || '')}</div>`
+          : `<input class="form-input" data-i="${i}" data-f="item_label" value="${E(l.item_label)}" placeholder="${E(T('dn.item_ph'))}">
+             ${out ? '' : `<label class="text-xs" style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+               <input type="checkbox" data-i="${i}" data-f="create_asset" ${l.create_asset ? 'checked' : ''}> ${E(T('dn.create_card'))}
+               <select class="form-select" data-i="${i}" data-f="kind" data-no-search="true" style="height:26px;font-size:12px;width:auto;">${kindOpts(l.kind || 'other')}</select></label>`}`}
+        </div>
+        <textarea class="form-input" rows="2" data-i="${i}" data-f="contents" placeholder="${E(T('dn.contents_ph'))}">${E(l.contents || '')}</textarea>
+        <button class="btn btn-ghost btn-sm" data-rm="${i}" title="✕">✕</button>
+      </div>`).join('') || `<div class="text-muted" style="padding:16px;text-align:center;border:1px dashed var(--border);border-radius:8px;">${E(T('dn.no_items'))}</div>`}</div>`;
+}
+
+function step3(out) {
+  const c = CLIENTS.find(x => x.id === W.client_id);
+  const p = PROJECTS.find(x => String(x.id) === String(W.project_id));
+  const R = W.recipient;
+  const loc = LOCS.find(l => String(l.id) === String(W.intake_location_id));
+  return `
+    <div class="text-sm" style="padding:10px 12px;border-radius:8px;background:var(--bg3);margin-bottom:14px;">${E(T('dn.confirm_lead'))}</div>
+    <dl class="dnw-dl">
+      <dt>${E(T('dn.col.type'))}</dt><dd><b>${E(T('dn.dir.' + W.direction)).toUpperCase()}</b></dd>
+      <dt>${E(T('dn.col.client'))}</dt><dd>${E(c ? c.name : '')}<div class="text-xs text-muted">${E([R.address, R.zip_city, R.country].filter(Boolean).join(', '))}</div></dd>
+      <dt>${E(T('dn.col.project'))}</dt><dd>${p ? E(p.code + ' — ' + (p.title || '')) : '—'}</dd>
+      <dt>${E(T(out ? 'dn.referent_out' : 'dn.referent_in'))}</dt><dd>${E(W.referent) || '—'}</dd>
+      <dt>${E(T('dn.po'))}</dt><dd>${E(W.po) || '—'}</dd>
+      <dt>${E(T('dn.datetime'))}</dt><dd>${W.date ? new Date(W.date).toLocaleString() : ''}</dd>
+      ${!out && loc ? `<dt>${E(T('dn.intake_location'))}</dt><dd>${E(loc.name)}</dd>` : ''}
+    </dl>
+    <div class="table-wrap" style="margin:14px 0;"><table style="font-size:12.5px;"><thead><tr><th>#</th><th>${E(T('dn.material'))}</th><th>${E(T('dn.contents'))}</th></tr></thead>
+      <tbody>${W.lines.map((l, i) => `<tr><td>${i + 1}</td><td><b>${E(l.item_label)}</b>${l.asset_label ? `<div class="text-xs text-muted mono">${E(l.asset_label)}</div>` : ''}${l.create_asset ? `<div class="text-xs" style="color:var(--green);">＋ ${E(T('dn.create_card'))}</div>` : ''}</td><td style="white-space:pre-wrap;">${E(l.contents || '')}</td></tr>`).join('')}</tbody></table></div>
+    <div class="form-group"><label class="form-label">${E(T('dn.notes'))}</label><textarea class="form-input" id="w-notes" rows="2">${E(W.notes)}</textarea></div>`;
+}
+
+function readStep1() {
+  const g = id => document.getElementById(id);
+  if (g('w-addr')) W.recipient = { ...W.recipient, address: g('w-addr').value.trim(), zip_city: g('w-zip').value.trim(), country: g('w-country').value.trim(), attn: g('w-attn') ? g('w-attn').value.trim() : W.recipient.attn };
+  if (g('w-project')) W.project_id = g('w-project').value;
+  if (g('w-ref')) W.referent = g('w-ref').value.trim();
+  W.po = g('w-po').value.trim();
+  W.date = g('w-date').value;
+  if (g('w-loc')) W.intake_location_id = g('w-loc').value;
+}
+
+function bind() {
+  const B = document.getElementById('dn-w-body');
+  B.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => { readStep1(); W.direction = b.dataset.dir; draw(); });
+  const cl = document.getElementById('w-client');
+  if (cl) cl.onchange = async () => { readStep1(); W.client_id = cl.value ? Number(cl.value) : null; W.project_id = ''; await loadClientData(); draw(); };
+  const now = document.getElementById('w-now');
+  if (now) now.onclick = () => { document.getElementById('w-date').value = localNow(); };
+  B.querySelectorAll('[data-as]').forEach(cb => cb.onchange = () => {
+    const a = CLIENT_ASSETS.find(x => x.id === Number(cb.dataset.as));
+    if (cb.checked) addAsset(a); else W.lines = W.lines.filter(l => l.physical_asset_id !== a.id);
+    draw();
+  });
+  B.querySelectorAll('[data-f]').forEach(el => el.oninput = el.onchange = () => {
+    const l = W.lines[Number(el.dataset.i)];
+    l[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value;
+  });
+  B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { W.lines.splice(Number(b.dataset.rm), 1); draw(); });
+  const free = document.getElementById('w-free');
+  if (free) free.onclick = () => { W.lines.push({ item_label: '', contents: '', create_asset: false, kind: 'other' }); draw();
+    const ins = B.querySelectorAll('input[data-f="item_label"]'); if (ins.length) ins[ins.length - 1].focus(); };
+  const find = document.getElementById('w-find');
+  if (find) {
+    let t = null;
+    find.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+      const q = find.value.trim().toLowerCase();
+      const host = document.getElementById('w-find-res');
+      if (q.length < 2) { host.innerHTML = ''; return; }
+      if (!ALL_ASSETS) ALL_ASSETS = await api('GET', '/physical-assets/api').catch(() => []);
+      const hits = ALL_ASSETS.filter(a => (W.direction === 'in' ? a.archive_status === 'out' : a.archive_status !== 'out')
+        && [a.label, a.volume, a.project_code, a.serial_number].some(v => (v || '').toLowerCase().includes(q))).slice(0, 12);
+      host.innerHTML = hits.map(a => `<button type="button" class="btn btn-secondary btn-sm" data-add="${a.id}" style="margin:0 6px 6px 0;">＋ ${E(a.volume || a.label)} <span class="text-xs text-muted mono">${E(a.label)}</span></button>`).join('')
+        || `<span class="text-xs text-muted">—</span>`;
+      host.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const a = ALL_ASSETS.find(x => x.id === Number(b.dataset.add)); if (addAsset(a)) draw(); });
+    }, 200); };
+  }
+}
+
+document.getElementById('dn-w-back').onclick = () => {
+  if (W.step === 1) { location.href = '/physical-assets/delivery-notes/'; return; }
+  if (W.step === 3) W.notes = document.getElementById('w-notes').value;
+  W.step--; draw();
+};
+document.getElementById('dn-w-next').onclick = async () => {
+  if (W.step === 1) {
+    readStep1();
+    if (!W.client_id) { toast(T('dn.required_client'), 'error'); return; }
+    if (!W.date) { toast(T('dn.datetime'), 'error'); return; }
+  }
+  if (W.step === 2) {
+    W.lines = W.lines.filter(l => l.physical_asset_id || (l.item_label || '').trim() || (l.contents || '').trim());
+    if (!W.lines.length) { toast(T('dn.required_items'), 'error'); draw(); return; }
+  }
+  if (W.step === 3) { W.notes = document.getElementById('w-notes').value; return submit(); }
+  W.step++; draw();
+};
+
+async function submit() {
+  if (W.busy) return;
+  W.busy = true;
+  const btn = document.getElementById('dn-w-next'); btn.disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append('direction', W.direction);
+    fd.append('client_id', W.client_id);
+    if (W.project_id) fd.append('project_id', W.project_id);
+    fd.append('note_date', new Date(W.date).toISOString());
+    if (W.referent) fd.append('referent', W.referent);
+    if (W.po) fd.append('po', W.po);
+    if (W.notes) fd.append('notes', W.notes);
+    if (W.direction === 'in' && W.intake_location_id) fd.append('intake_location_id', W.intake_location_id);
+    fd.append('recipient_json', JSON.stringify(W.recipient));
+    fd.append('lines_json', JSON.stringify(W.lines.map(l => ({
+      physical_asset_id: l.physical_asset_id || null, item_label: l.item_label || '', contents: l.contents || '',
+      create_asset: !!l.create_asset, kind: l.kind || 'other',
+    }))));
+    const n = await api('POST', '/physical-assets/delivery-notes/api', fd);
+    toast(`${T('dn.created')}: ${n.number}`, 'success');
+    location.href = `/physical-assets/delivery-notes/${n.id}`;
+  } catch (e) {
+    toast(e.message || 'Errore', 'error');
+    btn.disabled = false; W.busy = false;
+  }
+}
+
+(async () => {
+  [CLIENTS, LOCS] = await Promise.all([
+    api('GET', '/planning/api/clients').catch(() => []),
+    PaArchive.loadLocations().catch(() => []),
+  ]);
+  const rec = LOCS.find(l => l.kind === 'reception');
+  if (rec) W.intake_location_id = String(rec.id);
+  // ?asset=ID: parte dal supporto (cliente dal progetto o dal proprietario)
+  const aid = Number(qs.get('asset') || 0);
+  if (aid) {
+    try {
+      const a = await api('GET', `/physical-assets/api/${aid}`);
+      const proj = a.project_id ? await api('GET', '/projects/api').then(ps => ps.find(p => p.id === a.project_id)).catch(() => null) : null;
+      W.client_id = (proj && proj.client_id) || a.owner_client_id || null;
+      if (W.client_id) { await loadClientData(); W.project_id = a.project_id ? String(a.project_id) : ''; }
+      addAsset(a);
+    } catch (e) { /* supporto non trovato: si parte vuoti */ }
+  }
+  draw();
+})();
+</script>
+{% endblock %}
