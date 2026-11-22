@@ -87,13 +87,18 @@ def test_canvas_view_is_active_view(client_admin):
     assert 'const ACTIVE_VIEW = "canvas"' in r.text
 
 
-def test_vis_timeline_view_still_present(client_admin):
-    """La canvas affianca, non sostituisce: finché non è validata sul campo
-    la vista vis-timeline deve restare raggiungibile."""
+def test_vis_timeline_view_removed(client_admin):
+    """α.172.311 — la vista vis-timeline è stata rimossa: la canvas è l'unica
+    timeline risorse. I vecchi link `view=timeline` atterrano sulla canvas."""
     r = client_admin.get("/planning/?view=timeline")
     assert r.status_code == 200
-    assert 'id="view-timeline"' in r.text
-    assert 'data-view="timeline"' in r.text
+    assert 'id="view-timeline"' not in r.text
+    assert 'data-view="timeline"' not in r.text
+    assert "vis-timeline-graph2d" not in r.text
+    assert 'const ACTIVE_VIEW = "canvas"' in r.text
+    # Legenda e pannello look restano disponibili nella canvas.
+    assert 'id="tl-legend-pop"' in r.text
+    assert 'id="tl-prefs-pop"' in r.text
 
 
 def test_canvas_assets_served(client_admin):
@@ -342,10 +347,10 @@ def test_full_screen_window_opens_canvas(client_admin):
     # dentro la finestra il bottone ⛶ non serve
     toolbar = r.text.split('id="view-canvas"', 1)[1].split('id="pc-host"', 1)[0]
     assert "pcOpenStandalone()" not in toolbar
-    # senza parametro (o con valori non timeline) resta la timeline vis
-    for q in ("", "?view=jobs"):
+    # α.172.311 — vis rimossa: la finestra apre sempre la canvas
+    for q in ("", "?view=jobs", "?view=timeline"):
         r2 = client_admin.get("/planning/full" + q)
-        assert 'const ACTIVE_VIEW = "timeline"' in r2.text, q
+        assert 'const ACTIVE_VIEW = "canvas"' in r2.text, q
 
 
 def test_canvas_js_reports_fetch_failures(client_admin):

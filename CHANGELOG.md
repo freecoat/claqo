@@ -1,5 +1,17 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.311 — Planning: rimossa la timeline vis, resta solo la canvas (22 nov 2026)
+
+Matteo: "liberiamoci della timeline risorse e lasciamo solo quella canvas".
+
+- Tolta la tab "Timeline risorse" (vis-timeline) e tutta la sua vista (toolbar, pannello selezione, host). La tab canvas prende il nome **🧭 Timeline risorse**.
+- Legenda e pannello ⚙ look, condivisi con la canvas, spostati nella card della canvas.
+- Non si carica più il CSS di vis-timeline nella pagina; il JS era già on-demand e ora non parte mai.
+- **Link vecchi**: `?view=timeline` (URL, notifiche richiesta booking, finestra `/planning/full`) apre la canvas. La finestra dedicata apre sempre la canvas.
+- Il codice JS della vista vis in `planning_page.js` resta per ora (funzioni condivise con la canvas: undo, bulk, prefs, PlanningView): pulizia del codice morto da fare a parte.
+
+**Verifica**: test planning (58 passed) + assets (4 passed), aggiornati i test che davano per presente la vista vis. Chromium sul DB reale: `?view=timeline` → canvas attiva, 30 risorse e 92 assegnazioni, legenda e ⚙ si aprono, 0 errori/warning in console.
+
 ## v3.5.0-alpha.172.310 — Integrazione PAWS: interruttore on/off (21 nov 2026)
 
 Matteo: l'integrazione deve poter essere attivata e disattivata a piacere.

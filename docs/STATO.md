@@ -8,6 +8,12 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.311** — 22 novembre 2026 — Planning: rimossa la timeline vis, resta solo la canvas
+
+### α.172.311 ✅ (22 nov, main NON pushato)
+
+Tab vis-timeline eliminata; la canvas è l'unica "🧭 Timeline risorse". `view=timeline` → canvas (URL, notifiche, finestra dedicata). Codice JS vis in `planning_page.js` ancora presente (condiviso in parte con la canvas): pulizia da fare a parte. Dettagli in CHANGELOG.
+
 **v3.5.0-alpha.172.310** — 21 novembre 2026 — Integrazione PAWS: interruttore on/off
 
 ### α.172.310 ✅ (21 nov, main NON pushato)

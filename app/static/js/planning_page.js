@@ -353,6 +353,9 @@ function buildQS(extra={}) {
 
 // ── Tabs ───────────────────────────────────────────────────
 function setView(view) {
+  // α.172.311 — vista vis-timeline rimossa: link/URL salvati con
+  // view=timeline atterrano sulla timeline canvas.
+  if (view === 'timeline') view = 'canvas';
   if (!VALID_VIEWS.includes(view)) view = 'jobs';
   document.querySelectorAll('.pl-tab').forEach(t => {
     t.classList.toggle('active', t.dataset.view === view);

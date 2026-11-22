@@ -151,7 +151,7 @@ def _tpl():
 # ── Pagine HTML ───────────────────────────────────────────────────────
 
 VALID_VIEWS = ("jobs", "calendar", "agenda", "todo", "project", "storyboard",
-               "week", "timeline", "canvas")
+               "week", "canvas")
 
 
 # v3.5.0-alpha.66.14.2: alias verso il singleton in app.services.auth.
@@ -178,7 +178,7 @@ async def calendar_redirect():
 @router.get("/full", response_class=HTMLResponse)
 async def planning_full_screen(
     request: Request,
-    view: str = "timeline",
+    view: str = "canvas",
     access_token: Optional[str] = Cookie(None),
     db: Session = Depends(get_db),
 ):
@@ -196,7 +196,8 @@ async def planning_full_screen(
     α.172.301 — `?view=canvas` apre la timeline canvas; ogni altro valore
     resta sulla timeline vis (la finestra è pensata solo per le timeline).
     """
-    view = "canvas" if view == "canvas" else "timeline"
+    # α.172.311 — vista vis-timeline rimossa: la finestra apre sempre la canvas.
+    view = "canvas"
     return await _planning_render(request, view, access_token, db, full_screen=True)
 
 
@@ -209,6 +210,8 @@ async def _planning_render(
 ):
     """Helper privato per condividere la logica di context tra `planning_hub`
     e `planning_full_screen`. Prima di α.44 era inline in planning_hub."""
+    if view == "timeline":  # α.172.311 — alias legacy verso la canvas
+        view = "canvas"
     if view not in VALID_VIEWS:
         view = "jobs"
     clients = db.query(Client).filter(Client.tenant_id == current_tenant_id()).order_by(Client.name).all()
@@ -2225,7 +2228,7 @@ async def submit_booking_request(
         severity=NotificationSeverity.action_required.value,
         title=f"📩 Richiesta booking: {summary}",
         body=notes,
-        link="/planning?view=timeline",
+        link="/planning?view=canvas",
         actor_user_id=user.id,
         payload={
             "requester_user_id": user.id,

@@ -10,8 +10,6 @@
 {% endblock %}
 
 {% block head %}
-<!-- v3.5.0-alpha.172.290: CSS vis in locale; il JS è on-demand (renderTimeline). -->
-<link rel="stylesheet" href="/static/vendor/vis-timeline-graph2d-7.7.3.min.css">
 <!-- v3.5.0-alpha.66.14.9: CSS estratto in /static/css/planning.css per
      ridurre planning.html da 7377 -> 6710 righe e abilitare cache HTTP
      indipendente del CSS. Il blocco <style> originale era 668 righe. -->
@@ -20,138 +18,6 @@
 <link rel="stylesheet" href="/static/css/planning_week.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/css/planning_canvas.css?v={{ app_version }}">
 <style>
-  /* v3.5.0-alpha.79 — Polish timeline */
-  /* Today line emphasizzata */
-  #tl-host .vis-current-time {
-    background-color: var(--indigo) !important;
-    width: 2px !important;
-    box-shadow: 0 0 8px var(--indigo);
-    z-index: 5 !important;
-  }
-  /* v3.5.0-alpha.171.10 (TL-2 + TL-6) — Sticky axis su scroll PAGINA.
-     Strategia: timeline cresce naturale (no maxHeight), axis resta visibile
-     in alto mentre l'utente scrolla la pagina per vedere tutte le risorse.
-     Risolve "risorse limitate / tronche in coda" segnalato Matteo. */
-  #tl-host .vis-time-axis.vis-foreground,
-  #tl-host .vis-panel.vis-top {
-    position: sticky !important;
-    top: 0 !important;
-    z-index: 10 !important;
-    background: var(--bg2, #131726) !important;
-  }
-  /* Labelset (colonna sinistra risorse) NON sticky: scorre con la pagina
-     così l'utente vede ogni risorsa accanto ai suoi item. */
-  /* Item: soft shadow + smooth transitions + better hover */
-  #tl-host .vis-item {
-    border-radius: 5px !important;
-    border-width: 1px !important;
-    transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease !important;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.18) !important;
-  }
-  #tl-host .vis-item:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(0,0,0,0.32) !important;
-    z-index: 4 !important;
-  }
-  #tl-host .vis-item.vis-selected {
-    box-shadow: 0 0 0 2px var(--indigo), 0 4px 12px rgba(98,114,245,0.45) !important;
-  }
-  /* v3.5.0-alpha.111.12 — Density compact + spacious CSS rimossi.
-     Solo comfortable supportato. */
-  /* v3.5.0-alpha.82 — Top-align contenuto gruppi collassati
-     (vis-timeline default è bottom-align; preferiamo top per leggibilità). */
-  #tl-host .vis-foreground .vis-group {
-    align-items: flex-start !important;
-  }
-  #tl-host .vis-foreground .vis-group .vis-item {
-    margin-top: 2px;
-  }
-  /* v3.5.0-alpha.172.67 — Milestone progetto come point items. */
-  #tl-host .vis-item.tl-milestone {
-    background: transparent !important;
-    border: none !important;
-    color: var(--text) !important;
-    font-weight: 600;
-    font-size: 12px;
-    cursor: pointer;
-  }
-  #tl-host .vis-item.tl-milestone .vis-item-content {
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: rgba(216,90,48,.16);
-    border: 1px solid #D85A30;
-  }
-  #tl-host .vis-item.tl-ms-done .vis-item-content { background: rgba(34,197,94,.16); border-color: #22c55e; }
-  #tl-host .vis-item.tl-ms-missed .vis-item-content { background: rgba(239,68,68,.16); border-color: #ef4444; }
-  #tl-host .vis-item.tl-ms-imminent .vis-item-content { background: rgba(239,159,39,.16); border-color: #EF9F27; }
-  #tl-host .vis-item.tl-ms-pending .vis-item-content { background: rgba(216,90,48,.16); border-color: #D85A30; }
-  #tl-host .vis-item.tl-milestone.vis-point .vis-item-content::before { content: ''; }
-  /* v3.5.0-alpha.172.79 → α.172.81 (Bundle C2/F) — Fix milestone misalign.
-     vis-timeline 7.x applica `className: 'tl-milestone-group'` SIA al
-     label sinistro SIA al group foreground. Forziamo altezza uguale per
-     allinearli (pre-fix label 30px vs hover 48px causava click su
-     milestone che collassava il gruppo DI/Video sotto). */
-  #tl-host .vis-label.tl-milestone-group,
-  #tl-host .vis-group.tl-milestone-group {
-    min-height: 36px !important;
-    height: 36px !important;
-    box-sizing: border-box !important;
-  }
-  #tl-host .vis-label.tl-milestone-group .vis-inner {
-    padding: 8px 10px !important;
-    line-height: 1 !important;
-    display: flex;
-    align-items: center;
-  }
-  #tl-host .vis-group.tl-milestone-group .vis-item {
-    margin-top: 4px !important;
-  }
-  /* v3.5.0-alpha.172.83 (Bundle F9-bis) — Compatta righe parent SOLO in
-     modalità "Per progetto" (project mode). Pre-fix α.172.82: il selettore
-     `.vis-nesting-group` colpiva anche i reparti DI/Video in modalità
-     risorse → regression altezza. Ora scope esplicito via attributo
-     `data-group-by="project"` sull'host (settato da setView/renderTimeline). */
-  #tl-host[data-group-by="project"] .vis-label.vis-nesting-group,
-  #tl-host[data-group-by="project"] .vis-foreground .vis-group.vis-nesting-group {
-    min-height: 22px !important;
-    max-height: 28px !important;
-    height: 22px !important;
-  }
-  #tl-host[data-group-by="project"] .vis-label.vis-nesting-group .vis-inner {
-    padding: 2px 6px !important;
-    line-height: 1.1 !important;
-  }
-  /* v3.5.0-alpha.82 — Heatmap container neutro (era rgba bianco, invisibile su tema chiaro).
-     Usa color-mix var(--text) per adattarsi sia su dark che chiaro. */
-  #tl-host .vis-labelset .vis-label .tl-heat {
-    background: color-mix(in srgb, var(--text2, #9aa3bf) 12%, transparent) !important;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text2, #9aa3bf) 12%, transparent) !important;
-  }
-  /* Time axis subtler */
-  #tl-host .vis-time-axis .vis-text {
-    color: var(--text3) !important;
-    font-weight: 500;
-  }
-  #tl-host .vis-time-axis .vis-text.vis-major {
-    font-weight: 600;
-    color: var(--text2) !important;
-  }
-  /* Group label sticky elegant */
-  #tl-host .vis-label .vis-inner {
-    padding: 4px 8px;
-  }
-  /* Today column subtle highlight */
-  #tl-host .vis-time-axis .vis-grid.vis-today {
-    background-color: rgba(98,114,245,0.04);
-  }
-  /* Weekend subtle */
-  #tl-host .vis-time-axis .vis-grid.vis-saturday,
-  #tl-host .vis-time-axis .vis-grid.vis-sunday {
-    background-color: rgba(0,0,0,0.05);
-  }
-  /* Color-by overrides applied via data-colorby attribute on host */
-  /* Generato dinamico in tlSetColorBy() */
-
   /* v3.5.0-alpha.83 — Custom tooltip booking */
   #tl-tooltip {
     position: fixed; z-index: 3000;
@@ -451,8 +317,7 @@
       {% if user_is_elevated %}<div class="pl-tab" data-view="project">📂 Per progetto</div>{% endif %}
       <div class="pl-tab" data-view="storyboard">🎬 Storyboard</div>
       <div class="pl-tab" data-view="week">🗓 Settimana</div>
-      <div class="pl-tab" data-view="timeline">🧭 Timeline risorse</div>
-      <div class="pl-tab" data-view="canvas" title="Timeline su canvas: DOM costante, nessuna soglia di densità">⚡ Timeline (canvas)</div>
+      <div class="pl-tab" data-view="canvas">🧭 Timeline risorse</div>
       <div class="pl-tab" data-view="deliverables">📦 Deliverable</div>
     </div>
 
@@ -556,9 +421,9 @@
       </div>
     </div>
 
-    <!-- v3.5.0-alpha.172.294 — Timeline su canvas. Convive con la vista
-         vis-timeline qui sotto finché non è validata sul campo: stessa
-         sorgente dati (filtri sidebar), payload colonnare, DOM costante.
+    <!-- v3.5.0-alpha.172.294 — Timeline su canvas: unica timeline risorse
+         (vista vis-timeline rimossa in α.172.311). Filtri sidebar,
+         payload colonnare, DOM costante.
          Logica in /static/js/planning_canvas.js. -->
     <div class="pl-view" id="view-canvas">
       <div class="card">
@@ -635,94 +500,7 @@
           {% endif %}
           <span id="pc-status" class="pc-status"></span>
         </div>
-        <div id="pc-host"></div>
-        <div class="pc-legend">
-          <span><b>Rotella</b> scorri · <b>Ctrl+rotella</b> zoom · <b>Shift+rotella</b> scorri nel tempo</span>
-          <span><b>Trascina</b> sul vuoto per spostare la vista, su una barra per spostare il booking</span>
-          <span data-i18n="plan.canvas.legend_select">Click seleziona · Ctrl+click aggiungi · Shift+click intervallo · Shift+trascina o S area · doppio click apre · tasto destro menu</span>
-          <span data-i18n="plan.canvas.legend_resize">Trascina il bordo di una barra per cambiarne la durata · Esc annulla il trascinamento</span>
-          <span data-i18n="plan.canvas.legend_copy">Ctrl+C copia · Ctrl+V incolla il giorno dopo · Ctrl+Shift+V scegli dove · Ctrl+Z annulla · ←/→ ±15 min · Canc elimina</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Resource Timeline (vis-timeline) -->
-    <div class="pl-view" id="view-timeline">
-      <div class="card">
-        <div class="tl-bar">
-          <div class="btn-group" id="tl-zoom">
-            <button class="btn btn-secondary btn-sm" data-zoom="day">Giorno</button>
-            <button class="btn btn-secondary btn-sm active" data-zoom="week">Settimana</button>
-            <button class="btn btn-secondary btn-sm" data-zoom="month">Mese</button>
-            <button class="btn btn-secondary btn-sm" data-zoom="quarter">Trimestre</button>
-          </div>
-          <!-- v3.5.0-alpha.21: toggle group-by Risorsa/Progetto -->
-          <div class="btn-group" id="tl-groupby" style="margin-left:10px;">
-            <button class="btn btn-secondary btn-sm active" data-groupby="resource" title="Raggruppa per risorsa (default)">👥 Per risorsa</button>
-            <button class="btn btn-secondary btn-sm" data-groupby="project" title="Raggruppa per progetto">🎬 Per progetto</button>
-          </div>
-          <button class="btn btn-ghost btn-sm" onclick="tlMove(-1)">◀</button>
-          <button class="btn btn-ghost btn-sm" onclick="tlMove(0)">Oggi</button>
-          <button class="btn btn-ghost btn-sm" onclick="tlMove(1)">▶</button>
-          <span style="display:inline-flex; gap:4px; align-items:center; margin-left:10px;">
-            <input type="date" id="tl-goto-date" class="form-input" style="height:30px; padding:2px 8px; font-size:12px; width:auto;">
-            <button class="btn btn-ghost btn-sm" onclick="tlGoTo()">Vai a</button>
-          </span>
-          <span class="text-sm text-muted" id="tl-range" style="flex:1 1 0; min-width:0; margin-left:8px; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title=""></span>
-          <!-- v3.5.0-alpha.18: undo/redo persistente + bulk-edit -->
-          <button class="btn btn-ghost btn-sm" id="tl-undo-btn-toolbar" onclick="tlPerformUndo()" disabled style="opacity:0.4; margin-left:6px;" title="Annulla (Ctrl+Z)">↶</button>
-          <button class="btn btn-ghost btn-sm" id="tl-redo-btn-toolbar" onclick="tlPerformRedo()" disabled style="opacity:0.4;" title="Ripeti (Ctrl+Y)">↷</button>
-          <!-- v3.5.0-alpha.45: bottone Bulk sempre visibile (era display:none
-               quando senza selezione → Matteo "sparito"). Ora sempre presente,
-               disabled se nessun item selezionato. UX più stabile. -->
-          <button class="btn btn-ghost btn-sm" id="tl-bulk-btn-toolbar" onclick="tlOpenBulkModal()" disabled style="opacity:0.4; margin-left:6px;" title="Modifica in blocco i booking selezionati (richiede selezione attiva)">✏ Bulk</button>
-          <!-- v3.5.0-alpha.172.20 — Bulk delete: cancella tutte le assegnazioni
-               selezionate in singola call atomica (cascade booking se ultimo). -->
-          <button class="btn btn-ghost btn-sm" id="tl-bulk-delete-btn-toolbar" onclick="tlBulkDeleteSelection()" disabled style="opacity:0.4; margin-left:6px;" title="Elimina in blocco gli assignment selezionati (richiede selezione attiva)">🗑 Elimina</button>
-          <!-- v3.5.0-alpha.38: rimossi bottone "☑ Seleziona…" e dropdown ▾ (Matteo:
-               "i filtri generali bastano"). Il pannello tl-select-panel resta nel DOM
-               come no-op (può essere riusato in futuro), le funzioni JS rimangono. -->
-          <!-- v3.5.0-alpha.36: ROI riscritto con overlay-div trasparente. Toggle:
-               click bottone OPPURE tasto S (no modifier). ESC esce. -->
-          <button class="btn btn-ghost btn-sm" id="tl-roi-toggle" onclick="tlRoiTogglePersist()" title="Modalità area (S): trascina sulla griglia per selezionare. Selezioni multiple si sommano. ESC per uscire." style="margin-left:6px;">📦 Area</button>
-          <!-- v3.5.0-alpha.111.13 — Heatmap button rimosso (feature stripped). -->
-          <button class="btn btn-ghost btn-sm" id="tl-light-toggle" onclick="tlToggleLight()" title="Modalità leggera: disabilita stack overlap (O(N²)), background items (ferie/festività/timbrature) e animazioni. Risolve freeze Chrome con 30+ booking + zoom mese. Trade-off: items sovrapposti visivamente." style="margin-left:6px;">🪶 Light</button>
-          <!-- v3.5.0-alpha.172.69 — Toggle gruppo milestones -->
-          <label class="text-xs" style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;cursor:pointer;color:var(--text2);" title="Mostra/nascondi la riga ⭐ Milestones in cima alla timeline">
-            <input type="checkbox" id="tl-show-milestones" checked onchange="renderTimeline(true)"> ⭐ Milestones
-          </label>
-          <!-- v3.5.0-alpha.168 — Badge diagnostico "Risorse visibili" -->
-          <span id="tl-res-counter" class="text-xs" style="margin-left:8px; padding:3px 8px; border-radius:6px; background:var(--bg3); color:var(--text2); font-variant-numeric:tabular-nums;" title="Risorse renderizzate / totali attive in DB (post-filtri UI)"></span>
-          <!-- v3.5.0-alpha.172.275 — Ordine risorse timeline (richiesta Matteo) -->
-          <button class="btn btn-ghost btn-sm" onclick="tlOpenResOrderModal()" title="Cambia l'ordine di visualizzazione delle risorse (alfabetico / categoria / manuale)" style="margin-left:6px;">🔀 Ordina risorse</button>
-          {% if not full_screen %}
-          <button class="btn btn-ghost btn-sm" onclick="tlOpenStandalone()" title="Apri timeline in finestra dedicata full-screen (senza menu/topbar)" style="margin-left:6px;">⛶ Finestra</button>
-          {% endif %}
-          <!-- v3.5.0-alpha.66: bottone Legenda — apre popover con stati visivi
-               dei booking (planned/in_progress/done/not_done + tentative). -->
-          <!-- v3.5.0-alpha.111.12 — Density compact + spacious rimossi.
-               Comfortable era l'unico funzionante (Matteo: "togliamole"). -->
-
-          <!-- v3.5.0-alpha.79 — Color by selector — RIMOSSO α.172.201 (Matteo:
-               "non serve"). La funzione tlSetColorBy resta per back-compat
-               (default 'status' applicato al init); il widget mf-ss dell'autoenh
-               salta il binding perché il <select> non c'è più. -->
-          <select id="tl-colorby" style="display:none;" data-no-search="true">
-            <option value="status" selected>Color: stato (default)</option>
-          </select>
-          <!-- v3.5.0-alpha.81 — Preset label risorse -->
-          <select id="tl-res-label-style" onchange="tlSetResourceLabelStyle(this.value)" class="form-select" style="height:30px; padding:2px 8px; font-size:12px; width:auto; margin-left:6px;" title="Stile colore label risorse">
-            <option value="auto">Label: tint sottile</option>
-            <option value="text">Label: font colorato</option>
-            <option value="solid">Label: sfondo pieno</option>
-            <option value="outline">Label: outline forte</option>
-            <option value="plain">Label: neutro</option>
-          </select>
-          <button class="btn btn-ghost btn-sm" id="tl-legend-toggle" onclick="tlLegendToggle(event)" title="Mostra significato dei colori/pattern dei booking nella timeline" style="margin-left:6px;">🏷 Legenda</button>
-          <button class="btn btn-ghost btn-sm" onclick="tlPrefsToggle(event)" title="Personalizza look timeline" style="margin-left:6px;">⚙</button>
-          <button class="btn btn-ghost btn-sm" onclick="tlShortcutsToggle(event)" title="Scorciatoie tastiera" style="margin-left:6px;">?</button>
-        </div>
-
+        <!-- Popover legenda e look (ex vista vis-timeline, rimossa). -->
         <!-- v3.5.0-alpha.66: legenda stati booking -->
         <div id="tl-legend-pop" style="display:none; position:absolute; right:18px; z-index:1100; background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:14px; width:340px; box-shadow:0 12px 32px rgba(0,0,0,.45); font-size:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -864,67 +642,14 @@
           <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;">
           <button class="btn btn-ghost btn-sm" onclick="tlPrefsReset()" style="width:100%;">↺ Ripristina default</button>
         </div>
-        <!-- v3.5.0-alpha.24: pannello selezione stile filtri -->
-        <div id="tl-select-panel" style="display:none; position:relative; background:var(--bg-elev,#1a1d29); border:1px solid var(--border,#2a2e3d); border-bottom:0; border-radius:6px 6px 0 0; padding:10px 14px; margin-top:8px; font-size:12px;">
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <strong style="color:var(--indigo2,#7e8ef7); font-size:13px;">☑ Modalità selezione</strong>
-            <span class="text-muted" style="font-size:11px;">Click su un item per selezionare/deselezionare. Filtri:</span>
-            <span style="display:inline-flex; gap:6px; align-items:center;">
-              <select id="tlsp-job" class="form-select" data-no-search="true" style="height:28px; padding:2px 8px; font-size:12px; min-width:160px;">
-                <option value="">— Job —</option>
-              </select>
-              <select id="tlsp-resource" class="form-select" data-no-search="true" style="height:28px; padding:2px 8px; font-size:12px; min-width:160px;">
-                <option value="">— Risorsa —</option>
-              </select>
-              <select id="tlsp-status" class="form-select" data-no-search="true" style="height:28px; padding:2px 8px; font-size:12px; min-width:140px;">
-                <option value="">— Stato —</option>
-                <option value="tentative">⏳ Tentative</option>
-                <option value="confirmed">✓ Confermato</option>
-                <option value="in_progress">▶ In lavorazione</option>
-                <option value="done">✅ Fatto</option>
-                <option value="not_done">✗ Non fatto</option>
-              </select>
-              <select id="tlsp-priority" class="form-select" data-no-search="true" style="height:28px; padding:2px 8px; font-size:12px; min-width:130px;">
-                <option value="">— Priorità —</option>
-                <option value="high">🔴 Alta</option>
-                <option value="normal">🟡 Normale</option>
-                <option value="low">🟢 Bassa</option>
-              </select>
-              <button class="btn btn-secondary btn-sm" onclick="tlSelectPanelApply()" title="Seleziona tutti gli item che soddisfano i filtri">Applica filtri</button>
-              <button class="btn btn-ghost btn-sm" onclick="tlSelectPanelInvert()" title="Inverti la selezione corrente">Inverti</button>
-              <button class="btn btn-ghost btn-sm" onclick="tlClearSelection()" title="Deseleziona tutto">Pulisci</button>
-            </span>
-            <span style="margin-left:auto; display:inline-flex; gap:8px; align-items:center;">
-              <span id="tlsp-counter" style="padding:3px 10px; background:rgba(98,114,245,0.18); border-radius:12px; font-weight:600; color:var(--indigo2,#7e8ef7);">0 selezionati</span>
-              <button class="btn btn-primary btn-sm" id="tlsp-bulk" onclick="tlOpenBulkModal()" style="display:none;">✏ Bulk-edit</button>
-              <button class="btn btn-ghost btn-sm" onclick="tlSelectPanelToggle()" title="Chiudi pannello">✕</button>
-            </span>
-          </div>
+        <div id="pc-host"></div>
+        <div class="pc-legend">
+          <span><b>Rotella</b> scorri · <b>Ctrl+rotella</b> zoom · <b>Shift+rotella</b> scorri nel tempo</span>
+          <span><b>Trascina</b> sul vuoto per spostare la vista, su una barra per spostare il booking</span>
+          <span data-i18n="plan.canvas.legend_select">Click seleziona · Ctrl+click aggiungi · Shift+click intervallo · Shift+trascina o S area · doppio click apre · tasto destro menu</span>
+          <span data-i18n="plan.canvas.legend_resize">Trascina il bordo di una barra per cambiarne la durata · Esc annulla il trascinamento</span>
+          <span data-i18n="plan.canvas.legend_copy">Ctrl+C copia · Ctrl+V incolla il giorno dopo · Ctrl+Shift+V scegli dove · Ctrl+Z annulla · ←/→ ±15 min · Canc elimina</span>
         </div>
-        <div id="tl-week-label" style="font-size:13px; font-weight:500; color:var(--text2,#aaa); padding:6px 14px; background:var(--bg3,#22253a); border-radius:6px 6px 0 0; border-bottom:1px solid var(--border,#2a2e3d);"></div>
-        <div style="font-size:11px; color:var(--text3,#888); padding:4px 14px 0;">
-          <!-- v3.5.0-alpha.107 — Legenda aggiornata con shortcuts reali. -->
-          Drag item = sposta · Drag bordo = resize ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">Shift</kbd>+drag spazio vuoto = crea booking ·
-          doppio click item = modifica ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">Alt</kbd>+drag = duplica ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">S</kbd> area-select ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">Shift</kbd>+click = multi-sel ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">Ctrl</kbd>+click = toggle ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">Canc</kbd> cancella ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">Ctrl+Z</kbd> undo ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">↑↓</kbd> scroll ·
-          <kbd style="background:var(--tint-soft,rgba(255,255,255,.05)); border:1px solid var(--border); border-radius:3px; padding:0 4px; font-size:10px;">PgUp/PgDn</kbd> scroll fast
-        </div>
-        <!-- v3.5.0-alpha.46.1: anti-autofill estensioni browser (Bitwarden,
-             1Password, LastPass). Diagnosi performance trace 7/5/2026:
-             il MutationObserver di Bitwarden scansiona OGNI mutazione DOM
-             di vis-timeline (migliaia/secondo durante zoom mese) → main
-             thread saturo Chrome → freeze. Questi attributi disattivano
-             la scan delle estensioni well-behaved. NON elimina del tutto
-             il problema su utenti con estensioni che ignorano i flag —
-             vedi FAQ manuale. -->
-        <div id="tl-host" data-bwignore="true" data-lpignore="true" data-1p-ignore="true" autocomplete="off"></div>
       </div>
     </div>
 
@@ -1530,7 +1255,7 @@
 <script>
 const ACTIVE_VIEW = {{ ('"' + active_view + '"')|safe }};
 const CURRENT_RESOURCE_ID = {{ current_resource_id if current_resource_id else 'null' }};
-const VALID_VIEWS = ['jobs','calendar','agenda','todo','project','storyboard','week','timeline','canvas','deliverables'];
+const VALID_VIEWS = ['jobs','calendar','agenda','todo','project','storyboard','week','canvas','deliverables'];
 // v3.5.0-alpha.10 — flag RBAC per nascondere prezzi/budget agli editor (operator)
 // e bloccare la creazione booking diretta. CAN_REQUEST_BOOKING è sempre true per
 // chi vede il planning (il flusso "richiesta booking" notifica producer/manager).
