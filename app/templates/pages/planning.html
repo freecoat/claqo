@@ -250,9 +250,9 @@
       <input type="date" id="f-to" class="form-input" onchange="onFilterChange()">
     </div>
 
-    <!-- v3.5.0-alpha.38: filtro fascia oraria (client-side, applicato a
-         renderTimeline). I booking con almeno un assignment che intersechi
-         la fascia [from, to] passano. -->
+    <!-- v3.5.0-alpha.38: filtro fascia oraria (client-side, applicato dalla
+         timeline canvas per barra: passano le assegnazioni che intersecano
+         la fascia [from, to]). -->
     <div class="form-group" data-pl-views="planning" style="display:flex; gap:6px; align-items:end;">
       <div style="flex:1;">
         <label>Orario da</label>
@@ -476,8 +476,7 @@
           <button class="btn btn-ghost btn-sm" id="pc-bulk-btn" onclick="tlOpenBulkModal()" disabled style="opacity:0.4;" title="Modifica in blocco i booking selezionati (richiede selezione attiva)">✏ Bulk</button>
           <button class="btn btn-ghost btn-sm" id="pc-bulk-delete-btn" onclick="tlBulkDeleteSelection()" disabled style="opacity:0.4;" title="Elimina in blocco gli assignment selezionati (richiede selezione attiva)">🗑 Elimina</button>
           <span class="pc-sep"></span>
-          <!-- α.172.296 — look condiviso con la vista vis: stesso stile label,
-               stesso pannello ⚙ e stessa legenda (i popover si spostano qui). -->
+          <!-- α.172.296 — stile label, pannello ⚙ look e legenda. -->
           <select id="pc-res-label-style" class="form-select" data-no-search="true"
                   onchange="tlSetResourceLabelStyle(this.value)"
                   data-i18n="plan.canvas.label_title" data-i18n-attr="title" title="Stile colore label risorse"
@@ -488,6 +487,8 @@
             <option value="outline" data-i18n="plan.canvas.label_outline">Label: outline forte</option>
             <option value="plain" data-i18n="plan.canvas.label_plain">Label: neutro</option>
           </select>
+          <button class="btn btn-ghost btn-sm" onclick="tlOpenResOrderModal()"
+                  data-i18n="plan.canvas.res_order_title" data-i18n-attr="title" title="Cambia l'ordine delle risorse (alfabetico / categoria / manuale)">🔀 <span data-i18n="plan.canvas.res_order">Ordina risorse</span></button>
           <button class="btn btn-ghost btn-sm" onclick="tlLegendToggle(event)"
                   data-i18n="plan.canvas.legend_title" data-i18n-attr="title" title="Significato di colori e simboli delle barre">🏷 <span data-i18n="sal.legend.title">Legenda</span></button>
           <button class="btn btn-ghost btn-sm" onclick="tlPrefsToggle(event)"
@@ -500,7 +501,7 @@
           {% endif %}
           <span id="pc-status" class="pc-status"></span>
         </div>
-        <!-- Popover legenda e look (ex vista vis-timeline, rimossa). -->
+        <!-- Popover legenda e ⚙ look (aperti dai bottoni della toolbar). -->
         <!-- v3.5.0-alpha.66: legenda stati booking -->
         <div id="tl-legend-pop" style="display:none; position:absolute; right:18px; z-index:1100; background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:14px; width:340px; box-shadow:0 12px 32px rgba(0,0,0,.45); font-size:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -634,7 +635,6 @@
             </select></div>
           <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;">
           <label class="tl-pref-check"><input type="checkbox" id="tlp-anim" checked> Animazioni</label>
-          <label class="tl-pref-check"><input type="checkbox" id="tlp-heatmap"> Heatmap capacity</label>
           <label class="tl-pref-check"><input type="checkbox" id="tlp-today-glow" checked> Linea oggi con glow</label>
           <label class="tl-pref-check"><input type="checkbox" id="tlp-weekend-bg" checked> Sfondo weekend</label>
           <!-- v3.5.0-alpha.23: ombra leggera timbrature TimePunch -->
@@ -1241,9 +1241,6 @@
 {% endblock %}
 
 {% block scripts %}
-<!-- v3.5.0-alpha.172.290: vis-timeline NON è più caricata qui: JS servito da
-     /static/vendor e caricato on-demand al primo ingresso in "Timeline
-     risorse" (renderTimeline): /planning non la paga se non serve. -->
 <!-- v3.5.0-alpha.172.289 — Vista "Settimana" (prototipo, vaniglia): definito
      PRIMA dello script inline così setView(ACTIVE_VIEW) trova pwRender(). -->
 <script src="/static/js/planning_week.js?v={{ app_version }}"></script>

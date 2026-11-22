@@ -6,8 +6,8 @@
  *
  * Convenzioni:
  * - Selettori che vivono SOLO in /planning (pl-*, tl-*, tlb-*, sb-*, fa-*)
- * - Override vis-timeline 7.x scoped via .vis-* dentro #tl-host
- * - Light mode (data-light="on") disabilita transizioni/animation per perf
+ * - Tema scuro generico .vis-* (vis-timeline 7.x): lo usa il Gantt di
+ *   /post-monitor. La timeline del planning è la canvas (planning_canvas.css).
  *
  * NB: gli override vis-timeline usano !important perché la libreria injecta
  * stili inline. Non rimuoverli senza testare zoom giorno/sett/mese su
@@ -96,7 +96,7 @@
   .todo-card .what:hover { color: var(--indigo2); }
   .todo-card .meta:hover { color: var(--text); }
   #cal-host, #ag-host, #todo-host { min-height: 600px; }
-  #tl-host { min-height: 600px; }
+
   .cal-bar { display:flex; gap:6px; margin-bottom:8px; flex-wrap: wrap; }
   .tl-bar { display:flex; gap:6px; row-gap:8px; margin-bottom:8px; flex-wrap: wrap; align-items:center; }
   /* v3.5.0-alpha.172.196 — Coerenza toolbar: normalizza l'altezza di TUTTI i
@@ -238,25 +238,7 @@
   .vis-labelset .vis-label:not(.vis-nesting-group) {
     padding-left: 22px;
   }
-  .vis-labelset .vis-label .tl-res-name {
-    /* v3.5.0-alpha.99: rimosso !important per permettere override da
-       data-density. Default = comfortable (14px). */
-    font-weight: 800;
-    font-size: 14px;
-    line-height: 1.15;
-    color: var(--text, #ffffff);
-    letter-spacing: 0.2px;
-  }
-  .vis-labelset .vis-label .tl-res-role {
-    /* v3.5.0-alpha.99: rimosso !important. Density scala 9/11/13px. */
-    font-size: 11px;
-    line-height: 1.2;
-    margin-top: 2px;
-    font-weight: 500;
-    text-transform: none;
-    letter-spacing: 0.2px;
-    color: var(--text2, #9aa0b8);
-  }
+
   .vis-labelset .vis-label:hover { background: rgba(98,114,245,0.10); }
   .vis-foreground .vis-group:hover { background: rgba(98,114,245,0.04); }
   /* v3.4.48: Items con bordi più arrotondati + effetto 3D bevel.
@@ -315,73 +297,12 @@
         inset 0 1px 0 rgba(255,255,255,.30);
     }
   }
-  body.tl-select-panel-open .vis-item.vis-selected {
-    animation: tl-pulse-glow 1.5s ease-in-out infinite;
-  }
-  /* v3.5.0-alpha.46.2: in modalità leggera (data-light="on" su #tl-host)
-     disabilita TUTTE le transition + animation interne agli items. CSS
-     transition + paint continuo era una delle cause del freeze Chrome
-     (18761 Paint events nel trace). */
-  #tl-host[data-light="on"] .vis-item,
-  #tl-host[data-light="on"] .vis-item.vis-selected {
-    animation: none !important;
-    transition: none !important;
-  }
-  #tl-host[data-light="on"] .vis-item:hover {
-    /* Niente filter brightness/saturation in light mode (causa repaint) */
-    filter: none !important;
-  }
+
   .vis-item .vis-item-content {
     padding: 0 2px;
     line-height: 1.35;
   }
-  .vis-item.kind-internal { background: linear-gradient(180deg, #7a8290 0%, #5a6272 100%); border-color: #4b5563; }
-  /* Conflict highlight live durante drag/resize */
-  .vis-item.tl-conflict {
-    background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%) !important;
-    border-color: #991b1b !important;
-    box-shadow: 0 0 0 2px rgba(220,38,38,.45), 0 4px 12px rgba(220,38,38,.3) !important;
-  }
-  /* Soft conflict festività: overlay arancione, conferma al drop (v3.4.32.1) */
-  .vis-item.tl-conflict-overtime {
-    background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%) !important;
-    border-color: #9a3412 !important;
-    box-shadow: 0 0 0 2px rgba(234,88,12,.45), 0 4px 12px rgba(234,88,12,.3) !important;
-  }
-  .vis-item.tl-conflict-hard {
-    background: linear-gradient(180deg, #6b7280 0%, #4b5563 100%) !important;
-    border-color: #374151 !important;
-    box-shadow: 0 0 0 2px rgba(107,114,128,.6) !important;
-    opacity: .7;
-  }
-  /* v3.5.0-alpha.32: cross-department mismatch — badge persistente.
-     Bordo amber spesso a sinistra (non altera background per preservare il
-     color-coding della risorsa) + icona ⚠ in alto a destra. Si combina con
-     tl-conflict, tl-tentative, tl-exec-* senza conflitti. */
-  .vis-item.tl-cross-dept {
-    box-shadow: inset 4px 0 0 #f59e0b, 0 0 0 1px rgba(245,158,11,.5) !important;
-  }
-  .vis-item.tl-cross-dept::after {
-    content: '⚠';
-    position: absolute;
-    top: 1px;
-    right: 4px;
-    font-size: 11px;
-    color: #fbbf24;
-    text-shadow: 0 0 2px rgba(0,0,0,.7);
-    pointer-events: none;
-  }
-  /* v3.5.0-alpha.59: slice-locked — booking dentro periodo già fatturato.
-     Bordo viola spesso a sinistra (drag/resize bloccati lato server con 409).
-     Si combina con tl-cross-dept e tl-exec-* senza conflitti visivi. */
-  .vis-item.tl-slice-locked {
-    box-shadow: inset 4px 0 0 #a855f7, 0 0 0 1px rgba(168,85,247,.5) !important;
-  }
-  .vis-item.tl-slice-locked .tl-slice-icon {
-    font-size: 10px;
-    margin-left: 4px;
-    text-shadow: 0 0 2px rgba(0,0,0,.7);
-  }
+
   /* v3.4.45: Drag handles più visibili anche senza hover (chiarezza affordance) */
   .vis-item .vis-drag-left, .vis-item .vis-drag-right {
     background: linear-gradient(90deg, rgba(0,0,0,.18) 0%, rgba(255,255,255,.22) 50%, rgba(0,0,0,.18) 100%);
@@ -394,67 +315,7 @@
     background: linear-gradient(90deg, rgba(0,0,0,.18) 0%, rgba(255,255,255,.55) 50%, rgba(0,0,0,.18) 100%);
   }
   .vis-item.vis-editable { cursor: move; }
-  /* Punch overlay (timbrature reali — sotto i booking) */
-  .vis-item.tl-bg-punch { border: none !important; box-shadow: none !important; opacity: 0.85; }
-  .vis-item.tl-bg-punch:hover { opacity: 1; }
-  /* v3.4.44: indicatori execution_status sui booking timeline */
-  .vis-item.tl-exec-in_progress {
-    box-shadow: inset 0 0 0 2px rgba(251,146,60,.85), 0 2px 6px rgba(0,0,0,.35) !important;
-    animation: tl-pulse 1.6s ease-in-out infinite;
-  }
-  /* v3.5.0-alpha.66: rinforzato contrasto done — bordo più spesso (3px) +
-     opacity meno aggressiva (.92) per non confonderlo con planned. Banda
-     verde a sinistra che richiama la legenda. */
-  .vis-item.tl-exec-done {
-    opacity: .92;
-    box-shadow: inset 4px 0 0 #10b981, inset 0 0 0 2px rgba(16,185,129,.55) !important;
-  }
-  .vis-item.tl-exec-done::after {
-    content: '✓'; position: absolute; right: 4px; top: 0; bottom: 0;
-    display: flex; align-items: center; color: #6ee7b7; font-weight: 700; font-size: 12px;
-    text-shadow: 0 0 4px rgba(0,0,0,.7); pointer-events: none;
-  }
-  /* v3.5.0-alpha.172.196 — Rebalance not_done. Pre-fix: opacity .55 +
-     `background` shorthand !important che CANCELLAVA il colore pieno della
-     risorsa → bar sbiadito, "meno presente" degli altri (Matteo). Ora:
-     `background-image` (non shorthand) → il tratteggio rosso si SOVRAPPONE al
-     colore pieno inline (background-color resta), opacity .9. Stesso peso
-     visivo degli altri, ma chiaramente marcato "non fatto" (hatch + bordo + ✗). */
-  .vis-item.tl-exec-not_done {
-    opacity: .9;
-    background-image: repeating-linear-gradient(45deg, rgba(239,68,68,.45) 0 5px, rgba(0,0,0,0) 5px 11px) !important;
-    border-color: #ef4444 !important;
-  }
-  .vis-item .tl-exec-icon { margin-left: 4px; opacity: 0.9; font-weight: 700; }
-  /* v3.5.0-alpha.66.5: icona unica per stato unificato (5 valori).
-     Font 13px+700+text-shadow per visibilità anche su sfondi colorati.
-     Posizionata all'inizio del content (no clipping su item stretti). */
-  .vis-item .tl-state-icon {
-    margin-right: 4px;
-    font-size: 13px;
-    font-weight: 700;
-    display: inline-block;
-    line-height: 1;
-    text-shadow: 0 0 3px rgba(0,0,0,.55);
-  }
-  .vis-item .tl-state-tentative   { color: #fde68a; }   /* giallo chiaro */
-  .vis-item .tl-state-confirmed   { color: #6ee7b7; opacity: 0.85; }
-  .vis-item .tl-state-in_progress { color: #fb923c; }   /* arancio (già pulse via tl-exec-in_progress) */
-  .vis-item .tl-state-done        { color: #6ee7b7; }
-  .vis-item .tl-state-not_done    { color: #fca5a5; }
-  /* Back-compat: vecchi selettori .tl-status-* usati da legenda HTML statica */
-  .vis-item .tl-status-icon, .vis-item .tl-status-tentative, .vis-item .tl-status-confirmed {
-    /* alias verso tl-state-* (mantengo per la legenda popover che usa classi vecchie) */
-  }
-  /* v3.5.0-alpha.11: highlight di tutti gli items che condividono lo stesso
-     booking_id (booking multi-risorsa). Quando l'utente seleziona una riga,
-     le altre del medesimo booking ricevono un alone indaco. */
-  .vis-item.tl-link-highlight {
-    outline: 2px solid rgba(98,114,245,.85) !important;
-    outline-offset: 1px;
-    box-shadow: 0 0 12px rgba(98,114,245,.5), inset 0 0 0 1px rgba(98,114,245,.6) !important;
-    z-index: 5;
-  }
+
   /* v3.5.0-alpha.11: overlay flottante con orario corrente durante drag/resize.
      Segue il cursore (top-left = mousepos+12px). Visibile solo quando viene
      reso `display:block` da onMoving handler. */
@@ -473,23 +334,7 @@
     0%, 100% { box-shadow: inset 0 0 0 2px rgba(251,146,60,.55), 0 2px 6px rgba(0,0,0,.25); }
     50% { box-shadow: inset 0 0 0 2px rgba(251,146,60,1), 0 2px 10px rgba(251,146,60,.4); }
   }
-  /* v3.4.45: Heatmap capacity più curato. Round corners, separatori sottili,
-     hover preview con tooltip standard via title attribute. */
-  .vis-labelset .vis-label .tl-heat {
-    width: calc(100% - 6px);
-    margin: 5px 3px 0;
-    height: 7px !important;
-    display: flex !important;
-    border-radius: 3px;
-    overflow: hidden;
-    background: rgba(255,255,255,0.03);
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.03);
-  }
-  .vis-labelset .vis-label .tl-heat-cell {
-    display: block;
-    transition: opacity .12s ease;
-  }
-  .vis-labelset .vis-label .tl-heat-cell:hover { opacity: .75; }
+
   /* Spazio verticale extra per le label foglia */
   .vis-labelset .vis-label:not(.vis-nesting-group) .vis-inner { padding-bottom: 4px; }
   .vis-item .vis-item-content { padding: 2px 4px; }
@@ -510,35 +355,13 @@
     border-radius: 50%;
     box-shadow: 0 0 8px rgba(251,146,60,.7);
   }
-  /* v3.4.32.2: paste mode — cursor copy + outline arancione sulla timeline */
-  #tl-host.tl-paste-mode { outline: 2px dashed #fb923c; outline-offset: -2px; cursor: copy; }
-  #tl-host.tl-paste-mode .vis-foreground .vis-group { cursor: copy; }
-  #tl-host.tl-paste-mode .vis-item { cursor: not-allowed; }
+
   /* Background items: ferie/malattia/festività/weekend (E3 v3.4.17) */
-  /* v3.5.0-alpha.24: ferie/malattia/festività uniformati (stesso alpha 0.12 +
-     stripes 0.20) e ferie passa al colore palette Claqo indigo (#6272f5)
-     invece di indigo cool (#6366f1). */
-  .vis-item.tl-bg-vacation { background: rgba(98,114,245,0.12) !important; border: none !important; box-shadow: none; }
-  .vis-item.tl-bg-vacation::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(98,114,245,0.20) 4px 8px); }
-  .vis-item.tl-bg-sick { background: rgba(239,68,68,0.12) !important; border: none !important; }
-  .vis-item.tl-bg-sick::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(239,68,68,0.20) 4px 8px); }
-  .vis-item.tl-bg-holiday { background: rgba(251,146,60,0.12) !important; border: none !important; }
-  .vis-item.tl-bg-holiday::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(251,146,60,0.20) 4px 8px); }
-  .vis-item.tl-bg-other { background: rgba(156,163,175,0.10) !important; border: none !important; }
-  .vis-item.tl-bg-other::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(156,163,175,0.18) 4px 8px); }
-  .vis-item.tl-bg-weekend { background: rgba(255,255,255,0.025) !important; border: none !important; }
+
   /* v3.5.0-alpha.111.12 — Heatmap bg items rimossa. Ora overlay su label. */
-  /* Hard conflict (drop su ferie/festa) */
-  .vis-item.tl-conflict-hard { background: #991b1b !important; border-color: #7f1d1d !important; box-shadow: 0 0 0 3px rgba(220,38,38,.6) !important; animation: tl-shake .25s; }
+
   /* E5: Tentative bookings — bordo tratteggiato, opacità ridotta */
-  .vis-item.tl-tentative {
-    opacity: 0.7;
-    border-style: dashed !important;
-    border-width: 2px !important;
-    /* v3.5.0-alpha.66.4.2: banda gialla a sinistra come backup visivo se
-       l'icona ⏳ viene clippata dall'overflow su item stretti. */
-    box-shadow: inset 4px 0 0 #fbbf24;
-  }
+
   @keyframes tl-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
   .tlb-job-item:hover { background: rgba(98,114,245,0.12); }
   .tlb-job-item:last-child { border-bottom: none; }
@@ -614,89 +437,13 @@
   }
   .fa-chip-x:hover { color: #ef4444; background: rgba(239,68,68,.12); }
   /* v3.4.46: Pannello preferenze timeline */
-  #view-timeline > .card { position: relative; }
+
   .tl-pref-row { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
   .tl-pref-row > label { color: var(--text2); font-size: 11.5px; }
   .tl-pref-row > select { width: 130px; height: 28px; font-size: 11.5px; padding: 2px 6px; }
   .tl-pref-check { display:flex; align-items:center; gap:8px; margin-bottom:6px; color:var(--text2); cursor:pointer; user-select:none; }
   .tl-pref-check input { margin:0; }
-  /* v3.4.48: Reactive data-attributes su #tl-host */
-  #tl-host[data-anim="off"] .vis-item, #tl-host[data-anim="off"] * { transition: none !important; animation: none !important; }
-  #tl-host[data-heatmap="off"] .vis-labelset .vis-label .tl-heat { display:none !important; }
-  #tl-host[data-today-glow="off"] .vis-current-time { box-shadow:none !important; }
-  #tl-host[data-today-glow="off"] .vis-current-time::before { display:none; }
-  #tl-host[data-weekend-bg="off"] .vis-time-axis .vis-grid.vis-saturday,
-  #tl-host[data-weekend-bg="off"] .vis-time-axis .vis-grid.vis-sunday,
-  #tl-host[data-weekend-bg="off"] .vis-foreground .vis-group .vis-saturday,
-  #tl-host[data-weekend-bg="off"] .vis-foreground .vis-group .vis-sunday { background: transparent !important; }
-  #tl-host[data-accent="mono"] .vis-labelset .vis-label.vis-nesting-group {
-    background: linear-gradient(90deg, rgba(160,170,200,0.18) 0%, rgba(160,170,200,0.05) 70%, transparent 100%) !important;
-    border-left-color: #9aa1b8 !important;
-    color: #cdd5e8 !important;
-  }
-  /* v3.4.48.2: Famiglia font (override locale rispetto al tema globale).
-     'auto' = nessuna regola (eredita). Le altre opzioni applicano famiglia
-     a items + label + time-axis text per coerenza visiva. */
-  #tl-host[data-font-family="dm-sans"] .vis-item,
-  #tl-host[data-font-family="dm-sans"] .vis-labelset .vis-label,
-  #tl-host[data-font-family="dm-sans"] .vis-time-axis .vis-text { font-family: 'DM Sans', sans-serif !important; }
-  #tl-host[data-font-family="inter"] .vis-item,
-  #tl-host[data-font-family="inter"] .vis-labelset .vis-label,
-  #tl-host[data-font-family="inter"] .vis-time-axis .vis-text { font-family: 'Inter', system-ui, sans-serif !important; }
-  #tl-host[data-font-family="system"] .vis-item,
-  #tl-host[data-font-family="system"] .vis-labelset .vis-label,
-  #tl-host[data-font-family="system"] .vis-time-axis .vis-text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important; }
-  #tl-host[data-font-family="serif"] .vis-item,
-  #tl-host[data-font-family="serif"] .vis-labelset .vis-label,
-  #tl-host[data-font-family="serif"] .vis-time-axis .vis-text { font-family: Georgia, 'Times New Roman', serif !important; }
-  #tl-host[data-font-family="mono"] .vis-item,
-  #tl-host[data-font-family="mono"] .vis-labelset .vis-label,
-  #tl-host[data-font-family="mono"] .vis-time-axis .vis-text { font-family: 'DM Mono', 'JetBrains Mono', Consolas, monospace !important; }
 
-  /* v3.4.48.2: Colore testo (override locale).
-     'auto' = nessuna regola (eredita dal bg variant CSS). */
-  #tl-host[data-text-color="white"] .vis-item,
-  #tl-host[data-text-color="white"] .vis-labelset .vis-label,
-  #tl-host[data-text-color="white"] .vis-time-axis .vis-text { color: #ffffff !important; }
-  #tl-host[data-text-color="soft"] .vis-item,
-  #tl-host[data-text-color="soft"] .vis-labelset .vis-label,
-  #tl-host[data-text-color="soft"] .vis-time-axis .vis-text { color: #e8eaf3 !important; }
-  #tl-host[data-text-color="amber"] .vis-item,
-  #tl-host[data-text-color="amber"] .vis-labelset .vis-label,
-  #tl-host[data-text-color="amber"] .vis-time-axis .vis-text { color: #fbbf24 !important; }
-  #tl-host[data-text-color="dark"] .vis-item,
-  #tl-host[data-text-color="dark"] .vis-labelset .vis-label,
-  #tl-host[data-text-color="dark"] .vis-time-axis .vis-text { color: #1a1d2c !important; }
-  #tl-host[data-text-color="indigo"] .vis-item,
-  #tl-host[data-text-color="indigo"] .vis-labelset .vis-label,
-  #tl-host[data-text-color="indigo"] .vis-time-axis .vis-text { color: #a8b3ff !important; }
-
-  /* v3.4.48.1: Colore sfondo timeline.
-     Va applicato a `.vis-timeline` dentro #tl-host (non a #tl-host stesso),
-     perché .vis-timeline ha un background hardcoded gradient+bg-elev che
-     sovrascriverebbe l'host. Scriviamo over il background completo. */
-  #tl-host[data-bg="dark"]    .vis-timeline { background: #14171f !important; }
-  #tl-host[data-bg="darker"]  .vis-timeline { background: #0a0c12 !important; }
-  #tl-host[data-bg="warm"]    .vis-timeline { background: #221c14 !important; }
-  #tl-host[data-bg="cool"]    .vis-timeline { background: #11162a !important; }
-  #tl-host[data-bg="forest"]  .vis-timeline { background: #0f1a13 !important; }
-  #tl-host[data-bg="paper"]   .vis-timeline { background: #e6e9f0 !important; }
-  /* Anche i pannelli interni (vis-panel) possono avere bg: lasciamo trasparente
-     così ereditano dal container. */
-  #tl-host[data-bg]:not([data-bg="default"]) .vis-panel,
-  #tl-host[data-bg]:not([data-bg="default"]) .vis-foreground,
-  #tl-host[data-bg]:not([data-bg="default"]) .vis-background { background: transparent !important; }
-  /* Variant "paper" (chiaro): inverti testo per leggibilità */
-  #tl-host[data-bg="paper"] .vis-labelset .vis-label { color: #1a1d2c; border-color: rgba(0,0,0,.06); }
-  #tl-host[data-bg="paper"] .vis-time-axis .vis-text { color: #2a2e44; }
-  #tl-host[data-bg="paper"] .vis-time-axis .vis-text.vis-major { color: #4a55b8; }
-  #tl-host[data-bg="paper"] .vis-time-axis { background: linear-gradient(180deg, rgba(98,114,245,0.10) 0%, transparent 60%); border-bottom-color: rgba(0,0,0,.08); }
-  #tl-host[data-bg="paper"] .vis-foreground .vis-group:nth-child(odd) { background: rgba(0,0,0,.025); }
-  #tl-host[data-bg="paper"] .vis-foreground .vis-group { border-color: rgba(0,0,0,.07); }
-  #tl-host[data-bg="paper"] .vis-time-axis .vis-grid { border-color: rgba(0,0,0,.06); }
-  #tl-host[data-bg="paper"] .vis-time-axis .vis-grid.vis-major { border-color: rgba(0,0,0,.10); }
-  #tl-host[data-bg="paper"] .vis-labelset .vis-label.vis-nesting-group { color: #2a2e44; }
-  #tl-host[data-bg="paper"] .vis-labelset .vis-label:hover { background: rgba(98,114,245,0.08); }
   /* Storyboard density */
   #sb-host[data-density="compact"] .sb-card { padding: 4px 6px; font-size: 10.5px; }
   #sb-host[data-density="compact"] .sb-card-time { font-size: 9px; margin-bottom: 1px; }
@@ -705,14 +452,11 @@
 
   /* v3.5.0-alpha.111.12 — Min-height leaf + nesting (comfortable only).
      Comfortable era l'unica funzionante. Compact e Spacious rimosse. */
-  .vis-labelset .vis-label:not(.vis-nesting-group),
-  .vis-foreground .vis-group[class*="tl-res-"],
-  .vis-foreground .vis-group[class*="tl-project-"] {
+  .vis-labelset .vis-label:not(.vis-nesting-group) {
     min-height: 48px;
     box-sizing: border-box;
   }
-  .vis-labelset .vis-label.vis-nesting-group,
-  .vis-foreground .vis-group[class*="tl-dept-"] {
+  .vis-labelset .vis-label.vis-nesting-group {
     min-height: 38px;
     box-sizing: border-box;
   }
@@ -777,21 +521,14 @@
       0 0 0 1px rgba(0,212,255,.45),
       0 2px 4px rgba(0,0,0,.4) !important;
   }
-  html.theme-broadcast .vis-labelset .vis-label .tl-heat {
-    height: 9px !important;
-    background: #0f0f12;
-    box-shadow: inset 0 0 0 1px #2a2a30;
-  }
+
   html.theme-broadcast .vis-labelset .vis-label.vis-nesting-group {
     font-size: 14px !important;
     font-weight: 700 !important;
     text-transform: uppercase;
     letter-spacing: 0.06em;
   }
-  html.theme-broadcast .vis-labelset .vis-label .tl-res-name {
-    text-transform: none;
-    letter-spacing: 0;
-  }
+
   html.theme-broadcast .pl-tab.active { border-bottom-color: #00d4ff; color: #4de3ff; }
   html.theme-broadcast .tl-bar .btn-group .btn.active { background: #00d4ff; color: #0a0a0c; }
   html.theme-broadcast #tl-drag-overlay {

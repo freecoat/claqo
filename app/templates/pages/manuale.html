@@ -249,26 +249,26 @@
 
     <section id="planning">
       <h2>Pianificazione</h2>
-      <p>La pagina <a href="/planning">Pianificazione</a> ha tre viste: <strong>Lista</strong>, <strong>Timeline</strong>, <strong>Calendario</strong>. La Timeline è quella più interattiva.</p>
+      <p>La pagina <a href="/planning">Pianificazione</a> ha più viste (Tabella, Calendario, Agenda, Le mie, Storyboard, Settimana, Timeline risorse, Deliverable). La <strong>Timeline risorse</strong> è quella più interattiva.</p>
 
       <h3 id="planning-timeline">Timeline</h3>
-      <p>Vista orizzontale tipo Gantt: risorse in colonna sinistra, tempo in alto. Ogni booking è una "barra" colorata. Modalità di raggruppamento:</p>
+      <p>Vista orizzontale tipo Gantt disegnata su canvas (fluida anche con molti booking): risorse in colonna sinistra, tempo in alto. Ogni booking è una "barra" colorata. Modalità di raggruppamento:</p>
       <ul>
-        <li><strong>Per risorsa</strong> (default) — gruppo per reparto, foglie risorsa</li>
-        <li><strong>Per progetto</strong> — gruppo per progetto, foglie job</li>
+        <li><strong>Per risorsa</strong> (default) — gruppo per reparto, righe risorsa</li>
+        <li><strong>Per progetto</strong> — una riga per job, colore per lavorazione</li>
       </ul>
-      <p>Background colorato per ferie/malattia/festività/timbrature. Heatmap di occupazione sotto il nome di ogni risorsa.</p>
+      <p>Sfondo tratteggiato per ferie/malattia/festività, timbrature in ombra leggera (⚙ → "Mostra timbrature"). Riga ⭐ Milestones in cima. Il bottone 🔀 <strong>Ordina risorse</strong> sceglie l'ordine delle righe (alfabetico, categoria o manuale); ⛶ <strong>Finestra</strong> apre la timeline a tutto schermo; <kbd>?</kbd> mostra tutte le scorciatoie.</p>
 
-      <h3 id="planning-multi">Multi-select e drag</h3>
+      <h3 id="planning-multi">Selezione e drag</h3>
       <ul>
-        <li><strong>Selezione singola</strong>: click su un booking</li>
-        <li><strong>Multi-selezione</strong>: <kbd>Shift</kbd>+click oppure <kbd>Ctrl</kbd>+click su più booking</li>
-        <li><strong>Sticky multi</strong> <span class="manuale-chip new">α.42</span> — click su un booking già selezionato preserva la multi (utile prima del drag)</li>
-        <li><strong>Modalità area</strong>: tasto <kbd>S</kbd> oppure pulsante 📦 Area → trascina un riquadro per selezionare tutti i booking dentro</li>
-        <li><strong>Drag</strong>: trascina un booking per spostarlo. Su multi-selezione, il drag sposta TUTTI i booking selezionati dello stesso delta (multi-move atomico)</li>
+        <li><strong>Selezione singola</strong>: click su una barra</li>
+        <li><strong>Multi-selezione</strong>: <kbd>Ctrl</kbd>+click aggiunge/toglie, <kbd>Shift</kbd>+click seleziona un intervallo sulla riga</li>
+        <li><strong>Modalità area</strong>: tasto <kbd>S</kbd>, pulsante ⬚ Area oppure <kbd>Shift</kbd>+trascina sul vuoto → riquadro che seleziona tutte le barre dentro</li>
+        <li><strong>Drag</strong>: trascina una barra per spostarla. Se è selezionata, si sposta TUTTA la selezione dello stesso delta (multi-move atomico). <kbd>Esc</kbd> annulla il trascinamento</li>
         <li><strong>Resize</strong>: trascina i bordi laterali per cambiare la durata</li>
-        <li><strong>Cross-resource</strong>: trascina su un'altra riga risorsa → menu Sposta/Duplica</li>
-        <li><strong>Alt+drag</strong>: duplica anziché spostare</li>
+        <li><strong>Cross-resource</strong>: trascina su un'altra riga risorsa → conferma dello spostamento</li>
+        <li><strong>Doppio click</strong>: apre il booking; sul vuoto crea un nuovo booking</li>
+        <li><strong>Tasto destro</strong>: menu della barra (stato, duplica, sposta su altra risorsa, elimina…)</li>
       </ul>
 
       <h3 id="planning-split">Split pausa pranzo</h3>
@@ -565,22 +565,20 @@ form: client_id=42, email="referente@cliente.it", full_name="Mario Rossi"
           <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Globale</td><td>Toggle sidebar collassata/espansa</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Pianificazione</td><td>Annulla l'ultima azione (move, delete, multi-move)</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Pianificazione</td><td>Ripeti azione annullata</td></tr>
-          <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Pianificazione</td><td>Cancella i booking selezionati</td></tr>
-          <tr><td><kbd>S</kbd></td><td>Pianificazione → Timeline</td><td>Attiva modalità area (rubber-band selezione)</td></tr>
+          <tr><td><kbd>Canc</kbd></td><td>Pianificazione → Timeline</td><td>Elimina la selezione</td></tr>
+          <tr><td><kbd>S</kbd> / <kbd>Shift</kbd>+drag sul vuoto</td><td>Pianificazione → Timeline</td><td>Selezione ad area</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>Modali / Drawer</td><td>Chiudi senza salvare</td></tr>
-          <tr><td><kbd>Shift</kbd>+drag</td><td>Pianificazione → Timeline</td><td>Crea nuovo booking</td></tr>
-          <tr><td><kbd>Shift</kbd>+click</td><td>Pianificazione → Timeline</td><td>Multi-selezione</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+click</td><td>Pianificazione → Timeline</td><td>Toggle item nella selezione</td></tr>
-          <tr><td><kbd>Alt</kbd>+drag</td><td>Pianificazione → Timeline</td><td>Duplica anziché spostare</td></tr>
+          <tr><td><kbd>Shift</kbd>+click</td><td>Pianificazione → Timeline</td><td>Seleziona un intervallo sulla riga</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+click</td><td>Pianificazione → Timeline</td><td>Aggiunge/toglie dalla selezione</td></tr>
+          <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Pianificazione → Timeline</td><td>Sposta la selezione di 15 minuti</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Pianificazione → Timeline</td><td>Copia · incolla il giorno dopo (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>: scegli dove)</td></tr>
+          <tr><td>Rotella · <kbd>Ctrl</kbd>+rotella · <kbd>Shift</kbd>+rotella</td><td>Pianificazione → Timeline</td><td>Scorre le righe · zoom sul cursore · scorre nel tempo</td></tr>
         </tbody>
       </table>
     </section>
 
     <section id="faq">
       <h2>FAQ e troubleshooting</h2>
-
-      <h3>Il bold dei nomi operatore non si vede sulla timeline</h3>
-      <p>Risolto in v3.5.0-alpha.41+. Se ancora compare il problema, forza un hard-refresh del browser (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>) per scaricare CSS/JS aggiornati.</p>
 
       <h3>Multi-move spara conflitti che non capisco</h3>
       <p>Risolto in v3.5.0-alpha.42 (multi-move atomico). Se vedi un conflitto, è ora <strong>reale</strong>: il toast indica precisamente quale assignment è in conflitto con quale altro, e su che risorsa.</p>
@@ -605,17 +603,8 @@ form: client_id=42, email="referente@cliente.it", full_name="Mario Rossi"
       <h3>Backup automatici?</h3>
       <p>Non ci sono ancora backup schedulati automatici. Per backup manuale: <a href="/settings">Impostazioni</a> → tab "Dati" → "Scarica ZIP completo" con password.</p>
 
-      <h3>La timeline si blocca/freeze in Chrome con molti booking</h3>
-      <p>Diagnosi performance trace 7/5/2026: il colpevole è quasi sempre un'<strong>estensione browser</strong> (Bitwarden, 1Password, LastPass, MetaMask, ecc.) che osserva le mutazioni del DOM. Vis-timeline crea/distrugge migliaia di nodi durante zoom/pan, e l'estensione esegue una scan a ogni mutazione → main thread saturo → freeze.</p>
-      <p><strong>Test diagnostico</strong>: apri Chrome in modalità incognito (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>) e usa Claqo lì. Se in incognito funziona fluido → confermato problema estensione.</p>
-      <p><strong>Workaround</strong>:</p>
-      <ul>
-        <li>Disattiva l'estensione su <code>localhost</code> (Bitwarden: Settings → Excluded Domains → aggiungi <code>localhost</code>)</li>
-        <li>Usa Firefox (i test mostrano performance migliori per la timeline)</li>
-        <li>Usa <a href="/planning/full">Pagina timeline standalone</a> in finestra dedicata (riduce DOM extra di sidebar/topbar)</li>
-        <li>Disattiva la heatmap (📊 toolbar) se attivata</li>
-      </ul>
-      <p>Claqo include attributi <code>data-bwignore</code> / <code>data-lpignore</code> / <code>autocomplete="off"</code> su contenitori timeline per chiedere alle estensioni di non scansionarli, ma non tutte le rispettano.</p>
+      <h3>La timeline è lenta o non si aggiorna</h3>
+      <p>Dalla v3.5.0-alpha.172.311 la Timeline risorse è disegnata su canvas: il numero di elementi nella pagina resta costante anche con migliaia di booking, quindi i blocchi del browser della vecchia timeline non dovrebbero più presentarsi. Se dopo un aggiornamento vedi comportamenti strani, forza un hard-refresh (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>) per scaricare JS/CSS aggiornati.</p>
     </section>
 
   </article>

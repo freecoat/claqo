@@ -186,17 +186,13 @@ async def planning_full_screen(
 
     Nasconde sidebar + topbar globali (via flag `full_screen=True` interpretato
     da `base.html`) per dedicare tutta la viewport alla timeline. Forza la
-    vista a `timeline`. Pensata per essere aperta in popup/tab dedicato dal
+    vista a `canvas` (unica timeline). Pensata per essere aperta in popup/tab dedicato dal
     bottone "⛶ Finestra" in toolbar planning, su monitor grandi e per workflow
     planning intensivo.
 
     Riusa lo stesso template `pages/planning.html` per evitare duplicazione.
     L'auth e tutti i dati di context sono identici a `planning_hub`.
-
-    α.172.301 — `?view=canvas` apre la timeline canvas; ogni altro valore
-    resta sulla timeline vis (la finestra è pensata solo per le timeline).
     """
-    # α.172.311 — vista vis-timeline rimossa: la finestra apre sempre la canvas.
     view = "canvas"
     return await _planning_render(request, view, access_token, db, full_screen=True)
 
@@ -1043,186 +1039,6 @@ async def jcl_search(
             "quoted_total": round(jcl.total_quoted or 0, 2),
         })
     return out
-
-
-@router.get("/api/bookings/count")
-async def count_bookings(
-    job_id: Optional[str] = None,
-    resource_id: Optional[str] = None,
-    from_date: Optional[datetime] = None,
-    to_date: Optional[datetime] = None,
-    kind: Optional[BookingKind] = None,
-    client_id: Optional[str] = None,
-    project_id: Optional[str] = None,
-    department_id: Optional[str] = None,
-    status: Optional[BookingStatus] = None,
-    db: Session = Depends(get_db),
-):
-    """v3.5.0-alpha.172.275 — Conteggio leggero (nessun joinedload/hydrate)
-    per decidere lato client se la finestra richiesta è troppo densa per il
-    rendering a item individuali della timeline (vedi tlMaybeSwitchToHeatmap).
-    Stessi filtri di GET /api/bookings, risposta minima {count}."""
-    qry = db.query(BookingAssignment.id).join(
-        Booking, BookingAssignment.booking_id == Booking.id
-    ).filter(Booking.tenant_id == current_tenant_id())
-    job_ids = _parse_id_list(job_id)
-    resource_ids = _parse_id_list(resource_id)
-    client_ids = _parse_id_list(client_id)
-    project_ids = _parse_id_list(project_id)
-    department_ids = _parse_id_list(department_id)
-    if job_ids:
-        qry = qry.filter(Booking.job_id.in_(job_ids))
-    if resource_ids:
-        qry = qry.filter(BookingAssignment.resource_id.in_(resource_ids))
-    if kind:
-        qry = qry.filter(Booking.kind == kind)
-    if status:
-        qry = qry.filter(Booking.status == status)
-    else:
-        qry = qry.filter(Booking.status != BookingStatus.cancelled)
-    if from_date:
-        qry = qry.filter(BookingAssignment.end_datetime >= from_date)
-    if to_date:
-        qry = qry.filter(BookingAssignment.start_datetime <= to_date)
-    if client_ids or project_ids:
-        qry = qry.join(Job, Booking.job_id == Job.id, isouter=True)
-        if client_ids:
-            qry = qry.filter(Job.client_id.in_(client_ids))
-        if project_ids:
-            qry = qry.filter(Job.project_id.in_(project_ids))
-    if department_ids:
-        qry = qry.join(Resource, BookingAssignment.resource_id == Resource.id).filter(
-            Resource.department_id.in_(department_ids)
-        )
-    return {"count": qry.count()}
-
-
-@router.get("/api/bookings/heatmap")
-async def bookings_heatmap(
-    from_date: datetime,
-    to_date: datetime,
-    job_id: Optional[str] = None,
-    resource_id: Optional[str] = None,
-    kind: Optional[BookingKind] = None,
-    client_id: Optional[str] = None,
-    project_id: Optional[str] = None,
-    department_id: Optional[str] = None,
-    status: Optional[BookingStatus] = None,
-    bucket_days: int = 7,
-    db: Session = Depends(get_db),
-):
-    """v3.5.0-alpha.172.275 — Aggregazione ore per risorsa × bucket temporale
-    (default settimana), per la vista 'capacità' a zoom largo dove renderizzare
-    un item per booking non scala (vedi analisi planning timeline memory
-    feedback_vis_timeline_quirks). Query leggera: SOLO colonne scalari
-    (resource_id, start/end), niente joinedload di Job/Resource/JCL — il
-    bucketing è fatto in Python per portabilità (SQLite/Postgres, stesso
-    motivo per cui il filtro fascia oraria è client-side altrove nel file).
-
-    Ritorna [{resource_id, bucket_start(iso date), hours, count, project_label}] —
-    UNA riga per (risorsa, bucket, progetto): il frontend somma per il totale
-    cella e usa le righe granulari per il breakdown (v3.5.0-alpha.172.279,
-    richiesto da Matteo: "mostrami i progetti associati alle ore" nelle celle
-    heatmap, non solo il numero secco).
-    """
-    # v3.5.0-alpha.172.276 — from_date/to_date arrivano dal client come ISO
-    # con 'Z' (timezone-aware); le colonne DB sono naive (SQLite). Normalizzo
-    # a naive prima di qualunque confronto Python (min/max sotto), altrimenti
-    # TypeError "can't compare offset-naive and offset-aware datetimes".
-    if from_date.tzinfo is not None:
-        from_date = from_date.replace(tzinfo=None)
-    if to_date.tzinfo is not None:
-        to_date = to_date.replace(tzinfo=None)
-    qry = db.query(
-        BookingAssignment.resource_id,
-        BookingAssignment.start_datetime,
-        BookingAssignment.end_datetime,
-        Booking.job_id,
-    ).join(Booking, BookingAssignment.booking_id == Booking.id).filter(
-        Booking.tenant_id == current_tenant_id(),
-        BookingAssignment.end_datetime >= from_date,
-        BookingAssignment.start_datetime <= to_date,
-    )
-    job_ids = _parse_id_list(job_id)
-    resource_ids = _parse_id_list(resource_id)
-    client_ids = _parse_id_list(client_id)
-    project_ids = _parse_id_list(project_id)
-    department_ids = _parse_id_list(department_id)
-    if job_ids:
-        qry = qry.filter(Booking.job_id.in_(job_ids))
-    if resource_ids:
-        qry = qry.filter(BookingAssignment.resource_id.in_(resource_ids))
-    if kind:
-        qry = qry.filter(Booking.kind == kind)
-    if status:
-        qry = qry.filter(Booking.status == status)
-    else:
-        qry = qry.filter(Booking.status != BookingStatus.cancelled)
-    if client_ids or project_ids:
-        qry = qry.join(Job, Booking.job_id == Job.id, isouter=True)
-        if client_ids:
-            qry = qry.filter(Job.client_id.in_(client_ids))
-        if project_ids:
-            qry = qry.filter(Job.project_id.in_(project_ids))
-    if department_ids:
-        qry = qry.join(Resource, BookingAssignment.resource_id == Resource.id).filter(
-            Resource.department_id.in_(department_ids)
-        )
-
-    rows = qry.all()
-
-    # Batch lookup job_id → "CODICE progetto" (o "Interno" se booking senza job).
-    # Query separata leggera invece di join sempre attivo: i job coinvolti in
-    # una finestra di poche settimane sono poche decine, costo trascurabile.
-    job_ids_seen = {r[3] for r in rows if r[3]}
-    job_label = {}
-    if job_ids_seen:
-        for jid, pcode, ptitle in (
-            db.query(Job.id, Project.code, Project.title)
-            .join(Project, Job.project_id == Project.id)
-            .filter(Job.id.in_(job_ids_seen))
-            .all()
-        ):
-            job_label[jid] = pcode or ptitle or f"Job {jid}"
-
-    bucket_span = timedelta(days=max(1, bucket_days))
-    # v3.5.0-alpha.172.292 — Griglia bucket STABILE e allineata al lunedì.
-    # Prima origin = from_date: ogni pan spostava i confini dei bucket, quindi
-    # tutti gli id heatmap cambiavano e il refresh in-place doveva ricreare
-    # l'intero DataSet (~200-700 item). Con un'origine fissa (lunedì
-    # 2020-01-06) i bucket sovrapposti mantengono lo stesso id: il pan può
-    # aggiungere/rimuovere solo le celle entrate/uscite.
-    origin = datetime(2020, 1, 6)  # Monday
-    buckets: dict[tuple, dict] = {}
-    for resource_id_val, start_dt, end_dt, job_id_val in rows:
-        s = max(start_dt, from_date)
-        e = min(end_dt, to_date)
-        if e <= s:
-            continue
-        proj_label = job_label.get(job_id_val, "Interno" if not job_id_val else f"Job {job_id_val}")
-        # v3.5.0-alpha.172.275 — split per bucket quando l'assignment attraversa
-        # più bucket (raro ma possibile per lavorazioni multi-giorno): ogni
-        # bucket riceve solo le ore che gli competono, evita di gonfiare la
-        # heatmap sommando l'intera durata nel bucket iniziale.
-        cursor = s
-        # Floor division (gestisce anche date pre-2020) e bucket_start <= s.
-        idx0 = (s - origin) // bucket_span
-        bucket_start = origin + idx0 * bucket_span
-        while cursor < e:
-            bucket_end = bucket_start + bucket_span
-            slice_end = min(bucket_end, e)
-            hours = (slice_end - cursor).total_seconds() / 3600.0
-            key = (resource_id_val, bucket_start.date().isoformat(), proj_label)
-            b = buckets.setdefault(key, {"resource_id": resource_id_val,
-                                          "bucket_start": bucket_start.date().isoformat(),
-                                          "project_label": proj_label,
-                                          "hours": 0.0, "count": 0})
-            b["hours"] += hours
-            b["count"] += 1
-            cursor = slice_end
-            bucket_start = bucket_end
-
-    return list(buckets.values())
 
 
 def _apply_booking_filters(

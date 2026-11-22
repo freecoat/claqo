@@ -5,8 +5,8 @@ Verifica la strategia introdotta in v3.5.0-alpha.172.290:
   funzionano anche senza internet e restano cacheabili.
 - FullCalendar non è più globale in base.html: /calendar la carica in locale,
   /planning la carica on-demand (renderCalendar).
-- vis-timeline non è più <script> statico in /planning: la carica on-demand
-  renderTimeline (planning_page.js) al primo ingresso nella vista.
+- vis-timeline non è più caricata in /planning (α.172.312: la timeline è la
+  canvas); resta in /static/vendor per il Gantt di /post-monitor.
 - planning.html non contiene più il megablocco JS inline: la logica è in
   /static/js/planning_page.js, statico e senza tag Jinja.
 """
@@ -115,7 +115,7 @@ def test_planning_page_js_is_static_and_lazy(client_admin):
     js = r.text
     assert "mfEnsureScript" in js
     assert "VENDOR_FC_JS" in js
-    assert "VENDOR_VIS_JS" in js
+    assert "VENDOR_VIS_JS" not in js  # α.172.312: vis non serve più al planning
     # statico puro: nessun tag Jinja (altrimenti non sarebbe cacheabile)
     assert "{%" not in js and "{{" not in js
 

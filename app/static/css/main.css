@@ -449,38 +449,6 @@
   letter-spacing: 0.04em;
 }
 
-/* Broadcast: vis-timeline override — flat, denso, accent cyan */
-.theme-broadcast #tl-host .vis-timeline {
-  background: #18181b;
-  border-color: #2a2a30;
-  border-radius: var(--radius);
-  box-shadow: none;
-}
-.theme-broadcast #tl-host .vis-time-axis {
-  background: linear-gradient(180deg, rgba(0,212,255,.04) 0%, transparent 70%);
-  border-bottom: 1px solid #2f2f36;
-}
-.theme-broadcast #tl-host .vis-time-axis .vis-text.vis-major { color: #4de3ff; }
-.theme-broadcast #tl-host .vis-labelset .vis-label.vis-nesting-group {
-  background: linear-gradient(90deg, rgba(0,212,255,.18) 0%, rgba(0,212,255,.04) 70%, transparent 100%);
-  border-left-color: var(--indigo);
-  color: #c8f4ff !important;
-}
-.theme-broadcast #tl-host .vis-current-time {
-  background-color: var(--indigo) !important;
-  box-shadow: 0 0 6px rgba(0,212,255,.55);
-}
-.theme-broadcast #tl-host .vis-current-time::before {
-  background: var(--indigo);
-  box-shadow: 0 0 6px rgba(0,212,255,.65);
-}
-.theme-broadcast #tl-host .vis-item.vis-selected {
-  box-shadow:
-    0 0 0 2px #0f0f12,
-    0 0 0 3px var(--indigo),
-    0 0 10px rgba(0,212,255,.45) !important;
-}
-
 /* ── Varianti font (v3.4.32.1) ───────────────────────────────── */
 /* Default body = DM Sans (definito in body sotto). Le classi .font-X
    sovrascrivono i CSS custom property --font-body / --font-mono che il
@@ -1458,7 +1426,6 @@ input[type="number"]::-webkit-inner-spin-button {
 .mf-sidebar-backdrop { display: none; }
 @media (max-width: 768px) { .mf-sidebar-backdrop { display: block; } }
 
-
 /* ── v3.4.40 — Searchable select ─────────────────────────────── */
 .mf-ss { position: relative; display: inline-block; width: 100%; }
 .mf-ss .mf-ss-native { display: none !important; }
@@ -1531,7 +1498,6 @@ input[type="number"]::-webkit-inner-spin-button {
   font-style: italic;
 }
 
-
 /* ── v3.5.0-alpha.85 — MFAutocomplete (estratto da planning.css per uso globale) ── */
 /* Pattern fa-multi/fa-input/fa-suggestions/fa-chip riusabile su tutte le
    pagine via MFAutocomplete in global.js. Le classi fa-* restano per
@@ -1580,7 +1546,6 @@ input[type="number"]::-webkit-inner-spin-button {
   background: rgba(98,114,245,0.18);
 }
 
-
 /* ── v3.4.40 — Wrapper datetime-local splittato (date + time) ── */
 .mf-dt {
   display: grid;
@@ -1603,7 +1568,6 @@ input[type="time"]:not([data-no-time-picker="true"])::-webkit-calendar-picker-in
      col nostro), ma rimpiccioliamo lo spacing per restare in colonna. */
   margin-left: 2px;
 }
-
 
 /* ── Time picker popup — quadrante analogico ibrido (v3.5.0-alpha.172.222) ─
    Orologio "sala montaggio": readout digitale monospace (feel timecode) +

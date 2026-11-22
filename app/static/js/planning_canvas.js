@@ -1,6 +1,7 @@
 /* v3.5.0-alpha.172.294 — Vista "Timeline (canvas)" — planning_canvas.js
  *
- * Alternativa strutturale a vis-timeline per /planning. Il problema di vis non
+ * Sostituto strutturale di vis-timeline per /planning (unica timeline dalla
+ * α.172.311, vis rimossa nella α.172.312). Il problema di vis non
  * è una regressione: ogni barra è un nodo DOM (anzi 4-6, con icona stato,
  * badge n/m, ⚠ cross-reparto, 🔒 lock) generato come stringa HTML, più lo
  * stacking O(N²); su una finestra mese+pad sono ~1.200 item, ricostruiti da
@@ -487,6 +488,8 @@ function _pcFilterSig() {
     stSel ? stSel.value : '',
     (typeof _isHideNotDoneActive === 'function') && _isHideNotDoneActive(),
     (typeof tlSelectedLavorazioni === 'function') ? tlSelectedLavorazioni() : [],
+    (typeof getTimeRangeFilter === 'function') ? getTimeRangeFilter() : null,
+    (typeof tlGetResOrderMode === 'function') ? tlGetResOrderMode() : '',
   ]);
 }
 
@@ -500,11 +503,14 @@ function _pcApplyClientFilters(bars, bk) {
   const want = sel && sel.value ? sel.value : '';
   const hideNotDone = (typeof _isHideNotDoneActive === 'function') && _isHideNotDoneActive();
   const lav = (typeof tlSelectedLavorazioni === 'function') ? tlSelectedLavorazioni() : [];
-  if (!want && !hideNotDone && !lav.length) return bars;
+  // α.172.312 — filtro "Orario da/a" (prima lo applicava solo la vista vis).
+  const range = (typeof getTimeRangeFilter === 'function') ? getTimeRangeFilter() : null;
+  if (!want && !hideNotDone && !lav.length && !range) return bars;
   return bars.filter(b => {
     if (want && b.st !== want) return false;
     if (hideNotDone && b.st === 'not_done') return false;
     if (lav.length && !tlLavorazioneMatches((bk[b.bid] || {}).l || '', lav)) return false;
+    if (range && !assignmentInTimeRange(b.s, b.e, range)) return false;
     return true;
   });
 }
@@ -534,7 +540,10 @@ function _pcIngest(payload, unav, wFrom, wTo, extras) {
   st.loadedTo = wTo;
 
   // Righe: seed risorse + eventuali risorse orfane presenti nei dati.
-  const seed = (typeof RESOURCES_SEED !== 'undefined' && RESOURCES_SEED) ? RESOURCES_SEED : [];
+  let seed = (typeof RESOURCES_SEED !== 'undefined' && RESOURCES_SEED) ? RESOURCES_SEED : [];
+  // α.172.312 — ordine risorse scelto nel modal "🔀 Ordina risorse"
+  // (alfabetico / categoria / manuale), prima rispettato solo dalla vista vis.
+  if (typeof _tlApplyResourceOrder === 'function') seed = _tlApplyResourceOrder(seed);
   const depts = (typeof DEPARTMENTS_SEED !== 'undefined' && DEPARTMENTS_SEED) ? DEPARTMENTS_SEED : [];
   const rows = [];
   const byId = new Map();
@@ -1100,7 +1109,7 @@ function _pcPaintRowBackgrounds(ctx, row, y, hgt) {
 function _pcBarColor(b, row) {
   const st = window._pcState;
   // Vista "Per progetto": la riga è già il job, il colore distingue la
-  // lavorazione (stessa chiave di tlRemapItemsForProjectMode in vis).
+  // lavorazione.
   if (st.groupBy === 'project') return _pcHashColor((st.bk[b.bid] || {}).l || 'Senza lavorazione');
   if (st.colorBy === 'state') {
     return { tentative: '#9ca3af', confirmed: '#6272f5', in_progress: '#fb923c',
@@ -3066,16 +3075,13 @@ function pcSetColorBy(mode) {
   _pcInvalidate();
 }
 
-// Fase 7 — 👥 Per risorsa / 🎬 Per progetto. Stessa preferenza della vista
-// vis (mf_tl_groupby): si allineano anche i suoi bottoni, così passando da
-// una timeline all'altra il raggruppamento resta quello scelto.
+// Fase 7 — 👥 Per risorsa / 🎬 Per progetto (preferenza mf_tl_groupby).
 function pcSetGroupBy(mode) {
   const st = window._pcState;
   st.groupBy = mode === 'project' ? 'project' : 'resource';
   try { localStorage.setItem('mf_tl_groupby', st.groupBy); } catch (_) {}
   window._tlGroupBy = st.groupBy;
-  if (typeof _tlApplyGroupByAttr === 'function') _tlApplyGroupByAttr(st.groupBy);
-  document.querySelectorAll('#tl-groupby button, #pc-groupby button').forEach(b => {
+  document.querySelectorAll('#pc-groupby button').forEach(b => {
     b.classList.toggle('active', b.dataset.groupby === st.groupBy);
   });
   _pcSyncGroupByControls();

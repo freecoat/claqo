@@ -153,7 +153,7 @@ def test_multi_resource_filter_is_csv_safe(env):
     le ferie andavano in 422 sull'endpoint a risorsa singola)."""
     page = env["admin"].get("/static/js/planning_page.js").text
     assert "Number(fp.resource_id) : null" not in page
-    assert "includes(',')) unavParams" in page
+    # α.172.312 — vista vis rimossa: restano canvas e settimana.
     canvas = env["admin"].get("/static/js/planning_canvas.js").text
     assert "r.id === Number(fp.resource_id)" not in canvas
     assert "includes(',')) uq.set('resource_id'" in canvas

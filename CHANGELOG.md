@@ -1,5 +1,26 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.312 — Planning: pulizia del codice della timeline vis (22 nov 2026)
+
+Seguito della α.172.311: rimosso il codice rimasto della vecchia timeline vis-timeline.
+
+- **`planning_page.js` da ~10.350 a ~6.340 righe**: tolti render vis, heatmap, ROI, pannello selezione, tooltip, light mode, refresh incrementali su DataSet, tint CSS delle label e tutto ciò che restava raggiungibile solo da lì. Individuato col grafo delle chiamate (parser JS), ripetuto finché non è rimasto codice orfano della timeline.
+- **Endpoint rimossi** (usati solo dalla vista vis): `GET /planning/api/bookings/count` e `GET /planning/api/bookings/heatmap`.
+- **CSS**: tolte da `planning.css` e `main.css` le regole su `#tl-host`, `#view-timeline` e le classi `tl-*` degli item vis. Restano il tema scuro generico `.vis-*` e la libreria in `/static/vendor`: li usa il **Gantt di Post monitor**.
+- ⚙ Look: tolta l'opzione "Heatmap capacity" (la canvas non la usava).
+- Manuale: sezione Timeline, scorciatoie e FAQ aggiornate alla canvas.
+
+**Funzioni portate sulla canvas** (prima funzionavano solo nella vista vis):
+- filtro sidebar **Orario da/a**, applicato per barra;
+- **🔀 Ordina risorse** (alfabetico / categoria / manuale), con bottone nella toolbar canvas (5 lingue).
+
+**Bug corretti** (codice condiviso che parlava solo con vis):
+- "Modifica" dal menu della canvas → "Booking non trovato": il modal leggeva una cache che riempiva solo la vista vis. Ora scarica il booking dal server.
+- Dopo salvataggio booking, pulizia duplicati, azione AI applicata, cambio colore risorsa la canvas non si riaggiornava: ora `refreshActiveView()` forza il fetch sulla canvas.
+- `Canc` / frecce / Esc ripuliti dai rami vis (stesso comportamento sulla canvas).
+
+**Verifica**: test planning/manuale/asset 187 passed (rimosso `test_planning_timeline_rebuild_guard.py`, che verificava solo codice vis; aggiornati 2 test). Chromium su **copia** del DB reale: caricamento, filtro orario, ordine risorse, modifica+salvataggio booking (refetch), Canc, freccia +15 min e Ctrl+Z, evento AI, tutte le viste del planning, finestra dedicata, Gantt Post monitor → 0 errori JS. DB reale non toccato.
+
 ## v3.5.0-alpha.172.311 — Planning: rimossa la timeline vis, resta solo la canvas (22 nov 2026)
 
 Matteo: "liberiamoci della timeline risorse e lasciamo solo quella canvas".

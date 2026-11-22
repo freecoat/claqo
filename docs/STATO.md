@@ -8,6 +8,12 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.312** — 22 novembre 2026 — Planning: pulizia del codice della timeline vis
+
+### α.172.312 ✅ (22 nov, main NON pushato)
+
+Rimosso il codice vis rimasto (`planning_page.js` −4.000 righe, endpoint `/api/bookings/count` e `/heatmap`, CSS `#tl-host`). Portati sulla canvas filtro "Orario da/a" e "🔀 Ordina risorse". Corretti: "Modifica" dal menu canvas ("Booking non trovato") e canvas non aggiornata dopo salvataggio/azione AI. vis-timeline resta solo per il Gantt di Post monitor. Dettagli in CHANGELOG.
+
 **v3.5.0-alpha.172.311** — 22 novembre 2026 — Planning: rimossa la timeline vis, resta solo la canvas
 
 ### α.172.311 ✅ (22 nov, main NON pushato)

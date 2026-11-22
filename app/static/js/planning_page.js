@@ -5,13 +5,10 @@
    Ordine di caricamento: costanti/seeds inline (Jinja) → questo file.
 */
 let calInstance = null;
-let tlInstance = null;
-let tlZoom = 'week';
 
 // v3.5.0-alpha.172.290 — librerie pesanti in locale, caricate on-demand
 // (mfEnsureScript in global.js) solo aprendo le viste che le usano.
 const VENDOR_FC_JS   = '/static/vendor/fullcalendar-6.1.15.min.js';
-const VENDOR_VIS_JS  = '/static/vendor/vis-timeline-graph2d-7.7.3.min.js';
 
 // ── Filter autocomplete (v3.4.20.1) ────────────────────────
 // Configurazione per ogni filtro autocomplete: data seed + campi search + display
@@ -322,29 +319,22 @@ function filterBookingsByState(bookings) {
   });
 }
 
-// Filtra una lista di booking lasciando solo quelli con almeno un assignment
-// che interseca la fascia oraria [fromMin, toMin] (in minuti dal midnight).
-function filterBookingsByTimeRange(bookings, range) {
-  if (!range || !bookings || !bookings.length) return bookings;
+// Un assignment [start, end] interseca la fascia oraria [fromMin, toMin]
+// (minuti dalla mezzanotte locale)? Usato dalla timeline canvas per barra.
+function assignmentInTimeRange(start, end, range) {
+  if (!range) return true;
   const { fromMin, toMin } = range;
-  return bookings.filter(b => {
-    const ass = b.assignments || [];
-    if (!ass.length) return false;
-    return ass.some(a => {
-      const s = new Date(a.start_datetime);
-      const e = new Date(a.end_datetime);
-      // Minuti dalla mezzanotte LOCALE (per quel giorno)
-      const sMin = s.getHours() * 60 + s.getMinutes();
-      const eMin = e.getHours() * 60 + e.getMinutes();
-      // Se l'assignment finisce il giorno DOPO mezzanotte (overnight),
-      // eMin sarà < sMin. In quel caso considera due intervalli:
-      // [sMin, 1440] e [0, eMin]. Per non complicare, in caso di overnight
-      // accetta l'assignment se attraversa la fascia in un dei due segmenti.
-      const overlap = (a0, a1, b0, b1) => a0 < b1 && a1 > b0;
-      if (eMin >= sMin) return overlap(sMin, eMin, fromMin, toMin);
-      return overlap(sMin, 1440, fromMin, toMin) || overlap(0, eMin, fromMin, toMin);
-    });
-  });
+  const s = new Date(start);
+  const e = new Date(end);
+  // Minuti dalla mezzanotte LOCALE (per quel giorno)
+  const sMin = s.getHours() * 60 + s.getMinutes();
+  const eMin = e.getHours() * 60 + e.getMinutes();
+  // Se l'assignment finisce il giorno DOPO mezzanotte (overnight),
+  // eMin sarà < sMin. In quel caso considera due intervalli:
+  // [sMin, 1440] e [0, eMin]: passa se uno dei due interseca la fascia.
+  const overlap = (a0, a1, b0, b1) => a0 < b1 && a1 > b0;
+  if (eMin >= sMin) return overlap(sMin, eMin, fromMin, toMin);
+  return overlap(sMin, 1440, fromMin, toMin) || overlap(0, eMin, fromMin, toMin);
 }
 function buildQS(extra={}) {
   const p = {...getFilterParams(), ...extra};
@@ -374,8 +364,7 @@ function setView(view) {
   try {
     const userSet = localStorage.getItem('pl-filters-collapsed-user-set') === '1';
     if (!userSet) {
-      const isVisualView = (view === 'calendar' || view === 'timeline'
-                            || view === 'week' || view === 'canvas');
+      const isVisualView = (view === 'calendar' || view === 'week' || view === 'canvas');
       setFiltersCollapsed(isVisualView, false);
     }
   } catch (_) {}
@@ -498,7 +487,6 @@ async function renderView(view) {
   if (view === 'project') return renderProjectView();
   if (view === 'storyboard') return renderStoryboard();
   if (view === 'week') return pwRender();
-  if (view === 'timeline') return renderTimeline();
   if (view === 'canvas') { pcInitPrefs(); return pcRender(); }
   if (view === 'deliverables') return renderDeliverableHub();
 }
@@ -1916,8 +1904,9 @@ function _activeView() {
 }
 async function refreshActiveView() {
   const v = _activeView();
-  // Per la timeline preserviamo la finestra (non re-zoomare a oggi)
-  if (v === 'timeline' && tlInstance) return renderTimeline(true);
+  // Timeline canvas: riscarica i dati mantenendo la finestra (senza `force`
+  // pcRender ridisegna la cache se i filtri non sono cambiati).
+  if (v === 'canvas') return pcRender(true);
   return renderView(v);
 }
 
@@ -2046,11 +2035,6 @@ const TL_PREFS_DEFAULTS = {
   accent: 'indigo',
   sb_density: 'normal',
   anim: true,
-  // v3.5.0-alpha.44: heatmap default OFF. Era ON ma le cells venivano strippate
-  // dal sanitizer di vis-timeline (bug fixato in α.41 con HTMLElement). Ora che
-  // sono visibili, Matteo ha chiesto default OFF + toggle bottone toolbar
-  // (riducono il rumore visivo sotto il nome operatore).
-  heatmap: false,
   today_glow: true,
   weekend_bg: true,
   show_punches: true,  // v3.5.0-alpha.23: ombra leggera timbrature
@@ -2064,239 +2048,21 @@ function tlPrefsLoad() {
 function tlPrefsSave(p) {
   try { localStorage.setItem(TL_PREFS_KEY, JSON.stringify(p)); } catch(_) {}
 }
-// v3.4.48: utility per derivare un colore "wash" semitrasparente da un hex
-function _hexToRgba(hex, alpha) {
-  const m = (hex || '#6272f5').replace('#','').match(/.{1,2}/g);
-  if (!m || m.length < 3) return `rgba(98,114,245,${alpha})`;
-  const r = parseInt(m[0],16), g = parseInt(m[1],16), b = parseInt(m[2],16);
-  return `rgba(${r},${g},${b},${alpha})`;
-}
 function tlPrefsApply(p) {
-  const host = document.getElementById('tl-host');
-  if (host) {
-    host.dataset.anim = p.anim ? 'on' : 'off';
-    host.dataset.heatmap = p.heatmap ? 'on' : 'off';
-    host.dataset.todayGlow = p.today_glow ? 'on' : 'off';
-    host.dataset.weekendBg = p.weekend_bg ? 'on' : 'off';
-    host.dataset.accent = p.accent || 'indigo';
-    host.dataset.bg = p.bg || 'default';
-    host.dataset.textColor = p.text_color || 'auto';
-    host.dataset.fontFamily = p.font_family || 'auto';
-    host.style.setProperty('--vis-item-font-size', (p.font || '11.5') + 'px');
-  }
   const sbHost = document.getElementById('sb-host');
   if (sbHost) sbHost.dataset.density = p.sb_density || 'normal';
-  // Font size + dept accent CSS dinamico
-  const styleId = 'tl-prefs-dynamic';
-  let s = document.getElementById(styleId);
-  if (!s) { s = document.createElement('style'); s.id = styleId; document.head.appendChild(s); }
-  let css = `#tl-host .vis-item { font-size: ${parseFloat(p.font || '11.5')}px !important; }\n`;
-  // v3.4.48: per ogni reparto del seed genera la regola con il colore reale.
-  // Le label vis-timeline per group con className `tl-dept-{id}` ricevono lo stile.
-  // Funziona solo quando accent="dept" (gating via [data-accent="dept"]).
-  if (typeof DEPARTMENTS_SEED !== 'undefined') {
-    for (const d of DEPARTMENTS_SEED) {
-      const c = d.color || '#6272f5';
-      css += `#tl-host[data-accent="dept"] .vis-labelset .vis-label.tl-dept-${d.id}.vis-nesting-group {`
-           + ` background: linear-gradient(90deg, ${_hexToRgba(c, .25)} 0%, ${_hexToRgba(c, .05)} 70%, transparent 100%) !important;`
-           + ` border-left-color: ${c} !important;`
-           + ` color: ${c} !important;`
-           + ` filter: brightness(1.25);`
-           + ` }\n`;
-    }
-  }
-  s.textContent = css;
-  // α.172.296 — la timeline canvas legge le stesse preferenze: ridisegna.
+  // α.172.296 — la timeline canvas legge queste preferenze: ridisegna.
   if (typeof pcLookChanged === 'function') pcLookChanged();
 }
 
-// α.172.296 — I popover ⚙ Look e 🏷 Legenda sono condivisi fra la vista vis
-// e la canvas: si spostano nella card del bottone che li ha aperti (la card
-// dell'altra vista è nascosta, e con lei il popover).
+// I popover ⚙ Look e 🏷 Legenda si spostano nella card del bottone che li
+// ha aperti (restano visibili anche nella finestra dedicata).
 function _tlAnchorPopover(pop, ev) {
   const btn = ev && ev.currentTarget;
   if (!btn || !btn.closest || pop.contains(btn)) return;
   const card = btn.closest('.card');
   if (card && pop.parentNode !== card) card.appendChild(pop);
 }
-// v3.5.0-alpha.79 — Density preset toggle + Color-by + Shortcuts modal
-function tlSetDensity(d) {
-  // v3.5.0-alpha.111.12 — Compact + Spacious rimossi. Solo comfortable.
-  // Funzione kept come no-op idempotente: legacy chiamanti non rompono.
-  d = 'comfortable';
-  const host = document.getElementById('tl-host');
-  if (host) host.dataset.density = d;
-  try { localStorage.setItem('mf_tl_density', d); } catch(e) {}
-  const inst = window._tlInstance || window.tl;
-  if (inst && typeof inst.setOptions === 'function') {
-    try {
-      // v3.5.0-alpha.172.39 (Sprint 4.D) — rispetta flag light-mode su
-      // dataset grossi (memo feedback_vis_timeline_quirks: stack:true è
-      // O(N²) e freeza Chrome/Mac >1500 item). Light mode disabilita
-      // stack per scalabilità. Toggle via localStorage `mf_tl_light`.
-      let lightMode = false;
-      try { lightMode = localStorage.getItem('mf_tl_light') === '1'; } catch(_) {}
-      inst.setOptions({
-        stack: !lightMode,
-        stackSubgroups: !lightMode,
-        margin: { item: { horizontal: 0, vertical: 3 }, axis: 6 },
-      });
-    } catch(e) {}
-  }
-  // v3.5.0-alpha.99: forza redraw vis-timeline.
-  if (inst && typeof inst.redraw === 'function') {
-    try { inst.redraw(); } catch(e) {}
-  }
-}
-
-// v3.5.0-alpha.107 — Scroll verticale timeline via rotella mouse + frecce.
-// Vis-timeline ha verticalScroll:true ma rotella default zooma (timeline
-// behaviour). Wheel su area label = scroll group. Wheel su foreground +
-// shift = scroll groups (lasciamo zoom standard senza shift).
-function tlBindKeyboardScroll() {
-  const host = document.getElementById('tl-host');
-  if (!host || host._tlScrollBound) return;
-  host._tlScrollBound = true;
-  // v3.5.0-alpha.111.16 — Revert capture phase (rompeva qualcosa α.111.15).
-  // Wheel bubble standard.
-  host.addEventListener('wheel', (ev) => {
-    if (!ev.shiftKey) return;
-    const delta = ev.deltaY;
-    const panel = host.querySelector('.vis-panel.vis-left .vis-vertical')
-               || host.querySelector('.vis-panel.vis-left');
-    if (panel) {
-      panel.scrollTop = (panel.scrollTop || 0) + delta;
-    }
-    ev.preventDefault();
-  }, { passive: false });
-  // Frecce su/giù e PgUp/PgDn quando focus è sul timeline
-  document.addEventListener('keydown', (ev) => {
-    // Skip se input field attivo
-    const tag = (ev.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    // Solo se vista timeline visibile (no storyboard/agenda)
-    const tlVisible = host && host.offsetParent !== null;
-    if (!tlVisible) return;
-    const panel = host.querySelector('.vis-panel.vis-left .vis-vertical')
-               || host.querySelector('.vis-panel.vis-left');
-    if (!panel) return;
-    const step = 60;     // 1 riga ~50-70px
-    const pageStep = panel.clientHeight - 80;
-    if (ev.key === 'ArrowUp') {
-      panel.scrollTop -= step; ev.preventDefault();
-    } else if (ev.key === 'ArrowDown') {
-      panel.scrollTop += step; ev.preventDefault();
-    } else if (ev.key === 'PageUp') {
-      panel.scrollTop -= pageStep; ev.preventDefault();
-    } else if (ev.key === 'PageDown') {
-      panel.scrollTop += pageStep; ev.preventDefault();
-    } else if (ev.key === 'Home' && !ev.ctrlKey && !ev.metaKey) {
-      panel.scrollTop = 0; ev.preventDefault();
-    } else if (ev.key === 'End' && !ev.ctrlKey && !ev.metaKey) {
-      panel.scrollTop = panel.scrollHeight; ev.preventDefault();
-    }
-  });
-}
-function tlInitDensity() {
-  // v3.5.0-alpha.111.12 — Density buttons rimossi, applicare comfortable.
-  tlSetDensity('comfortable');
-  tlBindKeyboardScroll();
-}
-
-// Color by — applica classe sull'host che CSS gestisce.
-// L'item visivo viene già colorato in renderItem da classi tl-status-*.
-// Per color-by client/project/department servono classi aggiuntive
-// applicate al momento del create item. Per ora salviamo preferenza,
-// CSS dinamico generato + future hook in itemBuild.
-const TL_COLORBY_PALETTE = [
-  '#6272f5','#22c55e','#fb923c','#a78bfa','#f472b6','#fbbf24',
-  '#3b82f6','#ef4444','#14b8a6','#eab308','#8b5cf6','#10b981',
-];
-function tlSetColorBy(mode) {
-  try { localStorage.setItem('mf_tl_colorby', mode); } catch(e) {}
-  const host = document.getElementById('tl-host');
-  if (host) host.dataset.colorby = mode;
-  // v3.5.0-alpha.82 — Re-apply color a items esistenti senza reload backend.
-  try {
-    if (typeof itemsDS !== 'undefined' && typeof bookings !== 'undefined' && itemsDS && bookings) {
-      const updates = bookings.map(b => {
-        const c = tlResolveItemColor(b);
-        return { id: b.id, style: `background-color:${c}; border-color:${c};` };
-      });
-      itemsDS.update(updates);
-    }
-  } catch(e) { /* silent */ }
-}
-function tlInitColorBy() {
-  const saved = (() => { try { return localStorage.getItem('mf_tl_colorby') || 'status'; } catch(e) { return 'status'; } })();
-  const sel = document.getElementById('tl-colorby');
-  if (sel) { sel.value = saved; tlSetColorBy(saved); }
-}
-
-function tlShortcutsToggle(ev) {
-  if (ev) ev.preventDefault();
-  let pop = document.getElementById('tl-shortcuts-pop');
-  if (!pop) {
-    pop = document.createElement('div');
-    pop.id = 'tl-shortcuts-pop';
-    pop.style.cssText = 'position:fixed;right:30px;top:120px;z-index:2000;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:16px 18px;width:380px;box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:12px;';
-    const title = document.createElement('div');
-    title.style.cssText = 'font-weight:700;font-size:13px;margin-bottom:10px;color:var(--text);';
-    title.textContent = 'Scorciatoie tastiera';
-    pop.appendChild(title);
-    const shortcuts = [
-      ['Shift+click', 'Multi-selezione item'],
-      ['Ctrl/Cmd+click', 'Aggiungi/rimuovi da selezione'],
-      ['Ctrl+Z / Ctrl+Y', 'Undo / Redo'],
-      ['S', 'Modalità Area (ROI selection)'],
-      ['ESC', 'Esci da modalità Area / chiudi popover'],
-      ['Doppio click slot vuoto', 'Crea nuovo booking'],
-      ['Doppio click item', 'Apri dettaglio booking'],
-      ['Drag item', 'Sposta nel tempo o tra risorse'],
-      ['Drag bordo item', 'Resize durata'],
-      ['Shift+drag', 'Drag atomico (no snap)'],
-    ];
-    shortcuts.forEach(([k, d]) => {
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);';
-      const kb = document.createElement('kbd');
-      kb.style.cssText = 'background:var(--bg3);padding:2px 8px;border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--indigo2);';
-      kb.textContent = k;
-      const ds = document.createElement('span');
-      ds.style.cssText = 'color:var(--text2);';
-      ds.textContent = d;
-      row.appendChild(kb); row.appendChild(ds);
-      pop.appendChild(row);
-    });
-    const close = document.createElement('div');
-    close.style.cssText = 'margin-top:10px;text-align:center;';
-    const btn = document.createElement('button');
-    btn.className = 'btn btn-secondary btn-sm';
-    btn.textContent = 'Chiudi';
-    btn.onclick = () => pop.remove();
-    close.appendChild(btn); pop.appendChild(close);
-    document.body.appendChild(pop);
-    setTimeout(() => {
-      const off = e => { if (!pop.contains(e.target) && !e.target.closest('[onclick*="tlShortcutsToggle"]')) { pop.remove(); document.removeEventListener('mousedown', off); } };
-      document.addEventListener('mousedown', off);
-    }, 50);
-  } else {
-    pop.remove();
-  }
-}
-
-function tlInitResLabelStyle() {
-  let saved = 'auto';
-  try { saved = localStorage.getItem('mf_tl_res_label_style') || 'auto'; } catch(e) {}
-  const sel = document.getElementById('tl-res-label-style');
-  if (sel) sel.value = saved;
-  // _tlInjectResourceTints già letto da localStorage al primo render
-}
-
-// Auto-init quando timeline è pronta
-document.addEventListener('DOMContentLoaded', () => {
-  setTimeout(() => { tlInitDensity(); tlInitColorBy(); tlInitResLabelStyle(); }, 200);
-});
 
 function tlPrefsToggle(ev) {
   const pop = document.getElementById('tl-prefs-pop');
@@ -2315,7 +2081,6 @@ function tlPrefsToggle(ev) {
     document.getElementById('tlp-accent').value = p.accent;
     document.getElementById('tlp-sb-density').value = p.sb_density;
     document.getElementById('tlp-anim').checked = !!p.anim;
-    document.getElementById('tlp-heatmap').checked = !!p.heatmap;
     document.getElementById('tlp-today-glow').checked = !!p.today_glow;
     document.getElementById('tlp-weekend-bg').checked = !!p.weekend_bg;
     const tpShow = document.getElementById('tlp-show-punches');
@@ -2373,8 +2138,7 @@ function storyboardSetDensity(value) {
 }
 
 function tlPrefsBindHandlers() {
-  // v3.5.0-alpha.23: aggiunto 'show-punches' alla lista watched.
-  const ids = ['font','font-family','text-color','bg','accent','sb-density','anim','heatmap','today-glow','weekend-bg','show-punches'];
+  const ids = ['font','font-family','text-color','bg','accent','sb-density','anim','today-glow','weekend-bg','show-punches'];
   for (const id of ids) {
     const el = document.getElementById('tlp-' + id);
     if (!el || el._mfBound) continue;
@@ -2388,18 +2152,14 @@ function tlPrefsBindHandlers() {
       p.accent = document.getElementById('tlp-accent').value;
       p.sb_density = document.getElementById('tlp-sb-density').value;
       p.anim = document.getElementById('tlp-anim').checked;
-      p.heatmap = document.getElementById('tlp-heatmap').checked;
       p.today_glow = document.getElementById('tlp-today-glow').checked;
       p.weekend_bg = document.getElementById('tlp-weekend-bg').checked;
       const tp = document.getElementById('tlp-show-punches');
       p.show_punches = tp ? !!tp.checked : true;
       tlPrefsSave(p);
+      // pcLookChanged (via tlPrefsApply) riscarica da solo se cambia
+      // "Mostra timbrature".
       tlPrefsApply(p);
-      // v3.5.0-alpha.23: il toggle timbrature richiede re-fetch del dataset
-      // (i punch non sono nel render iniziale se disattivati). Re-render full.
-      if (id === 'show-punches' && typeof renderTimeline === 'function') {
-        renderTimeline(true);
-      }
     });
   }
 }
@@ -2411,227 +2171,12 @@ function tlPrefsReset() {
   tlPrefsToggle();
 }
 
-// v3.5.0-alpha.46.2: modalità leggera timeline. Risolve freeze Chrome con
-// 30+ booking + zoom mese. Diagnosi performance trace 7/5/2026:
-// `requestAnimationFrame` di vis-timeline blocca singoli frame fino a 225ms
-// per ricalcolo overlap O(N²) (stack:true) + background items (ferie/festa/
-// punch moltiplicati × risorse). Light mode disabilita queste 3 cose.
-// v3.5.0-alpha.66.14.1: auto-on alla prima apertura sopra soglia (items > 80
-// OR groups > 15) per non bruciare il browser di nuovi utenti con dataset
-// reali. La scelta viene marcata user_set solo dopo toggle manuale: chi ha
-// detto "voglio off" non se la vede più riattivata.
-const TL_LIGHT_KEY = 'mf_tl_light_mode';
-const TL_LIGHT_USER_SET_KEY = 'mf_tl_light_mode_user_set';
-const TL_LIGHT_AUTO_ITEMS = 80;
-const TL_LIGHT_AUTO_GROUPS = 15;
-function tlIsLightMode() {
-  try { return localStorage.getItem(TL_LIGHT_KEY) === '1'; } catch (_) { return false; }
-}
-function tlMaybeAutoEnableLight(itemsCount, groupsCount) {
-  // Skip se l'utente ha già fatto una scelta esplicita
-  let userSet = false;
-  try { userSet = localStorage.getItem(TL_LIGHT_USER_SET_KEY) === '1'; } catch (_) {}
-  if (userSet) return false;
-  if (tlIsLightMode()) return false; // già on
-  if (itemsCount <= TL_LIGHT_AUTO_ITEMS && groupsCount <= TL_LIGHT_AUTO_GROUPS) return false;
-  try { localStorage.setItem(TL_LIGHT_KEY, '1'); } catch (_) {}
-  _tlSyncLightBtn(true);
-  toast(
-    `🪶 Modalità leggera attiva (${itemsCount} booking · ${groupsCount} risorse): stack/background OFF per evitare freeze. ` +
-    `Tasto "🪶 Light" nella toolbar per riattivare i background.`,
-    'info', 6000
-  );
-  return true;
-}
-function tlToggleLight() {
-  const cur = tlIsLightMode();
-  const next = !cur;
-  try {
-    localStorage.setItem(TL_LIGHT_KEY, next ? '1' : '0');
-    localStorage.setItem(TL_LIGHT_USER_SET_KEY, '1');
-  } catch (_) {}
-  _tlSyncLightBtn(next);
-  // v3.5.0-alpha.167 — Reset toast auto-filter flag così re-toggle ON
-  // ri-mostra messaggio se utente cambia idea.
-  window._tlAutoFilterToastShown = false;
-  // Ri-render timeline con nuove options (stack/bg/punch sono baked in vis options)
-  if (typeof renderTimeline === 'function') renderTimeline(true);
-  toast(next
-    ? '🪶 Modalità leggera attiva: stack/background/animazioni OFF'
-    : 'Modalità leggera disattivata',
-    'info', 3000);
-}
-function _tlSyncLightBtn(on) {
-  const btn = document.getElementById('tl-light-toggle');
-  if (!btn) return;
-  btn.style.background = on ? 'rgba(98,114,245,0.18)' : '';
-  btn.style.color = on ? 'var(--indigo2,#7e8ef7)' : '';
-  // Marca anche il host con data-light per CSS conditional (anim glow)
-  const host = document.getElementById('tl-host');
-  if (host) host.dataset.light = on ? 'on' : 'off';
-}
-
-// v3.5.0-alpha.44: toggle veloce heatmap dalla toolbar (parallel al popover ⚙).
-// Modifica TL_PREFS, riapplica, aggiorna lo stato visivo del bottone.
-function tlToggleHeatmap() {
-  const p = tlPrefsLoad();
-  p.heatmap = !p.heatmap;
-  tlPrefsSave(p);
-  tlPrefsApply(p);
-  // Sync popover checkbox + bottone
-  const cb = document.getElementById('tlp-heatmap');
-  if (cb) cb.checked = p.heatmap;
-  _tlSyncHeatmapBtn(p.heatmap);
-  // v3.5.0-alpha.111.10 — Riapplica al dataset (heatmap = background items).
-  // Senza renderTimeline il toggle non aveva effetto visibile dal α.99.
-  if (typeof renderTimeline === 'function') {
-    try { renderTimeline(true); } catch(_) {}
-  }
-}
-function _tlSyncHeatmapBtn(on) {
-  const btn = document.getElementById('tl-heatmap-toggle');
-  if (!btn) return;
-  btn.classList.toggle('active', !!on);
-  btn.style.background = on ? 'rgba(98,114,245,0.18)' : '';
-  btn.style.color = on ? 'var(--indigo2,#7e8ef7)' : '';
-}
-
-// v3.5.0-alpha.44: apre la timeline in finestra dedicata full-screen
-// (no sidebar, no topbar, solo card timeline + filtri). Utile su monitor
-// grandi e per workflow planning intensivo. La nuova finestra è una
-// pagina separata /planning/full che eredita lo stato auth via cookie.
-function tlOpenStandalone() {
-  const w = window.screen.availWidth || window.innerWidth;
-  const h = window.screen.availHeight || window.innerHeight;
-  // Se possibile, popup dedicato; fallback tab nuova
-  const features = `width=${Math.min(w, 1800)},height=${Math.min(h, 1200)},menubar=no,toolbar=no,location=no,status=no`;
-  const popup = window.open('/planning/full', 'mf_timeline_full', features);
-  if (!popup) {
-    // popup bloccato → fallback tab
-    window.open('/planning/full', '_blank');
-  }
-}
-
-// v3.5.0-alpha.44: altezza dinamica timeline. Calcola viewport disponibile
-// dal top del host element fino al bottom della finestra meno padding.
-// Re-bind on window resize (debounce 150ms). Default min 400px.
-function tlComputeHeight(host) {
-  if (!host) return 600;
-  const rect = host.getBoundingClientRect();
-  // viewport - top dell'host - margin/padding bottom (~24px)
-  const avail = window.innerHeight - rect.top - 24;
-  return Math.max(400, Math.floor(avail));
-}
-
-// v3.5.0-alpha.111.4 — Diagnostica allineamento label↔group timeline.
-// Uso console: tlDebugAlign()  → console.table(rows) + ritorna array.
-window.tlDebugAlign = function() {
-  const host = document.getElementById('tl-host');
-  if (!host) { console.error('no #tl-host'); return; }
-  const labels = [...host.querySelectorAll('.vis-labelset .vis-label')];
-  const groups = [...host.querySelectorAll('.vis-foreground .vis-group')];
-  const hostTop = host.getBoundingClientRect().top;
-  const rows = [];
-  for (let i = 0; i < Math.max(labels.length, groups.length); i++) {
-    const l = labels[i] ? labels[i].getBoundingClientRect() : null;
-    const g = groups[i] ? groups[i].getBoundingClientRect() : null;
-    rows.push({
-      i: i,
-      txt: labels[i] ? (labels[i].innerText || '').slice(0, 30) : '-',
-      labelCls: labels[i] ? labels[i].className.slice(0, 40) : '-',
-      groupCls: groups[i] ? groups[i].className.slice(0, 40) : '-',
-      labelH: l ? l.height.toFixed(1) : '-',
-      groupH: g ? g.height.toFixed(1) : '-',
-      diff: (l && g) ? (l.top - g.top).toFixed(1) : '-',
-    });
-  }
-  console.log('labels:', labels.length, 'groups:', groups.length);
-  console.table(rows);
-  return rows;
-};
-
-// v3.5.0-alpha.111.5 — Diagnostica items: dump posizione DOM + group dataset.
-// Uso console: tlDebugItems() → console.table.
-window.tlDebugItems = function() {
-  const host = document.getElementById('tl-host');
-  if (!host) { console.error('no #tl-host'); return; }
-  const inst = window._tlInstance;
-  if (!inst) { console.error('no _tlInstance'); return; }
-  const groupEls = [...host.querySelectorAll('.vis-foreground .vis-group')];
-  const groupRanges = groupEls.map(g => {
-    const r = g.getBoundingClientRect();
-    return { visGroup: g.getAttribute('data-id') || g.className || '?', top: r.top, bottom: r.bottom };
-  });
-  const dsItems = inst.itemsData ? inst.itemsData.get() : [];
-  const dsGroups = inst.groupsData ? inst.groupsData.get() : [];
-  const groupNameById = {};
-  for (const g of dsGroups) {
-    let n = '';
-    if (typeof g.content === 'string') n = g.content.replace(/<[^>]+>/g, '').slice(0, 25);
-    else if (g.content && g.content.textContent) n = g.content.textContent.slice(0, 25);
-    groupNameById[g.id] = n;
-  }
-  const itemsDom = [...host.querySelectorAll('.vis-foreground .vis-item')];
-  const out = [];
-  for (const el of itemsDom) {
-    const r = el.getBoundingClientRect();
-    const cy = (r.top + r.bottom) / 2;
-    const inGroup = groupRanges.find(gr => cy >= gr.top && cy <= gr.bottom);
-    const itemId = el.getAttribute('data-id') || (el.dataset ? el.dataset.id : null);
-    const dsRec = dsItems.find(x => String(x.id) === String(itemId));
-    out.push({
-      itemId: itemId || '?',
-      label: (el.innerText || '').slice(0, 25),
-      domY: r.top.toFixed(1),
-      visualGrp: inGroup ? inGroup.visGroup : '???',
-      dsGrp: dsRec ? dsRec.group : '???',
-      dsGrpName: dsRec ? (groupNameById[dsRec.group] || '?') : '?',
-    });
-  }
-  console.log('items DOM:', itemsDom.length, 'DS items:', dsItems.length, 'groups:', dsGroups.length);
-  console.table(out);
-  console.log('Group names by ID:', groupNameById);
-  return out;
-};
-
-let _tlResizeTimer = null;
-function _tlBindResize() {
-  if (window._tlResizeBound) return;
-  window._tlResizeBound = true;
-  window.addEventListener('resize', () => {
-    if (_tlResizeTimer) clearTimeout(_tlResizeTimer);
-    _tlResizeTimer = setTimeout(() => {
-      const inst = window._tlInstance;
-      const host = document.getElementById('tl-host');
-      if (!inst || !host) return;
-      // v3.5.0-alpha.44.1 — anti-loop: skip se delta height insignificante.
-      // setOptions({height}) può triggerare un nuovo resize event in alcuni
-      // browser quando la timeline interna ricalcola layout → loop infinito.
-      // v3.5.0-alpha.171.10 — Strategia natural-growth + sticky axis CSS.
-      // Aggiorno solo minHeight (= viewport) per garantire la timeline non
-      // collassi sotto il viewport quando ci sono poche risorse. Niente
-      // maxHeight: la timeline cresce per contenere tutti i gruppi e la
-      // pagina scrolla (axis sticky via CSS).
-      const newH = tlComputeHeight(host);
-      const lastH = window._tlLastHeight || 0;
-      if (Math.abs(newH - lastH) < 8) return;  // < 8px = jitter, ignora
-      window._tlLastHeight = newH;
-      try { inst.setOptions({ minHeight: newH }); } catch (_) {}
-    }, 250);  // era 150ms, alzato per maggiore stabilità
-  });
-}
 // Auto-apply on load + bind handlers (eseguito una volta)
 (function() {
   const p = tlPrefsLoad();
-  // Defer: il #tl-host esiste ma renderTimeline non è ancora chiamato, OK
   setTimeout(() => {
     tlPrefsApply(p);
     tlPrefsBindHandlers();
-    // v3.5.0-alpha.44: bind resize listener una volta + sync stato bottone heatmap toolbar
-    if (typeof _tlBindResize === 'function') _tlBindResize();
-    if (typeof _tlSyncHeatmapBtn === 'function') _tlSyncHeatmapBtn(!!p.heatmap);
-    // v3.5.0-alpha.46.2: sync stato bottone Light mode + applica data-light al boot
-    if (typeof _tlSyncLightBtn === 'function') _tlSyncLightBtn(tlIsLightMode());
   }, 100);
 })();
 
@@ -3392,9 +2937,9 @@ async function todoFixDuplicateOverlaps(bookingId) {
     } else {
       toast('Nessun duplicato trovato', 'info');
     }
-    // Ricarica il dettaglio (mostra l'avviso scomparso) + timeline
+    // Ricarica il dettaglio (mostra l'avviso scomparso) + vista attiva
     todoOpenDetail(bookingId);
-    renderTimeline(true);
+    refreshActiveView();
   } catch(e) {
     toast(e.message || 'Errore cleanup', 'error');
   }
@@ -3483,67 +3028,7 @@ async function todoNotDoneConfirm(bookingId, btn) {
   overlay.remove();
 }
 
-// ── Resource Timeline (vis-timeline) ───────────────────────
-// Capacity heatmap: ore prenotate per giorno per risorsa nel range visibile
-function tlComputeHeatmap(resourceId, bookings, rangeStart, rangeEnd) {
-  const days = [];
-  const start = new Date(rangeStart); start.setHours(0,0,0,0);
-  const end = new Date(rangeEnd); end.setHours(0,0,0,0);
-  const dayMs = 24*60*60*1000;
-  for (let t = start.getTime(); t <= end.getTime(); t += dayMs) {
-    const dayStart = t, dayEnd = t + dayMs;
-    let hours = 0;
-    for (const b of bookings) {
-      const rid = (b.extendedProps && b.extendedProps.resource_id);
-      if (rid !== resourceId) continue;
-      const bs = new Date(b.start).getTime();
-      const be = new Date(b.end).getTime();
-      const ovStart = Math.max(bs, dayStart);
-      const ovEnd = Math.min(be, dayEnd);
-      if (ovEnd > ovStart) hours += (ovEnd - ovStart) / 3600000;
-    }
-    days.push({date: new Date(t), hours});
-  }
-  return days;
-}
 
-// alpha.41: tornato HTMLElement (era stringa HTML). Vis-timeline 7.7.3
-// strippa class+style dagli HTML annidati passati come content stringa →
-// le label perdevano il bold/font/colore. Element passato direttamente
-// viene `appendChild`ato senza sanitization. Vedi anche tlBuildResourceGroups.
-function tlHeatmapElement(days) {
-  // 8h = piena giornata. Soglie: 0=trasparente, 0-50%=verde chiaro, 50-100%=verde, 100-150%=arancio, 150%+=rosso
-  if (!days || days.length > 100) return null;
-  const wrap = document.createElement('div');
-  wrap.className = 'tl-heat';
-  wrap.style.cssText = 'display:flex; gap:1px; margin-top:4px; height:5px;';
-  for (const d of days) {
-    const ratio = d.hours / 8;
-    // v3.5.0-alpha.82 — Cell vuota usa color-mix neutro (era rgba(255,255,255,..)
-    // invisibile su tema chiaro).
-    let bg = 'color-mix(in srgb, currentColor 8%, transparent)';
-    if (ratio > 0 && ratio <= 0.5) bg = 'rgba(34,197,94,0.45)';
-    else if (ratio > 0.5 && ratio <= 1) bg = 'rgba(34,197,94,0.85)';
-    else if (ratio > 1 && ratio <= 1.5) bg = 'rgba(251,146,60,0.9)';
-    else if (ratio > 1.5) bg = 'rgba(220,38,38,0.95)';
-    const cell = document.createElement('div');
-    cell.className = 'tl-heat-cell';
-    cell.style.cssText = `flex:1; min-width:2px; background:${bg}; border-radius:1px;`;
-    cell.title = `${d.date.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})} · ${d.hours.toFixed(1)}h`;
-    wrap.appendChild(cell);
-  }
-  return wrap;
-}
-
-// alpha.38: tint colore-risorsa molto soft sullo sfondo (sidebar + foreground).
-// Iniezione una tantum di un <style id="tl-res-tints"> con regole per ogni
-// resource. Idempotente: rimuove il vecchio <style> se esiste prima di
-// reiniettare. Da chiamare in renderTimeline (prima dell'istanza vis).
-function _hexToRgba(hex, alpha) {
-  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '');
-  if (!m) return `rgba(98,114,245,${alpha})`;
-  return `rgba(${parseInt(m[1],16)},${parseInt(m[2],16)},${parseInt(m[3],16)},${alpha})`;
-}
 // v3.5.0-alpha.81 — Preset stile colore label risorse.
 // Default 'auto': tint subtle (era hardcoded prima). Altri preset:
 //   text:    font color = resource.color (vivace, alto contrasto su dark)
@@ -3560,237 +3045,6 @@ function _tlContrastTextOn(hex) {
   return yiq >= 140 ? '#111827' : '#ffffff';
 }
 
-function _tlInjectResourceTints() {
-  const old = document.getElementById('tl-res-tints');
-  if (old) old.remove();
-  if (typeof RESOURCES_SEED === 'undefined' || !RESOURCES_SEED.length) return;
-  let preset = 'auto';
-  try { preset = localStorage.getItem('mf_tl_res_label_style') || 'auto'; } catch(e) {}
-  const rules = RESOURCES_SEED.map(r => {
-    const cls = 'tl-res-' + r.id;
-    const c = r.color || '#6272f5';
-    if (preset === 'plain') {
-      return `.vis-labelset .vis-label.${cls}:not(.vis-nesting-group) {}\n`;
-    }
-    if (preset === 'text') {
-      // Solo font color, no bg
-      return `
-        .vis-labelset .vis-label.${cls}:not(.vis-nesting-group) {
-          color: ${c} !important;
-          font-weight: 600 !important;
-          border-left: 2px solid ${c};
-        }
-        .vis-labelset .vis-label.${cls}:not(.vis-nesting-group) .vis-inner {
-          color: ${c} !important;
-        }
-      `;
-    }
-    if (preset === 'solid') {
-      const fg = _tlContrastTextOn(c);
-      return `
-        .vis-labelset .vis-label.${cls}:not(.vis-nesting-group) {
-          background: ${c} !important;
-          color: ${fg} !important;
-          font-weight: 600 !important;
-          border-left: 3px solid ${c};
-        }
-        .vis-labelset .vis-label.${cls}:not(.vis-nesting-group) .vis-inner {
-          color: ${fg} !important;
-        }
-        .vis-foreground .vis-group.${cls} { background: ${_hexToRgba(c, 0.045)} !important; }
-      `;
-    }
-    if (preset === 'outline') {
-      return `
-        .vis-labelset .vis-label.${cls}:not(.vis-nesting-group) {
-          background: transparent !important;
-          color: ${c} !important;
-          font-weight: 700 !important;
-          border-left: 5px solid ${c};
-        }
-        .vis-labelset .vis-label.${cls}:not(.vis-nesting-group) .vis-inner {
-          color: ${c} !important;
-        }
-        .vis-foreground .vis-group.${cls} { background: ${_hexToRgba(c, 0.03)} !important; }
-      `;
-    }
-    // auto (default): subtle tint
-    const labelBg = _hexToRgba(c, 0.07);
-    const fgBg = _hexToRgba(c, 0.045);
-    const borderL = _hexToRgba(c, 0.55);
-    return `
-      .vis-labelset .vis-label.${cls}:not(.vis-nesting-group) {
-        background: ${labelBg} !important;
-        border-left: 3px solid ${borderL};
-      }
-      .vis-foreground .vis-group.${cls} { background: ${fgBg} !important; }
-    `;
-  }).join('\n');
-  const style = document.createElement('style');
-  style.id = 'tl-res-tints';
-  style.textContent = rules;
-  document.head.appendChild(style);
-}
-
-// v3.5.0-alpha.83 — Custom tooltip booking hover (HTML rich).
-function _tlEnsureTooltipEl() {
-  let el = document.getElementById('tl-tooltip');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'tl-tooltip';
-    document.body.appendChild(el);
-  }
-  return el;
-}
-
-function tlTooltipShow(itemId, evt) {
-  if (!itemId) return;
-  // Skip background items (vacanze/timbrature/heatmap)
-  if (typeof itemId === 'string' && (itemId.startsWith('u-') || itemId.startsWith('tp-') || itemId.startsWith('hm-'))) return;
-  // v3.5.0-alpha.111.10: usa window._tlBookings (esposto da tlRender).
-  // `bookings` plain era `let` locale di tlRender → typeof undef → early
-  // return silenzioso → tooltip mai mostrato. Bug introdotto α.83-α.??.
-  const _bks = window._tlBookings || [];
-  const b = _bks.find(x => String(x.id) === String(itemId));
-  if (!b) return;
-  const p = b.extendedProps || {};
-  const tt = _tlEnsureTooltipEl();
-  while (tt.firstChild) tt.removeChild(tt.firstChild);
-  // Title
-  const titleEl = document.createElement('div'); titleEl.className = 'ttip-title';
-  const STATE_ICON = {
-    tentative: '◌', confirmed: '✓', in_progress: '▶', done: '✓',
-    not_done: '✕', cancelled: '⊘',
-  };
-  let state = p.state;
-  if (!state) {
-    if (p.status === 'cancelled') state = 'cancelled';
-    else if (p.status === 'tentative') state = 'tentative';
-    else if (p.execution_status === 'in_progress') state = 'in_progress';
-    else if (p.execution_status === 'done') state = 'done';
-    else if (p.execution_status === 'not_done') state = 'not_done';
-    else state = 'confirmed';
-  }
-  const icon = document.createElement('span'); icon.textContent = STATE_ICON[state] || '•';
-  icon.style.color = b.color || '#7e8ef7';
-  titleEl.appendChild(icon);
-  const titleText = document.createElement('span');
-  titleText.textContent = b.title || '(senza titolo)';
-  titleEl.appendChild(titleText);
-  tt.appendChild(titleEl);
-  // Rows helper
-  const addRow = (lbl, val, opts) => {
-    if (val == null || val === '') return;
-    const row = document.createElement('div'); row.className = 'ttip-row';
-    const l = document.createElement('span'); l.className = 'ttip-lbl'; l.textContent = lbl;
-    const v = document.createElement('span'); v.className = 'ttip-val';
-    if (opts && opts.html instanceof Node) v.appendChild(opts.html);
-    else v.textContent = String(val);
-    row.appendChild(l); row.appendChild(v); tt.appendChild(row);
-  };
-  // Periodo
-  const _fmt = (iso) => new Date(iso).toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
-  addRow('Inizio', b.start ? _fmt(b.start) : null);
-  addRow('Fine', b.end ? _fmt(b.end) : null);
-  // Durata
-  if (b.start && b.end) {
-    const ms = new Date(b.end) - new Date(b.start);
-    const h = ms > 0 ? ms / 3600000 : 0;
-    const lbl = h >= 24 ? `${Math.floor(h/24)}g ${(h%24).toFixed(1)}h` : `${h.toFixed(1)}h`;
-    addRow('Durata', lbl);
-  }
-  // Stato (badge colorato)
-  const STATE_LABEL = {
-    tentative: 'Tentative', confirmed: 'Confermato', in_progress: 'In lavorazione',
-    done: 'Fatto', not_done: 'Non fatto', cancelled: 'Annullato',
-  };
-  const badge = document.createElement('span');
-  badge.className = 'ttip-badge badge-' + state;
-  badge.textContent = STATE_LABEL[state] || state;
-  addRow('Stato', state, {html: badge});
-  // Priority
-  if (p.priority && p.priority !== 'normal') {
-    const PRI_ICON = {high: '🔴 Alta', normal: '🟡 Normale', low: '🟢 Bassa'};
-    addRow('Priorità', PRI_ICON[p.priority] || p.priority);
-  }
-  // Risorsa (utile in project mode)
-  try {
-    if (typeof RESOURCES_SEED !== 'undefined' && p.resource_id) {
-      const r = RESOURCES_SEED.find(x => x.id === p.resource_id);
-      if (r) addRow('Risorsa', r.name);
-    }
-  } catch(e) {}
-  // Job / progetto / cost line
-  if (p.job_code) addRow('Job', `${p.job_code} · ${p.job_title || ''}`);
-  if (p.project_code || p.project_title) {
-    addRow('Progetto', p.project_code ? `${p.project_code} · ${p.project_title || ''}` : p.project_title);
-  }
-  if (p.cost_line_description) addRow('Lavorazione', p.cost_line_description);
-  // Job total/done hours
-  if (p.job_total_hours != null) {
-    const done = p.job_done_hours != null ? `${p.job_done_hours}h fatte / ` : '';
-    addRow('Ore lavoraz.', `${done}${p.job_total_hours}h pianificate`);
-  }
-  // Cross dept warning
-  if (p.cross_department) {
-    const w = document.createElement('div'); w.className = 'ttip-warn';
-    w.textContent = '⚠ Cross-reparto: la risorsa appartiene a un reparto diverso dal task';
-    tt.appendChild(w);
-  }
-  // Slice lock (fatturato)
-  if (p.slice_lock) {
-    const inv = p.slice_lock.invoice_number ? ` (fattura ${p.slice_lock.invoice_number})` : '';
-    const w = document.createElement('div'); w.className = 'ttip-warn';
-    w.style.background = 'rgba(34,197,94,0.10)'; w.style.color = '#22c55e';
-    w.textContent = `🔒 Fatturato in periodo ${p.slice_lock.period_start} → ${p.slice_lock.period_end}${inv}`;
-    tt.appendChild(w);
-  }
-  // Notes booking (highlight)
-  if (p.notes && p.notes.trim()) {
-    const lbl2 = document.createElement('div'); lbl2.className = 'ttip-lbl';
-    lbl2.style.marginTop = '8px'; lbl2.textContent = 'Nota booking';
-    tt.appendChild(lbl2);
-    const n = document.createElement('div'); n.className = 'ttip-notes';
-    n.textContent = String(p.notes).slice(0, 500) + (p.notes.length > 500 ? '…' : '');
-    tt.appendChild(n);
-  }
-  // Not-done reason
-  if (state === 'not_done' && p.not_done_reason) {
-    const lbl3 = document.createElement('div'); lbl3.className = 'ttip-lbl';
-    lbl3.style.marginTop = '8px'; lbl3.textContent = 'Motivo non fatto';
-    tt.appendChild(lbl3);
-    const n = document.createElement('div'); n.className = 'ttip-notes';
-    n.style.borderLeftColor = '#f87171'; n.style.color = '#fda4af';
-    n.textContent = p.not_done_reason;
-    tt.appendChild(n);
-  }
-  // Position + show
-  tlTooltipMove(evt);
-  tt.classList.add('is-visible');
-}
-
-function tlTooltipMove(evt) {
-  const tt = document.getElementById('tl-tooltip');
-  if (!tt) return;
-  let x = (evt && evt.clientX) || 0;
-  let y = (evt && evt.clientY) || 0;
-  const W = tt.offsetWidth || 300;
-  const H = tt.offsetHeight || 100;
-  const vw = window.innerWidth, vh = window.innerHeight;
-  // Position bottom-right del cursore con flip se overflow
-  let left = x + 14, top = y + 14;
-  if (left + W + 12 > vw) left = x - W - 14;
-  if (top + H + 12 > vh) top = y - H - 14;
-  if (left < 6) left = 6;
-  if (top < 6) top = 6;
-  tt.style.left = left + 'px';
-  tt.style.top = top + 'px';
-}
-
-function tlTooltipHide() {
-  const tt = document.getElementById('tl-tooltip');
-  if (tt) tt.classList.remove('is-visible');
-}
 
 // v3.5.0-alpha.82 — Dettaglio risorsa (doppio click label area).
 function tlShowResourceDetail(resourceId) {
@@ -3800,14 +3054,7 @@ function tlShowResourceDetail(resourceId) {
   // Conta booking attivi per la risorsa (lookup nei bookings caricati)
   let activeCount = 0;
   try {
-    if (typeof bookings !== 'undefined' && Array.isArray(bookings)) {
-      activeCount = bookings.filter(b => {
-        const p = b.extendedProps || {};
-        return p.resource_id === resourceId;
-      }).length;
-    }
-    // α.172.301 — dalla canvas i booking di vis non sono caricati: conta le
-    // barre della canvas.
+    // Barre della canvas caricate per la risorsa.
     const pv = window.PlanningView && PlanningView.active();
     if (pv && pv.id === 'canvas' && window._pcState) {
       activeCount = (window._pcState.byRow.get(resourceId) || []).length;
@@ -3894,113 +3141,14 @@ function _tlHashColor(key) {
   return PALETTE[Math.abs(h) % PALETTE.length];
 }
 
-// v3.5.0-alpha.82 — Risolve colore item secondo mode tlColorBy
-function tlResolveItemColor(b) {
-  let mode = 'status';
-  try { mode = localStorage.getItem('mf_tl_colorby') || 'status'; } catch(e) {}
-  const p = b.extendedProps || {};
-  if (mode === 'status') return b.color || '#6272f5';  // = resource color (default)
-  if (mode === 'department') {
-    const r = (typeof RESOURCES_SEED !== 'undefined') ? RESOURCES_SEED.find(x => x.id === p.resource_id) : null;
-    const d = (r && typeof DEPARTMENTS_SEED !== 'undefined') ? DEPARTMENTS_SEED.find(dx => dx.id === r.dept) : null;
-    return (d && d.color) || '#6272f5';
-  }
-  if (mode === 'client') {
-    // Lookup project → client_name
-    const proj = (typeof PROJECTS_SEED !== 'undefined') ? PROJECTS_SEED.find(x => x.id === p.project_id) : null;
-    const clientKey = (proj && proj.client_name) || ('c' + (p.project_id || 'X'));
-    return _tlHashColor(clientKey);
-  }
-  if (mode === 'project') {
-    const proj = (typeof PROJECTS_SEED !== 'undefined') ? PROJECTS_SEED.find(x => x.id === p.project_id) : null;
-    const key = (proj && proj.code) || ('p' + (p.project_id || 'X'));
-    return _tlHashColor(key);
-  }
-  return b.color || '#6272f5';
-}
 
 function tlSetResourceLabelStyle(preset) {
   try { localStorage.setItem('mf_tl_res_label_style', preset); } catch(e) {}
-  _tlInjectResourceTints();
-  // v3.5.0-alpha.82 — Anche project tints rispondono allo stesso preset
-  if (window._tlGroupBy === 'project') {
-    const pids = (typeof bookings !== 'undefined' && Array.isArray(bookings))
-      ? Array.from(new Set(bookings.map(b => (b.extendedProps || {}).project_id).filter(Boolean)))
-      : [];
-    _tlInjectProjectTints(pids);
-  }
-  // Aggiorna selector UI (vista vis e canvas condividono la scelta)
-  for (const id of ['tl-res-label-style', 'pc-res-label-style']) {
-    const sel = document.getElementById(id);
-    if (sel) sel.value = preset;
-  }
+  const sel = document.getElementById('pc-res-label-style');
+  if (sel) sel.value = preset;
   if (typeof pcLookChanged === 'function') pcLookChanged();
 }
 
-// v3.5.0-alpha.172.276 — Item aggregati per la vista "capacità" (heatmap
-// risorsa×settimana), usata da _doRenderTimeline quando la finestra è troppo
-// densa per il rendering a item individuali. Colore da verde (libero) a rosso
-// (saturo) su un'assunzione di capacità 8h/giorno per risorsa — euristica
-// visiva, non un vincolo contrattuale (CCNL/overtime restano calcolati altrove).
-function tlBuildHeatmapItems(rows, bucketDays) {
-  const capacityHours = bucketDays * 8;
-  // v3.5.0-alpha.172.292 — UNA barra vis per cella risorsa×bucket. Prima ogni
-  // progetto nella cella diventava un item separato (α.172.280): su una vista
-  // Trimestre erano 517 item invece di 279, cioè ~2x DOM e rebuild. I progetti
-  // restano distinguibili come segmenti affiancati, ma dentro un unico item
-  // reso con `linear-gradient` (colore stabile da _tlHashColor, larghezza
-  // proporzionale alle ore). Il dettaglio progetto/ore resta nel tooltip.
-  const cells = new Map();
-  for (const r of (rows || [])) {
-    const key = r.resource_id + '|' + r.bucket_start;
-    let c = cells.get(key);
-    if (!c) {
-      c = { resource_id: r.resource_id, bucket_start: r.bucket_start, hours: 0, count: 0, byProject: [] };
-      cells.set(key, c);
-    }
-    c.hours += r.hours;
-    c.count += r.count;
-    c.byProject.push({ label: r.project_label, hours: r.hours });
-  }
-  const items = [];
-  const bucketSpanMs = bucketDays * 86400000;
-  const MIN_SEG_FRACTION = 0.06; // segmento minimo leggibile anche se poche ore
-  for (const c of cells.values()) {
-    c.byProject.sort((a, b) => b.hours - a.hours);
-    const n = c.byProject.length;
-    // Normalizza i pesi (min 6% ciascuno) a 100%: evita overflow del gradiente
-    // quando ci sono molti progetti con poche ore.
-    const weights = c.byProject.map(p => Math.max(c.hours > 0 ? p.hours / c.hours : 1 / n, MIN_SEG_FRACTION));
-    const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
-    let acc = 0;
-    const stops = c.byProject.map((proj, i) => {
-      const from = (acc / totalWeight) * 100;
-      acc += weights[i];
-      const to = (acc / totalWeight) * 100;
-      const bg = (typeof _tlHashColor === 'function') ? _tlHashColor(proj.label) : '#6272f5';
-      return `${bg} ${from.toFixed(2)}% ${to.toFixed(2)}%`;
-    });
-    const bucketStartMs = new Date(c.bucket_start + 'T00:00:00').getTime();
-    const breakdown = c.byProject.map(p => `${escapeHtml(p.label)}: ${Math.round(p.hours)}h`).join('\n');
-    const projPct = Math.max(0, Math.min(1, c.hours / capacityHours));
-    const singleLabel = n === 1
-      ? `<div style="font-size:8.5px; opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.byProject[0].label)}</div>`
-      : '';
-    items.push({
-      id: 'hm-' + c.resource_id + '-' + c.bucket_start,
-      group: c.resource_id,
-      start: new Date(bucketStartMs).toISOString(),
-      end: new Date(bucketStartMs + bucketSpanMs).toISOString(),
-      type: 'range',
-      className: 'tl-heat-cell',
-      content: `<div style="line-height:1.1;"><b>${Math.round(c.hours)}h</b>${singleLabel}</div>`,
-      title: `${breakdown}\nTotale risorsa ${Math.round(c.hours)}h (${Math.round(projPct * 100)}% capacità ${bucketDays}gg)\nPeriodo dal ${c.bucket_start} (${bucketDays}gg)\nClicca per il dettaglio`,
-      style: `background:linear-gradient(90deg, ${stops.join(', ')}); opacity:0.88; border:1px solid rgba(255,255,255,0.25); color:#fff; font-weight:700; text-align:center; border-radius:3px;`,
-      _heat: { resource_id: c.resource_id, bucket_start: c.bucket_start, bucket_days: bucketDays },
-    });
-  }
-  return items;
-}
 
 // v3.5.0-alpha.172.275 — Ordine risorse timeline (richiesta Matteo: alfabetico
 // di default, o categoria [tipo risorsa], o manuale via drag nel modal
@@ -4119,7 +3267,7 @@ function _tlRenderResOrderList(mode) {
             await Promise.all(targets.map(r => api('PUT', '/resources/api/' + r.id, { color: input.value })));
             targets.forEach(r => { r.color = input.value; });
             _tlRenderResOrderList(mode);
-            if (typeof _tlInjectResourceTints === 'function') _tlInjectResourceTints();
+            refreshActiveView();
             if (typeof toast === 'function') toast(`Colore "${role}" aggiornato su ${targets.length} risorse`, 'success', 2200);
           } catch (e) {
             if (typeof toast === 'function') toast('Errore salvataggio colore categoria', 'error');
@@ -4162,7 +3310,8 @@ function _tlRenderResOrderList(mode) {
     colorInput.addEventListener('change', async () => {
       try {
         await api('PUT', '/resources/api/' + r.id, { color: colorInput.value });
-        if (typeof _tlInjectResourceTints === 'function') _tlInjectResourceTints();
+        r.color = colorInput.value;
+        refreshActiveView();
         if (typeof toast === 'function') toast('Colore risorsa aggiornato', 'success', 1800);
       } catch (e) {
         if (typeof toast === 'function') toast('Errore salvataggio colore', 'error');
@@ -4208,205 +3357,12 @@ function tlResOrderSave() {
     try { localStorage.setItem(TL_RES_ORDER_MANUAL_KEY, JSON.stringify(ids)); } catch (e) {}
   }
   closeModal('modal-tl-res-order');
-  if (typeof renderTimeline === 'function') renderTimeline(true);
+  refreshActiveView();
 }
 window.tlOpenResOrderModal = tlOpenResOrderModal;
 window.tlResOrderSetMode = tlResOrderSetMode;
 window.tlResOrderSave = tlResOrderSave;
 
-function tlBuildGroups(bookings, rangeStart, rangeEnd) {
-  // v3.5.0-alpha.21: dispatch su modalità raggruppamento (Risorsa | Progetto).
-  if (window._tlGroupBy === 'project') {
-    // v3.5.0-alpha.82 — Inject project tints (analogo a resource tints)
-    const pids = Array.from(new Set((bookings || []).map(b => (b.extendedProps || {}).project_id).filter(Boolean)));
-    _tlInjectProjectTints(pids);
-    return tlBuildProjectGroups(bookings);
-  }
-  return tlBuildResourceGroups(bookings, rangeStart, rangeEnd);
-}
-
-function tlBuildResourceGroups(bookings, rangeStart, rangeEnd) {
-  // Filtri: dept e resource limitano cosa mostriamo
-  const fp = getFilterParams();
-  // v3.5.0-alpha.170 fix — department_id ora può essere CSV (multi-select).
-  // Pre-fix Number("1,2,3") = NaN → filtro saltava e mostrava tutto.
-  const deptIds = fp.department_id
-    ? String(fp.department_id).split(',').map(s => Number(s.trim())).filter(Boolean)
-    : [];
-  // α.172.300 — il filtro Risorsa è multi (CSV): con Number("3,5") = NaN
-  // spariva ogni riga appena si sceglievano due risorse o una vista risorse.
-  const resFilter = fp.resource_id
-    ? String(fp.resource_id).split(',').map(s => Number(s.trim())).filter(Boolean)
-    : [];
-  let resources = RESOURCES_SEED.slice();
-  if (deptIds.length) resources = resources.filter(r => deptIds.includes(r.dept));
-  if (resFilter.length) resources = resources.filter(r => resFilter.includes(r.id));
-  // v3.5.0-alpha.84 — Performance: con >100 risorse senza filtro dept/risorsa,
-  // auto-filtra solo le risorse con almeno 1 booking nel range visibile (era
-  // sempre tutte = 500 row labels = scroll rotto).
-  // v3.5.0-alpha.167: limite legato al Light Mode (🪶 toggle in toolbar).
-  // Light ON = limite attivo (perf safety). Light OFF = mostra tutte le risorse.
-  // Coerente con auto-enable Light al superare TL_LIGHT_AUTO_GROUPS (15).
-  const _lightOn = (typeof tlIsLightMode === 'function') ? tlIsLightMode() : false;
-  if (!deptIds.length && !resFilter.length && _lightOn && resources.length > 100 && bookings && bookings.length) {
-    const bookedIds = new Set();
-    for (const b of bookings) {
-      const rid = b.extendedProps && b.extendedProps.resource_id;
-      if (rid) bookedIds.add(rid);
-    }
-    const before = resources.length;
-    resources = resources.filter(r => bookedIds.has(r.id));
-    if (resources.length < before && typeof toast === 'function' && !window._tlAutoFilterToastShown) {
-      window._tlAutoFilterToastShown = true;
-      toast(
-        `🪶 Modalità leggera: mostro solo ${resources.length}/${before} risorse con booking nel periodo. ` +
-        `Disattiva Light mode (🪶 in toolbar) per vederle tutte.`,
-        'info', 6000
-      );
-    }
-  }
-
-  // v3.5.0-alpha.172.275 — Ordine risorse (alfabetico/categoria/manuale, scelto
-  // dal modal 🔀 Ordina risorse). Applicato PRIMA dello split per reparto: dato
-  // che `filter` preserva l'ordine relativo, l'ordinamento qui si riflette
-  // dentro ciascun bucket reparto sottostante.
-  resources = _tlApplyResourceOrder(resources);
-
-  // Raggruppa per dept usato dalle risorse filtrate
-  const usedDepts = new Set(resources.map(r => r.dept));
-  const groups = [];
-  // v3.5.0-alpha.172.277 — Contatore sequenziale usato come `order` per
-  // groupOrder:'order' (vedi fix sopra): ogni group (reparto o risorsa)
-  // riceve un valore crescente nell'esatto ordine in cui viene pushato qui,
-  // che riflette l'ordine scelto (alfabetico/categoria/manuale).
-  let _ord = 0;
-  // Reparti — v3.4.48: className `tl-dept-{id}` per supportare accent "Per reparto"
-  for (const d of DEPARTMENTS_SEED) {
-    if (!usedDepts.has(d.id)) continue;
-    const children = resources.filter(r => r.dept === d.id).map(r => r.id);
-    if (!children.length) continue;
-    groups.push({
-      id: 'd'+d.id,
-      order: _ord++,
-      content: '<span style="font-size:17px; font-weight:800; color:#d4daff; letter-spacing:0.3px;">'+escapeHtml(d.name)+'</span>',
-      nestedGroups: children,
-      treeLevel: 1,
-      className: 'tl-dept-' + d.id,
-    });
-  }
-  // Reparto "Senza" per dept=0
-  if (usedDepts.has(0)) {
-    const children = resources.filter(r => r.dept === 0).map(r => r.id);
-    if (children.length) groups.push({id: 'd0', order: _ord++, content: '<i>Senza reparto</i>', nestedGroups: children, treeLevel: 1});
-  }
-  // Risorse foglia con heatmap se range fornito
-  // alpha.35: render `role` sotto il nome (font-size 10.5, muted, italic).
-  // Wrap in flex-column per non collidere con vis-inner (flex row+center).
-  for (const r of resources) {
-    // alpha.41: content come HTMLElement detached, NON stringa HTML. Vis-timeline
-    // 7.7.3 strippa class+style dagli HTML annidati passati come stringa
-    // (header reparto sopravvive perché è un singolo <span> root). Element
-    // detached viene `appendChild`ato as-is, niente sanitization. Diagnosi
-    // confermata da DOM dump Matteo: `<div><div>Luca</div><div>Online Editor</div>...`
-    // — tutte le class+style sparite. Inline styles + CSS !important non
-    // bastavano perché erano spariti prima ancora di applicarsi.
-    const cell = document.createElement('div');
-    cell.className = 'tl-res-cell';
-    cell.style.cssText = 'display:flex; flex-direction:column; align-items:flex-start; width:100%;';
-
-    const nameEl = document.createElement('div');
-    nameEl.className = 'tl-res-name';
-    // v3.5.0-alpha.98: rimosso color:#ffffff hardcoded inline → eredita
-    // .tl-res-name CSS che ora usa var(--text) theme-aware.
-    nameEl.style.cssText = 'font-weight:800; font-size:14px; line-height:1.15; letter-spacing:0.2px;';
-    nameEl.textContent = r.name;
-    cell.appendChild(nameEl);
-
-    // v3.5.0-alpha.172.200 — Sempre 2 righe nella label risorsa. vis-timeline
-    // calcola l'altezza del group (incluso il layer BACKGROUND) dal contenuto
-    // della label: una label a 1 riga (risorse senza ruolo, es. sale/
-    // attrezzature) produce un bg-group più basso → barre festività/ferie più
-    // basse di quelle delle persone (2 righe nome+ruolo). Soluzione: subtitle
-    // costante — il tipo risorsa quando manca il ruolo, altrimenti uno spazio
-    // unificatore. Altezza riga uniforme su tutte le risorse.
-    const _SUBT = { studio: 'Sala/struttura', equipment: 'Attrezzatura',
-                    software: 'Software', vehicle: 'Veicolo' };
-    const roleEl = document.createElement('div');
-    roleEl.className = 'tl-res-role';
-    // v3.5.0-alpha.98: font 9px era illeggibile → eredita .tl-res-role (11px).
-    roleEl.textContent = r.role || _SUBT[r.type] || ' ';
-    cell.appendChild(roleEl);
-
-    // v3.5.0-alpha.111.13 — Heatmap COMPLETAMENTE rimossa (Matteo: "togli
-    // completamente per ora"). Overlay si sovrapponeva al testo label.
-    // alpha.38: className `tl-res-{id}` per applicare il tint colore-risorsa
-    // sia su sidebar (label) sia su foreground (riga). CSS iniettato in
-    // `<style id="tl-res-tints">` da _tlInjectResourceTints().
-    groups.push({id: r.id, order: _ord++, content: cell, treeLevel: 2, className: 'tl-res-' + r.id});
-  }
-  // v3.5.0-alpha.168 — Badge diagnostico in toolbar (Bug 1: "33/40")
-  try {
-    const counter = document.getElementById('tl-res-counter');
-    if (counter) {
-      const total = (RESOURCES_SEED || []).length;
-      const shown = resources.length;
-      if (shown === total) {
-        counter.textContent = `${total} risorse`;
-        counter.style.background = 'var(--bg3)';
-      } else {
-        counter.textContent = `${shown}/${total} risorse (filtrate)`;
-        counter.style.background = 'rgba(98, 114, 245, 0.15)';
-      }
-    }
-  } catch(_) {}
-  return groups;
-}
-
-// v3.5.0-alpha.21: vista alternativa "Per progetto" (groups=Project, leaves=Job).
-// Costruita dai bookings caricati (project_id + job_id in extendedProps).
-// v3.5.0-alpha.172.279 — Chiave lavorazione condivisa tra tlBuildProjectGroups
-// e tlRemapItemsForProjectMode: DEVE restare identica nei due punti, altrimenti
-// gli item puntano a un group id che non esiste (item invisibili, silenzioso).
-// Preferisce la JCL (Color/Conforming/QC...) quando il booking è agganciato;
-// altrimenti usa l'Evt_Label originale (Booking.notes) come pseudo-lavorazione
-// così anche le attività non linkate a una JCL restano raggruppate per tipo
-// invece di finire tutte mischiate.
-function _tlNotesLabel(p) {
-  // v3.5.0-alpha.172.279 — Booking.notes = "LABEL\n{remark libero}" (fix
-  // scripts/fix_booking_notes_label.py): la prima riga è l'attività pulita
-  // (Color/Conforming/QC/DCP/...), il resto è testo libero da NON usare per
-  // raggruppare (altrimenti un remark-email diverso per ogni booking esplode
-  // in decine di gruppi quasi-unici — bug segnalato da Matteo).
-  return (p.notes || '').split('\n')[0].trim();
-}
-function _tlLavorazioneKey(p) {
-  if (p.job_cost_line_id) return 'jcl' + p.job_cost_line_id;
-  const lbl = _tlNotesLabel(p);
-  return 'lbl:' + (lbl || 'none');
-}
-function _tlLavorazioneLabel(p) {
-  if (p.job_cost_line_id) return p.cost_line_description || 'Lavorazione';
-  return _tlNotesLabel(p) || 'Senza lavorazione';
-}
-
-// v3.5.0-alpha.172.281 — Filtro client-side per tipo lavorazione (Color/
-// Conforming/QC/...). Match per substring sulla label normalizzata
-// (JCL description se agganciata, altrimenti prima riga di Booking.notes —
-// vedi _tlLavorazioneLabel). Nessun round-trip server: i dati sono già
-// scaricati, il "tipo" non è una tabella DB ma testo derivato.
-function tlFilterItemsByLavorazione(items, bookings) {
-  const selected = tlSelectedLavorazioni();
-  if (!selected.length) return items;
-  const aToLabel = new Map();
-  for (const b of bookings) {
-    const p = b.extendedProps || {};
-    if (b.assignment_id) aToLabel.set(b.assignment_id, _tlLavorazioneLabel(p));
-  }
-  return items.filter(it => {
-    if (!it.assignment_id) return true; // milestone/altri item non-booking sempre visibili
-    return tlLavorazioneMatches(aToLabel.get(it.assignment_id) || '', selected);
-  });
-}
 
 // α.172.299 — Categorie del filtro "Tipo lavorazione". Prima il match era la
 // sottostringa del valore dell'<option>: sulla copia del DB reale il 14%
@@ -4459,437 +3415,29 @@ function tlLavorazioneMatches(label, selected) {
   return selected.some(s => cats.includes(s));
 }
 
-function tlBuildProjectGroups(bookings) {
-  if (!bookings || !bookings.length) return [];
-  // Mappa project_id → {title, code}; job_id → {project_id, code, title}
-  const projects = new Map();
-  const jobs = new Map();
-  for (const b of bookings) {
-    const p = b.extendedProps || {};
-    const pid = p.project_id;
-    const jid = p.job_id;
-    if (!pid || !jid) continue;
-    if (!projects.has(pid)) {
-      projects.set(pid, {title: p.project_title || `Progetto #${pid}`, code: p.project_code});
-    }
-    if (!jobs.has(jid)) {
-      jobs.set(jid, {project_id: pid, code: p.job_code, title: p.job_title || `Job #${jid}`});
-    }
-  }
-  if (!projects.size) return [];
-  // v3.5.0-alpha.172.280 — REVERT del nesting Job→Lavorazione (α.172.279):
-  // Matteo l'ha provato e le sotto-righe si sovrapponevano visivamente,
-  // troppo dispersivo con molte lavorazioni per job. Torna FLAT (1 riga per
-  // job, pattern α.172.84), la lavorazione ora si distingue per COLORE della
-  // barra booking (vedi tlRemapItemsForProjectMode) invece che per riga.
-  const groups = [];
-  // v3.5.0-alpha.172.277 — `order` esplicito richiesto da groupOrder:'order'
-  // (vedi fix resource mode sopra): senza, vis-timeline tratterebbe tutti i
-  // group come equal-order = ordine instabile.
-  let _ord = 0;
-  for (const [jid, info] of jobs) {
-    const proj = projects.get(info.project_id);
-    const projHeader = proj
-      ? `<b>${escapeHtml(proj.title)}</b>${proj.code ? ` <span style="opacity:.55; font-size:10px;">[${escapeHtml(proj.code)}]</span>` : ''} <span style="opacity:.5;">·</span> `
-      : '';
-    groups.push({
-      id: 'j' + jid,
-      order: _ord++,
-      content: `${projHeader}${info.code ? `<span class="mono text-xs text-muted">${escapeHtml(info.code)}</span> ` : ''}${escapeHtml(info.title)}`,
-      className: 'tl-project-' + info.project_id,
-    });
-  }
-  return groups;
-}
 
-// v3.5.0-alpha.82 — Tints per project mode (analogo a _tlInjectResourceTints).
-// Color deterministic da project code/id via _tlHashColor.
-function _tlInjectProjectTints(projectIds) {
-  const old = document.getElementById('tl-proj-tints');
-  if (old) old.remove();
-  if (!projectIds || !projectIds.length) return;
-  let preset = 'auto';
-  try { preset = localStorage.getItem('mf_tl_res_label_style') || 'auto'; } catch(e) {}
-  const PROJECTS = (typeof PROJECTS_SEED !== 'undefined') ? PROJECTS_SEED : [];
-  const rules = projectIds.map(pid => {
-    const proj = PROJECTS.find(x => x.id === pid);
-    const key = (proj && proj.code) || ('p' + pid);
-    const c = _tlHashColor(key);
-    const cls = 'tl-project-' + pid;
-    if (preset === 'plain') return '';
-    if (preset === 'text') return `
-      .vis-labelset .vis-label.${cls} { color: ${c} !important; font-weight: 600 !important; border-left: 2px solid ${c}; }
-      .vis-labelset .vis-label.${cls} .vis-inner { color: ${c} !important; }`;
-    if (preset === 'solid') {
-      const fg = _tlContrastTextOn(c);
-      return `
-      .vis-labelset .vis-label.${cls} { background: ${c} !important; color: ${fg} !important; font-weight: 600 !important; border-left: 3px solid ${c}; }
-      .vis-labelset .vis-label.${cls} .vis-inner { color: ${fg} !important; }
-      .vis-foreground .vis-group.${cls} { background: ${_hexToRgba(c, 0.045)} !important; }`;
-    }
-    if (preset === 'outline') return `
-      .vis-labelset .vis-label.${cls} { background: transparent !important; color: ${c} !important; font-weight: 700 !important; border-left: 5px solid ${c}; }
-      .vis-labelset .vis-label.${cls} .vis-inner { color: ${c} !important; }
-      .vis-foreground .vis-group.${cls} { background: ${_hexToRgba(c, 0.03)} !important; }`;
-    // auto: tint sottile
-    return `
-      .vis-labelset .vis-label.${cls}:not(.vis-nesting-group) {
-        background: ${_hexToRgba(c, 0.07)} !important;
-        border-left: 3px solid ${_hexToRgba(c, 0.55)};
-      }
-      .vis-foreground .vis-group.${cls} { background: ${_hexToRgba(c, 0.045)} !important; }`;
-  }).join('\n');
-  const style = document.createElement('style');
-  style.id = 'tl-proj-tints';
-  style.textContent = rules;
-  document.head.appendChild(style);
-}
-
-// v3.5.0-alpha.21: re-mappa group degli items per la modalità progetto.
-// Va chiamata DOPO tlBookingToItem (che assegna group=resource_id).
-function tlRemapItemsForProjectMode(items, bookings) {
-  // v3.5.0-alpha.172.280 — Flat (1 riga per job, vedi revert in
-  // tlBuildProjectGroups): la lavorazione ora si distingue per COLORE della
-  // barra + etichetta nel content, non per sotto-riga separata (era troppo
-  // dispersivo con molte lavorazioni — feedback Matteo).
-  const aToInfo = new Map();
-  for (const b of bookings) {
-    const p = b.extendedProps || {};
-    if (b.assignment_id && p.job_id) {
-      aToInfo.set(b.assignment_id, { jid: p.job_id, lavLabel: _tlLavorazioneLabel(p) });
-    }
-  }
-  return items.map(it => {
-    if (!it.assignment_id) return it;
-    const info = aToInfo.get(it.assignment_id);
-    if (!info) return null;  // booking senza job → escluso dalla vista progetto
-    // v3.5.0-alpha.172.280 — il colore item è nello `style` inline (baked in
-    // tlBookingToItem come 'background-color:X; border-color:X;'), non in
-    // `.color` (campo non usato dal rendering vis-timeline): va sovrascritto
-    // qui, non solo settato come proprietà, altrimenti resta il colore
-    // originale (per stato/risorsa) e la lavorazione non si vede.
-    const color = (typeof _tlHashColor === 'function') ? _tlHashColor(info.lavLabel) : '#6272f5';
-    const lavTag = `<span style="opacity:.8; font-size:9.5px; margin-right:3px;">[${escapeHtml(info.lavLabel)}]</span>`;
-    return {
-      ...it, group: 'j' + info.jid,
-      style: 'background-color:' + color + '; border-color:' + color + ';',
-      content: lavTag + (it.content || ''),
-    };
-  }).filter(Boolean);
-}
-
-function tlBookingToItem(b) {
-  // Multi-resource v3.4.16: backend ritorna 1 item per assignment.
-  // b.id = 'a{assignment_id}', b.assignment_id e b.booking_id presenti.
-  const p = b.extendedProps || {};
-  const isInternal = p.kind && p.kind.startsWith('internal_');
-  // v3.5.0-alpha.82 — Color by mode (status/client/project/department)
-  const color = (typeof tlResolveItemColor === 'function')
-    ? tlResolveItemColor(b)
-    : (b.color || '#6272f5');
-  const groupSize = p.group_size || 1;
-  const groupBadge = groupSize > 1 ? ` <span style="background:rgba(0,0,0,.35); padding:0 4px; border-radius:3px; font-size:10px;">${p.group_position}/${groupSize}</span>` : '';
-  // v3.5.0-alpha.66.5: stato unificato `state` (5 valori esclusivi + cancelled).
-  // Sostituisce le 2 icone separate (status + execution_status) di α.66.4.
-  // Fonte canonica: extendedProps.state. Fallback derivazione legacy se assente.
-  let state = p.state;
-  if (!state) {
-    if (p.status === 'cancelled') state = 'cancelled';
-    else if (p.status === 'tentative') state = 'tentative';
-    else if (p.execution_status === 'in_progress') state = 'in_progress';
-    else if (p.execution_status === 'done') state = 'done';
-    else if (p.execution_status === 'not_done') state = 'not_done';
-    else state = 'confirmed';
-  }
-  const isTentative = (state === 'tentative');  // back-compat tooltip
-  // 1 icona inline (all'inizio del content per evitare clipping su item stretti)
-  const STATE_ICON = {
-    tentative:   '<span class="tl-state-icon tl-state-tentative" title="Tentative — da confermare">⏳</span> ',
-    confirmed:   '<span class="tl-state-icon tl-state-confirmed" title="Confermato">✓</span> ',
-    in_progress: '<span class="tl-state-icon tl-state-in_progress" title="In lavorazione">▶</span> ',
-    done:        '<span class="tl-state-icon tl-state-done" title="Fatto">✅</span> ',
-    not_done:    '<span class="tl-state-icon tl-state-not_done" title="Non fatto">✗</span> ',
-    cancelled:   '',  // cancelled non dovrebbe finire qui (filtro list_bookings)
-  };
-  const stateIcon = STATE_ICON[state] || '';
-  // Classi CSS: riusa quelle esistenti. tentative → tl-tentative; in_progress
-  // /done/not_done → tl-exec-* esistenti (CSS inv ariato). state diventa
-  // l'unica fonte ma le classi CSS restano le stesse per minimizzare diff.
-  let classes = '';
-  if (state === 'in_progress') classes += 'tl-exec-in_progress ';
-  else if (state === 'done')    classes += 'tl-exec-done ';
-  else if (state === 'not_done') classes += 'tl-exec-not_done ';
-  else                          classes += 'tl-exec-planned ';  // include tentative+confirmed
-  if (isInternal) classes += 'kind-internal ';
-  if (isTentative) classes += 'tl-tentative ';
-  // v3.5.0-alpha.32: badge persistente cross-department. Backend espone
-  // `cross_department: true` quando il reparto del task (price_item) e quello
-  // della risorsa sono entrambi noti e diversi. Mostra bordo amber + ⚠ così
-  // il mismatch è visibile anche post-drop, non solo al momento del move.
-  if (p.cross_department) classes += 'tl-cross-dept ';
-  // v3.5.0-alpha.59: lock visivo se l'assignment ricade in periodo già fatturato.
-  // Backend espone `slice_lock: { period_start, period_end, invoice_number }`
-  // su /planning/api/bookings. Bordo viola + 🔒 nel content.
-  if (p.slice_lock) classes += 'tl-slice-locked ';
-  // v3.5.0-alpha.22: tooltip esteso con durata booking + ore lavorazione totali.
-  // v3.5.0-alpha.24: aggiunti orari di inizio/fine espliciti (Matteo).
-  const _ms = new Date(b.end) - new Date(b.start);
-  const _h = _ms > 0 ? _ms / 3600000 : 0;
-  const _hLab = _h >= 24 ? `${Math.floor(_h/24)}g ${(_h%24).toFixed(1)}h` : `${_h.toFixed(1)}h`;
-  const _fmtDt = (iso) => new Date(iso).toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
-  const _sLab = _fmtDt(b.start);
-  const _eLab = _fmtDt(b.end);
-  const jobTotalH = (p.job_total_hours != null) ? p.job_total_hours : null;
-  const jobDoneH  = (p.job_done_hours  != null) ? p.job_done_hours  : null;
-  let jobDurLine = '';
-  if (jobTotalH != null) {
-    const doneStr = jobDoneH != null ? `${jobDoneH}h fatte / ` : '';
-    jobDurLine = `\n📊 Lavorazione: ${doneStr}${jobTotalH}h pianificate`;
-  }
-  const prioIcon = {high:'🔴', normal:'🟡', low:'🟢'}[p.priority] || '';
-  const prioLab = prioIcon ? ` · ${prioIcon} ${p.priority}` : '';
-  // v3.5.0-alpha.32: tooltip include il mismatch reparto, se presente.
-  let crossDeptLine = '';
-  if (p.cross_department) {
-    const taskDept = (DEPARTMENTS_SEED || []).find(d => d.id === p.cost_line_department_id);
-    const taskDeptName = taskDept ? taskDept.name : '?';
-    const res = (RESOURCES_SEED || []).find(r => r.id === p.resource_id);
-    const resDept = res ? (DEPARTMENTS_SEED || []).find(d => d.id === res.dept) : null;
-    const resDeptName = resDept ? resDept.name : '?';
-    crossDeptLine = `\n⚠ Reparto risorsa (${resDeptName}) ≠ reparto task (${taskDeptName})`;
-  }
-  // v3.5.0-alpha.59: tooltip e icona lock se in periodo fatturato.
-  let sliceLockLine = '';
-  let sliceLockIcon = '';
-  if (p.slice_lock) {
-    const inv = p.slice_lock.invoice_number ? ` (fattura ${p.slice_lock.invoice_number})` : '';
-    sliceLockLine = `\n🔒 Fatturato in periodo ${p.slice_lock.period_start} → ${p.slice_lock.period_end}${inv}`;
-    sliceLockIcon = ' <span class="tl-slice-icon" title="Fatturato">🔒</span>';
-  }
-  // v3.5.0-alpha.83 — Tooltip custom HTML (vedi tlTooltipShow), no title native.
-  return {
-    id: b.id,
-    assignment_id: b.assignment_id,
-    booking_id: b.booking_id,
-    group: p.resource_id,
-    content: stateIcon + escapeHtml(b.title || '') + groupBadge + sliceLockIcon,
-    start: b.start,
-    end: b.end,
-    style: 'background-color:'+color+'; border-color:'+color+';',
-    className: classes.trim(),
-  };
-}
-
-// v3.5.0-alpha.172.21 — Helper refresh incrementale timeline.
-// Pre-α.172.21 ogni mutator chiamava `renderTimeline(true)` → destroy/recreate
-// vis-timeline + reload completo bookings + background items + heatmap. Costo
-// 200-800ms con 100+ booking. Sostituito con patch granulari su `itemsDS`.
-//
-// Refresh totale resta usato per: cambio filtri sidebar, zoom, modalità.
-//
-// Limite: gli helper toccano SOLO itemsDS (vis DataSet). Background items
-// (ferie/festivi/timbrature) NON sono aggiornati — restano validi finché
-// filtri/zoom non cambiano (re-render manuale lo aggiorna).
-
-// Refresh 1 o N booking: re-fetch dal server e patch in itemsDS.
-// v3.5.0-alpha.172.78 (Bundle A4) — usa window._tlItemsDS invece di itemsDS
-// (closure local di renderTimeline). Pre-fix: ReferenceError quando chiamato
-// fuori scope (modal edit, drawer AI applied hook).
-async function tlIncrementalRefresh(bookingIds) {
-  const itemsDS = window._tlItemsDS;
-  if (!itemsDS || !window._tlInstance) return false;
-  const ids = (Array.isArray(bookingIds) ? bookingIds : [bookingIds])
-              .filter(x => x != null).map(x => parseInt(x, 10));
-  if (!ids.length) return true;
-  let flats = [];
-  try {
-    flats = await api('GET', `/planning/api/bookings?booking_id=${ids.join(',')}`);
-  } catch(e) {
-    console.warn('tlIncrementalRefresh fetch failed:', e);
-    return false;
-  }
-  if (!Array.isArray(flats)) return false;
-  const newItems = flats.map(b => tlBookingToItem(b)).filter(Boolean);
-  // Re-map per modalità progetto se attiva
-  const groupBy = (typeof tlGroupBy === 'string') ? tlGroupBy : (window._tlGroupBy || 'resource');
-  let toInsert = newItems;
-  if (groupBy === 'project' && typeof tlRemapItemsForProjectMode === 'function') {
-    toInsert = tlRemapItemsForProjectMode(newItems, flats);
-  }
-  const idsSet = new Set(ids);
-  const existing = itemsDS.get({filter: it => it.booking_id && idsSet.has(it.booking_id)});
-  const newIdSet = new Set(toInsert.map(it => it.id));
-  const toRemove = existing.filter(it => !newIdSet.has(it.id)).map(it => it.id);
-  if (toRemove.length) itemsDS.remove(toRemove);
-  if (toInsert.length) itemsDS.update(toInsert);  // DataSet.update inserts if missing
-  // Aggiorna cache window._tlBookings (usata da tlbOpenEdit)
-  if (Array.isArray(window._tlBookings)) {
-    const wb = window._tlBookings;
-    const flatIds = new Set(flats.map(f => f.id));
-    const filtered = wb.filter(b => !idsSet.has(b.booking_id) || flatIds.has(b.id));
-    for (const f of flats) {
-      const idx = filtered.findIndex(b => b.id === f.id);
-      if (idx >= 0) filtered[idx] = f;
-      else filtered.push(f);
-    }
-    window._tlBookings = filtered;
-  }
-  return true;
-}
-
-// Remove tutti gli items per N booking_id (cascade visivo).
-function tlIncrementalRemove(bookingIds) {
-  const itemsDS = window._tlItemsDS;
-  if (!itemsDS) return false;
-  const ids = Array.isArray(bookingIds) ? bookingIds : [bookingIds];
-  const idsSet = new Set(ids.filter(x => x != null).map(x => parseInt(x, 10)));
-  if (!idsSet.size) return true;
-  const toRemove = itemsDS.get({filter: it => it.booking_id && idsSet.has(it.booking_id)});
-  if (toRemove.length) itemsDS.remove(toRemove.map(it => it.id));
-  if (Array.isArray(window._tlBookings)) {
-    window._tlBookings = window._tlBookings.filter(b => !idsSet.has(b.booking_id));
-  }
-  return true;
-}
-
-// Remove specifici assignment (granulare).
-function tlIncrementalRemoveAssignments(assignmentIds) {
-  const itemsDS = window._tlItemsDS;
-  if (!itemsDS) return false;
-  const ids = Array.isArray(assignmentIds) ? assignmentIds : [assignmentIds];
-  const idsSet = new Set(ids.filter(x => x != null).map(x => parseInt(x, 10)));
-  if (!idsSet.size) return true;
-  const toRemove = itemsDS.get({filter: it => it.assignment_id && idsSet.has(it.assignment_id)});
-  if (toRemove.length) itemsDS.remove(toRemove.map(it => it.id));
-  if (Array.isArray(window._tlBookings)) {
-    window._tlBookings = window._tlBookings.filter(b => !idsSet.has(b.assignment_id));
-  }
-  return true;
-}
-
-// v3.5.0-alpha.172.79 (Bundle C1) — Auto-refresh timeline dopo Apply AI.
-// Listener globale per evento `mf:ai-action-applied` (dispatchato da
-// copilot.js dopo Apply). Mappa l'action_type al refresh granulare giusto:
-// patch (refresh booking_id) vs remove (incremental remove) vs full rebuild.
-// Senza questo, l'utente vedeva il toast "Azione applicata" ma la timeline
-// restava ferma allo stato pre-applicazione → confusione + dover ricaricare
-// pagina a mano.
+// v3.5.0-alpha.172.79 (Bundle C1) — Auto-refresh dopo Apply AI.
+// copilot.js emette `mf:ai-action-applied` dopo Apply: per le azioni di
+// planning la vista attiva si riaggiorna in place (drawer AI resta aperto),
+// invece del toast "Azione applicata" con la timeline ferma.
 (function () {
-  function _collectBookingIds(action_type, result) {
-    if (!result) return { refresh: [], remove: [] };
-    const refresh = []; const remove = [];
-    // Singoli
-    if (typeof result.booking_id === 'number') {
-      if (action_type === 'propose_delete_booking') remove.push(result.booking_id);
-      else refresh.push(result.booking_id);
-    }
-    // Ricorrenti: result.created[] = [{booking_id, ...}]
-    if (Array.isArray(result.created)) {
-      result.created.forEach(c => { if (c && typeof c.booking_id === 'number') refresh.push(c.booking_id); });
-    }
-    // Bulk status change: result.changed[] = [{booking_id, ...}]
-    if (Array.isArray(result.changed)) {
-      result.changed.forEach(c => { if (c && typeof c.booking_id === 'number') refresh.push(c.booking_id); });
-    }
-    // Bulk move: result.moved[] = [{booking_id, ...}]
-    if (Array.isArray(result.moved)) {
-      result.moved.forEach(c => { if (c && typeof c.booking_id === 'number') refresh.push(c.booking_id); });
-    }
-    // Bulk split: result.split[] = [{booking_id, ...}]
-    if (Array.isArray(result.split)) {
-      result.split.forEach(c => { if (c && typeof c.booking_id === 'number') refresh.push(c.booking_id); });
-    }
-    // Bulk delete: result.cancelled[] = [{booking_id, ...}]
-    if (Array.isArray(result.cancelled)) {
-      result.cancelled.forEach(c => { if (c && typeof c.booking_id === 'number') remove.push(c.booking_id); });
-    }
-    return { refresh, remove };
-  }
-
   document.addEventListener('mf:ai-action-applied', async (ev) => {
     try {
-      // v3.5.0-alpha.172.140 — Pagina con refresh in-place (timeline
-      // incrementale): reclama la responsabilità così copilot.js NON fa il
-      // reload globale (drawer resta aperto). Sincrono, prima di await.
-      if (ev.detail) ev.detail.handled = true;
-      // Solo se siamo sulla pagina planning (host esiste + timeline montata).
-      if (!document.getElementById('tl-host') || !window._tlInstance) return;
       const detail = ev && ev.detail || {};
       const at = detail.actionType || '';
-      // Skip action_type non legati a planning (evita refresh inutili)
+      // Solo action_type di planning: le altre lasciano a copilot.js il reload.
       const isPlanning = /^propose_(booking|recurring_bookings|move_booking|resize_booking|split_booking|delete_booking|bulk_move|bulk_split_booking|bulk_delete_booking|bulk_booking_status_change)$/.test(at);
       if (!isPlanning) return;
-      const { refresh, remove } = _collectBookingIds(at, detail.result);
-      if (remove.length && typeof tlIncrementalRemove === 'function') {
-        tlIncrementalRemove(remove);
-      }
-      if (refresh.length && typeof tlIncrementalRefresh === 'function') {
-        await tlIncrementalRefresh(refresh);
-      }
-      // Fallback: nessun id estratto + azione plausibile → rebuild totale
-      if (!refresh.length && !remove.length && typeof renderTimeline === 'function') {
-        try { await renderTimeline(); } catch(_) {}
-      }
+      // Refresh in-place della vista attiva: reclama la responsabilità così
+      // copilot.js NON fa il reload globale (drawer resta aperto).
+      if (ev.detail) ev.detail.handled = true;
+      await refreshActiveView();
     } catch (e) {
       console.warn('Auto-refresh AI applied failed:', e);
     }
   });
-})();
+})()
 
-// Finestra parte SEMPRE dall'anchor (oggi di default) e si estende in avanti.
-function tlWindowFor(zoom, anchor) {
-  const a = anchor ? new Date(anchor) : new Date();
-  a.setHours(0,0,0,0);
-  const days = {day:1, week:7, month:30, quarter:90}[zoom] || 7;
-  const start = new Date(a);
-  const end = new Date(a); end.setDate(end.getDate() + days);
-  return {start, end};
-}
-
-function isoWeekNum(d) {
-  const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const dayNum = x.getUTCDay() || 7;
-  x.setUTCDate(x.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(x.getUTCFullYear(), 0, 1));
-  return Math.ceil(((x - yearStart) / 86400000 + 1) / 7);
-}
-
-function tlUpdateRangeLabel() {
-  if (!tlInstance) return;
-  const win = tlInstance.getWindow();
-  const start = new Date(win.start), end = new Date(win.end);
-  const fmt = d => d.toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'numeric'});
-  { const _rng = fmt(start) + ' → ' + fmt(end); const _el = document.getElementById('tl-range'); _el.textContent = _rng; _el.title = _rng; }
-  // Label settimana/mese sopra
-  const mid = new Date((start.getTime() + end.getTime()) / 2);
-  const weekN = isoWeekNum(mid);
-  const monthY = mid.toLocaleDateString('it-IT', {month:'long', year:'numeric'});
-  document.getElementById('tl-week-label').textContent = `Settimana ${weekN} — ${monthY.charAt(0).toUpperCase() + monthY.slice(1)}`;
-}
-
-function tlMove(dir) {
-  if (!tlInstance) return;
-  if (dir === 0) {
-    const w = tlWindowFor(tlZoom, new Date());
-    tlInstance.setWindow(w.start, w.end);
-  } else {
-    const win = tlInstance.getWindow();
-    const span = new Date(win.end) - new Date(win.start);
-    const ns = new Date(new Date(win.start).getTime() + dir * span);
-    const ne = new Date(new Date(win.end).getTime() + dir * span);
-    tlInstance.setWindow(ns, ne);
-  }
-  tlUpdateRangeLabel();
-}
-
-function tlGoTo() {
-  if (!tlInstance) return;
-  const v = document.getElementById('tl-goto-date').value;
-  if (!v) return;
-  const w = tlWindowFor(tlZoom, new Date(v + 'T00:00:00'));
-  tlInstance.setWindow(w.start, w.end);
-  tlUpdateRangeLabel();
-}
 
 // Track Alt key globalmente per drag = copy
 window._tlAltDown = false;
@@ -4902,15 +3450,11 @@ window.addEventListener('blur', () => { window._tlAltDown = false; });
 // E4 v3.4.18: clipboard interno per bulk copy/paste
 window._tlClipboard = []; // array di booking duplicabili (snapshot di items + bookings refs)
 
-// E4 v3.4.18: keyboard shortcuts su timeline (attivi solo se vista timeline è la attiva)
-// v3.5.0-alpha.172.81 (Bundle F5): capture phase per intercettare PRIMA di
-// vis-timeline 7.x (alcuni canvas stoppavano propagation di Ctrl+Z/V).
-// v3.5.0-alpha.172.295 — attivo su qualunque vista registrata in PlanningView
-// (vis e canvas): selezione e dati passano dall'adattatore.
+// E4 v3.4.18: keyboard shortcuts sulla timeline (attivi solo con la vista
+// timeline canvas attiva: selezione e dati passano dall'adattatore PlanningView).
 window.addEventListener('keydown', async (e) => {
   const pv = PlanningView.active();
   if (!pv) return;
-  if (pv.id === 'timeline' && !window._tlInstance) return;
   // Ignora se focus è su un input/textarea/select
   const ae = document.activeElement;
   if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
@@ -4919,8 +3463,6 @@ window.addEventListener('keydown', async (e) => {
   // Menu contestuale aperto: Esc chiude il menu, non deve azzerare la selezione.
   if (document.querySelector('.tl-ctx-menu')) return;
   const selAids = pv.getSelection();
-  // Forma 'aN' per i rami storici della vista vis.
-  const selBookings = selAids.map(id => 'a' + id);
 
   // Ctrl+Z = undo, Ctrl+Shift+Z / Ctrl+Y = redo
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
@@ -4937,11 +3479,10 @@ window.addEventListener('keydown', async (e) => {
     return;
   }
   // Ctrl+C = copia selezione
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selBookings.length) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selAids.length) {
     e.preventDefault();
     // Record pieni (forma /api/bookings): la canvas li chiede al server solo
-    // qui, la vista vis li ha già in cache. Ordine per start: il primo è
-    // l'ancora del paste-mode.
+    // qui. Ordine per start: il primo è l'ancora del paste-mode.
     const full = await pv.getFullBookings(selAids);
     full.sort((a, b) => new Date(a.start) - new Date(b.start));
     window._tlClipboard = full;
@@ -4961,60 +3502,26 @@ window.addEventListener('keydown', async (e) => {
     return;
   }
   // Delete = bulk delete
-  if (e.key === 'Delete' && selBookings.length) {
+  // Delete = bulk delete: una sola call atomica (stesso percorso del bottone 🗑).
+  if (e.key === 'Delete' && selAids.length) {
     e.preventDefault();
-    // Canvas: una sola call atomica (stesso percorso del bottone 🗑).
-    if (pv.id === 'canvas') { await tlBulkDeleteSelection(); return; }
-    if (!confirm(`Eliminare ${selBookings.length} assegnazion${selBookings.length === 1 ? 'e' : 'i'}?`)) return;
-    let ok = 0, fail = 0;
-    for (const id of selBookings) {
-      const aid = id.startsWith('a') ? id.substring(1) : id;
-      try {
-        await api('DELETE', `/planning/api/booking-assignments/${aid}`);
-        ok++;
-      } catch(_) { fail++; }
-    }
-    toast(`${ok} eliminat${ok === 1 ? 'a' : 'e'}${fail ? `, ${fail} errori` : ''}`, fail ? 'warning' : 'success');
-    pv.setSelection([]);
-    PlanningView.refresh();
+    await tlBulkDeleteSelection();
     return;
   }
-  // Canvas: nudge ±15min su TUTTA la selezione, una sola multi-move atomica.
-  if (pv.id === 'canvas' && selAids.length && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+  // Frecce: nudge ±15min su TUTTA la selezione, una sola multi-move atomica.
+  if (selAids.length && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
     if (typeof pcNudgeSelection === 'function') await pcNudgeSelection(e.key === 'ArrowRight' ? 15 : -15);
     return;
   }
-  // Frecce: nudge ±15min su selezione (solo su 1 item per ora — multi-nudge complesso)
-  if (pv.id === 'timeline' && selBookings.length === 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-    e.preventDefault();
-    const id = selBookings[0];
-    const aid = id.startsWith('a') ? id.substring(1) : id;
-    const bookings = window._tlBookings || [];
-    const b = bookings.find(x => x.id === id);
-    if (!b) return;
-    const delta = (e.key === 'ArrowRight' ? 15 : -15) * 60000;
-    const ns = new Date(new Date(b.start).getTime() + delta);
-    const ne = new Date(new Date(b.end).getTime() + delta);
-    const fd = new FormData();
-    fd.append('start_datetime', _toLocalDtInput(ns));
-    fd.append('end_datetime', _toLocalDtInput(ne));
-    try {
-      await api('PUT', `/planning/api/booking-assignments/${aid}`, fd);
-      tlPushUndo({type:'update_assignment', assignment_id: aid,
-        prev:{start:b.start, end:b.end, resource_id:b.extendedProps.resource_id}}, 'Nudge ±15min');
-      renderTimeline(true);
-    } catch(err) { toast(err.message || 'Errore', 'error'); }
-    return;
-  }
   // Esc = cancel selezione
   if (e.key === 'Escape') {
-    if (selBookings.length && !window._tlPasteMode) {
+    if (selAids.length && !window._tlPasteMode) {
       pv.setSelection([]);
       e.preventDefault();
     }
   }
-}, true);  // capture phase per intercettare prima di vis-timeline canvas
+}, true);  // capture phase: le scorciatoie hanno la precedenza sui listener della vista
 
 // v3.4.32.2: Ctrl+Shift+V → entra in "paste mode": prossimo click su area
 // vuota della timeline incolla il clipboard a quella posizione (primo
@@ -5094,7 +3601,7 @@ function tlEnterPasteMode() {
   if (window._tlPasteMode) return;
   window._tlPasteMode = true;
   const _pv = PlanningView.active();
-  const host = _pv && _pv.hostEl ? _pv.hostEl() : document.getElementById('tl-host');
+  const host = _pv && _pv.hostEl ? _pv.hostEl() : null;
   if (host) host.classList.add('tl-paste-mode');
   if (_pv && _pv.onPasteMode) _pv.onPasteMode(true);
   // Bar persistente con istruzioni + bottone Annulla
@@ -5120,7 +3627,7 @@ function tlEnterPasteMode() {
 function tlExitPasteMode() {
   window._tlPasteMode = false;
   const _pv = PlanningView.active();
-  const host = _pv && _pv.hostEl ? _pv.hostEl() : document.getElementById('tl-host');
+  const host = _pv && _pv.hostEl ? _pv.hostEl() : null;
   if (host) host.classList.remove('tl-paste-mode');
   if (_pv && _pv.onPasteMode) _pv.onPasteMode(false);
   const bar = document.getElementById('tl-paste-bar');
@@ -5132,7 +3639,7 @@ function tlExitPasteMode() {
 }
 
 // v3.4.41: hard block paste su ferie/malattia della risorsa target.
-// Usa _tlUnavailabilities popolato in renderTimeline. Coerente con drag block.
+// Lo decide la vista attiva (isBlockedHard); fallback su _tlUnavailabilities.
 function tlIsResourceBlockedHard(resourceId, startMs, endMs) {
   const pv = PlanningView.active();
   if (pv && typeof pv.isBlockedHard === 'function') return pv.isBlockedHard(resourceId, startMs, endMs);
@@ -5157,7 +3664,7 @@ async function tlPasteAt(targetTime, targetGroup) {
   const target = new Date(targetTime);
   // Snap al minuto della modalità zoom corrente (lo decide la vista attiva)
   const _pvSnap = PlanningView.active();
-  const stepMin = (_pvSnap && _pvSnap.snapMinutes) ? _pvSnap.snapMinutes() : ({day:15, week:30, month:60, quarter:60}[tlZoom] || 30);
+  const stepMin = (_pvSnap && _pvSnap.snapMinutes) ? _pvSnap.snapMinutes() : 30;
   const ms = stepMin * 60 * 1000;
   target.setTime(Math.round(target.getTime() / ms) * ms);
   const offsetMs = target - baseStart;
@@ -5206,12 +3713,6 @@ async function tlPasteAt(targetTime, targetGroup) {
   PlanningView.refresh();
 }
 
-// Snap adattivo allo zoom (15min day, 30min week, 60min month/quarter)
-function tlSnap(date, scale, step) {
-  const stepMin = {day:15, week:30, month:60, quarter:60}[tlZoom] || 30;
-  const ms = stepMin * 60 * 1000;
-  return new Date(Math.round(date.getTime() / ms) * ms);
-}
 
 // ── Undo / Redo stack (v3.5.0-alpha.18) ──────────────────────
 // Stack di azioni reversibili. Ogni mutazione (create/update/remove/duplicate
@@ -5237,8 +3738,6 @@ function tlPushRedo(action, label) {
 }
 
 function tlUpdateHistoryButtons() {
-  // Stack condiviso fra vista vis e canvas: aggiorna entrambe le toolbar.
-  _tlUpdateHistoryPair(document.getElementById('tl-undo-btn-toolbar'), document.getElementById('tl-redo-btn-toolbar'));
   _tlUpdateHistoryPair(document.getElementById('pc-undo-btn'), document.getElementById('pc-redo-btn'));
 }
 function _tlUpdateHistoryPair(u, r) {
@@ -5458,8 +3957,6 @@ async function tlPerformRedo() {
   }
 }
 
-// ── Context menu fluttuante (posizionato dal mouse) ────────
-window._tlLastMouse = {x: 200, y: 200};
 // v3.5.0-alpha.66.4: tlContextMenu supporta submenu nativi.
 // Pattern: scelta con `c.submenu = [{...}]` mostra "▸" e apre submenu
 // adiacente on hover/click MANTENENDO il menu padre visibile. La promise
@@ -5576,225 +4073,6 @@ function tlContextMenu(x, y, choices) {
   });
 }
 
-// v3.5.0-alpha.42: multi-move ATOMICO via endpoint /planning/api/multi-move.
-// Sostituisce 3 funzioni separate (pre-α.42): _tlDoMove + _tlApplySplitPauseShift +
-// _tlApplyMoveToOthersInSelection.
-//
-// Risolve i sintomi diagnosticati su test 7/5/2026 (split risorsa multipla):
-//   - "booking spariscono dopo move" → render parziale post-azione (bulk-edit
-//     fallito → renderTimeline NON chiamato → A1 visivamente mosso, A2 sibling
-//     mosso sul server e fermo visivamente)
-//   - 14 undo per ripristinare → push frammentato (1 update_assignment per A1,
-//     0 per sibling split, 1 bulk_edit per altri della selezione; cumulativo
-//     su iterazioni di test); ora 1 push atomico
-//   - Conflitti "fantasma" → _check_assignment_conflict server-side vedeva
-//     stato intermedio (A2 già shiftato, B in shift overlap con A2 nuovo);
-//     ora il check escludeTUTTI gli aids della transazione
-//
-// Raccoglie:
-//   1. movedItem (anchor) — può essere cross-resource
-//   2. sibling split di movedItem (stesso booking_id + stessa risorsa origine)
-//   3. altri della selezione (esclusi gli stessi del movedItem)
-//   4. sibling split di ognuno degli altri della selezione
-//
-// All-or-nothing: se UN solo move va in conflitto, server fa rollback completo
-// e ritorna {success:false, conflict:{...}}; toast con dettaglio + render
-// per tornare allo stato server-of-truth.
-async function _tlApplyMultiMove(movedItem, origItem, origBooking) {
-  if (!origItem) return false;
-
-  const dtMs = new Date(movedItem.start).getTime() - new Date(origItem.start).getTime();
-  const dtEndMs = new Date(movedItem.end).getTime() - new Date(origItem.end).getTime();
-  const crossResource = movedItem.group !== origItem.group;
-  // v3.5.0-alpha.111.14: anche resize-end (dtMs=0 ma dtEndMs!=0) deve passare.
-  // Pre-α.111.14 il guard guardava SOLO dtMs → resize-end veniva scartato
-  // silentemente (Matteo: "drag su bordo produce resize ma non modifica
-  // l'orario del booking").
-  const sigShift = Math.abs(dtMs) >= 30000 || Math.abs(dtEndMs) >= 30000;
-  if (!sigShift && !crossResource) return false;
-
-  const allBookings = window._tlBookings || [];
-  const movedAidStr = String(movedItem.id);
-  const movedAid = movedAidStr.startsWith('a')
-    ? parseInt(movedAidStr.substring(1))
-    : parseInt(movedAidStr);
-  const movedBookingId = movedItem.booking_id || (origBooking && origBooking.booking_id);
-
-  // Set di aids già aggiunti al vettore moves (dedup automatico)
-  const usedAids = new Set();
-  const moves = [];
-
-  // 1. Anchor (movedItem) — può cross-resource
-  moves.push({
-    assignment_id: movedAid,
-    new_start: _toLocalDtInput(new Date(movedItem.start)),
-    new_end: _toLocalDtInput(new Date(movedItem.end)),
-    new_resource_id: movedItem.group,
-  });
-  usedAids.add(movedAid);
-
-  // 2. Sibling split di movedItem — restano sulla risorsa originaria, shift dt
-  if (movedBookingId) {
-    const movedSibs = allBookings.filter(b =>
-      b.booking_id === movedBookingId &&
-      b.assignment_id !== movedAid &&
-      b.extendedProps && b.extendedProps.resource_id === origItem.group
-    );
-    for (const sib of movedSibs) {
-      if (usedAids.has(sib.assignment_id)) continue;
-      const ns = new Date(new Date(sib.start).getTime() + dtMs);
-      const ne = new Date(new Date(sib.end).getTime() + dtMs);
-      moves.push({
-        assignment_id: sib.assignment_id,
-        new_start: _toLocalDtInput(ns),
-        new_end: _toLocalDtInput(ne),
-        new_resource_id: sib.extendedProps.resource_id,
-      });
-      usedAids.add(sib.assignment_id);
-    }
-  }
-
-  // 3. Altri della selezione + 4. loro sibling split (stessa risorsa, stesso booking)
-  const sel = window._tlInstance ? (window._tlInstance.getSelection() || []) : [];
-  for (const id of sel) {
-    if (typeof id !== 'string' || !id.startsWith('a')) continue;
-    const aid = parseInt(id.substring(1));
-    if (usedAids.has(aid)) continue;
-    const b = allBookings.find(x => x.assignment_id === aid);
-    if (!b || !b.extendedProps) continue;
-    const ns = new Date(new Date(b.start).getTime() + dtMs);
-    const ne = new Date(new Date(b.end).getTime() + dtMs);
-    moves.push({
-      assignment_id: aid,
-      new_start: _toLocalDtInput(ns),
-      new_end: _toLocalDtInput(ne),
-      new_resource_id: b.extendedProps.resource_id,
-    });
-    usedAids.add(aid);
-    // Sibling split del selezionato
-    const sibs = allBookings.filter(x =>
-      x.booking_id === b.booking_id &&
-      x.assignment_id !== aid &&
-      x.extendedProps && x.extendedProps.resource_id === b.extendedProps.resource_id
-    );
-    for (const s of sibs) {
-      if (usedAids.has(s.assignment_id)) continue;
-      const sns = new Date(new Date(s.start).getTime() + dtMs);
-      const sne = new Date(new Date(s.end).getTime() + dtMs);
-      moves.push({
-        assignment_id: s.assignment_id,
-        new_start: _toLocalDtInput(sns),
-        new_end: _toLocalDtInput(sne),
-        new_resource_id: s.extendedProps.resource_id,
-      });
-      usedAids.add(s.assignment_id);
-    }
-  }
-
-  // Snapshot pre per undo (mappa per ID, sorgente: cache _tlBookings + origItem
-  // come fallback per l'anchor se non in cache per qualche motivo)
-  const preSnaps = [];
-  for (const m of moves) {
-    const b = allBookings.find(x => x.assignment_id === m.assignment_id);
-    if (b && b.extendedProps) {
-      preSnaps.push({
-        assignment_id: m.assignment_id,
-        start: b.start,
-        end: b.end,
-        resource_id: b.extendedProps.resource_id,
-      });
-    } else if (m.assignment_id === movedAid) {
-      preSnaps.push({
-        assignment_id: movedAid,
-        start: origItem.start,
-        end: origItem.end,
-        resource_id: origItem.group,
-      });
-    }
-  }
-
-  const fd = new FormData();
-  fd.append('moves', JSON.stringify(moves));
-
-  try {
-    const res = await api('POST', '/planning/api/multi-move', fd);
-    if (!res.success) {
-      // Conflitto rilevato server-side (rollback già fatto). Mostra dettaglio.
-      const msg = res.message || 'Conflitto rilevato';
-      toast(`Multi-move annullato: ${msg}`, 'error', 6000);
-      renderTimeline(true);  // riallinea visivamente all'unchanged DB
-      return false;
-    }
-    // Successo: 1 push undo atomico
-    tlPushUndo({
-      type: 'multi_move',
-      pre: preSnaps,
-    }, `Multi-move: ${res.moved} assignment${res.moved > 1 ? 's' : ''}, shift ${(dtMs/3600000).toFixed(2)}h`);
-    toast(`✓ ${res.moved} spostat${res.moved === 1 ? 'o' : 'i'} (shift ${(dtMs/3600000).toFixed(2)}h). Ctrl+Z per annullare.`, 'success', 4000);
-    // v3.5.0-alpha.88 — Optimistic incremental update invece di renderTimeline(true).
-    // Riduce lag drag/drop da 5-6s (full reload backend + DOM rebuild) a <100ms.
-    // Mantiene cache coerente; heatmap/badges si ricalcolano al prossimo rangechanged.
-    let optimisticOk = false;
-    try {
-      if (typeof itemsDS !== 'undefined' && itemsDS) {
-        const updates = moves.map(m => ({
-          id: 'a' + m.assignment_id,
-          start: new Date(m.new_start),
-          end: new Date(m.new_end),
-          group: m.new_resource_id,
-        }));
-        itemsDS.update(updates);
-        if (window._tlBookings) {
-          moves.forEach(m => {
-            const b = window._tlBookings.find(x => x.assignment_id === m.assignment_id);
-            if (b) {
-              b.start = m.new_start;
-              b.end = m.new_end;
-              if (b.extendedProps) b.extendedProps.resource_id = m.new_resource_id;
-            }
-          });
-        }
-        optimisticOk = true;
-      }
-    } catch(_) { /* fallback hard reload sotto */ }
-    if (!optimisticOk) renderTimeline(true);
-    return true;
-  } catch(e) {
-    toast(e.message || 'Errore multi-move', 'error');
-    renderTimeline(true);  // ripristina vista coerente al server
-    return false;
-  }
-}
-
-// ── Helpers azioni assignment (multi-resource v3.4.16) ─────
-async function _tlDoMove(item, orig, assignmentId) {
-  // Sposta UN singolo assignment (drag/resize/reassign del singolo item timeline)
-  const fd = new FormData();
-  fd.append('start_datetime', _toLocalDtInput(new Date(item.start)));
-  fd.append('end_datetime', _toLocalDtInput(new Date(item.end)));
-  fd.append('resource_id', item.group);
-  const res = await api('PUT', `/planning/api/booking-assignments/${assignmentId}`, fd);
-  tlPushUndo({
-    type:'update_assignment', assignment_id: assignmentId,
-    prev:{start:orig.start, end:orig.end, resource_id:orig.group}
-  }, 'Assegnazione spostata');
-  // v3.5.0-alpha.23: aggiorno la cache `_tlBookings` coerentemente col DB.
-  // Senza questo, drag successivi usavano `orig.group` da un items stale →
-  // sintomo riportato da Matteo "spostamento non aggiorna risorsa".
-  try {
-    if (window._tlBookings) {
-      const b = window._tlBookings.find(x => x.id === item.id);
-      if (b) {
-        if (res && res.start_datetime) b.start = res.start_datetime;
-        if (res && res.end_datetime)   b.end   = res.end_datetime;
-        if (b.extendedProps && res && res.resource_id != null) {
-          b.extendedProps.resource_id = res.resource_id;
-        }
-      }
-    }
-  } catch(_) {}
-  return res;
-}
 
 async function _tlDoDuplicate(item, origBooking, siblings) {
   // v3.5.0-alpha.11: duplica replica TUTTE le risorse del booking sorgente
@@ -5841,77 +4119,8 @@ async function _tlDoDuplicate(item, origBooking, siblings) {
   return r;
 }
 
-// ── Drag overlay (v3.5.0-alpha.11) ────────────────────────
-// Mostra un riquadro flottante vicino al cursore durante drag/resize con
-// l'orario corrente, durata e (opzionale) warning per conflict/festivo.
-// Si nasconde su `onMove` (drop) o `mouseup`/`Escape` come safety net.
-function _tlEnsureDragOverlay() {
-  let el = document.getElementById('tl-drag-overlay');
-  if (el) return el;
-  el = document.createElement('div');
-  el.id = 'tl-drag-overlay';
-  document.body.appendChild(el);
-  // Aggiorna posizione su mousemove globale (più reattivo dei singoli event handler)
-  if (!window._tlDragOverlayBound) {
-    window._tlDragOverlayBound = true;
-    document.addEventListener('mousemove', (e) => {
-      if (el.style.display !== 'block') return;
-      // Offset cursore +14/+18 per non coprire la mano. Clamp ai bordi viewport.
-      const x = Math.min(window.innerWidth  - el.offsetWidth  - 8, e.clientX + 14);
-      const y = Math.min(window.innerHeight - el.offsetHeight - 8, e.clientY + 18);
-      el.style.left = x + 'px';
-      el.style.top  = y + 'px';
-    });
-    document.addEventListener('mouseup',   () => { el.style.display = 'none'; });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') el.style.display = 'none';
-    });
-  }
-  return el;
-}
-function tlShowDragOverlay(startLabel, endLabel, durLabel, hardBlock, softBlock) {
-  const el = _tlEnsureDragOverlay();
-  let warn = '';
-  if (hardBlock) warn = '<div class="tl-do-warn">⛔ Risorsa non disponibile (ferie/malattia)</div>';
-  else if (softBlock) warn = '<div class="tl-do-warn">⚠ Cade su festivo — overtime richiesto</div>';
-  el.innerHTML = `
-    <div><span class="tl-do-time">${startLabel}</span> → <span class="tl-do-time">${endLabel}</span></div>
-    <div>⏱ <span class="tl-do-dur">${durLabel}</span></div>
-    ${warn}
-  `;
-  el.style.display = 'block';
-}
-function tlHideDragOverlay() {
-  const el = document.getElementById('tl-drag-overlay');
-  if (el) el.style.display = 'none';
-}
 
-
-// ── Conflict check client-side (live durante drag) ─────────
-function tlHasConflict(item, allItems) {
-  if (typeof item.group !== 'number') return false;
-  const start = new Date(item.start).getTime();
-  const end = new Date(item.end).getTime();
-  return allItems.some(x => {
-    if (x.id === item.id) return false;
-    if (x.group !== item.group) return false;
-    const xs = new Date(x.start).getTime();
-    const xe = new Date(x.end).getTime();
-    return xs < end && xe > start;
-  });
-}
-
-// alpha.39: serializzazione di renderTimeline per evitare il bug "timeline
-// doppia (sopra e sotto, sparisce dopo refresh)" causato da race condition
-// quando renderTimeline viene chiamato in parallelo (es. dopo multi-move,
-// undo, filtro, drag finalize). Wrapper coda l'esecuzione: se uno è in volo,
-// il chiamante successivo aspetta. Più chiamate stacked si risolvono in
-// FIFO ordinato.
-// v3.5.0-alpha.172.291 — Coalescing render (sostituisce _tlRenderQueue).
-// Stato: 1 rebuild in corso (_tlRendering) + al più 1 richiesta in coda che
-// fonde tutte quelle arrivate nel frattempo (_tlPendingRerender).
-let _tlRendering = false;
-let _tlPendingRerender = null; // { preserve: bool, resolvers: [] }
+ // { preserve: bool, resolvers: [] }
 // v3.5.0-alpha.172.69 — Modal milestone CRUD. Helpers `tlMilestoneNew/Edit/NewFromPicker`
 // pre-popolano i campi e aprono modal-milestone. Save → POST/PUT, Delete → DELETE.
 async function _msLoadProjectsSelect(selectedId) {
@@ -6007,8 +4216,7 @@ async function msModalSave() {
     }
     closeModal('modal-milestone');
     // α.172.298 — refresh della vista attiva (anche la canvas mostra le milestone)
-    if (window.PlanningView) PlanningView.refresh();
-    else if (typeof renderTimeline === 'function') renderTimeline(true);
+    PlanningView.refresh();
   } catch (e) { toast(e.message || 'Errore salvataggio milestone', 'error'); }
 }
 
@@ -6023,1851 +4231,10 @@ async function msModalDelete() {
     toast('Milestone eliminata', 'success');
     closeModal('modal-milestone');
     // α.172.298 — refresh della vista attiva (anche la canvas mostra le milestone)
-    if (window.PlanningView) PlanningView.refresh();
-    else if (typeof renderTimeline === 'function') renderTimeline(true);
+    PlanningView.refresh();
   } catch (e) { toast(e.message || 'Errore eliminazione', 'error'); }
 }
 
-// v3.5.0-alpha.172.291 — Handler one-shot a livello modulo: prima erano
-// arrow function create dentro _doRenderTimeline e, per come V8 assegna i
-// contesti alle closure, trattenevano per sempre l'intero scope della PRIMA
-// generazione (bookings, items, groupsDS → DOM etichette risorse). Misurato
-// con heap snapshot: una generazione intera mai rilasciata per sessione.
-// Definirli fuori dallo scope elimina la retention a costo zero.
-function _tlHostTrackMouse(e) { window._tlLastMouse = {x: e.clientX, y: e.clientY}; }
-function _tlTooltipHoverMove(e) {
-  const tt = document.getElementById('tl-tooltip');
-  if (tt && tt.classList.contains('is-visible')) tlTooltipMove(e);
-}
-
-// v3.5.0-alpha.172.292 — Timeline multi-mese: aggregazione adattiva e refresh
-// in-place. Misure su copia DB reale (Chromium, vista Trimestre lug-ott 2026):
-// heatmap settimanale = 364 item visibili, rebuild 650-823 ms; "Per progetto"
-// = 1.119 item nel DOM, rebuild 1,9-2,4 s; filtro data manuale = 2.357 item
-// caricati, 1.119 nel DOM, render 4,2 s. Su Firefox debole questi numeri
-// diventano blocchi di secondi + churn DOM ad ogni pan/zoom (memoria saturata).
-// Contromisure: bucket più larghi sulle viste ampie (meno celle), una sola
-// barra per cella (progetti resi come gradiente CSS, non item separati),
-// densità valutata anche con filtro data manuale, aggregazione "Per progetto",
-// e aggiornamento del DataSet senza destroy/ricrea di vis-timeline.
-const TL_HEATMAP_THRESHOLD = 250;
-const TL_DETAIL_LOAD_BUDGET = 600;
-
-// Larghezza bucket heatmap: 7gg fino a 45gg di vista, 14gg fino a 120gg,
-// 28gg (4 settimane) oltre. Tiene il numero di celle visibili ~<=8-9 per
-// risorsa: con 28 risorse attive significa ~200-250 celle invece delle 364
-// settimanali. 28 (e non 30) perché la griglia backend è ancorata al lunedì
-// 2020-01-06: 7/14/28 sono multipli esatti di settimana, quindi i bucket
-// restano stabili su qualunque finestra (id stabili → refresh incrementale).
-function tlHeatmapBucketDays(spanDays) {
-  const d = Math.max(1, Math.round(Number(spanDays) || 1));
-  if (d <= 45) return 7;
-  if (d <= 120) return 14;
-  return 28;
-}
-
-// Pad di prefetch proporzionale (~75% della vista, floor 45gg = vista
-// settimana, tetto 60gg). Estratto per riusarlo nel refresh in-place.
-function tlTimelinePadDays(_spanDays) {
-  return Math.min(60, Math.max(45, Math.round(_spanDays * 0.75)));
-}
-
-// Limiti data impostati a mano nella sidebar (input date `f-from`/`f-to`).
-// Devono valere come limite ESTERNO della finestra fetch, non come unica
-// finestra: prima il ramo `_userSetDate` caricava tutto il periodo in
-// dettaglio saltando del tutto il controllo densità/heatmap.
-function _tlDateBoundsFromFilters() {
-  const fp = getFilterParams();
-  const parse = (v, endOfDay) => {
-    if (!v) return null;
-    const s = String(v);
-    const iso = s.length === 10 ? s + (endOfDay ? 'T23:59:59' : 'T00:00:00') : s;
-    const d = new Date(iso);
-    return isNaN(d.getTime()) ? null : d;
-  };
-  return { from: parse(fp.from_date, false), to: parse(fp.to_date, true) };
-}
-
-// Intersezione [start,end] ∩ filtri data. Ritorna null se non c'è overlap
-// (in quel caso il chiamante evita il fetch e mostra la vista vuota).
-function _tlClampWindow(start, end, bounds) {
-  const b = bounds || _tlDateBoundsFromFilters();
-  let s = new Date(start), e = new Date(end);
-  if (b.from && s.getTime() < b.from.getTime()) s = new Date(b.from);
-  if (b.to && e.getTime() > b.to.getTime()) e = new Date(b.to);
-  if (!(e.getTime() > s.getTime())) return null;
-  return { start: s, end: e };
-}
-
-// Sceglie il pad di dettaglio con la stessa logica a tier decrescenti del
-// render iniziale (pad proporzionale -> 10gg -> 3gg), fermandosi al primo che
-// resta sotto il budget. Usato sia dal render sia dal refresh in-place, così il
-// pan non ricarica mai una finestra più densa del previsto.
-// v3.5.0-alpha.172.292 — Budget PROPORZIONALE alla vista (15 item/giorno,
-// minimo 250, tetto 600): una vista da 2 settimane non deve caricare 100gg di
-// dati (567 item misurati) solo perché sotto il vecchio tetto fisso 600. Così
-// resta in dettaglio leggero (pad 10 → ~91 item) e su Firefox non rianima
-// centinaia di item per un pan di pochi giorni.
-async function tlPickDetailWindow(baseWin, bounds, padTiers) {
-  const tiers = (padTiers && padTiers.length) ? padTiers : [10, 3];
-  const spanDays = Math.max(1, Math.round((new Date(baseWin.end) - new Date(baseWin.start)) / 86400000));
-  const budget = Math.min(TL_DETAIL_LOAD_BUDGET, Math.max(250, Math.round(spanDays * 15)));
-  for (let i = 0; i < tiers.length; i++) {
-    const pad = tiers[i];
-    const w = _tlClampWindow(
-      new Date(new Date(baseWin.start).getTime() - pad * 86400000),
-      new Date(new Date(baseWin.end).getTime() + pad * 86400000),
-      bounds
-    );
-    if (!w) return null;
-    const isLast = i === tiers.length - 1;
-    let count = null;
-    try {
-      const qs = buildQS({ from_date: w.start.toISOString(), to_date: w.end.toISOString() });
-      const c = await api('GET', '/planning/api/bookings/count' + (qs ? '?' + qs : ''));
-      count = (c && c.count) || 0;
-    } catch (_) {
-      // Conteggio non disponibile: usa questo tier ma senza count affidabile.
-      // Il chiamante resterà in dettaglio (comportamento storico).
-      return { start: w.start, end: w.end, pad, count: null };
-    }
-    // v3.5.0-alpha.172.293 — Anche l'ultimo tier espone il count: serve al
-    // render per decidere heatmap sul carico REALE (vista+pad), non sui soli
-    // item visibili. Prima l'ultimo tier usciva senza conteggio e una vista
-    // mese da 248 visibili caricava 373 booking in dettaglio (Firefox:
-    // working set fino a ~4,6 GB prima del GC).
-    if (isLast || count <= budget) {
-      return { start: w.start, end: w.end, pad, count };
-    }
-  }
-  return null;
-}
-
-// v3.5.0-alpha.172.292 — Heatmap "Per progetto": una riga per progetto (le
-// righe API sono già aggregate per progetto × bucket, senza job_id) e una
-// barra per bucket. Prima la vista "Per progetto" non era eleggibile alla
-// heatmap e caricava 1.519 item di dettaglio su 210gg (1.119 nel DOM).
-// Il drill-down su una cella forza il dettaglio sul singolo bucket, dove
-// tornano le righe job della vista Per progetto.
-function tlBuildProjectHeatmap(rows, bucketDays) {
-  const bucketSpanMs = bucketDays * 86400000;
-  const cells = new Map();
-  for (const r of (rows || [])) {
-    const label = r.project_label || 'Interno';
-    const key = label + '|' + r.bucket_start;
-    let c = cells.get(key);
-    if (!c) { c = { label, bucket_start: r.bucket_start, hours: 0, count: 0 }; cells.set(key, c); }
-    c.hours += r.hours || 0;
-    c.count += r.count || 0;
-  }
-  const labels = Array.from(new Set(Array.from(cells.values()).map(c => c.label)))
-    .sort((a, b) => a.localeCompare(b, 'it', { sensitivity: 'base' }));
-  // v3.5.0-alpha.172.292 — Group id STABILE per etichetta progetto (non più
-  // indice progressivo): così su pan il set di group resta invariato e gli
-  // item sovrapposti mantengono lo stesso id → aggiornamento incrementale.
-  const groupIdOf = (label) => 'ph-' + encodeURIComponent(label);
-  const groups = labels.map((label, i) => ({
-    id: groupIdOf(label),
-    order: i,
-    content: `<b>${escapeHtml(label)}</b>`,
-    className: 'tl-heat-project',
-  }));
-  const items = [];
-  for (const c of cells.values()) {
-    const startMs = new Date(c.bucket_start + 'T00:00:00').getTime();
-    items.push({
-      id: 'hm-' + groupIdOf(c.label) + '-' + c.bucket_start,
-      group: groupIdOf(c.label),
-      start: new Date(startMs).toISOString(),
-      end: new Date(startMs + bucketSpanMs).toISOString(),
-      type: 'range',
-      className: 'tl-heat-cell',
-      content: `<div style="line-height:1.1;text-align:center;"><b>${Math.round(c.hours)}h</b></div>`,
-      title: `${escapeHtml(c.label)}: ${Math.round(c.hours)}h (${c.count} lavorazioni)\nPeriodo dal ${c.bucket_start} (${bucketDays}gg)\nClicca per il dettaglio`,
-      style: `background:${_tlHashColor(c.label)}; opacity:0.88; border:1px solid rgba(255,255,255,0.25); color:#fff; font-weight:700; border-radius:3px;`,
-      _heat: { project_label: c.label, bucket_start: c.bucket_start, bucket_days: bucketDays },
-    });
-  }
-  return { items, groups };
-}
-
-// Refresh heatmap in-place: nessun tlInstance.destroy(), nessuna nuova istanza
-// vis/Hammer. Sostituisce solo gli item 'hm-' con quelli della nuova finestra
-// (i background/milestone restano), aggiorna i group solo in modalità
-// Per progetto (dove possono comparire/scomparire progetti).
-async function _tlRefreshHeatmapInPlace() {
-  if (!window._tlHeatmapMode || !tlInstance || !window._tlItemsDS) return false;
-  const inst = tlInstance;
-  const win = inst.getWindow();
-  const spanDays = Math.max(1, Math.round((new Date(win.end) - new Date(win.start)) / 86400000));
-  const padDays = tlTimelinePadDays(spanDays);
-  const bucketDays = tlHeatmapBucketDays(spanDays);
-  const bucketChanged = window._tlHeatmapBucketDays !== bucketDays;
-  const w = _tlClampWindow(
-    new Date(new Date(win.start).getTime() - padDays * 86400000),
-    new Date(new Date(win.end).getTime() + padDays * 86400000),
-    _tlDateBoundsFromFilters()
-  );
-  if (!w) return false;
-  // v3.5.0-alpha.172.292 — Se la finestra calcolata è la stessa già caricata
-  // non serve rifetchare (evita refresh inutili da micro-rangechanged).
-  if (window._tlLoadedFrom && window._tlLoadedTo && window._tlHeatmapBucketDays === bucketDays) {
-    const dFrom = Math.abs(w.start.getTime() - new Date(window._tlLoadedFrom).getTime());
-    const dTo = Math.abs(w.end.getTime() - new Date(window._tlLoadedTo).getTime());
-    if (dFrom < 3600000 && dTo < 3600000) return true;
-  }
-  const qs = buildQS({ from_date: w.start.toISOString(), to_date: w.end.toISOString(), bucket_days: bucketDays });
-  const rows = await api('GET', '/planning/api/bookings/heatmap?' + qs);
-  if (tlInstance !== inst || !window._tlItemsDS) return false;
-  let newItems = [];
-  let newGroups = null;
-  if (window._tlGroupBy === 'project') {
-    const built = tlBuildProjectHeatmap(rows, bucketDays);
-    newItems = built.items;
-    newGroups = built.groups;
-  } else {
-    newItems = tlBuildHeatmapItems(rows, bucketDays);
-  }
-  const ds = window._tlItemsDS;
-  const oldHeat = ds.get().filter(it => it && typeof it.id === 'string' && it.id.startsWith('hm-'));
-  const oldById = new Map(oldHeat.map(it => [it.id, it]));
-  const newById = new Map(newItems.map(it => [it.id, it]));
-  let groupsChanged = false;
-  if (newGroups) {
-    const gds = window._tlGroupsDS;
-    if (gds) {
-      const next = window._tlMilestoneGroup ? [window._tlMilestoneGroup, ...newGroups] : newGroups;
-      const oldIds = gds.getIds().slice().sort().join('|');
-      const newIds = next.map(g => g.id).slice().sort().join('|');
-      if (oldIds !== newIds) { gds.clear(); gds.add(next); groupsChanged = true; }
-    }
-    window._tlHeatmapGroups = newGroups;
-  }
-  if (bucketChanged || groupsChanged) {
-    // Granularità (zoom) o set di progetti cambiato: sostituzione completa.
-    // Evento raro e comunque limitato a poche decine/centinaia di celle.
-    if (oldHeat.length) ds.remove(oldHeat.map(it => it.id));
-    if (newItems.length) ds.add(newItems);
-  } else {
-    // v3.5.0-alpha.172.292 — Aggiornamento INCREMENTALE: il pan aggiunge/
-    // rimuove solo le celle entrate/uscite dalla finestra. Prima clear+add
-    // ricreava tutti i ~200 item (443 ms misurati); così il costo scende al
-    // delta (~50-70 celle). `toUpdate` copre i bucket di bordo le cui ore
-    // cambiano perché la finestra fetch li taglia in modo diverso.
-    const toRemove = oldHeat.filter(it => !newById.has(it.id)).map(it => it.id);
-    const toAdd = newItems.filter(it => !oldById.has(it.id));
-    const toUpdate = newItems.filter(it => {
-      const old = oldById.get(it.id);
-      if (!old) return false;
-      return old.start !== it.start || old.end !== it.end ||
-             old.content !== it.content || old.title !== it.title || old.group !== it.group;
-    });
-    if (toRemove.length) ds.remove(toRemove);
-    if (toAdd.length) ds.add(toAdd);
-    if (toUpdate.length) ds.update(toUpdate);
-  }
-  window._tlHeatmapRows = rows;
-  window._tlHeatmapBucketDays = bucketDays;
-  window._tlLoadedFrom = w.start;
-  window._tlLoadedTo = w.end;
-  window._tlLoadedPad = padDays;
-  return true;
-}
-
-// Refresh dettaglio in-place (solo vista Risorsa: in Per progetto i group
-// dipendono dai job caricati, quindi si passa dal render completo). Mantiene
-// background/timbrature/milestone già presenti e sostituisce solo gli item
-// booking ('aN'). Evita il destroy/ricrea di vis su ogni pan.
-async function _tlRefreshDetailInPlace() {
-  if (window._tlHeatmapMode || window._tlGroupBy === 'project' || !tlInstance || !window._tlItemsDS) return false;
-  const inst = tlInstance;
-  const win = inst.getWindow();
-  const spanDays = Math.max(1, Math.round((new Date(win.end) - new Date(win.start)) / 86400000));
-  const bounds = _tlDateBoundsFromFilters();
-  // v3.5.0-alpha.172.292 — Se nel frattempo la vista è tornata densa (es.
-  // zoom-out dopo un drill-down da heatmap), non restare in dettaglio: il
-  // render completo rivaluta la soglia e passa all'aggregazione.
-  const visW = _tlClampWindow(win.start, win.end, bounds);
-  if (visW) {
-    try {
-      const vQs = buildQS({ from_date: visW.start.toISOString(), to_date: visW.end.toISOString() });
-      const vRes = await api('GET', '/planning/api/bookings/count' + (vQs ? '?' + vQs : ''));
-      if (((vRes && vRes.count) || 0) > TL_HEATMAP_THRESHOLD) return false;
-    } catch (_) {}
-  }
-  const picked = await tlPickDetailWindow(win, bounds, [tlTimelinePadDays(spanDays), 10, 3]);
-  if (!picked) return false;
-  // Stessa finestra già caricata → niente da rifetchare.
-  if (window._tlLoadedFrom && window._tlLoadedTo) {
-    const dFrom = Math.abs(picked.start.getTime() - new Date(window._tlLoadedFrom).getTime());
-    const dTo = Math.abs(picked.end.getTime() - new Date(window._tlLoadedTo).getTime());
-    if (dFrom < 3600000 && dTo < 3600000) return true;
-  }
-  const qs = buildQS({ from_date: picked.start.toISOString(), to_date: picked.end.toISOString() });
-  let fetched = await api('GET', '/planning/api/bookings' + (qs ? '?' + qs : ''));
-  if (tlInstance !== inst || !window._tlItemsDS) return false;
-  fetched = filterBookingsByTimeRange(fetched, getTimeRangeFilter());
-  fetched = filterBookingsHideNotDone(fetched);
-  fetched = filterBookingsByState(fetched);
-  let newItems = fetched.map(tlBookingToItem).filter(i => i.group);
-  newItems = tlFilterItemsByLavorazione(newItems, fetched);
-  const bArr = window._tlBookingsArr;
-  if (bArr) { bArr.length = 0; bArr.push(...fetched); }
-  window._tlBookings = bArr || fetched;
-  const iArr = window._tlItemsArr;
-  if (iArr) { iArr.length = 0; iArr.push(...newItems); }
-  // v3.5.0-alpha.172.292 — Incrementale anche nel dettaglio: gli assignment
-  // sovrapposti mantengono lo stesso id ('aN'), quindi si rimuovono solo quelli
-  // usciti e si aggiungono solo quelli entrati. Background/timbrature/
-  // milestone restano intatti.
-  const ds = window._tlItemsDS;
-  const oldBook = ds.get().filter(it => it && (it.booking_id || (typeof it.id === 'string' && it.id.startsWith('a'))));
-  const oldById = new Map(oldBook.map(it => [it.id, it]));
-  const newById = new Map(newItems.map(it => [it.id, it]));
-  const toRemove = oldBook.filter(it => !newById.has(it.id)).map(it => it.id);
-  const toAdd = newItems.filter(it => !oldById.has(it.id));
-  const toUpdate = newItems.filter(it => {
-    const old = oldById.get(it.id);
-    if (!old) return false;
-    return old.start !== it.start || old.end !== it.end ||
-           old.content !== it.content || old.title !== it.title || old.group !== it.group;
-  });
-  if (toRemove.length) ds.remove(toRemove);
-  if (toAdd.length) ds.add(toAdd);
-  if (toUpdate.length) ds.update(toUpdate);
-  window._tlLoadedFrom = picked.start;
-  window._tlLoadedTo = picked.end;
-  window._tlLoadedPad = picked.pad;
-  return true;
-}
-
-async function tlRefreshInPlace() {
-  if (typeof _tlRendering !== 'undefined' && _tlRendering) return false;
-  if (window._tlInPlaceBusy) { window._tlInPlacePending = true; return true; }
-  window._tlInPlaceBusy = true;
-  try {
-    return window._tlHeatmapMode ? await _tlRefreshHeatmapInPlace() : await _tlRefreshDetailInPlace();
-  } finally {
-    window._tlInPlaceBusy = false;
-    // Se durante il fetch è arrivato un altro rangechanged, riesegui sul
-    // window aggiornato: altrimenti l'ultima vista potrebbe restare senza
-    // dati al bordo (il timer successivo è già stato consumato).
-    if (window._tlInPlacePending) {
-      window._tlInPlacePending = false;
-      try { await tlRefreshInPlace(); } catch (_) { renderTimeline(true); }
-    }
-  }
-}
-
-async function renderTimeline(preserveWindow=false) {
-  // v3.5.0-alpha.172.290 — vis-timeline servita da /static/vendor: scaricata
-  // solo al primo ingresso reale nella vista (prima: <script> CDN su ogni
-  // apertura di /planning). Se la vista non è aperta (refresh da mutazione
-  // in background) non forziamo il download: non c'è nulla da mostrare.
-  if (typeof vis === 'undefined') {
-    const tabActive = document.querySelector('.pl-tab.active')?.dataset.view === 'timeline';
-    if (!tabActive) return;
-    const host = document.getElementById('tl-host');
-    if (host) host.innerHTML = '<div style="padding:32px;text-align:center;">⏳ Caricamento timeline…</div>';
-    try { await mfEnsureScript(VENDOR_VIS_JS); }
-    catch (e) {
-      if (host) host.innerHTML = '<div class="color-rose" style="padding:32px;text-align:center;">⚠️ Impossibile caricare la libreria della timeline. Ricarica la pagina.</div>';
-      return;
-    }
-  }
-  // v3.5.0-alpha.172.291 — Coalescing: max 1 rebuild in corso + 1 in coda.
-  // Prima ogni chiamata si incatenava su _tlRenderQueue senza limite: durante
-  // pan/zoom veloci (e su Firefox, dove un rebuild dura secondi) la coda
-  // cresceva e ogni voce rifaceva fetch+destroy+ricrea DOM completo → picchi
-  // di memoria/CPU che si accumulavano fino a saturare il browser. Ora le
-  // richieste che arrivano durante un rebuild confluiscono in UNA sola
-  // (l'ultima vince) e vengono servite subito dopo, sul range corrente.
-  if (_tlRendering) {
-    const p = _tlPendingRerender || (_tlPendingRerender = { preserve: false, resolvers: [] });
-    if (preserveWindow) p.preserve = true;
-    return new Promise(res => p.resolvers.push(res));
-  }
-  _tlRendering = true;
-  return (async () => {
-    let preserve = preserveWindow;
-    let settleAfterNext = null; // resolver della coda, risolti DOPO il rebuild che li serve
-    try {
-      for (;;) {
-        try { await _doRenderTimeline(preserve); } catch (_) {}
-        if (settleAfterNext) { settleAfterNext(); settleAfterNext = null; }
-        const pend = _tlPendingRerender;
-        if (!pend) break;
-        _tlPendingRerender = null;
-        preserve = preserve || pend.preserve;
-        settleAfterNext = () => pend.resolvers.forEach(r => r());
-      }
-    } finally {
-      _tlRendering = false;
-      if (settleAfterNext) settleAfterNext();
-    }
-  })();
-}
-
-async function _doRenderTimeline(preserveWindow=false) {
-  const host = document.getElementById('tl-host');
-  const savedWin = (preserveWindow && tlInstance) ? tlInstance.getWindow() : null;
-  // v3.5.0-alpha.14: cleanup aggressivo per evitare l'effetto "timeline
-  // duplicata sopra/sotto" segnalato post bulk-delete. La sequenza è:
-  // 1) destroy istanza vis (rilascia eventi + DOM children gestiti)
-  // 2) reset window._tlInstance (era residuo lasciato dal vecchio render)
-  // 3) svuota innerHTML del host
-  // 4) rimuovi anche qualsiasi `.vis-timeline` orfano nel parent (race da
-  //    renderTimeline chiamata in parallelo)
-  if (tlInstance) {
-    try { tlInstance.destroy(); } catch(_) {}
-    tlInstance = null;
-  }
-  if (window._tlInstance) {
-    try { window._tlInstance.destroy(); } catch(_) {}
-    window._tlInstance = null;
-  }
-  // v3.5.0-alpha.42: reset sticky-selection cache (la nuova istanza vis-timeline
-  // ha selezione vuota; qualunque prev rimasta sarebbe stale e indurrebbe
-  // setSelection su id non più validi al primo click).
-  window._tlPrevSelection = [];
-  window._tlSuppressSelect = false;
-  // v3.5.0-alpha.44.1: reset cache rangechanged dedup (nuova istanza)
-  window._tlLastRangeSig = null;
-  if (window._tlHeatTimer) { clearTimeout(window._tlHeatTimer); window._tlHeatTimer = null; }
-  host.innerHTML = '';
-  // Rimuovi container vis orfani che potrebbero essere stati lasciati da
-  // un destroy parziale (vis-timeline 7.7 talvolta lascia .vis-timeline
-  // siblings se il host è stato detached/reattached).
-  const stale = host.parentElement && host.parentElement.querySelectorAll('.vis-timeline');
-  if (stale && stale.length) {
-    stale.forEach(el => { if (!host.contains(el)) el.remove(); });
-  }
-  // Track mouse per posizionare context menu
-  // v3.5.0-alpha.172.281 — HOTFIX memory/listener leak: questo listener veniva
-  // ri-aggiunto ad OGNI render (renderTimeline gira ad ogni zoom/pan/filtro)
-  // senza mai rimuovere i precedenti, perché `host` (id="tl-host") è lo
-  // stesso nodo DOM riusato in continuazione (solo innerHTML viene svuotato,
-  // non l'elemento stesso) — gli ascoltatori si accumulavano illimitatamente
-  // per tutta la sessione (16 aggiunti in 8 render misurato in test), sempre
-  // più lento e meno reattivo più a lungo si usa il planning. Guardia
-  // idempotente one-shot, stesso pattern già usato da tlBindKeyboardScroll
-  // qualche riga sopra per lo stesso identico problema sul listener 'wheel'.
-  if (!host._tlMousemoveBound) {
-    host._tlMousemoveBound = true;
-    // α.172.291: handler module-level (vedi _tlHostTrackMouse) per non
-    // trattenere lo scope di questa generazione (era l'anchor del leak).
-    host.addEventListener('mousemove', _tlHostTrackMouse);
-  }
-
-  // Cleanup listener Shift+drag precedente (versioni passate)
-  if (window._tlCreateHandler) {
-    document.removeEventListener('mousedown', window._tlCreateHandler, true);
-    window._tlCreateHandler = null;
-  }
-  // v3.5.0-alpha.172.275 — Scoping temporale del fetch booking sulla vista
-  // resource-timeline. Prima di questo fix la query non aveva MAI un limite
-  // data di default (solo se l'utente impostava manualmente il filtro
-  // sidebar #f-from/#f-to): con lo storico reale (centinaia/migliaia di
-  // booking) il fetch caricava TUTTO lo storico ad ogni render, e
-  // vis-timeline doveva fare layout (stacking) su tutti gli item anche
-  // fuori dalla finestra visibile → freeze/scroll pesante crescente col
-  // volume dati (vedi memoria feedback_vis_timeline_quirks). Fix: se
-  // l'utente non ha già un filtro data esplicito, deriviamo from/to dalla
-  // finestra visibile + padding (stesso pattern già usato per
-  // ferie/timbrature qui sotto) e la ri-deriviamo su pan/zoom quando ci si
-  // avvicina al bordo caricato (vedi tlMaybeRefetchWindow in rangechanged).
-  const _tlBaseWin = savedWin || tlWindowFor(tlZoom, new Date());
-  // v3.5.0-alpha.172.276 — Drill-down da cella heatmap: forza dettaglio ma
-  // con padding minimo (era 45gg fissi anche qui → la vista dettaglio
-  // ripartiva su una finestra larga ~3 mesi, densa quanto quella aggregata
-  // di partenza, vanificando lo scopo del drill-down). Padding normale solo
-  // per la navigazione libera (permette pan/zoom senza rifetch ad ogni scroll).
-  // v3.5.0-alpha.172.277 — HOTFIX: la soglia heatmap veniva calcolata sulla
-  // finestra PADDATA (±45gg), non su quella visibile. Risultato: zoom
-  // settimana con padding esteso finiva comunque sopra soglia → si perdeva
-  // il dettaglio anche a zoom stretto (bug segnalato da Matteo). Ora la
-  // densità si valuta SOLO sulla finestra realmente visibile (_tlBaseWin);
-  // il padding per il prefetch è poi scelto a tier decrescenti (45→10→3gg)
-  // fermandosi al primo tier che non fa esplodere il conteggio, così il
-  // buffer di pan non trascina dentro mesi densi non richiesti.
-  // v3.5.0-alpha.172.292 — Il controllo densità ora si applica SEMPRE, anche
-  // con filtro data manuale: prima `_userSetDate` lo saltava del tutto e
-  // caricava l'intero periodo in dettaglio (misurato: 2.357 item, 1.119 nel
-  // DOM, 4,2 s di render). Le date manuali sono un limite ESTERNO della
-  // finestra: fetch = vista±pad ∩ filtro.
-  const _spanDays = Math.max(1, Math.round((_tlBaseWin.end - _tlBaseWin.start) / 86400000));
-  const _padWide = tlTimelinePadDays(_spanDays);
-  const _bucketDays = tlHeatmapBucketDays(_spanDays);
-  const _padTiers = [_padWide, 10, 3];
-  const _dateBounds = _tlDateBoundsFromFilters();
-  window._tlHeatmapMode = false;
-  window._tlHeatmapGroups = null;
-  window._tlHeatmapRows = [];
-  let bookings = [];
-  let items = [];
-  let _tlLoadedFrom = null, _tlLoadedTo = null;
-  let _tlLoadedPad = null; // v3.5.0-alpha.172.278 — pad EFFETTIVO usato per il fetch,
-  // serve al margine anti-loop in rangechanged (vedi fix sotto: il margine
-  // fisso 10gg era più largo del pad minimo 3gg → ogni render si credeva
-  // "al bordo" e rifetchava all'infinito, timeline mai renderizzata).
-  let qs = null;
-
-  const _visWin = _tlClampWindow(_tlBaseWin.start, _tlBaseWin.end, _dateBounds);
-
-  // v3.5.0-alpha.172.293 — Helper unico per la vista aggregata. Prima il
-  // blocco heatmap esisteva solo nel ramo "visibile denso"; ora serve anche
-  // quando è denso il CARICO con padding (mese: 248 visibili → 373 booking
-  // caricati). Tenerlo in un solo punto evita divergenze tra i due trigger.
-  const loadHeatmapView = async (densityCount) => {
-    const w = _tlClampWindow(
-      new Date(new Date(_tlBaseWin.start).getTime() - _padWide * 86400000),
-      new Date(new Date(_tlBaseWin.end).getTime() + _padWide * 86400000),
-      _dateBounds
-    );
-    if (!w) return false;
-    // v3.5.0-alpha.172.292 — Heatmap anche in vista "Per progetto", dove
-    // prima era disabilitata per design: una vista multi-mese Per progetto
-    // caricava 1.519 item di dettaglio (1.119 nel DOM, render 2 s). Ora le
-    // righe aggregate per progetto diventano una riga per progetto e una
-    // barra per bucket; il drill-down su una cella riporta al dettaglio job.
-    window._tlHeatmapMode = true;
-    window._tlHeatmapBucketDays = _bucketDays;
-    _tlLoadedFrom = w.start; _tlLoadedTo = w.end; _tlLoadedPad = _padWide;
-    const hmQs = buildQS({
-      from_date: w.start.toISOString(), to_date: w.end.toISOString(),
-      bucket_days: _bucketDays,
-    });
-    let hmRows = [];
-    try { hmRows = await api('GET', '/planning/api/bookings/heatmap?' + hmQs); } catch (_) {}
-    window._tlHeatmapRows = hmRows;
-    window._tlBookings = [];
-    if (window._tlGroupBy === 'project') {
-      const built = tlBuildProjectHeatmap(hmRows, _bucketDays);
-      items = built.items;
-      window._tlHeatmapGroups = built.groups;
-    } else {
-      items = tlBuildHeatmapItems(hmRows, _bucketDays);
-    }
-    if (!window._tlHeatmapToastShown) {
-      window._tlHeatmapToastShown = true;
-      if (typeof toast === 'function') {
-        const _modeLbl = window._tlGroupBy === 'project' ? 'per progetto ' : '';
-        toast(`📊 Periodo denso (${densityCount || 0} lavorazioni): vista aggregata ${_modeLbl}a ${_bucketDays} giorni. Clicca una cella per il dettaglio.`, 'info', 7000);
-      }
-    }
-    return true;
-  };
-
-  if (window._tlForceDetail) {
-    window._tlForceDetail = false; // one-shot: consumato, torna auto-detect al prossimo render
-    const w = _tlClampWindow(
-      new Date(new Date(_tlBaseWin.start).getTime() - 3 * 86400000),
-      new Date(new Date(_tlBaseWin.end).getTime() + 3 * 86400000),
-      _dateBounds
-    );
-    if (w) {
-      _tlLoadedFrom = w.start; _tlLoadedTo = w.end; _tlLoadedPad = 3;
-      qs = buildQS({from_date: w.start.toISOString(), to_date: w.end.toISOString()});
-    }
-  } else {
-    // Densità valutata sulla finestra VISIBILE per il fast-path: una settimana
-    // densa deve comunque aggregare subito, senza prima scegliere il padding.
-    let _estCount = 0;
-    if (_visWin) {
-      try {
-        const cQs = buildQS({from_date: _visWin.start.toISOString(), to_date: _visWin.end.toISOString()});
-        const cRes = await api('GET', '/planning/api/bookings/count' + (cQs ? '?'+cQs : ''));
-        _estCount = (cRes && cRes.count) || 0;
-      } catch (_) {}
-    }
-
-    let _heatmapLoaded = false;
-    if (_visWin && _estCount > TL_HEATMAP_THRESHOLD) {
-      _heatmapLoaded = await loadHeatmapView(_estCount);
-    }
-    if (!_heatmapLoaded) {
-      // Sotto soglia sulla vista, ma il buffer di pan (padding) potrebbe
-      // comunque essere denso: tier decrescenti finché il fetch resta leggero.
-      // α.172.291: tier proporzionali (_padWide/10/3) e budget più alto per il
-      // DETTAGLIO caricato (600 vs 250): il buffer di pan resta largo e la
-      // maggior parte di zoom-out non scatena rebuild.
-      const picked = await tlPickDetailWindow(_tlBaseWin, _dateBounds, _padTiers);
-      if (picked) {
-        // v3.5.0-alpha.172.293 — La soglia va valutata anche sul CARICO
-        // REALE, non solo sui visibili: marzo 2026 ha 248 assegnazioni
-        // visibili ma il pad 10 ne carica 373; su Firefox il dettaglio
-        // portava il working set a ~4,6 GB prima del GC, con UI lenta.
-        // Se il carico supera la soglia si aggrega subito; il drill-down
-        // su una cella resta disponibile per il dettaglio puntuale.
-        if (picked.count != null && picked.count > TL_HEATMAP_THRESHOLD) {
-          _heatmapLoaded = await loadHeatmapView(picked.count);
-        }
-        if (!_heatmapLoaded) {
-          _tlLoadedFrom = picked.start; _tlLoadedTo = picked.end; _tlLoadedPad = picked.pad;
-          qs = buildQS({from_date: _tlLoadedFrom.toISOString(), to_date: _tlLoadedTo.toISOString()});
-        }
-      }
-    }
-  }
-  window._tlLoadedFrom = _tlLoadedFrom;
-  window._tlLoadedTo = _tlLoadedTo;
-  window._tlLoadedPad = _tlLoadedPad;
-
-  if (!window._tlHeatmapMode) {
-    bookings = qs
-      ? await api('GET', '/planning/api/bookings' + (qs ? '?' + qs : ''))
-      : [];
-    // alpha.38: filtro fascia oraria client-side (non gestito dal backend per
-    // evitare strftime SQL platform-specific)
-    bookings = filterBookingsByTimeRange(bookings, getTimeRangeFilter());
-    // v3.5.0-alpha.56: filtro client-side "nascondi non fatte"
-    bookings = filterBookingsHideNotDone(bookings);
-    bookings = filterBookingsByState(bookings);
-    window._tlBookings = bookings; // espongo per tlbOpenEdit (multi-row precarica)
-    items = bookings.map(tlBookingToItem).filter(i => i.group);
-    // v3.5.0-alpha.21: vista "Per progetto" → re-mappa group da resource_id a 'j'+job_id
-    if (window._tlGroupBy === 'project') {
-      items = tlRemapItemsForProjectMode(items, bookings);
-    }
-    // v3.5.0-alpha.172.281 — Filtro tipo-lavorazione (sidebar "Tipo lavorazione")
-    items = tlFilterItemsByLavorazione(items, bookings);
-  }
-
-  // E3 v3.4.17: fetch ferie/festività/weekend come background items
-  const _winForUnav = savedWin || tlWindowFor(tlZoom, new Date());
-  const winFrom = new Date(_winForUnav.start); winFrom.setDate(winFrom.getDate() - 30);
-  const winTo = new Date(_winForUnav.end); winTo.setDate(winTo.getDate() + 60);
-  const fmtD = d => d.toISOString().substring(0,10);
-  let unavParams = `from_date=${fmtD(winFrom)}&to_date=${fmtD(winTo)}&include_holidays=true&include_weekends=false`;
-  const fp = getFilterParams();
-  // α.172.300 — l'endpoint accetta UNA risorsa: con un elenco rispondeva 422 e
-  // ferie/festività sparivano. Con più risorse si scarica tutto e filtrano le righe.
-  if (fp.resource_id && !String(fp.resource_id).includes(',')) unavParams += `&resource_id=${fp.resource_id}`;
-  let unavailabilities = [];
-  try { unavailabilities = await api('GET', '/planning/api/unavailabilities?'+unavParams); } catch(_) {}
-  window._tlUnavailabilities = unavailabilities;
-  // v3.5.0-alpha.24: tooltip arricchito su ferie/malattia/festività con
-  // periodo, durata in giorni, risorsa (se applicabile) e motivo.
-  const _kindLbl = {vacation:'Ferie', sick:'Malattia', holiday:'Festività', weekend:'Weekend', other:'Non disponibile'};
-  const _kindIcon = {vacation:'🏖', sick:'🏥', holiday:'🎉', weekend:'🛌', other:'⏸'};
-  const _fmtDay = (iso) => new Date(iso+'T12:00:00').toLocaleDateString('it-IT', {weekday:'short', day:'numeric', month:'short', year:'numeric'});
-  const _resourceName = (rid) => {
-    if (!rid) return '';
-    const r = (RESOURCES_SEED || []).find(x => x.id === rid);
-    return r ? r.name : '#'+rid;
-  };
-  const bgItems = unavailabilities.map(u => {
-    const lbl = _kindLbl[u.kind] || u.kind;
-    const icon = _kindIcon[u.kind] || '';
-    const sd = new Date(u.start_date + 'T00:00:00');
-    const ed = new Date(u.end_date + 'T00:00:00');
-    const days = Math.round((ed - sd) / 86400000) + 1;
-    const range = (u.start_date === u.end_date)
-      ? _fmtDay(u.start_date)
-      : `${_fmtDay(u.start_date)} → ${_fmtDay(u.end_date)} (${days} giorni)`;
-    const resLine = (u.kind !== 'holiday' && u.resource_id)
-      ? `\n👤 ${_resourceName(u.resource_id)}` : '';
-    const reason = u.reason ? `\n📝 ${u.reason}` : '';
-    const status = u.status === 'pending' ? '\n⏳ In attesa di approvazione' : '';
-    return {
-      id: 'u-' + u.id,
-      group: u.resource_id,
-      start: u.start_date + 'T00:00:00',
-      end: u.end_date + 'T23:59:59',
-      type: 'background',
-      className: 'tl-bg-' + u.kind,
-      title: `${icon} ${lbl}\n${range}${resLine}${reason}${status}`,
-      _kind: u.kind,
-    };
-  });
-  // v3.4.32.1: distinzione tra hard block (ferie/malattia operatore = persona
-  // non disponibile) e soft block festività (giorno festivo nazionale = lavoro
-  // possibile ma con maggiorazione → workflow overtime + approvazione).
-  // Weekend resta soft (passa direttamente con maggiorazione).
-  bgItems.forEach(b => {
-    b._blocking_hard = ['vacation','sick'].includes(b._kind);
-    b._blocking_soft = (b._kind === 'holiday');
-    // Manteniamo _blocking per back-compat con codice esistente che lo legge
-    b._blocking = b._blocking_hard;
-  });
-
-  // v3.5.0-alpha.111.12 — Heatmap reintrodotta come overlay sulla label
-  // risorsa (abs-positioned bottom strip), NON background items.
-  // Vedi tlBuildResourceGroups injection inside cell.
-
-  // v3.4.22 cantiere C: overlay timbrature TimePunch sopra le righe risorsa.
-  // Visibile in modo sottile per non disturbare i booking pianificati.
-  // v3.5.0-alpha.23: toggle per visualizzazione (default ON, ombra leggera).
-  let punchItems = [];
-  const _prefsP = (typeof tlPrefsLoad === 'function') ? tlPrefsLoad() : { show_punches: true };
-  if (_prefsP.show_punches !== false) {
-    try {
-      const pParams = `from_date=${fmtD(winFrom)}&to_date=${fmtD(winTo)}`;
-      const punches = await api('GET', '/hr/api/punches?' + pParams);
-      punchItems = (punches || []).filter(p => p.end_datetime).map(p => {
-        const kind = p.kind || 'shift';
-        const colorMap = {shift:'#10b981', overtime:'#fb923c', break:'#fbbf24', sick:'#f87171', leave:'#c084fc', idle:'#9ca3af'};
-        const color = colorMap[kind] || '#10b981';
-        return {
-          id: 'tp-' + p.id,
-          group: p.resource_id,
-          start: p.start_datetime,
-          end: p.end_datetime,
-          type: 'background',
-          className: 'tl-bg-punch tl-bg-punch-' + kind,
-          title: `Timbratura · ${p.kind_label || kind}\n${new Date(p.start_datetime).toLocaleString('it-IT', {dateStyle:'short', timeStyle:'short'})} → ${new Date(p.end_datetime).toLocaleString('it-IT', {dateStyle:'short', timeStyle:'short'})}\n⏱ ${p.duration_h}h`,
-          // v3.5.0-alpha.23: "solo un'ombra leggera" — opacità ridotta
-          // (10% sfondo, 20% bordo) per non distrarre dalla pianificazione.
-          style: `background:linear-gradient(180deg, ${color}10 0%, ${color}1a 100%); border-bottom:1px dotted ${color}50;`,
-        };
-      });
-    } catch(_) {}
-  }
-
-  const win = savedWin || tlWindowFor(tlZoom, new Date());
-  // v3.5.0-alpha.172.292 — In heatmap "Per progetto" i group arrivano dalle
-  // righe aggregate (una riga per progetto), non dai booking: in questa
-  // modalità `bookings` è vuoto (nessun fetch di dettaglio).
-  let groups;
-  if (window._tlHeatmapMode && window._tlGroupBy === 'project') {
-    groups = (window._tlHeatmapGroups || []).slice();
-  } else {
-    groups = tlBuildGroups(bookings, win.start, win.end);
-  }
-  if (!groups.length) {
-    host.innerHTML = '<div class="pl-empty">Nessuna risorsa con i filtri attuali</div>';
-    return;
-  }
-  // v3.5.0-alpha.66.14.1: auto-on light mode prima del rendering quando
-  // dataset supera la soglia di sicurezza (items > 80 OR groups > 15). Una
-  // sola volta per nuovo utente; se ha già toccato il toggle manualmente,
-  // rispetta la sua scelta.
-  tlMaybeAutoEnableLight(items.length, groups.length);
-  // v3.5.0-alpha.21: in vista "Per progetto" gli items background (ferie /
-  // festività / timbrature) sono legati a resource_id e non hanno senso
-  // raggruppati per job → li nascondiamo. Restano solo i booking items.
-  // v3.5.0-alpha.46.2: in modalità leggera (tlIsLightMode) skip TUTTI i
-  // background items + punch items per performance. Trace mostra che
-  // questi sono moltiplicati × risorse × giorni → con 20+ risorse + zoom
-  // mese diventano 600+ items extra che vis-timeline deve layoutare.
-  // v3.5.0-alpha.172.292 — In heatmap aggregata (multi-mese) niente background:
-  // ferie/timbrature moltiplicate × risorse × giorni aggiungono centinaia di
-  // item e DOM churn proprio nella vista che deve restare leggera. Restano
-  // visibili nel dettaglio (drill-down su una cella).
-  const _hideBg = (window._tlGroupBy === 'project') || tlIsLightMode() || window._tlHeatmapMode;
-  // v3.5.0-alpha.172.69 — Milestone progetto: range che occupa il giorno intero
-  // (start 00:00 → end 23:59:59 stesso giorno). Color custom dal modal milestone.
-  // Toggle visibilità via checkbox toolbar (tl-show-milestones).
-  let milestoneItems = [];
-  let milestoneGroup = null;
-  const _msShowToggle = document.getElementById('tl-show-milestones');
-  const _msVisible = !_msShowToggle || _msShowToggle.checked;
-  if (_msVisible) try {
-    const fromD = (savedWin ? new Date(savedWin.start) : winFrom).toISOString().substring(0, 10);
-    const toD = (savedWin ? new Date(savedWin.end) : winTo).toISOString().substring(0, 10);
-    const ms = await api('GET', `/projects/api/milestones-all?from_date=${fromD}&to_date=${toD}`);
-    if (ms && ms.length > 0) {
-      (ms || []).forEach(m => {
-        const lbl = `${m.project_code || '#' + m.project_id} · ${m.title}`;
-        // Color: usa custom se settato (es. "ff8800" o "#ff8800"), altrimenti default per status
-        const cleanColor = (m.color || '').toString().trim().replace(/^#/, '');
-        const customColor = /^[0-9a-fA-F]{6}$/.test(cleanColor) ? '#' + cleanColor : null;
-        const styleAttr = customColor
-          ? `background:${customColor}26;border-left:4px solid ${customColor};color:var(--text);`
-          : '';
-        milestoneItems.push({
-          id: 'ms-' + m.id,
-          group: '__milestones__',
-          start: m.target_date + 'T00:00:00',
-          end: m.target_date + 'T23:59:59',
-          type: 'range',
-          className: 'tl-milestone tl-ms-' + m.status,
-          content: `<span title="${escapeHtml(lbl)} · ${m.target_date} · ${m.status}">⭐ ${escapeHtml(lbl)}</span>`,
-          style: styleAttr,
-          _milestone_id: m.id,
-          _ms_data: m,
-        });
-      });
-      // v3.5.0-alpha.172.81 (Bundle F) — className: applicato da vis-timeline
-      // 7.x SIA al label sinistro SIA al group foreground, così il CSS può
-      // forzare height consistente tra le due parti (pre-fix la label era
-      // 30px, il foreground variabile → misalignment + click su milestone
-      // collassava gruppo successivo).
-      milestoneGroup = { id: '__milestones__', content: '⭐ Milestones', order: -9999,
-                         className: 'tl-milestone-group' };
-    }
-  } catch (e) {
-    console.warn('milestones fetch fail', e);
-  }
-  // v3.5.0-alpha.172.292 — Riferimenti canonici per il refresh in-place.
-  // Gli handler (onMoving, tooltip, rangechanged) chiudono su questi array:
-  // mutandoli in place il refresh non lascia closure con dati vecchi.
-  window._tlBookingsArr = bookings;
-  window._tlItemsArr = items;
-  window._tlMilestoneGroup = milestoneGroup;
-  const itemsDS = new vis.DataSet(_hideBg ? [...items, ...milestoneItems] : [...items, ...bgItems, ...punchItems, ...milestoneItems]);
-  // v3.5.0-alpha.172.78 (Bundle A4) — Esponi itemsDS globalmente. Pre-fix:
-  // i tre helper tlIncrementalRefresh/Remove/RemoveAssignments accedevano
-  // direttamente a `itemsDS` (closure local di questa funzione) → ReferenceError
-  // "itemsDS is not defined" quando chiamati da modal smart_split a posteriori
-  // o da hook drawer AI. Ora `window._tlItemsDS` è il riferimento canonico.
-  window._tlItemsDS = itemsDS;
-  if (milestoneGroup) {
-    // Insert milestone group at top of groups array (vis-timeline rispetta order:)
-    groups.unshift(milestoneGroup);
-  }
-
-  const groupsDS = new vis.DataSet(groups);
-  window._tlGroupsDS = groupsDS;
-  // v3.5.0-alpha.46.2: light mode disable stack (O(N²) → freeze Chrome 30+ items zoom mese)
-  const _lightMode = tlIsLightMode();
-  tlInstance = window._tlInstance = new vis.Timeline(host, itemsDS, groupsDS, {
-    locale: 'it',
-    stack: !_lightMode,
-    showCurrentTime: true,
-    zoomable: true,
-    // v3.5.0-alpha.172.291 — Tetto allo zoom-out (6 mesi). Prima il limite
-    // era quello di vis-timeline (10.000 anni!): uscendo con la rotella la
-    // finestra visibile arrivava a 2-3 ANNI → fetch di tutto lo storico +
-    // DOM/heatmap in crescita a ogni rebuild (su Firefox: saturazione
-    // memoria). 6 mesi coprono l'uso reale; il fetch resta limitato per
-    // costruzione (vista ≤180gg + padding ≤60gg per lato).
-    zoomMax: 180 * 86400000,
-    // v3.5.0-alpha.162 — Fix conflitto zoom+scroll su wheel rotella.
-    // Pre-α.162: wheel default = zoom, ma horizontalScroll:true reagiva pure
-    // → simultaneo zoom + scroll. Ora zoom richiede Ctrl, wheel solo = scroll naturale.
-    zoomKey: 'ctrlKey',
-    moveable: true, // drag pan abilitato (preferenza Matteo). Create via Shift+drag.
-    horizontalScroll: true,
-    multiselect: true, // E4: Ctrl+click per multi-select
-    multiselectPerGroup: false, // permette selezionare item in gruppi diversi
-    // v3.5.0-alpha.111.3: item:'top' esplicito. Default vis-timeline 7.x è
-    // item:'bottom' → con poche risorse + panel alto le righe si ammucchiano
-    // in fondo lasciando spazio vuoto sopra (visibile su db lean post-purge).
-    orientation: {axis: 'top', item: 'top'},
-    // v3.4.32.1: stack offset più contenuto (overlap leggero invece che totale),
-    // margin axis ridotto. Min height groups uniforme per evitare "barre alte"
-    // sparse e il salto in testa.
-    margin: {item: {horizontal: 0, vertical: 3}, axis: 6},
-    stackSubgroups: !_lightMode,
-    // v3.5.0-alpha.170 — 'fixed' equalizzava tutti i gruppi al massimo
-    // (con 1 overlap su 1 risorsa, TUTTE le righe diventavano 74px e non
-    // tornavano più a 39px dopo zoom-out). 'auto' = ogni gruppo prende
-    // l'altezza minima necessaria ai propri item visibili.
-    groupHeightMode: 'auto',
-    // v3.5.0-alpha.170 — min/max scroll espliciti (5 anni passato / 5 futuro).
-    // Bug Matteo: scroll orizzontale si interrompeva e non scorreva oltre;
-    // senza min/max vis-timeline 7.x può imporre un range implicito dai dati
-    // → out of items = stop. Esplicitare risolve la dipendenza dal dataset.
-    min: new Date(new Date().getFullYear() - 5, 0, 1),
-    max: new Date(new Date().getFullYear() + 5, 11, 31),
-    // v3.5.0-alpha.171.10 (TL-2 + TL-6) — Strategia "natural growth + sticky
-    // axis via CSS". Pre-α.171.10 maxHeight=viewport limitava scroll interno
-    // → con N>visibili risorse, l'utente vedeva solo le prime e non scopriva
-    // come scrollare dentro il widget. Ora:
-    //   - height NON cap, minHeight = viewport (timeline cresce naturale)
-    //   - pagina scrolla per coprire tutta la timeline
-    //   - CSS `position: sticky` su `.vis-time-axis` mantiene axis visibile
-    //     mentre l'user scrolla la pagina (fix α.169 sticky preservato).
-    minHeight: (window._tlLastHeight = tlComputeHeight(host)),
-    verticalScroll: false,  // page-scroll prende il posto del widget-scroll
-    start: win.start,
-    end: win.end,
-    // v3.5.0-alpha.172.277 — HOTFIX: era 'id' → vis-timeline riordinava SEMPRE
-    // i group per id numerico/alfabetico, ignorando l'ordine con cui li
-    // pushiamo nell'array (bug segnalato da Matteo: "Conforming 1 [id=5,
-    // basso] resta sempre in cima qualsiasi ordine scelga nel modal"). Ogni
-    // group (reparto + risorsa foglia) porta ora un campo `order` numerico
-    // che riflette l'ordine deciso da tlBuildResourceGroups (alfabetico/
-    // categoria/manuale) — groupOrder lo usa invece dell'id.
-    groupOrder: 'order',
-    tooltip: {followMouse: true, overflowMethod: 'flip'},
-    editable: {updateTime: true, updateGroup: true, remove: true, add: false, overrideItems: true},
-    snap: tlSnap,
-    // v3.5.0-alpha.111.14 — Duplicate `multiselect`+`multiselectPerGroup`
-    // rimossi (oggetto letterale: ultimo wins). multiselectPerGroup:true
-    // qui sotto limitava cross-resource. Già definiti sopra: multiselect:true,
-    // multiselectPerGroup:false (cross-group OK). Tasto Delete su selezione
-    // multipla → bulk delete con conferma (gestito a parte sotto).
-    // onMoving live: durante drag/resize, valida conflict client-side e applica style
-    onMoving: function(item, callback) {
-      // Blocca drop su gruppi reparto (id stringa 'dN'). Solo risorse foglia (id numerico) consentite.
-      if (typeof item.group !== 'number') {
-        const orig = items.find(x => x.id === item.id);
-        if (orig) item.group = orig.group;
-      }
-      // Skip background items (ferie/festa/timbrature/heatmap) — non si possono trascinare
-      if (typeof item.id === 'string' && (item.id.startsWith('u-') || item.id.startsWith('tp-') || item.id.startsWith('hm-'))) {
-        callback(null);
-        return;
-      }
-      // v3.4.32.1: distinguo hard block (ferie/malattia) da soft block (festivo)
-      const overlap = (b) => {
-        if (b.group !== item.group) return false;
-        const bs = new Date(b.start).getTime();
-        const be = new Date(b.end).getTime();
-        const is = new Date(item.start).getTime();
-        const ie = new Date(item.end).getTime();
-        return bs < ie && be > is;
-      };
-      const hardBlock = bgItems.some(b => b._blocking_hard && overlap(b));
-      const softBlockHoliday = !hardBlock && bgItems.some(b => b._blocking_soft && overlap(b));
-      let cls = (item.className || '').replace(/\s*tl-conflict(-hard|-overtime)?/g, '');
-      // v3.5.0-alpha.32: rimuovo tl-cross-dept ad ogni frame, riapplico se
-      // ancora valido. Senza il replace, una volta entrato nello stato non
-      // ne usciva più anche tornando sulla risorsa originale.
-      cls = cls.replace(/\s*tl-cross-dept/g, '');
-      const all = itemsDS.get();
-      if (hardBlock) cls += ' tl-conflict-hard';
-      else if (softBlockHoliday) cls += ' tl-conflict-overtime';
-      else if (tlHasConflict(item, all.filter(x => !String(x.id).startsWith('u-')))) cls += ' tl-conflict';
-      // v3.5.0-alpha.32: preview live cross-department durante drag — se la
-      // risorsa target ha dept diverso dal task, anticipa il badge ⚠ così
-      // l'utente lo vede già prima del drop. Lookup in RESOURCES_SEED + il
-      // booking originale (per cost_line_department_id).
-      const _ob = bookings.find(b => b.id === item.id);
-      const _ldid = _ob && _ob.extendedProps ? _ob.extendedProps.cost_line_department_id : null;
-      if (_ldid) {
-        const _newRes = (RESOURCES_SEED || []).find(r => r.id === item.group);
-        if (_newRes && _newRes.dept && _newRes.dept !== _ldid) {
-          cls += ' tl-cross-dept';
-        }
-      }
-      item.className = cls.trim();
-      item._hardBlock = hardBlock;
-      item._softBlockHoliday = softBlockHoliday;
-      // v3.4.22: popup ore durante drag/resize
-      const dms = new Date(item.end) - new Date(item.start);
-      const hh = dms / 3600000;
-      const dd = Math.floor(hh / 24);
-      const remH = hh - dd * 24;
-      const durLabel = dd > 0 ? (dd + 'g' + (remH > 0 ? ' ' + remH.toFixed(1) + 'h' : '')) : (hh.toFixed(1) + 'h');
-      const sLab = new Date(item.start).toLocaleString('it-IT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
-      const eLab = new Date(item.end).toLocaleString('it-IT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
-      item.title = `${sLab} → ${eLab}\n⏱ ${durLabel}`;
-      // v3.5.0-alpha.11: overlay flottante con orario in tempo reale durante drag.
-      tlShowDragOverlay(sLab, eLab, durLabel, hardBlock, softBlockHoliday);
-      callback(item);
-    },
-    onMove: async function(item, callback) {
-      // v3.5.0-alpha.11: nascondi l'overlay drag (drop avvenuto)
-      tlHideDragOverlay();
-      // Guard: rifiuta drop su gruppi reparto
-      if (typeof item.group !== 'number') {
-        toast('Sposta su una risorsa, non su un reparto', 'warning');
-        callback(null);
-        return;
-      }
-      // v3.4.32.1: hard block solo su ferie/malattia (operatore non disponibile)
-      if (item._hardBlock) {
-        toast('Risorsa non disponibile in questo periodo (ferie/malattia)', 'error');
-        callback(null);
-        return;
-      }
-      // item.id = 'a{assignment_id}' (multi-resource v3.4.16)
-      const assignmentId = String(item.id).startsWith('a') ? String(item.id).substring(1) : item.id;
-      const orig = items.find(x => x.id === item.id);
-      const origBooking = bookings.find(b => b.id === item.id);
-      // v3.5.0-alpha.32: confirm dialog cross-department.
-      // Pre-α.32: il check viveva in un try/catch(_) che SILENZIAVA un
-      // ReferenceError TDZ (origBooking usato prima della dichiarazione, era
-      // 28 righe sotto). Effetto: il warning non scattava mai dall'alpha.23 al
-      // 6/5/2026. Ora le dichiarazioni di orig/origBooking sono sopra il check
-      // e il try/catch swallowing è rimosso (eventuali errori vanno in console).
-      // Logica: se la risorsa target ha un dept noto E il task ha un dept noto
-      // (via price_item.department_id) E sono diversi → conferma esplicita.
-      // Bypassabile (utente "dispone"). Trigger: SOLO su cambio risorsa
-      // (item.group !== orig.group) — non riconfermo a ogni resize sulla
-      // stessa risorsa già fuori reparto.
-      if (orig && origBooking && origBooking.extendedProps && item.group !== orig.group) {
-        const lineDeptId = origBooking.extendedProps.cost_line_department_id;
-        if (lineDeptId) {
-          const newRes = (RESOURCES_SEED || []).find(r => r.id === item.group);
-          if (newRes && newRes.dept && newRes.dept !== lineDeptId) {
-            const lineDeptName = (DEPARTMENTS_SEED || []).find(d => d.id === lineDeptId);
-            const newDeptName  = (DEPARTMENTS_SEED || []).find(d => d.id === newRes.dept);
-            const lblA = lineDeptName ? lineDeptName.name : ('reparto #'+lineDeptId);
-            const lblB = newDeptName  ? newDeptName.name  : ('reparto #'+newRes.dept);
-            const ok = confirm(
-              `Risorsa di reparto diverso dal task.\n\n` +
-              `Task (lavorazione) → ${lblA}\n` +
-              `Risorsa target → ${lblB} (${newRes.name || ''})\n\n` +
-              `Procedere comunque? Il booking resterà visibile con badge ⚠.`
-            );
-            if (!ok) { callback(null); return; }
-          }
-        }
-      }
-      // Soft block festività: chiede conferma + workflow overtime
-      if (item._softBlockHoliday) {
-        const ok = confirm('Questo periodo cade in un giorno festivo.\nIl booking richiederà approvazione straordinario e sarà conteggiato con maggiorazione festiva.\n\nProcedere?');
-        if (!ok) { callback(null); return; }
-      }
-      const altDup = window._tlAltDown;
-      const crossResource = orig && item.group !== orig.group;
-      let action;
-      if (altDup) action = 'duplicate';
-      else if (crossResource) {
-        const pos = window._tlLastMouse;
-        action = await tlContextMenu(pos.x, pos.y, [
-          {label: '↪  Sposta su altra risorsa', value: 'move'},
-          {label: '⊕  Duplica su altra risorsa', value: 'duplicate'},
-          {label: '✕  Annulla', value: null},
-        ]);
-      } else {
-        action = 'move';
-      }
-      try {
-        if (action === 'duplicate') {
-          if (!origBooking) throw new Error('Originale non trovato');
-          await _tlDoDuplicate(item, origBooking);
-          callback(null);
-          renderTimeline(true);
-        } else if (action === 'move') {
-          // v3.5.0-alpha.42: tutto via _tlApplyMultiMove (atomic).
-          // Anchor + sibling split (auto-rilevati) + altri della selezione +
-          // loro sibling split, tutto in una transazione server. Conflict
-          // check escludendo TUTTI gli aids della transazione (no spurii).
-          // All-or-nothing: rollback completo se anche solo 1 conflict.
-          // Push 1 undo atomico, 1 renderTimeline finale (truth from server).
-          item.className = (item.className || '').replace(/\s*tl-conflict/g, '');
-          callback(item);  // commit visivo dell'anchor; render finale allinea il resto
-          await _tlApplyMultiMove(item, orig, origBooking);
-        } else {
-          callback(null);
-        }
-      } catch(e) {
-        toast(e.message || 'Errore aggiornamento', 'error');
-        callback(null);
-      }
-    },
-    onRemove: async function(item, callback) {
-      // Cancella il singolo assignment. Backend cancella il booking se ultimo.
-      const assignmentId = String(item.id).startsWith('a') ? String(item.id).substring(1) : item.id;
-      try {
-        const r = await api('DELETE', `/planning/api/booking-assignments/${assignmentId}`);
-        callback(item);
-        tlPushUndo({type: 'remove_assignment', assignment_id: assignmentId}, 'Assegnazione eliminata');
-      } catch(e) {
-        toast(e.message || 'Errore eliminazione', 'error');
-        callback(null);
-      }
-    },
-  });
-  tlInstance.on('select', (props) => {
-    // v3.5.0-alpha.42: STICKY MULTI-SELECTION. Vis-timeline default rompe
-    // la multi quando l'utente clicca un item incluso (lascia solo lui),
-    // costringendo Matteo a Ctrl+click per riselezionare prima di trascinare.
-    // Comportamento desiderato (allineato Figma/Excel range): se la selezione
-    // precedente era multi (≥2) e il click cade su un item GIÀ INCLUSO
-    // → preserva la multi. Click fuori (item non incluso) o area vuota →
-    // rompe la multi (default). Drag su item della multi → multi-drag OK.
-    if (window._tlSuppressSelect) return;
-    // v3.5.0-alpha.172.276 — Drill-down da cella heatmap aggregata: forza
-    // dettaglio e ricentra la finestra sulla settimana cliccata invece di
-    // aprire il modal booking (una cella heatmap non è un booking singolo).
-    if (window._tlHeatmapMode && props.items && props.items.length === 1 &&
-        String(props.items[0]).indexOf('hm-') === 0) {
-      const cell = itemsDS.get(props.items[0]);
-      if (cell && cell._heat) {
-        window._tlForceDetail = true;
-        const wkStart = new Date(cell._heat.bucket_start + 'T00:00:00');
-        const wkEnd = new Date(wkStart); wkEnd.setDate(wkEnd.getDate() + cell._heat.bucket_days);
-        tlInstance.setSelection([]);
-        tlInstance.setWindow(wkStart, wkEnd, {animation: false}); // v3.5.0-alpha.172.278: vedi fix zoom-button
-        renderTimeline(true);
-      }
-      return;
-    }
-    const newSel = (props.items || []).slice();
-    const prev = window._tlPrevSelection || [];
-    if (prev.length >= 2 && newSel.length === 1 && prev.indexOf(newSel[0]) >= 0) {
-      window._tlSuppressSelect = true;
-      try { tlInstance.setSelection(prev); } finally {
-        window._tlSuppressSelect = false;
-      }
-      // Manteniamo prev (era già multi). Niente highlight/toast: la
-      // selezione effettiva non è cambiata dal punto di vista utente.
-      return;
-    }
-    window._tlPrevSelection = newSel;
-
-    // v3.5.0-alpha.11: highlight cross-resource — items con stesso booking_id
-    // ricevono className 'tl-link-highlight' per evidenziare visivamente che
-    // appartengono allo stesso booking multi-risorsa.
-    // v3.5.0-alpha.13: in più, se selezione singola → apre modal dettaglio
-    // booking (uniformità con altre viste). Multi-select via Shift+click resta
-    // a multi-id (gestito separato sotto per delete bulk).
-    const allItems = itemsDS.get();
-    // Reset highlight precedenti
-    allItems.forEach(it => {
-      if (it.className && it.className.indexOf('tl-link-highlight') >= 0) {
-        const cleaned = it.className.replace(/\btl-link-highlight\b/g, '').replace(/\s+/g, ' ').trim();
-        try { itemsDS.update({ id: it.id, className: cleaned }); } catch(_) {}
-      }
-    });
-    // v3.5.0-alpha.172.68 — Anche su deselect totale aggiorna bottoni bulk/delete
-    if (!props.items.length) {
-      tlOnSelectionChange();
-      return;
-    }
-    const selId = props.items[0];
-    const sel = items.find(x => x.id === selId) || allItems.find(x => x.id === selId);
-    if (!sel) { tlOnSelectionChange(); return; }
-    const bid = sel.booking_id;
-    if (bid) {
-      // Match su booking_id (riga 2145: tlBookingToItem espone b.booking_id)
-      const sibs = allItems.filter(x => x.booking_id === bid && x.id !== selId);
-      sibs.forEach(x => {
-        const newCls = (x.className ? x.className + ' ' : '') + 'tl-link-highlight';
-        try { itemsDS.update({ id: x.id, className: newCls }); } catch(_) {}
-      });
-    }
-    const fmt = d => new Date(d).toLocaleString('it-IT', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
-    const linkHint = (sel && allItems.filter(x => x.booking_id === sel.booking_id).length > 1)
-      ? ` · ${allItems.filter(x => x.booking_id === sel.booking_id).length} risorse linkate` : '';
-    toast(`${sel.content} | ${fmt(sel.start)} – ${fmt(sel.end)}${linkHint}`, 'info', 3000);
-    // v3.5.0-alpha.14: REVERTITO auto-open detail su select=1. Era v3.5.0-alpha.13
-    // ma confliggeva con la selezione singola dell'utente (non si poteva più
-    // selezionare un job senza che si aprisse il modal). Per il dettaglio:
-    // doppio click oppure right-click → "Modifica" → vista dettaglio.
-    // v3.5.0-alpha.18: aggiorna visibilità del bottone Bulk in toolbar.
-    tlOnSelectionChange();
-  });
-  // Doppio click:
-  // - su area vuota → modal nuovo booking
-  // - su item → apre il modal edit booking (v3.5.0-alpha.22: prima apriva
-  //   solo la toast "popup" sul select, non utile a Matteo).
-  // v3.5.0-alpha.66.2 — vis-timeline 7.x QUIRK: l'evento `doubleClick` viene
-  // emesso DUE VOLTE per ogni gesto: una dal recognizer Hammer.js interno
-  // (`e.recognize`/`emit`), una dal native DOM `ondblclick` (vedi stack
-  // trace della diagnostica). Risultato: tlbOpenEdit invocato 2x e
-  // `tlbAddAssignmentRow` chiamato 2x → modal con 2 righe per 1 assignment.
-  // Fix: dedup con timestamp window 350ms (più del normale gap dblclick ~250ms).
-  // v3.5.0-alpha.83 — Custom tooltip hover (HTML rich, no title native)
-  tlInstance.on('itemover', (props) => { tlTooltipShow(props.item, props.event); });
-  tlInstance.on('itemout', () => { tlTooltipHide(); });
-  // Aggiorna posizione tooltip su mousemove dentro la timeline.
-  // v3.5.0-alpha.172.281 — HOTFIX secondo leak gemello di quello sopra
-  // (host._tlMousemoveBound): questi due listener fanno lavoro REALE ad ogni
-  // movimento del mouse (lettura DOM + riposizionamento tooltip), quindi con
-  // N copie accumulate ogni pixel di movimento rifà il lavoro N volte — è
-  // la causa più probabile della lentezza "che peggiora nel tempo" segnalata
-  // da Matteo (più render nella sessione, più mousemove diventa pesante).
-  const _tlHostEl = document.getElementById('tl-host');
-  if (_tlHostEl && !_tlHostEl._tlTooltipHoverBound) {
-    _tlHostEl._tlTooltipHoverBound = true;
-    // α.172.291: handler module-level (vedi _tlTooltipHoverMove) per non
-    // trattenere lo scope di questa generazione.
-    _tlHostEl.addEventListener('mousemove', _tlTooltipHoverMove);
-    _tlHostEl.addEventListener('mouseleave', tlTooltipHide);
-  }
-
-  // v3.5.0-alpha.170 — Single click su label risorsa apre popover dettaglio.
-  // Pre-α.170 era richiesto doppio click + il popover mancava di tipo (interno/
-  // freelance/studio/...) e contatti (email/phone). Click singolo è più
-  // scopribile; il doppio click resta funzionante (handler dedicato sotto).
-  tlInstance.on('click', (props) => {
-    if (props.what === 'group-label' && typeof props.group === 'number') {
-      tlShowResourceDetail(props.group);
-    }
-  });
-
-  let __tlLastDblClick = 0;
-  tlInstance.on('doubleClick', async (props) => {
-    const now = Date.now();
-    if (now - __tlLastDblClick < 350) {
-      // Secondo fire dello stesso gesto: ignora.
-      return;
-    }
-    __tlLastDblClick = now;
-    if (props.item) {
-      const it = items.find(x => x.id === props.item) || (itemsDS.get(props.item));
-      if (!it) return;
-      // Background items (ferie/festa/timbrature/heatmap) non hanno booking_id
-      if (typeof props.item === 'string' && (props.item.startsWith('u-') || props.item.startsWith('tp-') || props.item.startsWith('hm-'))) return;
-      // v3.5.0-alpha.172.67 — Doppio click su milestone → modal edit milestone
-      if (typeof props.item === 'string' && props.item.startsWith('ms-')) {
-        try { tlMilestoneEdit(it._ms_data); }
-        catch(e) { toast(e.message || 'Errore apertura milestone', 'error'); }
-        return;
-      }
-      const bid = it.booking_id || (bookings.find(b => b.id === props.item) || {}).booking_id;
-      if (bid) {
-        try { await tlbOpenEdit(bid); }
-        catch(e) { toast(e.message || 'Errore apertura dettaglio booking', 'error'); }
-      }
-      return;
-    }
-    // v3.5.0-alpha.172.68 — Doppio click su gruppo "__milestones__" o gruppo progetto → crea milestone
-    if (props.group === '__milestones__' && props.time) {
-      tlMilestoneNewFromPicker(props.time);
-      return;
-    }
-    if (window._tlGroupBy === 'project' && props.group && typeof props.group === 'string' && props.group.startsWith('j') && props.time) {
-      const jobId = parseInt(props.group.substring(1), 10);
-      const b = (window._tlBookings || []).find(x => x.job_id === jobId);
-      if (b && b.project_id) {
-        tlMilestoneNew(b.project_id, b.project_code || '#'+b.project_id, props.time);
-        return;
-      }
-    }
-    if (!props.group || typeof props.group !== 'number') return;
-    // v3.5.0-alpha.82 — Doppio click su area label risorsa → mostra dettaglio
-    // risorsa invece che creare booking. props.what === 'group-label'
-    // identifica click sulla colonna sinistra (label set).
-    if (props.what === 'group-label') {
-      tlShowResourceDetail(props.group);
-      return;
-    }
-    if (!props.time) return;
-    tlbOpen(props.group, props.time);
-  });
-  // ── Right-click context menu su item / area vuota ────────
-  tlInstance.on('contextmenu', async (props) => {
-    props.event.preventDefault();
-    const x = props.event.clientX;
-    const y = props.event.clientY;
-    if (props.item) {
-      // Click destro su un assignment (id = 'a{N}')
-      const assignmentId = String(props.item).startsWith('a') ? String(props.item).substring(1) : props.item;
-      const it = items.find(x => x.id === props.item);
-      const origBooking = bookings.find(b => b.id === props.item);
-      // v3.5.0-alpha.66.5: 1 solo submenu "Stato lavorazione" con 5 voci esclusive.
-      // Sostituisce i 2 submenu separati (BookingStatus + execution_status) di α.66.4.
-      // Resolve "state_<value>" con value uno di tentative/confirmed/in_progress/
-      // done/not_done. Esclude lo stato corrente.
-      const ext = (origBooking && origBooking.extendedProps) || {};
-      let curState = ext.state;
-      if (!curState) {
-        // Fallback derivazione legacy
-        if (ext.status === 'cancelled') curState = 'cancelled';
-        else if (ext.status === 'tentative') curState = 'tentative';
-        else if (ext.execution_status === 'in_progress') curState = 'in_progress';
-        else if (ext.execution_status === 'done') curState = 'done';
-        else if (ext.execution_status === 'not_done') curState = 'not_done';
-        else curState = 'confirmed';
-      }
-      const STATE_LABELS = {
-        tentative:   '⏳ Tentative',
-        confirmed:   '✓ Confermato',
-        in_progress: '▶ In lavorazione',
-        done:        '✅ Fatto',
-        not_done:    '✗ Non fatto',
-      };
-      const stateSubmenu = [];
-      ['tentative','confirmed','in_progress','done','not_done'].forEach(s => {
-        if (s === curState) return;  // skip stato corrente
-        stateSubmenu.push({label: '   ' + STATE_LABELS[s], value: 'state_' + s});
-      });
-
-      const choice = await tlContextMenu(x, y, [
-        {label: '✎  Modifica…', value: 'edit'},
-        {label: '🏷  Stato: ' + STATE_LABELS[curState].slice(2).trim(), submenu: stateSubmenu},
-        {label: '⊕  Duplica qui', value: 'duplicate'},
-        {label: '📅  Duplica giorno dopo', value: 'duplicate_day'},
-        {label: '📅  Duplica settimana dopo', value: 'duplicate_week'},
-        {label: '↪  Sposta su altra risorsa…', value: 'reassign'},
-        {label: '🗑  Elimina assegnazione', value: 'delete'},
-        {label: '✕  Annulla', value: null},
-      ]);
-      if (!choice) return;
-      try {
-        if (choice === 'edit') {
-          const bid = origBooking ? origBooking.booking_id : null;
-          if (bid) await tlbOpenEdit(bid);
-          else if (it) tlbOpenWithRange(it.group, new Date(it.start), new Date(it.end));
-        } else if (choice && choice.toString().startsWith('state_')) {
-          // v3.5.0-alpha.66.5: cambio stato unificato via PATCH /state.
-          // Sostituisce i vecchi branch confirm/tentative/exec_* di α.66.4.
-          const newState = choice.replace(/^state_/, '');
-          const bid = origBooking ? origBooking.booking_id : null;
-          if (!bid) throw new Error('Booking non trovato');
-          let reason = '';
-          if (newState === 'not_done') {
-            reason = prompt('Motivo "Non fatto" (richiesto):', '') || '';
-            if (!reason.trim()) { toast('Motivo obbligatorio per "Non fatto"', 'warning'); return; }
-          }
-          const fd = new FormData();
-          fd.append('state', newState);
-          if (reason) fd.append('not_done_reason', reason);
-          await api('PATCH', `/planning/api/bookings/${bid}/state`, fd);
-          const STATE_LBL = {
-            tentative:'reso tentative', confirmed:'confermato',
-            in_progress:'avviato', done:'marcato fatto', not_done:'marcato non fatto',
-          };
-          toast(`Booking ${STATE_LBL[newState] || newState}`, 'success');
-          // v3.5.0-alpha.172.21 — Refresh incrementale solo booking touched
-          const refreshed = await tlIncrementalRefresh(bid);
-          if (!refreshed) renderTimeline(true);
-        } else if (choice === 'duplicate') {
-          const itemCopy = {
-            id: props.item,
-            group: it.group,
-            start: new Date(new Date(it.end).getTime() + 60*60*1000),
-            end: new Date(new Date(it.end).getTime() + 2*60*60*1000),
-          };
-          const dup = await _tlDoDuplicate(itemCopy, origBooking);
-          // v3.5.0-alpha.172.21 — refresh solo nuovo booking
-          const refreshed = dup && dup.id && await tlIncrementalRefresh(dup.id);
-          if (!refreshed) renderTimeline(true);
-        } else if (choice === 'duplicate_day' || choice === 'duplicate_week') {
-          // v3.5.0-alpha.66: replica rapida senza paste-mode, riusa
-          // tlInstantPaste con dayOffset=1 o 7 e clipboard locale (1 booking).
-          const days = choice === 'duplicate_week' ? 7 : 1;
-          await tlInstantPaste([origBooking], days);
-        } else if (choice === 'reassign') {
-          const choices = RESOURCES_SEED.map(r => ({label: r.name, value: r.id}));
-          const newRes = await tlContextMenu(x, y, choices);
-          if (newRes && newRes !== it.group) {
-            const fakeItem = {id: props.item, group: newRes, start: it.start, end: it.end};
-            await _tlDoMove(fakeItem, it, assignmentId);
-            // v3.5.0-alpha.172.21 — refresh solo booking touched
-            const bid = origBooking ? origBooking.booking_id : null;
-            const refreshed = bid && await tlIncrementalRefresh(bid);
-            if (!refreshed) renderTimeline(true);
-          }
-        } else if (choice === 'delete') {
-          const _delRes = await api('DELETE', `/planning/api/booking-assignments/${assignmentId}`);
-          tlPushUndo({type:'remove_assignment', assignment_id: assignmentId}, 'Assegnazione eliminata');
-          // v3.5.0-alpha.172.21 — Refresh incrementale invece di full rebuild.
-          tlIncrementalRemoveAssignments([assignmentId]);
-          // Se booking ha altri assignments → refresh per env aggiornato
-          const bookingId = _delRes && _delRes.booking_id;
-          if (bookingId && _delRes.booking_cancelled === false) {
-            await tlIncrementalRefresh(bookingId);
-          }
-        }
-      } catch(e) { toast(e.message || 'Errore', 'error'); }
-    } else if (typeof props.group === 'number' && props.time) {
-      // Click destro su area vuota
-      const hasClipboard = (window._tlClipboard || []).length > 0;
-      const menu = [
-        {label: '+ Nuovo booking qui…', value: 'new'},
-      ];
-      if (hasClipboard) {
-        menu.push({label: `📋  Incolla qui (${window._tlClipboard.length})`, value: 'paste'});
-      }
-      menu.push({label: '✕ Annulla', value: null});
-      const choice = await tlContextMenu(x, y, menu);
-      if (choice === 'new') {
-        const start = new Date(props.time); start.setMinutes(0,0,0);
-        const end = new Date(start.getTime() + 60*60*1000);
-        tlbOpenWithRange(props.group, start, end);
-      } else if (choice === 'paste') {
-        await tlPasteAt(props.time, props.group);
-      }
-    }
-  });
-
-  // v3.4.32.2: click-to-paste mode. Quando attiva, il prossimo click su area
-  // vuota della timeline incolla il clipboard a quella posizione.
-  tlInstance.on('click', async (props) => {
-    if (!window._tlPasteMode) return;
-    if (props.item) return; // ignora click su item
-    if (typeof props.group !== 'number' || !props.time) return;
-    await tlPasteAt(props.time, props.group);
-    tlExitPasteMode();
-  });
-  tlInstance.on('rangechanged', (props) => {
-    tlUpdateRangeLabel();
-    // v3.5.0-alpha.172.275 — Se il fetch è auto-scoped (niente filtro data
-    // manuale) e il pan/zoom si avvicina al bordo della finestra caricata
-    // (padding TL_FETCH_PAD_DAYS attorno alla vista iniziale), ri-fetcha con
-    // finestra ricentrata invece di lasciare la timeline vuota oltre il
-    // bordo. Debounce 400ms per non rifetchare ad ogni micro-movimento di
-    // un drag continuo.
-    if (window._tlLoadedFrom && window._tlLoadedTo) {
-      const winNow2 = props.start && props.end ? props : tlInstance.getWindow();
-      const visStart = new Date(winNow2.start), visEnd = new Date(winNow2.end);
-      // v3.5.0-alpha.172.278 — HOTFIX loop infinito: il margine era un fisso
-      // 10gg, ma il pad realmente caricato può essere anche solo 3gg (dataset
-      // denso → tier più piccolo). Con margine > pad, la vista appena
-      // renderizzata (che sta esattamente a `pad` giorni dai bordi) risultava
-      // SEMPRE "vicina al bordo" → rifetch immediato → nuovo render → stesso
-      // esito → loop infinito, timeline mai visibile (bug segnalato Matteo).
-      // Margine ora è una frazione del pad effettivo, sempre < pad.
-      const _pad = window._tlLoadedPad || 45;
-      const marginMs = Math.min(10, Math.max(1, _pad * 0.4)) * 86400000;
-      // v3.5.0-alpha.172.292 — Con filtro data manuale la finestra caricata è
-      // clampata al filtro: se la vista è già arrivata al limite del filtro non
-      // c'è nulla da caricare oltre. Senza questo controllo il margine
-      // risulterebbe sempre superato → refresh in loop (stessa classe del bug
-      // α.172.278). Il refresh si arma solo dal lato ancora estendibile.
-      const _nb = _tlDateBoundsFromFilters();
-      const _canLeft = !_nb.from || visStart.getTime() > _nb.from.getTime();
-      const _canRight = !_nb.to || visEnd.getTime() < _nb.to.getTime();
-      const nearEdge = (_canLeft && (visStart.getTime() - marginMs < window._tlLoadedFrom.getTime()))
-                     || (_canRight && (visEnd.getTime() + marginMs > window._tlLoadedTo.getTime()));
-      const spanDaysNow = Math.max(1, Math.round(Math.abs(visEnd - visStart) / 86400000));
-      // v3.5.0-alpha.172.292 — Lo zoom può restare DENTRO il buffer caricato
-      // (quindi nearEdge=false) ma richiedere comunque un cambio di
-      // granularità (14→28gg) o il ritorno a heatmap dopo un drill-down.
-      // In quei casi il refresh in-place è a no-op se nulla cambia, quindi
-      // possiamo armarlo senza rischio di loop.
-      const bucketNeeded = window._tlHeatmapMode &&
-        tlHeatmapBucketDays(spanDaysNow) !== window._tlHeatmapBucketDays;
-      const modeCheck = !window._tlHeatmapMode && spanDaysNow > 45;
-      if (nearEdge || bucketNeeded || modeCheck) {
-        clearTimeout(window._tlRefetchTimer);
-        // v3.5.0-alpha.172.292 — Niente destroy/ricrea di vis-timeline ad ogni
-        // schermata di pan: aggiorna solo il DataSet (heatmap adattiva oppure
-        // dettaglio risorsa). Il render completo resta come fallback per i casi
-        // non coperti (es. Per progetto in dettaglio, dove i group dipendono
-        // dai job caricati). Il refresh preserva la vista corrente.
-        window._tlRefetchTimer = setTimeout(async () => {
-          try {
-            const ok = await tlRefreshInPlace();
-            if (!ok) renderTimeline(true);
-          } catch (_) {
-            renderTimeline(true);
-          }
-        }, 400);
-      }
-    }
-    // v3.5.0-alpha.44.1 — HOTFIX freeze Chrome con 30+ booking + zoom mese:
-    // l'unico contenuto dinamico nei groups è la heatmap (ricalcolata sul
-    // range visibile). Se l'utente l'ha disabilitata (default α.44), salta
-    // completamente il rebuild → nessun DOM thrash su rangechanged.
-    // Inoltre: dedup range (vis-timeline emette rangechanged anche per
-    // movimenti minimi durante pan continuo) + throttle 500ms (era 150).
-    const prefs = (typeof tlPrefsLoad === 'function') ? tlPrefsLoad() : { heatmap: false };
-    if (!prefs.heatmap) return;
-    // v3.5.0-alpha.172.292 — In modalità aggregata (heatmap multi-mese) i group
-    // sono già quelli giusti (risorse o progetti) e `bookings` è vuoto: non
-    // ricostruire i group risorsa, altrimenti in "Per progetto" si perdono le
-    // righe progetto.
-    if (window._tlHeatmapMode) return;
-    const winNow = tlInstance.getWindow();
-    const sIso = (props.start || winNow.start).toISOString();
-    const eIso = (props.end || winNow.end).toISOString();
-    const sig = sIso + '|' + eIso;
-    if (window._tlLastRangeSig === sig) return;
-    window._tlLastRangeSig = sig;
-    clearTimeout(window._tlHeatTimer);
-    window._tlHeatTimer = setTimeout(() => {
-      const win = tlInstance.getWindow();
-      const start = props.start || win.start;
-      const end = props.end || win.end;
-      const newGroups = tlBuildGroups(bookings, start, end);
-      // Update SOLO foglie risorsa (id numerico) per non rompere nestedGroups dei parent dept
-      const leafGroups = newGroups.filter(g => typeof g.id === 'number');
-      // Batch single update (vis-timeline DataSet supporta array): una sola
-      // re-render invece di N. Riduce DOM thrash da O(N) chiamate a O(1).
-      if (leafGroups.length) {
-        try { groupsDS.update(leafGroups); } catch(_) {}
-      }
-    }, 500);
-  });
-
-  // v3.5.0-alpha.13: Delete/Backspace key → bulk delete dei booking
-  // selezionati (Shift/Ctrl-click multi-select via vis-timeline).
-  // Cleanup precedente listener (renderTimeline può essere chiamata più volte)
-  if (window._tlDeleteHandler) {
-    document.removeEventListener('keydown', window._tlDeleteHandler, true);
-    window._tlDeleteHandler = null;
-  }
-  window._tlDeleteHandler = async function(e) {
-    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
-    // Ignora se l'utente sta scrivendo in un input/textarea/contenteditable
-    const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-    if (!tlInstance) return;
-    const sel = tlInstance.getSelection() || [];
-    // Filtra solo gli id assignment ('aN'), escludi background (u-/tp-)
-    const selectedAssignmentIds = sel.filter(id => typeof id === 'string' && id.startsWith('a'))
-                                     .map(id => parseInt(id.substring(1), 10));
-    if (selectedAssignmentIds.length < 2) return;  // Single → context menu o select già gestiti
-    e.preventDefault();
-    // v3.5.0-alpha.14: cascade delete — espandiamo la selezione a TUTTI gli
-    // assignments dei booking selezionati (non solo le righe cliccate).
-    // Bug pre-alpha.14: utente selezionava 2 row di Davide ma "Studio A"
-    // (stesso booking, altra risorsa) restava attiva → booking orfano.
-    const allItems = itemsDS.get();
-    const bookingIds = new Set();
-    for (const aid of selectedAssignmentIds) {
-      const item = allItems.find(x => x.id === 'a' + aid || x.assignment_id === aid);
-      if (item && item.booking_id) bookingIds.add(item.booking_id);
-    }
-    // Tutti gli assignment dei booking selezionati
-    const aIds = new Set(selectedAssignmentIds);
-    for (const it of allItems) {
-      if (it.booking_id && bookingIds.has(it.booking_id) && it.assignment_id) {
-        aIds.add(it.assignment_id);
-      }
-    }
-    const aIdList = [...aIds];
-    const cascade = aIdList.length > selectedAssignmentIds.length;
-    const msg = cascade
-      ? `Eliminare ${aIdList.length} assegnazioni (cascade su ${bookingIds.size} booking — incluse le risorse linkate non selezionate)?`
-      : `Eliminare ${aIdList.length} assegnazioni selezionate?`;
-    if (!confirm(msg)) return;
-    // v3.5.0-alpha.172.20 — sostituito loop sequenziale con 1 call atomica
-    // server-side. Cascade booking, slice-lock guard + audit lato server.
-    // v3.5.0-alpha.172.21 — Refresh incrementale: remove direct invece di
-    // rebuild timeline. Per i booking cancellati (cascade) chiama
-    // tlIncrementalRemove sui booking_ids; per assignment singoli sopravvissuti
-    // chiama tlIncrementalRemoveAssignments.
-    try {
-      const fd = new FormData();
-      fd.append('assignment_ids', aIdList.join(','));
-      const res = await api('POST', '/planning/api/booking-assignments/bulk-delete', fd);
-      let label = `${res.deleted_assignments} eliminate`;
-      if (res.cancelled_bookings) label += ` · ${res.cancelled_bookings} booking cancellati`;
-      if (res.skipped_billed) label += ` · ${res.skipped_billed} skip (slice fatturate)`;
-      toast(label, res.skipped_billed ? 'warning' : 'success');
-      // Patch granulare: rimuovi assignment locali; cascade dei booking
-      // cancellati avviene automaticamente perché remove(items) toglie tutte
-      // le righe linked al booking (assignment_id sono univoci globali).
-      tlIncrementalRemoveAssignments(aIdList);
-      // Refresh dei booking sopravvissuti (cambio man-hours envelope)
-      const survivedBookings = [...bookingIds].filter(bid => {
-        const stillThere = itemsDS && itemsDS.get({filter: it => it.booking_id === bid}).length > 0;
-        return stillThere;
-      });
-      if (survivedBookings.length) {
-        await tlIncrementalRefresh(survivedBookings);
-      }
-    } catch(err) {
-      toast('Bulk delete fallito: ' + (err && err.message ? err.message : 'errore'), 'error');
-      console.error(err);
-      renderTimeline(true);
-    }
-  };
-  document.addEventListener('keydown', window._tlDeleteHandler, true);
-
-  // v3.5.0-alpha.36: ROI riscritto con approccio overlay-div (vedi
-  // tlRoiEnable/tlRoiDisable più giù). I tentativi pre-α.36 di intercettare
-  // mousedown sull'host sono stati abbandonati: vis-timeline usa
-  // Hammer.js + Pointer Events; capture-phase + stopPropagation non bastano
-  // perché Hammer agisce su un canale di eventi diverso (pointerdown).
-  // L'unico approccio robusto è sovrapporre un div trasparente che intercetta
-  // TUTTI gli eventi mouse → vis-timeline non li vede mai. Cleanup eredità.
-  if (window._tlRoiHandler) {
-    try { host.removeEventListener('mousedown', window._tlRoiHandler, true); } catch(_) {}
-    window._tlRoiHandler = null;
-  }
-
-  // v3.5.0-alpha.23: click+drag su area vuota → modal nuovo booking
-  // pre-compilato con start/end dell'intervallo trascinato e risorsa target.
-  // Trigger: shift+drag su zona vuota di una risorsa-foglia (id numerico).
-  // Disabilita pan/zoom durante il drag come fa la vecchia ROI per evitare
-  // conflitto Hammer.js. UX: l'utente vede un overlay rettangolo, al mouseup
-  // si apre il modal con le date pre-impostate.
-  // v3.5.0-alpha.111.16 — Revert α.111.15 pointerdown (rompeva multi-select).
-  // Torna a mousedown. Shift+drag rimane da rinvestigare via overlay approach.
-  if (window._tlCreateDragHandler) {
-    host.removeEventListener('pointerdown', window._tlCreateDragHandler, true);
-    host.removeEventListener('mousedown', window._tlCreateDragHandler, true);
-    window._tlCreateDragHandler = null;
-  }
-  window._tlCreateDragHandler = function(e) {
-    if (!e.shiftKey) return;  // gesture: Shift+drag
-    if (e.button !== 0) return;
-    // alpha.35/36: in modalità area lo Shift+drag non deve creare booking
-    // (l'overlay ROI cattura comunque i mousedown, ma guard per coerenza).
-    if (window._tlRoiActive === true || window._tlRoiPersistMode === true) return;
-    if (e.target.closest && e.target.closest('.vis-item')) return;
-    if (e.target.closest && e.target.closest('.vis-labelset, .vis-time-axis')) return;
-    if (!tlInstance) return;
-    const startProps = tlInstance.getEventProperties(e);
-    if (!startProps || !startProps.time) return;
-    if (typeof startProps.group !== 'number') return;  // solo risorsa foglia
-    e.preventDefault(); e.stopPropagation();
-    const prevOpts = {
-      moveable: tlInstance.options.moveable !== false,
-      zoomable: tlInstance.options.zoomable !== false,
-    };
-    tlInstance.setOptions({ moveable: false, zoomable: false });
-    const startX = e.clientX, startY = e.clientY;
-    const overlay = document.createElement('div');
-    overlay.id = 'tl-create-rect';
-    overlay.style.cssText =
-      'position:fixed; border:2px dashed #22c55e; background:rgba(34,197,94,0.12);' +
-      ' pointer-events:none; z-index:9998; left:0; top:0; width:0; height:0;' +
-      ' display:flex; align-items:center; justify-content:center; color:#22c55e;' +
-      ' font-size:11px; font-weight:600;';
-    document.body.appendChild(overlay);
-    document.body.style.cursor = 'crosshair';
-    let endTime = startProps.time;
-    const onMove = (ev) => {
-      const x1 = Math.min(startX, ev.clientX), x2 = Math.max(startX, ev.clientX);
-      const y1 = Math.min(startY, ev.clientY), y2 = Math.max(startY, ev.clientY);
-      overlay.style.left = x1 + 'px';
-      overlay.style.top = y1 + 'px';
-      overlay.style.width = (x2 - x1) + 'px';
-      overlay.style.height = (y2 - y1) + 'px';
-      const ep = tlInstance.getEventProperties(ev);
-      if (ep && ep.time) endTime = ep.time;
-      const t0 = Math.min(startProps.time.getTime(), endTime.getTime());
-      const t1 = Math.max(startProps.time.getTime(), endTime.getTime());
-      const h = (t1 - t0) / 3600000;
-      overlay.textContent = `+ Booking · ${h.toFixed(1)}h`;
-    };
-    const finalize = (ev) => {
-      document.removeEventListener('mousemove', onMove, true);
-      document.removeEventListener('mouseup', finalize, true);
-      document.removeEventListener('keydown', onEsc, true);
-      overlay.remove();
-      document.body.style.cursor = '';
-      tlInstance.setOptions({ moveable: prevOpts.moveable, zoomable: prevOpts.zoomable });
-      if (ev.type === 'keydown') return;
-      const ep = tlInstance.getEventProperties(ev);
-      if (ep && ep.time) endTime = ep.time;
-      let s = new Date(Math.min(startProps.time.getTime(), endTime.getTime()));
-      let en = new Date(Math.max(startProps.time.getTime(), endTime.getTime()));
-      // Se l'utente ha cliccato senza trascinare (delta < 1 min), fallback 1h.
-      if ((en - s) < 60000) {
-        s = new Date(startProps.time);
-        s.setMinutes(0, 0, 0);
-        en = new Date(s.getTime() + 60 * 60 * 1000);
-      } else {
-        // Snap a 5 min per leggibilità
-        const snap = (d) => { const m = d.getMinutes(); d.setMinutes(Math.round(m/5)*5, 0, 0); return d; };
-        s = snap(s); en = snap(en);
-      }
-      tlbOpenWithRange(startProps.group, s, en);
-    };
-    const onEsc = (ev) => {
-      if (ev.key !== 'Escape') return;
-      document.removeEventListener('mousemove', onMove, true);
-      document.removeEventListener('mouseup', finalize, true);
-      document.removeEventListener('keydown', onEsc, true);
-      overlay.remove();
-      document.body.style.cursor = '';
-      tlInstance.setOptions({ moveable: prevOpts.moveable, zoomable: prevOpts.zoomable });
-    };
-    document.addEventListener('mousemove', onMove, true);
-    document.addEventListener('mouseup', finalize, true);
-    document.addEventListener('keydown', onEsc, true);
-  };
-  host.addEventListener('mousedown', window._tlCreateDragHandler, true);
-
-  tlUpdateRangeLabel();
-}
-
-// ── ROI selezione area (v3.5.0-alpha.36) ──────────────────────
-// Approccio: overlay-div trasparente posizionato sopra l'host timeline.
-// L'overlay cattura mousedown/move/up — vis-timeline (e Hammer.js) non li
-// vedono mai → zero interferenza con pan/zoom. Coordinate clientX/Y →
-// time via window range manuale + group via scansione .vis-label rect.
-//
-// Trigger:
-//   - Click sul bottone "📦 Area" in toolbar
-//   - Tasto "S" da tastiera (no modifier, fuori da input)
-// Uscita: ESC, oppure trigger-toggle di nuovo.
-
-function tlRoiEnable() {
-  if (window._tlRoiActive) return;
-  const host = document.getElementById('tl-host');
-  if (!host || !window._tlInstance) {
-    toast('Timeline non attiva (passa alla vista Timeline)', 'warning', 2500);
-    return;
-  }
-  const overlay = document.createElement('div');
-  overlay.id = 'tl-roi-overlay';
-  const updatePos = () => {
-    const r = host.getBoundingClientRect();
-    overlay.style.left = r.left + 'px';
-    overlay.style.top = r.top + 'px';
-    overlay.style.width = r.width + 'px';
-    overlay.style.height = r.height + 'px';
-  };
-  overlay.style.cssText = 'position:fixed; z-index:50; cursor:crosshair;'
-    + ' background:rgba(98,114,245,0.04); user-select:none; touch-action:none;';
-  updatePos();
-  document.body.appendChild(overlay);
-  overlay._updatePos = updatePos;
-  window.addEventListener('scroll', updatePos, true);
-  window.addEventListener('resize', updatePos);
-  overlay.addEventListener('mousedown', _tlRoiMousedown);
-
-  window._tlRoiActive = true;
-  const btn = document.getElementById('tl-roi-toggle');
-  if (btn) {
-    btn.classList.add('btn-primary');
-    btn.classList.remove('btn-ghost');
-  }
-  // ESC globale per uscire (skippato se focus su input)
-  window._tlRoiEscHandler = (ev) => {
-    if (ev.key !== 'Escape' || !window._tlRoiActive) return;
-    const ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'
-               || ae.tagName === 'SELECT' || ae.isContentEditable)) return;
-    tlRoiDisable();
-  };
-  document.addEventListener('keydown', window._tlRoiEscHandler, true);
-  toast('📦 Modalità area ON: trascina sulla griglia per selezionare. ESC o S per uscire.',
-        'info', 3500);
-}
-
-function tlRoiDisable() {
-  if (!window._tlRoiActive) return;
-  const overlay = document.getElementById('tl-roi-overlay');
-  if (overlay) {
-    if (overlay._updatePos) {
-      window.removeEventListener('scroll', overlay._updatePos, true);
-      window.removeEventListener('resize', overlay._updatePos);
-    }
-    overlay.remove();
-  }
-  if (window._tlRoiEscHandler) {
-    document.removeEventListener('keydown', window._tlRoiEscHandler, true);
-    window._tlRoiEscHandler = null;
-  }
-  window._tlRoiActive = false;
-  // Sync flag legacy per evitare regressioni in altri check
-  window._tlRoiPersistMode = false;
-  const btn = document.getElementById('tl-roi-toggle');
-  if (btn) {
-    btn.classList.remove('btn-primary');
-    btn.classList.add('btn-ghost');
-  }
-  toast('Modalità area OFF', 'info', 1500);
-}
-
-function tlRoiTogglePersist() {
-  if (window._tlRoiActive) tlRoiDisable(); else tlRoiEnable();
-}
-
-function _tlRoiMousedown(e) {
-  if (e.button !== 0) return;
-  const tlInstance = window._tlInstance;
-  const host = document.getElementById('tl-host');
-  if (!tlInstance || !host) return;
-  e.preventDefault();
-  e.stopPropagation();
-
-  const startX = e.clientX, startY = e.clientY;
-  const rect = document.createElement('div');
-  rect.id = 'tl-roi-rect';
-  rect.style.cssText = 'position:fixed; border:1.5px dashed #6272f5;'
-    + ' background:rgba(98,114,245,0.14); pointer-events:none; z-index:9999;'
-    + ' left:0; top:0; width:0; height:0; border-radius:3px;'
-    + ' box-shadow:0 0 0 1px rgba(98,114,245,0.25), 0 0 12px rgba(98,114,245,0.35);';
-  document.body.appendChild(rect);
-
-  const onMove = (ev) => {
-    const x1 = Math.min(startX, ev.clientX), x2 = Math.max(startX, ev.clientX);
-    const y1 = Math.min(startY, ev.clientY), y2 = Math.max(startY, ev.clientY);
-    rect.style.left = x1 + 'px';
-    rect.style.top = y1 + 'px';
-    rect.style.width = (x2 - x1) + 'px';
-    rect.style.height = (y2 - y1) + 'px';
-  };
-
-  const finalize = (ev) => {
-    document.removeEventListener('mousemove', onMove, true);
-    document.removeEventListener('mouseup', finalize, true);
-    rect.remove();
-
-    // Calcolo time-range da clientX (relative al center panel della timeline)
-    let t0 = null, t1 = null;
-    try {
-      const centerPanel = host.querySelector('.vis-panel.vis-center');
-      if (centerPanel) {
-        const cR = centerPanel.getBoundingClientRect();
-        const win = tlInstance.getWindow();
-        const winSpan = win.end.getTime() - win.start.getTime();
-        const ratX = (x) => Math.max(0, Math.min(1, (x - cR.left) / cR.width));
-        const xMin = Math.min(startX, ev.clientX);
-        const xMax = Math.max(startX, ev.clientX);
-        t0 = win.start.getTime() + winSpan * ratX(xMin);
-        t1 = win.start.getTime() + winSpan * ratX(xMax);
-      }
-    } catch(err) { console.warn('ROI time calc failed', err); }
-    if (t0 == null) {
-      toast('Errore calcolo intervallo ROI', 'error');
-      return;
-    }
-
-    // alpha.37: la mappatura `.vis-label` index → groupsData numeric era
-    // bacata. `.vis-label` include sia gli header reparto (`.vis-nesting-group`)
-    // sia le foglie risorsa, mentre groupsData filtrato a numerici dà SOLO
-    // le foglie → indici sfasati → groupSet conteneva risorse sbagliate
-    // → selezionati anche task in righe sottostanti l'area trascinata.
-    //
-    // Approccio nuovo: per ogni item che passa il filtro time, leggi la
-    // posizione DOM REALE (tlInstance.itemSet.items[id].dom.box) e check
-    // y-overlap con il rettangolo. Funziona indipendentemente dalla
-    // gerarchia gruppi, dallo stacking, e dal numero di header reparto.
-    const yMin = Math.min(startY, ev.clientY);
-    const yMax = Math.max(startY, ev.clientY);
-    const itemsDS = tlInstance.itemsData;
-    const itemSet = tlInstance.itemSet;
-    if (!itemsDS || !itemSet || !itemSet.items) {
-      toast('Items API non disponibile (vis-timeline)', 'error');
-      return;
-    }
-    const inRange = [];
-    for (const it of itemsDS.get()) {
-      if (typeof it.id !== 'string' || !it.id.startsWith('a')) continue;
-      const its = new Date(it.start).getTime();
-      const ite = new Date(it.end).getTime();
-      if (its > t1 || ite < t0) continue;
-      // Posizione DOM reale dell'item (skip se non renderizzato — fuori
-      // viewport, gruppo collassato, ecc.: non si può "rubber-band" qualcosa
-      // di non visibile, comportamento corretto)
-      const itemObj = itemSet.items[it.id];
-      const box = itemObj && itemObj.dom && itemObj.dom.box;
-      if (!box) continue;
-      const r = box.getBoundingClientRect();
-      // Overlap verticale: basta che il rettangolo del rect intersechi
-      // l'item, non solo che lo contenga (più tollerante sui bordi)
-      if (r.bottom < yMin || r.top > yMax) continue;
-      inRange.push(it.id);
-    }
-    // alpha.38: in modalità area ogni drag SOMMA alla selezione corrente
-    // (Matteo: "possiamo aggiungere ulteriore funzione per sommare/aggiungere
-    // selezioni rimanendo in modalità Area"). Permette di "pennellare" zone
-    // diverse della timeline per costruire una selezione composita.
-    // Per azzerare: ESC esce dalla modalità (ma la selezione resta — basta
-    // cliccare un item singolo o l'area vuota fuori modalità per sostituirla).
-    const current = (tlInstance.getSelection() || [])
-      .filter(id => typeof id === 'string' && id.startsWith('a'));
-    const before = current.length;
-    const merged = Array.from(new Set([...current, ...inRange]));
-    const added = merged.length - before;
-    if (inRange.length) {
-      _tlSetSel(merged);  // v3.5.0-alpha.47.1: wrapper notifica UI (button Bulk + counter)
-      const msg = added > 0
-        ? `📦 +${added} aggiunti (totale ${merged.length}). Delete per eliminare in blocco.`
-        : `📦 ${inRange.length} già in selezione (totale ${merged.length}).`;
-      toast(msg, 'info', 4500);
-    } else {
-      toast('Nessun booking nell\'area', 'info', 1800);
-    }
-  };
-
-  document.addEventListener('mousemove', onMove, true);
-  document.addEventListener('mouseup', finalize, true);
-}
-
-// Scorciatoia tastiera "S" (no modifier, fuori da input) per toggle ROI
-// — richiesta esplicita Matteo (alpha.36): "modalità senza mouseclick ma
-// con combinazione tasti".
-// alpha.37: rimossa la guardia su ACTIVE_VIEW (è una const settata al boot
-// dal Jinja con il valore della query string, NON aggiornata da setView →
-// se l'utente entrava su /planning con view=jobs e poi passava alla tab
-// Timeline, ACTIVE_VIEW restava "jobs" e la S era silenziata). Ora si
-// controlla la presenza visibile del view-timeline (classe `active`).
-(function _tlRoiInitKbd() {
-  if (window._tlRoiKbdInit) return;
-  window._tlRoiKbdInit = true;
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key !== 's' && ev.key !== 'S') return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
-    const ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'
-               || ae.tagName === 'SELECT' || ae.isContentEditable)) return;
-    // Solo se la vista timeline è attiva (la const ACTIVE_VIEW non si
-    // aggiorna al cambio tab — controlla la classe `active` sul DOM).
-    const tlView = document.getElementById('view-timeline');
-    if (!tlView || !tlView.classList.contains('active')) return;
-    ev.preventDefault();
-    tlRoiTogglePersist();
-  }, true);
-})();
 
 // ── Bulk-edit modal (v3.5.0-alpha.18) ──────────────────────────
 // Apre il modal con le opzioni applicabili alla selezione corrente. Usa
@@ -8072,17 +4439,10 @@ function tlBulkRenderResultDetail(res) {
   box.style.display = '';
 }
 
-// v3.5.0-alpha.47.1: helper wrapper per setSelection programmatico.
-// Vis-timeline 7.x emette il `select` event SOLO per click utente, non
-// quando `setSelection()` è chiamato dal codice (es. ROI/area, select-by-job,
-// invert, ecc.). Senza questo wrapper il bottone Bulk e gli indicatori
-// counter non si aggiornano dopo selezioni programmatiche → Matteo "Bulk
-// non funziona quando bookings multiselected".
-// v3.5.0-alpha.172.295 — Adattatore delle viste timeline (PIANO_TIMELINE_CANVAS
-// fase 0). Il codice condiviso (bulk, undo/redo, copia/incolla, menu) parlava
-// direttamente con vis (`_tlInstance`, `_tlBookings`, `renderTimeline`): ora
-// passa da qui, e la vista canvas è la seconda implementazione. Gli id sono
-// sempre assignment_id NUMERICI (non 'aN').
+// v3.5.0-alpha.172.295 — Adattatore della vista timeline (PIANO_TIMELINE_CANVAS
+// fase 0). Il codice condiviso (bulk, undo/redo, copia/incolla, menu) passa
+// da qui; l'implementazione è la canvas (planning_canvas.js). Gli id sono
+// sempre assignment_id NUMERICI.
 //
 // Contratto di una vista registrata:
 //   id, getSelection(), setSelection(ids), refresh(),
@@ -8104,56 +4464,10 @@ window.PlanningView = {
   },
   refresh() {
     const v = this.active();
-    return v ? v.refresh() : renderTimeline(true);
+    return v ? v.refresh() : refreshActiveView();
   },
 };
 
-function _tlItemsByAssignment(aids) {
-  const want = new Set((aids || []).map(Number));
-  return (window._tlBookings || []).filter(b => want.has(Number(b.assignment_id)));
-}
-
-PlanningView.register({
-  id: 'timeline',
-  getSelection() {
-    if (!window._tlInstance) return [];
-    return (window._tlInstance.getSelection() || [])
-      .filter(id => typeof id === 'string' && id.startsWith('a'))
-      .map(id => parseInt(id.substring(1), 10));
-  },
-  setSelection(ids) { _tlSetSel((ids || []).map(id => 'a' + id)); },
-  refresh() { return renderTimeline(true); },
-  bookingIdsOf(aids) {
-    return [...new Set(_tlItemsByAssignment(aids).map(b => b.booking_id).filter(Boolean))];
-  },
-  assignmentsOfBookings(bids) {
-    const want = new Set((bids || []).map(Number));
-    const all = (typeof itemsDS !== 'undefined' && itemsDS) ? itemsDS.get() : (window._tlBookings || []);
-    return all.filter(it => it.booking_id && want.has(Number(it.booking_id)) && it.assignment_id)
-              .map(it => Number(it.assignment_id));
-  },
-  snapshot(aid) {
-    const b = _tlItemsByAssignment([aid])[0];
-    return b ? { start: b.start, end: b.end, resource_id: b.extendedProps && b.extendedProps.resource_id } : null;
-  },
-  async getFullBookings(aids) { return _tlItemsByAssignment(aids); },
-  async getFullBookingsOf(bids) {
-    const want = new Set((bids || []).map(Number));
-    return (window._tlBookings || []).filter(b => want.has(Number(b.booking_id)));
-  },
-  isBlockedHard: null,   // usa _tlUnavailabilities (default di tlIsResourceBlockedHard)
-  snapMinutes() { return {day:15, week:30, month:60, quarter:60}[tlZoom] || 30; },
-  hostEl() { return document.getElementById('tl-host'); },
-});
-
-function _tlSetSel(ids) {
-  if (!window._tlInstance) return;
-  try { window._tlInstance.setSelection(ids); } catch(_) {}
-  // Aggiorna anche cache sticky (α.42) per coerenza
-  window._tlPrevSelection = Array.isArray(ids) ? ids.slice() : [];
-  // Sincronizza UI (bottone Bulk + counter pannello)
-  if (typeof tlOnSelectionChange === 'function') tlOnSelectionChange();
-}
 
 // Mostra/nasconde il bottone Bulk e Selezione area in base alla selezione corrente.
 // v3.5.0-alpha.45: bottone sempre visibile, disabled se no selezione (era
@@ -8161,8 +4475,7 @@ function _tlSetSel(ids) {
 function tlOnSelectionChange() {
   const pv = PlanningView.active();
   const selA = pv ? pv.getSelection() : [];
-  for (const btn of [document.getElementById('tl-bulk-btn-toolbar'),
-                     document.getElementById('pc-bulk-btn')]) {
+  for (const btn of [document.getElementById('pc-bulk-btn')]) {
     if (!btn) continue;
     const has = selA.length >= 1;
     btn.disabled = !has;
@@ -8175,8 +4488,7 @@ function tlOnSelectionChange() {
     btn.textContent = has ? `✏ Bulk (${selA.length})` : '✏ Bulk';
   }
   // v3.5.0-alpha.172.20 — bottone bulk delete
-  for (const delBtn of [document.getElementById('tl-bulk-delete-btn-toolbar'),
-                        document.getElementById('pc-bulk-delete-btn')]) {
+  for (const delBtn of [document.getElementById('pc-bulk-delete-btn')]) {
     if (!delBtn) continue;
     const has = selA.length >= 1;
     delBtn.disabled = !has;
@@ -8188,8 +4500,6 @@ function tlOnSelectionChange() {
       : 'Elimina in blocco le assignment selezionate (richiede selezione attiva)';
     delBtn.textContent = has ? `🗑 Elimina (${selA.length})` : '🗑 Elimina';
   }
-  // v3.5.0-alpha.24: aggiorna anche il counter del pannello selezione
-  if (typeof tlSelectPanelUpdateCounter === 'function') tlSelectPanelUpdateCounter();
 }
 
 // v3.5.0-alpha.172.20 — Bulk delete: 1 call atomica server-side invece di
@@ -8221,16 +4531,8 @@ async function tlBulkDeleteSelection() {
     if (res.cancelled_bookings) label += ` · ${res.cancelled_bookings} booking cancellati`;
     if (res.skipped_billed) label += ` · ${res.skipped_billed} skip (slice fatturate)`;
     toast(label, res.skipped_billed ? 'warning' : 'success');
-    if (pv.id !== 'timeline') {
-      pv.setSelection([]);
-      return pv.refresh();
-    }
-    // v3.5.0-alpha.172.21 — Patch granulare via DataSet (no full rebuild)
-    tlIncrementalRemoveAssignments([...cascadeA]);
-    const survivedBookings = [...bookingIds].filter(bid => {
-      return itemsDS && itemsDS.get({filter: it => it.booking_id === bid}).length > 0;
-    });
-    if (survivedBookings.length) await tlIncrementalRefresh(survivedBookings);
+    pv.setSelection([]);
+    return pv.refresh();
   } catch (e) {
     toast('Bulk delete fallito: ' + (e && e.message ? e.message : 'errore'), 'error');
     console.error(e);
@@ -8238,250 +4540,6 @@ async function tlBulkDeleteSelection() {
   }
 }
 
-// ── v3.5.0-alpha.21: selezione multipla via menu (alternativa affidabile a ROI shift+drag) ──
-function tlSelectMenuToggle(ev) {
-  ev.stopPropagation();
-  const m = document.getElementById('tl-select-menu');
-  if (!m) return;
-  const isOpen = m.style.display !== 'none';
-  m.style.display = isOpen ? 'none' : 'block';
-  if (!isOpen) {
-    const closer = (e) => {
-      if (!m.contains(e.target)) {
-        m.style.display = 'none';
-        document.removeEventListener('mousedown', closer, true);
-      }
-    };
-    setTimeout(() => document.addEventListener('mousedown', closer, true), 50);
-  }
-}
-
-function _tlAllAssignmentItems() {
-  // Tutti gli items visibili nel range corrente della timeline che sono booking
-  // assignments (id 'aN'). Ignoriamo background unavailability e separatori.
-  if (!window._tlInstance) return [];
-  const ds = window._tlInstance.itemsData;
-  if (!ds) return [];
-  const all = ds.get();
-  return all.filter(it => typeof it.id === 'string' && it.id.startsWith('a'));
-}
-
-function tlSelectAllVisible() {
-  const items = _tlAllAssignmentItems();
-  if (!items.length) { toast('Nessun booking nel range visibile', 'info'); return; }
-  // Filtra al range visibile (timeline.window)
-  const win = window._tlInstance.getWindow();
-  const ws = win.start.getTime(), we = win.end.getTime();
-  const ids = items.filter(it => {
-    const its = new Date(it.start).getTime();
-    const ite = new Date(it.end).getTime();
-    return its < we && ite > ws;
-  }).map(it => it.id);
-  // v3.5.0-alpha.172.39 (Sprint 4.C) — _tlSetSel wrapper invece di
-  // setSelection diretto: garantisce fire select event per Bulk button + counter
-  _tlSetSel(ids);
-  toast(`${ids.length} booking selezionati`, 'success');
-  document.getElementById('tl-select-menu').style.display = 'none';
-  tlOnSelectionChange();
-}
-
-function tlSelectByJob() {
-  document.getElementById('tl-select-menu').style.display = 'none';
-  const bookings = window._tlBookings || [];
-  if (!bookings.length) { toast('Nessun booking caricato', 'info'); return; }
-  // Costruisci elenco {job_id: title} unico
-  const jobsMap = new Map();
-  for (const b of bookings) {
-    const jid = b.extendedProps && b.extendedProps.job_id;
-    if (!jid) continue;
-    if (!jobsMap.has(jid)) {
-      // Estrai titolo dal title del booking (formato "JOBCODE — Title")
-      jobsMap.set(jid, b.title || `Job #${jid}`);
-    }
-  }
-  if (!jobsMap.size) { toast('Nessun job trovato nei booking', 'info'); return; }
-  const choices = [...jobsMap.entries()].map(([id, title]) => `${id} · ${title}`).join('\n');
-  const picked = prompt(`Inserisci ID job da selezionare (lista disponibile):\n\n${choices}\n\nID:`, '');
-  if (!picked) return;
-  const jid = parseInt(picked.trim(), 10);
-  if (!jid) return;
-  const ids = bookings
-    .filter(b => b.extendedProps && b.extendedProps.job_id === jid)
-    .map(b => b.id);
-  if (!ids.length) { toast('Nessun booking per quel job', 'info'); return; }
-  _tlSetSel(ids);  // v3.5.0-alpha.172.39 Sprint 4.C
-  toast(`${ids.length} booking del job ${jid} selezionati`, 'success');
-  tlOnSelectionChange();
-}
-
-function tlSelectByResource() {
-  document.getElementById('tl-select-menu').style.display = 'none';
-  const bookings = window._tlBookings || [];
-  if (!bookings.length) { toast('Nessun booking caricato', 'info'); return; }
-  const resMap = new Map();
-  for (const b of bookings) {
-    const rid = b.extendedProps && b.extendedProps.resource_id;
-    if (!rid) continue;
-    if (!resMap.has(rid)) {
-      // Estrai resource name da title (parte prima del separatore)
-      resMap.set(rid, b.title?.split('—')[0]?.trim() || `Risorsa #${rid}`);
-    }
-  }
-  if (!resMap.size) { toast('Nessuna risorsa trovata', 'info'); return; }
-  const choices = [...resMap.entries()].map(([id, name]) => `${id} · ${name}`).join('\n');
-  const picked = prompt(`Inserisci ID risorsa da selezionare:\n\n${choices}\n\nID:`, '');
-  if (!picked) return;
-  const rid = parseInt(picked.trim(), 10);
-  if (!rid) return;
-  const ids = bookings
-    .filter(b => b.extendedProps && b.extendedProps.resource_id === rid)
-    .map(b => b.id);
-  if (!ids.length) { toast('Nessun booking per quella risorsa', 'info'); return; }
-  _tlSetSel(ids);  // v3.5.0-alpha.172.39 Sprint 4.C
-  toast(`${ids.length} booking della risorsa ${rid} selezionati`, 'success');
-  tlOnSelectionChange();
-}
-
-function tlSelectByDate() {
-  document.getElementById('tl-select-menu').style.display = 'none';
-  const from = prompt('Data inizio (YYYY-MM-DD):', new Date().toISOString().slice(0, 10));
-  if (!from) return;
-  const to = prompt('Data fine (YYYY-MM-DD):', from);
-  if (!to) return;
-  const fs = new Date(from + 'T00:00:00').getTime();
-  const fe = new Date(to + 'T23:59:59').getTime();
-  if (isNaN(fs) || isNaN(fe)) { toast('Date non valide', 'error'); return; }
-  const items = _tlAllAssignmentItems();
-  const ids = items.filter(it => {
-    const its = new Date(it.start).getTime();
-    const ite = new Date(it.end).getTime();
-    return its < fe && ite > fs;
-  }).map(it => it.id);
-  if (!ids.length) { toast('Nessun booking nel range', 'info'); return; }
-  _tlSetSel(ids);  // v3.5.0-alpha.172.39 Sprint 4.C
-  toast(`${ids.length} booking selezionati`, 'success');
-  tlOnSelectionChange();
-}
-
-function tlClearSelection() {
-  document.getElementById('tl-select-menu').style.display = 'none';
-  _tlSetSel([]);  // v3.5.0-alpha.172.39 Sprint 4.C
-  tlOnSelectionChange();
-  // v3.5.0-alpha.24: aggiorna counter pannello
-  if (typeof tlSelectPanelUpdateCounter === 'function') tlSelectPanelUpdateCounter();
-}
-
-// ── v3.5.0-alpha.24: pannello selezione "stile filtri" ──────────
-// Toggle che apre un pannello orizzontale sopra la timeline con dropdown
-// Job/Risorsa/Stato/Priorità + bottoni Applica/Inverti/Pulisci. Quando il
-// pannello è aperto la classe `tl-select-panel-open` sul body attiva il
-// glow pulsante sui selezionati. Il dropdown legacy ▾ resta come scorciatoia.
-function tlSelectPanelToggle() {
-  const panel = document.getElementById('tl-select-panel');
-  if (!panel) return;
-  const open = panel.style.display !== 'none';
-  if (open) {
-    panel.style.display = 'none';
-    document.body.classList.remove('tl-select-panel-open');
-    return;
-  }
-  // Popolazione dropdown a partire dai bookings caricati nel range visibile.
-  _tlSelectPanelPopulateFilters();
-  panel.style.display = '';
-  document.body.classList.add('tl-select-panel-open');
-  tlSelectPanelUpdateCounter();
-  if (typeof mfApplySearchable === 'function') mfApplySearchable(panel);
-}
-
-function _tlSelectPanelPopulateFilters() {
-  const bookings = window._tlBookings || [];
-  const jobs = new Map();
-  const resources = new Map();
-  for (const b of bookings) {
-    const p = b.extendedProps || {};
-    if (p.job_id && !jobs.has(p.job_id)) {
-      jobs.set(p.job_id, `${p.job_code || ''} ${p.job_title || ''}`.trim() || ('Job #'+p.job_id));
-    }
-    if (p.resource_id && !resources.has(p.resource_id)) {
-      const r = (RESOURCES_SEED || []).find(x => x.id === p.resource_id);
-      resources.set(p.resource_id, r ? r.name : ('Risorsa #'+p.resource_id));
-    }
-  }
-  const _setOptions = (selId, map, placeholder) => {
-    const el = document.getElementById(selId);
-    if (!el) return;
-    const cur = el.value;
-    el.innerHTML = `<option value="">${placeholder}</option>` +
-      [...map.entries()].sort((a,b) => String(a[1]).localeCompare(b[1]))
-        .map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`).join('');
-    if (cur && map.has(parseInt(cur, 10))) el.value = cur;
-  };
-  _setOptions('tlsp-job', jobs, '— Job —');
-  _setOptions('tlsp-resource', resources, '— Risorsa —');
-}
-
-function tlSelectPanelApply() {
-  if (!window._tlInstance) return;
-  const ds = window._tlInstance.itemsData;
-  if (!ds) return;
-  const fJob  = document.getElementById('tlsp-job').value;
-  const fRes  = document.getElementById('tlsp-resource').value;
-  const fStat = document.getElementById('tlsp-status').value;
-  const fPrio = document.getElementById('tlsp-priority').value;
-  const bookings = window._tlBookings || [];
-  const ids = [];
-  for (const it of ds.get()) {
-    if (typeof it.id !== 'string' || !it.id.startsWith('a')) continue;
-    const b = bookings.find(x => x.id === it.id);
-    const p = (b && b.extendedProps) || {};
-    if (fJob  && String(p.job_id) !== fJob) continue;
-    if (fRes  && String(p.resource_id) !== fRes) continue;
-    // v3.5.0-alpha.66.5.1: filtra su state canonico (5 valori). Fallback
-    // derivazione legacy se backend non lo espone ancora.
-    if (fStat) {
-      let bookingState = p.state;
-      if (!bookingState) {
-        if (p.status === 'cancelled') bookingState = 'cancelled';
-        else if (p.status === 'tentative') bookingState = 'tentative';
-        else if (p.execution_status === 'in_progress') bookingState = 'in_progress';
-        else if (p.execution_status === 'done') bookingState = 'done';
-        else if (p.execution_status === 'not_done') bookingState = 'not_done';
-        else bookingState = 'confirmed';
-      }
-      if (bookingState !== fStat) continue;
-    }
-    if (fPrio && String(p.priority || 'normal') !== fPrio) continue;
-    ids.push(it.id);
-  }
-  _tlSetSel(ids);  // v3.5.0-alpha.172.39 Sprint 4.C
-  tlOnSelectionChange();
-  tlSelectPanelUpdateCounter();
-  if (!ids.length) toast('Nessun booking soddisfa i filtri', 'info', 1800);
-  else toast(`${ids.length} booking selezionati`, 'success', 1800);
-}
-
-function tlSelectPanelInvert() {
-  if (!window._tlInstance) return;
-  const ds = window._tlInstance.itemsData;
-  if (!ds) return;
-  const cur = new Set(window._tlInstance.getSelection() || []);
-  const all = ds.get().filter(it => typeof it.id === 'string' && it.id.startsWith('a')).map(it => it.id);
-  const inv = all.filter(id => !cur.has(id));
-  _tlSetSel(inv);  // v3.5.0-alpha.172.39 Sprint 4.C
-  tlOnSelectionChange();
-  tlSelectPanelUpdateCounter();
-  toast(`Inversione: ${inv.length} ora selezionati`, 'info', 1500);
-}
-
-function tlSelectPanelUpdateCounter() {
-  const el = document.getElementById('tlsp-counter');
-  if (!el) return;
-  const sel = window._tlInstance ? (window._tlInstance.getSelection() || []) : [];
-  const n = sel.filter(id => typeof id === 'string' && id.startsWith('a')).length;
-  el.textContent = `${n} selezionati`;
-  const bulkBtn = document.getElementById('tlsp-bulk');
-  if (bulkBtn) bulkBtn.style.display = n >= 1 ? '' : 'none';
-}
 
 // ── Modal "Nuovo/Edit booking" — multi-row assignments (v3.4.16.1) ─
 function _toLocalDtInput(d) {
@@ -9212,8 +5270,8 @@ async function tlbFixDuplicateOverlapsHere() {
   try {
     const r = await api('POST', `/planning/api/bookings/${bid}/cleanup-duplicate-overlaps`, new FormData());
     toast(r.removed > 0 ? `✓ Rimossi ${r.removed} assignment duplicati` : 'Nessun duplicato trovato', r.removed > 0 ? 'success' : 'info');
-    // Ricarica il modal con i dati puliti + timeline
-    await renderTimeline(true);
+    // Ricarica il modal con i dati puliti + vista attiva
+    await refreshActiveView();
     closeModal('modal-tl-booking');
     setTimeout(() => tlbOpenEdit(Number(bid)), 200);
   } catch(e) {
@@ -9424,8 +5482,16 @@ async function tlbOpenEdit(bookingId) {
   const rHint = document.getElementById('tlb-recur-hint');
   if (rLab) rLab.textContent = 'Estendi come serie';
   if (rHint) rHint.textContent = '— crea booking aggiuntivi nelle date generate (questo booking resta come pattern)';
-  // Raccolgo assignments dagli items correnti che hanno stesso booking_id
-  const items = (window._tlBookings || []).filter(b => b.booking_id === bookingId);
+  // Assignments del booking: dalla timeline canvas (record pieni, freschi dal
+  // server); fallback sulla cache sintetizzata da todoEditBooking (Storyboard,
+  // "Per progetto", "Le mie"). α.172.312: prima leggeva solo la cache che
+  // riempiva la vista vis → dalla canvas "Booking non trovato".
+  let items = [];
+  const _pvEdit = PlanningView.active();
+  if (_pvEdit && typeof _pvEdit.getFullBookingsOf === 'function') {
+    try { items = await _pvEdit.getFullBookingsOf([Number(bookingId)]); } catch (_) { items = []; }
+  }
+  if (!items.length) items = (window._tlBookings || []).filter(b => b.booking_id === bookingId);
   if (!items.length) { toast('Booking non trovato', 'error'); return; }
   // Metadata dal primo item
   const first = items[0];
@@ -10132,9 +6198,7 @@ async function tlbSubmit() {
       // v3.5.0-alpha.172.21 — Refresh incrementale invece di full rebuild.
       // extend-as-series può creare booking nuovi → fallback hard render se
       // exRes.ok > 0 (id nuovi sconosciuti al client).
-      const exCreatedNew = extendAsSeriesArgs && extendAsSeriesArgs._ok > 0;
-      const refreshed = !exCreatedNew && await tlIncrementalRefresh(editingId);
-      if (!refreshed) renderTimeline(true);
+      await refreshActiveView();
     } else if (!CAN_CREATE_BOOKING) {
       // v3.5.0-alpha.10 — editor: invia richiesta al producer invece di creare booking
       const first = assignments[0];
@@ -10170,12 +6234,7 @@ async function tlbSubmit() {
       // v3.5.0-alpha.172.21 — Refresh incrementale. recurrence_rule sul POST
       // crea N booking (1 per occorrenza); created.id = primario, gli altri
       // sono sconosciuti → fallback hard render. Senza recurrence → patch.
-      const recurUsed = !!fd.get('recurrence_rule');
-      let refreshed = false;
-      if (created && created.id && !recurUsed) {
-        refreshed = await tlIncrementalRefresh(created.id);
-      }
-      if (!refreshed) renderTimeline(true);
+      await refreshActiveView();
     }
   } catch(e) {
     toast(e.message || 'Errore', 'error');
@@ -10185,61 +6244,9 @@ async function tlbSubmit() {
   }
 }
 
-document.querySelectorAll('#tl-zoom button').forEach(b => {
-  b.addEventListener('click', () => {
-    tlZoom = b.dataset.zoom;
-    document.querySelectorAll('#tl-zoom button').forEach(x => x.classList.toggle('active', x === b));
-    if (tlInstance) {
-      const w = tlWindowFor(tlZoom, tlInstance.getWindow().start);
-      // v3.5.0-alpha.172.278 — animation:false: setWindow di default anima la
-      // transizione, quindi una getWindow() sincrona subito dopo (fatta da
-      // renderTimeline→savedWin qui sotto) leggeva ancora il range VECCHIO
-      // (pre-transizione) invece del nuovo zoom target → il render successivo
-      // rivalutava densità/heatmap sulla finestra sbagliata (bug: cliccando
-      // "Trimestre" la finestra restava quella di Settimana).
-      tlInstance.setWindow(w.start, w.end, {animation: false});
-      tlUpdateRangeLabel();
-      // v3.5.0-alpha.172.278 — Cambio zoom esplicito (bottone Giorno/Settimana/
-      // Mese/Trimestre) deve SEMPRE ri-valutare dettaglio vs heatmap: il
-      // rangechanged/nearEdge scatta solo avvicinandosi al bordo caricato, ma
-      // stringere lo zoom dentro una finestra già caricata in modalità heatmap
-      // non tocca i bordi → restava aggregato anche tornando a Settimana
-      // (bug segnalato Matteo). Un render esplicito forza la ri-valutazione
-      // sulla nuova finestra visibile.
-      window._tlForceDetail = false;
-      renderTimeline(true);
-    }
-  });
-});
 
-// v3.5.0-alpha.21: toggle Risorsa | Progetto.
-// v3.5.0-alpha.172.83: oltre a window._tlGroupBy, propaga su #tl-host
-// data-group-by="..." per consentire CSS scoped per project mode (vedi
-// regole `.vis-nesting-group` in <style>).
+// Raggruppamento Risorsa | Progetto della timeline (lo aggiorna la canvas).
 window._tlGroupBy = 'resource';
-function _tlApplyGroupByAttr(v) {
-  const host = document.getElementById('tl-host');
-  if (host) host.setAttribute('data-group-by', v);
-}
-document.querySelectorAll('#tl-groupby button').forEach(b => {
-  b.addEventListener('click', () => {
-    const v = b.dataset.groupby;
-    if (window._tlGroupBy === v) return;
-    window._tlGroupBy = v;
-    _tlApplyGroupByAttr(v);
-    document.querySelectorAll('#tl-groupby button').forEach(x => x.classList.toggle('active', x === b));
-    try { localStorage.setItem('mf_tl_groupby', v); } catch(_) {}
-    renderTimeline(true);
-  });
-});
-try {
-  const saved = localStorage.getItem('mf_tl_groupby');
-  if (saved === 'project') {
-    window._tlGroupBy = 'project';
-    document.querySelectorAll('#tl-groupby button').forEach(x => x.classList.toggle('active', x.dataset.groupby === 'project'));
-  }
-} catch(_) {}
-_tlApplyGroupByAttr(window._tlGroupBy);
 
 // ── Job detail modal ───────────────────────────────────────
 async function showJobDetail(jobId) {
@@ -10314,10 +6321,7 @@ function setFiltersCollapsed(collapsed, persist=true) {
   document.getElementById('pl-toggle-label').textContent = collapsed ? 'Mostra filtri' : 'Nascondi filtri';
   if (persist) localStorage.setItem(FILTERS_LS_KEY, collapsed ? '1' : '0');
   // Refresh timeline se attiva (cambio largo richiede redisegno)
-  // v3.5.0-alpha.172.292 — Guard dentro il timeout: il render può distruggere
-  // e ricreare l'istanza nei 200ms successivi; il riferimento globale può
-  // essere null quando il timer scatta (TypeError su .redraw, visto in smoke).
-  if (tlInstance) setTimeout(() => { if (tlInstance) tlInstance.redraw(); }, 200);
+  if (_activeView() === 'canvas' && typeof pcRender === 'function') setTimeout(() => pcRender(), 200);
   if (calInstance) setTimeout(() => { if (calInstance) calInstance.updateSize(); }, 200);
 }
 document.getElementById('pl-toggle-filters').addEventListener('click', () => {
@@ -10341,6 +6345,4 @@ renderActiveFiltersBar = function() { _origRenderBar(); updateActiveFiltersBadge
 readFiltersFromURL();
 setFiltersCollapsed(localStorage.getItem(FILTERS_LS_KEY) === '1', false);
 renderActiveFiltersBar();
-// alpha.38: tints colore-risorsa iniettati una volta al boot
-_tlInjectResourceTints();
 setView(ACTIVE_VIEW);
