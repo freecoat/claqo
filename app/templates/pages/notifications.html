@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}Notifiche — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="nt.title">Notifiche</span>{% endblock %}
+
+{% block content %}
+<p class="text-sm text-muted" style="margin-top:0;" data-i18n="nt.lead">Cosa è successo e cosa vuoi sapere. Le scegli tu, per tipo e per ciò che segui.</p>
+<div class="btn-group mb-3" id="nt-tabs">
+  <button class="btn btn-secondary btn-sm active" data-tab="list" data-i18n="nt.tab.list">Elenco</button>
+  <button class="btn btn-secondary btn-sm" data-tab="prefs" data-i18n="nt.tab.prefs">Preferenze</button>
+</div>
+
+<div data-pane="list">
+  <div style="display:flex;gap:8px;margin-bottom:10px;">
+    <label class="text-sm" style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="nt-unread"> <span data-i18n="nt.only_unread">Solo da leggere</span></label>
+    <span style="flex:1;"></span>
+    <button class="btn btn-secondary btn-sm" id="nt-all-read" data-i18n="nt.mark_all">Segna tutte lette</button>
+  </div>
+  <div class="card" id="nt-list" style="padding:0;"></div>
+</div>
+
+<div data-pane="prefs" style="display:none;">
+  <div class="card" style="padding:0;">
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th data-i18n="nt.receive">Ricevi</th>
+          <th style="text-align:center;" data-i18n="nt.ch.app">Nella piattaforma</th>
+          <th style="text-align:center;" data-i18n="nt.ch.email">Email</th>
+          <th style="text-align:center;" data-i18n="nt.ch.device">Avviso sul dispositivo</th>
+        </tr></thead>
+        <tbody id="nt-types"></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="text-xs text-muted" id="nt-notes" style="margin:8px 2px 16px;"></p>
+
+  <div class="card" style="padding:14px 16px;">
+    <h3 style="margin:0 0 10px;font-size:14px;" data-i18n="nt.follows">Cosa segui</h3>
+    <label class="text-sm" id="nt-only-wrap" style="display:none;gap:6px;align-items:flex-start;margin-bottom:12px;">
+      <input type="checkbox" id="nt-only"> <span data-i18n="nt.only_followed">Ingressi, uscite, bolle e spostamenti solo per le produzioni, i progetti e i supporti che seguo</span></label>
+    <div id="nt-follows"></div>
+    <p class="text-xs text-muted" style="margin:10px 0 0;" data-i18n="nt.follow_how">Per seguire qualcosa usa il pulsante ☆ Segui nella scheda di un supporto, di un progetto o di un cliente.</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const NT_TYPE_LABEL = { client: 'nt.ft.client', project: 'nt.ft.project', asset: 'nt.ft.asset' };
+let NT = null;
+
+function ntWhen(iso) {
+  const d = new Date(iso + (iso && !iso.endsWith('Z') ? 'Z' : ''));
+  const m = Math.round((Date.now() - d) / 60000);
+  if (m < 1) return mfT('nt.now');
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.round(m / 60)} h`;
+  return d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+}
+
+async function ntLoadList() {
+  const host = document.getElementById('nt-list');
+  const unread = document.getElementById('nt-unread').checked;
+  try {
+    const items = await api('GET', `/notifications/api/list?limit=200${unread ? '&only_unread=true' : ''}`);
+    if (!items.length) { host.innerHTML = `<div class="text-muted" style="padding:30px;text-align:center;">${escapeHtml(mfT('nt.empty'))}</div>`; return; }
+    host.innerHTML = items.map(n => `
+      <div class="nt-row" data-id="${n.id}" data-link="${escapeHtml(n.link || '')}"
+           style="display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;${n.is_read ? 'opacity:.65;' : ''}">
+        <span style="width:8px;height:8px;border-radius:50%;margin-top:6px;flex-shrink:0;background:${n.is_read ? 'transparent' : 'var(--indigo)'};"></span>
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:${n.is_read ? 400 : 600};">${escapeHtml(n.title || '')}</div>
+          ${n.body ? `<div class="text-sm text-muted">${escapeHtml(n.body)}</div>` : ''}
+          <div class="text-xs text-muted">${escapeHtml(ntWhen(n.created_at))}</div>
+        </div>
+      </div>`).join('');
+    host.querySelectorAll('.nt-row').forEach(r => r.onclick = async () => {
+      try { await api('POST', `/notifications/api/${r.dataset.id}/read`); } catch (_) {}
+      if (r.dataset.link) location.href = r.dataset.link; else ntLoadList();
+    });
+  } catch (e) { host.innerHTML = `<div style="color:var(--rose);padding:20px;">${escapeHtml(e.message)}</div>`; }
+}
+
+function ntRenderPrefs() {
+  document.getElementById('nt-types').innerHTML = NT.types.map(t => `
+    <tr><td><b style="font-weight:500;">${escapeHtml(mfT('nt.k.' + t.kind))}</b>
+        <div class="text-xs text-muted">${escapeHtml(mfT('nt.kd.' + t.kind))}</div></td>
+      ${['app', 'email', 'device'].map(ch => `<td style="text-align:center;">
+        <input type="checkbox" data-k="${t.kind}" data-ch="${ch}" ${t[ch] ? 'checked' : ''}
+               ${ch === 'device' && !t.app ? 'disabled' : ''} aria-label="${escapeHtml(mfT('nt.ch.' + ch))}"></td>`).join('')}
+    </tr>`).join('');
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const notes = [];
+  notes.push(mfT('nt.note.email'));
+  if (!NT.email_configured) notes.push(mfT('nt.note.no_smtp'));
+  else if (!NT.has_email) notes.push(mfT('nt.note.no_address'));
+  notes.push(mfT('nt.note.device'));
+  if (perm === 'denied') notes.push(mfT('nt.note.denied'));
+  if (perm === 'unsupported') notes.push(mfT('nt.note.unsupported'));
+  document.getElementById('nt-notes').textContent = notes.join(' ');
+
+  const ow = document.getElementById('nt-only-wrap');
+  ow.style.display = NT.staff ? 'flex' : 'none';
+  document.getElementById('nt-only').checked = !!NT.only_followed;
+  const fh = document.getElementById('nt-follows');
+  fh.innerHTML = NT.follows.length ? NT.follows.map(f => `
+    <span style="display:inline-flex;gap:6px;align-items:center;padding:4px 10px;margin:0 6px 6px 0;border-radius:14px;background:var(--bg3);font-size:13px;">
+      <span class="text-xs text-muted">${escapeHtml(mfT(NT_TYPE_LABEL[f.type]))}</span> ${escapeHtml(f.name)}
+      <a href="#" data-unf="${f.type}|${f.id}" title="${escapeHtml(mfT('nt.unfollow'))}" style="text-decoration:none;color:var(--text3);">✕</a></span>`).join('')
+    : `<span class="text-sm text-muted">${escapeHtml(mfT('nt.no_follows'))}</span>`;
+  fh.querySelectorAll('[data-unf]').forEach(a => a.onclick = async (e) => {
+    e.preventDefault();
+    const [type, id] = a.dataset.unf.split('|');
+    const fd = new FormData(); fd.append('type', type); fd.append('id', id); fd.append('on', 'false');
+    try { await api('POST', '/notifications/api/follow', fd); await ntLoadPrefs(); } catch (err) { toast(err.message, 'error'); }
+  });
+  document.querySelectorAll('#nt-types input[data-k]').forEach(cb => cb.onchange = () => ntSaveType(cb));
+}
+
+async function ntLoadPrefs() {
+  NT = await api('GET', '/notifications/api/preferences');
+  ntRenderPrefs();
+}
+
+async function ntSaveType(cb) {
+  const k = cb.dataset.k, ch = cb.dataset.ch, on = cb.checked;
+  if (ch === 'device' && on && 'Notification' in window && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch (_) {}
+  }
+  const patch = { [k]: { [ch]: on } };
+  if (ch === 'app' && !on) patch[k].device = false;
+  const fd = new FormData(); fd.append('types_json', JSON.stringify(patch));
+  try { NT = await api('PUT', '/notifications/api/preferences', fd); ntRenderPrefs(); toast(mfT('nt.saved'), 'success'); }
+  catch (e) { toast(e.message, 'error'); cb.checked = !on; }
+}
+
+document.getElementById('nt-only').onchange = async (e) => {
+  const fd = new FormData(); fd.append('only_followed', e.target.checked ? 'true' : 'false');
+  try { NT = await api('PUT', '/notifications/api/preferences', fd); ntRenderPrefs(); toast(mfT('nt.saved'), 'success'); }
+  catch (err) { toast(err.message, 'error'); }
+};
+document.getElementById('nt-unread').onchange = ntLoadList;
+document.getElementById('nt-all-read').onclick = async () => {
+  try { await api('POST', '/notifications/api/mark-all-read'); ntLoadList(); if (window.notifFetchUnread) notifFetchUnread(); }
+  catch (e) { toast(e.message, 'error'); }
+};
+function ntTab(t) {
+  document.querySelectorAll('#nt-tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  document.querySelectorAll('[data-pane]').forEach(p => { p.style.display = p.dataset.pane === t ? '' : 'none'; });
+  if (t === 'prefs' && !NT) ntLoadPrefs().catch(e => toast(e.message, 'error'));
+}
+document.querySelectorAll('#nt-tabs [data-tab]').forEach(b => b.onclick = () => ntTab(b.dataset.tab));
+ntLoadList();
+if (new URLSearchParams(location.search).get('tab') === 'prefs') ntTab('prefs');
+</script>
+{% endblock %}

@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.317 — "Segui" e preferenze notifiche dell'archivio (porting Frame MAM, fase 5) (23 nov 2026)
+
+- **7 notifiche dell'archivio**: bolle da firmare, materiali entrati, materiali usciti (una per bolla), bolle firmate, supporti da riconsegnare, spostamenti, copie con errore (chiude il pendente della fase 3).
+- **Chi le riceve**: staff dell'archivio = permesso `manage_assets` (manager, producer, admin). Bolle da firmare e copie con errore solo staff; chi **segue** una produzione (cliente), un progetto o un supporto riceve ingressi, uscite, bolle firmate, "da riconsegnare" e spostamenti di ciò che segue, anche se non è staff. Spostamenti solo per ciò che si segue. Chi compie l'azione non riceve la propria notifica (tranne bolla da firmare e copie con errore). Utenti disattivati e altri tenant esclusi.
+- **☆ Segui** nella scheda del supporto, nella pagina del progetto e nel dettaglio cliente.
+- **TPN**: si segue solo ciò che si può vedere — progetto con grant/assegnazione (admin e manager sempre), cliente con `view_clients`/`view_finance`, supporto se si vede il suo progetto; lo staff dell'archivio segue tutto. Alla consegna la visibilità si ricontrolla (grant revocato = niente notifiche); in "Cosa segui" gli elementi non più visibili restano senza nome. ID non visibili → 404.
+- **Pagina Notifiche** (`/notifications/`, ⚙ dalla campanella): elenco + preferenze per tipo su tre canali — nella piattaforma, **email**, **avviso sul dispositivo** (notifica del browser a Claqo aperto) — "solo ciò che seguo" per lo staff (le copie con errore arrivano comunque) e elenco di ciò che segui con ✕ per smettere.
+- **Email riassuntiva**: una per utente con solo il numero di notifiche nuove e il link (nessun dato dell'archivio esce, come nel MAM). Ogni 10 minuti se SMTP è configurato in `.env` (`SMTP_HOST/PORT/USER/PASS/FROM`, link con `APP_BASE_URL`); notifiche più vecchie di 7 giorni non inviate; invio fallito = resta in coda. `POST /notifications/api/email-digest/run` per gli admin.
+- Spostamenti in blocco: una sola notifica per utente ("N supporti spostati in …").
+- Migrazione automatica: `notifications.email_pending`, `notifications.emailed_at`; tabelle nuove `notification_preferences`, `entity_follows`. 53 stringhe in 5 lingue.
+
+**Verifica**: +15 test (`test_archive_notify.py`), suite completa 1790 passed; prova nel browser su copia del DB (notifica copia con errore in campanella, preferenze, Segui su supporto/progetto/cliente).
+
 ## v3.5.0-alpha.172.316 — Scanner QR in-app e modalità mobile (porting Frame MAM, fase 4) (23 nov 2026)
 
 Decisioni di Matteo: modalità mobile su **tutta l'app**; pulsante scanner nella **topbar globale**.

@@ -506,6 +506,15 @@ class NotificationKind(str, enum.Enum):
     deliverable_qc_rejected = "deliverable_qc_rejected"  # → view_finance (asset rejected + placeholder spawn)
     # Fase B Media Library — asset superseduto (errore/QC negativo → riproduzione)
     deliverable_reopened_supersede = "deliverable_reopened_supersede"  # → view_finance (asset superseduto in Media Library)
+    # v3.5.0-alpha.172.317 — archivio supporti (porting Frame MAM, fase 5).
+    # Destinatari e preferenze: app/services/archive_notify.py
+    archive_note_to_sign = "archive_note_to_sign"   # bolla nuova da firmare
+    archive_in = "archive_in"                       # materiali entrati (una per bolla)
+    archive_out = "archive_out"                     # materiali usciti (una per bolla)
+    archive_note_signed = "archive_note_signed"     # bolla firmata e sigillata
+    archive_to_return = "archive_to_return"         # supporto segnato da riconsegnare
+    archive_move = "archive_move"                   # supporto seguito cambia location
+    archive_copy_error = "archive_copy_error"       # copia con errore di verifica
     custom = "custom"
 
 
@@ -4436,8 +4445,38 @@ class Notification(Base):
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
     read_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # v3.5.0-alpha.172.317 — email riassuntiva (porting Frame MAM, fase 5):
+    # l'utente vuole questa notifica anche via email; emailed_at = già inclusa.
+    email_pending: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    emailed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     user: Mapped["User"] = relationship(foreign_keys=[user_id])
     actor: Mapped[Optional["User"]] = relationship(foreign_keys=[actor_user_id])
+
+
+# ── v3.5.0-alpha.172.317 — "Segui" e preferenze notifiche (porting Frame MAM, fase 5) ──
+# Preferenze per tipo di notifica dell'archivio: {kind: {app, email, device}}.
+# Un tipo assente = valori predefiniti (vedi app/services/archive_notify.py).
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
+    types: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    only_followed: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+
+
+# Cosa segue un utente: produzione (client), progetto, supporto (asset).
+class EntityFollow(Base):
+    __tablename__ = "entity_follows"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    target_type: Mapped[str] = mapped_column(String(20))  # client | project | asset
+    target_id: Mapped[int] = mapped_column(Integer, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+
+    __table_args__ = (UniqueConstraint("user_id", "target_type", "target_id", name="uq_entity_follow"),)
 
 
 # ── SCHEDA TECNICA PROGETTO (v3.4.31) ────────────────────────

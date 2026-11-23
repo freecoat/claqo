@@ -761,16 +761,25 @@ async def update_physical_asset(
         record_project_change(db, a, project_id or None,
                               reason=project_change_reason or "modifica della scheda", user=user)
         project_id = None  # già applicato sopra
+    prev_status = a.archive_status or "in_archive"
+    moved_to = False  # v3.5.0-alpha.172.317 — per la notifica "spostamento"
     if location_id is not None:
         if location_id and not get_location(db, location_id):
             raise HTTPException(400, "Location non trovata")
-        record_location_move(db, a, location_id or None, via="manual", user=user)
+        moved_to = bool(record_location_move(db, a, location_id or None, via="manual", user=user))
     _apply_archive_fields(
         a, archive_status=archive_status, volume=volume, library=library, shelf=shelf,
         box=box, master=master, color=color, deposited_by=deposited_by,
         deposited_at=deposited_at, withdrawn_by=withdrawn_by, withdrawn_at=withdrawn_at,
         custodian_name=custodian_name, partial=True,
     )
+    from app.services import archive_notify
+    uid = getattr(user, "id", None)
+    if moved_to:
+        loc = get_location(db, a.location_id) if a.location_id else None
+        archive_notify.assets_moved(db, [a], loc.name if loc else None, uid)
+    if a.archive_status == "to_return" and prev_status != "to_return":
+        archive_notify.asset_to_return(db, a, uid)
 
     if kind is not None:
         try: a.kind = PhysicalAssetKind(kind)

@@ -157,6 +157,9 @@ async def create_note(
         recipient=recipient if isinstance(recipient, dict) else None, lines=lines,
         intake_location_id=intake_location_id or None, user=user,
     )
+    db.flush()
+    from app.services import archive_notify
+    archive_notify.note_created(db, svc.get_note(db, note.id), getattr(user, "id", None))
     db.commit()
     return svc.note_dict(db, svc.get_note(db, note.id))
 
@@ -213,6 +216,9 @@ async def sign_note(
     ip = fwd or (request.client.host if request.client else None)
     svc.sign(db, n, party=party, signer_name=signer_name, image_png=image_png, user=user,
              device=request.headers.get("user-agent"), ip=ip)
+    if n.is_signed:  # seconda firma: bolla sigillata
+        from app.services import archive_notify
+        archive_notify.note_signed(db, n, getattr(user, "id", None))
     db.commit()
     return svc.note_dict(db, svc.get_note(db, note_id))
 

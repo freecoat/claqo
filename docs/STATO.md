@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.317** — 23 novembre 2026 — "Segui" e preferenze notifiche (porting Frame MAM, fase 5)
+
+### α.172.317 ✅ (23 nov, main NON pushato)
+
+7 notifiche dell'archivio (bolle, ingressi/uscite, firme, da riconsegnare, spostamenti, copie con errore), ☆ Segui su supporto/progetto/cliente, pagina Notifiche con preferenze per tipo (piattaforma / email / avviso dispositivo) e "solo ciò che seguo", email riassuntiva senza dati ogni 10 min se SMTP è in `.env`. Verificata nel browser.
+
+**Prossimo step**: fase 6 — gap sicurezza TPN (2FA per ruolo, inattività, sessioni, revisione account, registro accessi). Per l'email riassuntiva in produzione: impostare `SMTP_*` e `APP_BASE_URL` nel `.env`. Nota: il dettaglio cliente (dove c'è ☆ Segui) richiede `view_finance`; chi non ce l'ha segue progetti e supporti.
+
 **v3.5.0-alpha.172.316** — 23 novembre 2026 — Scanner QR in-app e modalità mobile (porting Frame MAM, fase 4)
 
 ### α.172.316 ✅ (23 nov, main NON pushato)

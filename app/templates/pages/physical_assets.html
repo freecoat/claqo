@@ -314,6 +314,7 @@
         <button class="btn btn-ghost btn-sm" id="pa-delete-btn" onclick="deletePhysicalAsset()" style="display:none;color:var(--rose);"><i data-lucide="trash-2" style="width:14px;height:14px;vertical-align:-2px;"></i> Sposta nel cestino</button>
         <button class="btn btn-ghost btn-sm" id="pa-verify-btn" onclick="openVerifyFromEdit()" style="display:none;color:var(--green);">✓ Segna verificato</button>
         <a class="btn btn-ghost btn-sm" id="pa-note-btn" style="display:none;" href="#"></a>
+        <button class="btn btn-secondary btn-sm" id="pa-follow-btn" style="display:none;">☆</button>
       </div>
       <button class="btn btn-secondary" onclick="closeModal('modal-physical-asset')">Annulla</button>
       <button class="btn btn-primary" onclick="savePhysicalAsset()">Salva</button>
@@ -737,7 +738,7 @@ function resetPaForm() {
   document.getElementById('pa-reassign-btn').style.display = 'none';
   document.getElementById('pa-location-id').innerHTML = PaArchive.locationOptions(_paLocations, '', true);
   document.getElementById('pa-archive-status').value = 'in_archive';
-  ['pa-photos-wrap', 'pa-history-wrap', 'pa-note-btn'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+  ['pa-photos-wrap', 'pa-history-wrap', 'pa-note-btn', 'pa-follow-btn'].forEach(id => { document.getElementById(id).style.display = 'none'; });
   document.getElementById('pa-condition').value = '';
   document.getElementById('pa-kind').value = 'lto';
   document.getElementById('pa-internal').checked = true;
@@ -795,6 +796,10 @@ async function openEditPhysicalAsset(id) {
     document.getElementById('pa-reassign-btn').style.display = '';
     _paOrig = { ...a };
     // v3.5.0-alpha.172.314 — bolla dal supporto: uscita se in sede, entrata se è fuori
+    // v3.5.0-alpha.172.317 — "☆ Segui" il supporto
+    const fb = document.getElementById('pa-follow-btn');
+    fb.style.display = '';
+    if (window.MfFollow) MfFollow.mount(fb, 'asset', a.id);
     const nb = document.getElementById('pa-note-btn');
     const dir = a.archive_status === 'out' ? 'in' : 'out';
     nb.href = `/physical-assets/delivery-notes/new?direction=${dir}&asset=${a.id}`;

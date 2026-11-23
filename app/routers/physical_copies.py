@@ -100,6 +100,7 @@ async def import_reports(
     matcher = svc.AssetMatcher(db, tid)
     seen: set[str] = set()
     res = {"copies": 0, "linked": 0, "files_listed": 0, "skipped": 0, "bad": 0, "details": []}
+    new_ids: list[int] = []
     for i, f in enumerate(files):
         name = (f.filename or f"report_{i + 1}").replace("\\", "/").rsplit("/", 1)[-1]
         data = await f.read(svc.MAX_REPORT_BYTES + 1)
@@ -127,9 +128,20 @@ async def import_reports(
         st = svc.save_parsed(db, tid, parsed, sha=sha, matcher=matcher, user_id=user.id if user else None)
         for k in ("copies", "linked", "files_listed"):
             res[k] += st[k]
+        new_ids.extend(st["ids"])
         res["details"].append({"file": name, "status": "ok", "copies": st["copies"], "linked": st["linked"]})
+    _notify_errors(db, tid, new_ids, user)
     db.commit()
     return res
+
+
+def _notify_errors(db: Session, tid: int, ids: list[int], user) -> None:
+    """v3.5.0-alpha.172.317 — notifica "copie con errore" (porting MAM, fase 5)."""
+    if not ids:
+        return
+    from app.services import archive_notify
+    rows = db.query(PhysicalCopy).filter(PhysicalCopy.id.in_(ids), PhysicalCopy.verification == "error").all()
+    archive_notify.copies_with_error(db, tid, rows, getattr(user, "id", None))
 
 
 @router.post("/api/paste")
@@ -148,6 +160,7 @@ async def import_pasted(request: Request, text: str = Form(...), db: Session = D
         raise HTTPException(400, "Non riesco a leggere la tabella incollata (servono le intestazioni)")
     st = svc.save_parsed(db, tid, parsed, sha=sha, matcher=svc.AssetMatcher(db, tid),
                          user_id=user.id if user else None)
+    _notify_errors(db, tid, st["ids"], user)
     db.commit()
     return {"copies": st["copies"], "linked": st["linked"], "skipped": 0}
 
@@ -241,18 +254,24 @@ async def create_copy(request: Request, db: Session = Depends(get_db)):
     if not c.project_id:
         c.project_id = svc.resolve_project(db, current_tenant_id(), {
             "dest_asset_id": c.dest_asset_id, "source_asset_id": c.source_asset_id})
-    db.add(c); db.commit()
+    db.add(c); db.flush()
+    _notify_errors(db, current_tenant_id(), [c.id], user)
+    db.commit()
     return svc.copies_to_dicts(db, current_tenant_id(), [c])[0]
 
 
 @router.put("/api/{copy_id:int}")
 async def update_copy(copy_id: int, request: Request, db: Session = Depends(get_db)):
-    _require_perm(request)
+    user = _require_perm(request)
     c = _copy_or_404(db, copy_id)
+    was_error = c.verification == "error"
     try:
         _apply_form(db, c, await _form_dict(request))
     except ValueError:
         raise HTTPException(400, "Valore numerico non valido")
+    if c.verification == "error" and not was_error:
+        db.flush()
+        _notify_errors(db, current_tenant_id(), [c.id], user)
     db.commit()
     return svc.copies_to_dicts(db, current_tenant_id(), [c])[0]
 

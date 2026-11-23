@@ -5,6 +5,7 @@
 {% block topbar_title %}<a href="/projects" class="text-muted" style="text-decoration:none;">Progetti</a> <span class="text-muted">/</span> <span id="breadcrumb-title">—</span>{% endblock %}
 
 {% block topbar_actions %}
+  <button class="btn btn-secondary btn-sm" id="follow-project-btn" data-follow-project="{{ project_id }}">☆</button>
   {% if can_edit_projects(request.state.current_user) %}
   <button class="btn btn-secondary btn-sm" onclick="openModal('modal-edit-project')">✎ Modifica</button>
   <button class="btn btn-secondary btn-sm" onclick="projectCrossCheck(this)" title="Verifica info progetto vs IMDB/BoxOffice/Variety">🔍 Cross-check</button>
@@ -715,6 +716,10 @@
 <script src="/static/js/documents.js?v={{ app_version }}"></script>
 <script>
 const PROJECT_ID = {{ project_id }};
+// v3.5.0-alpha.172.317 — "☆ Segui" il progetto (notifiche archivio)
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.MfFollow) MfFollow.mount(document.getElementById('follow-project-btn'), 'project', PROJECT_ID);
+});
 let currentProject = null;
 let assignmentsState = null;
 let allResources = [];

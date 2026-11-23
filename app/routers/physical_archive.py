@@ -252,14 +252,21 @@ async def move_assets(
         PhysicalAsset.deleted_at.is_(None),
     ).all()
     moved, skipped_out, unchanged = 0, [], 0
+    moved_assets = []
     for a in assets:
         if (a.archive_status or "in_archive") == "out":
             skipped_out.append(a.label)
             continue
         if record_location_move(db, a, location_id or None, via=via, note=note, user=user):
             moved += 1
+            moved_assets.append(a)
         else:
             unchanged += 1
+    # v3.5.0-alpha.172.317 — notifica a chi segue i supporti / progetti / produzioni
+    if moved_assets:
+        from app.services import archive_notify
+        loc = get_location(db, location_id) if location_id else None
+        archive_notify.assets_moved(db, moved_assets, loc.name if loc else None, getattr(user, "id", None))
     db.commit()
     return {
         "moved": moved,

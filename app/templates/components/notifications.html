@@ -77,6 +77,7 @@
     <span class="notif-drawer-title">🔔 Notifiche</span>
     <div class="notif-drawer-actions">
       <button class="btn btn-ghost btn-sm" id="notif-mark-all" onclick="notifMarkAllRead()" title="Segna tutte come lette">✓ Tutte lette</button>
+      <a class="btn btn-ghost btn-icon" href="/notifications/?tab=prefs" data-i18n="nt.tab.prefs" data-i18n-attr="title" title="Preferenze">⚙</a>
       <button class="btn btn-ghost btn-icon" onclick="notifToggleDrawer()" title="Chiudi">✕</button>
     </div>
   </div>
@@ -111,7 +112,30 @@ async function notifFetchUnread() {
     if (!r.ok) return;
     const j = await r.json();
     notifUpdateBadge(j.total || 0, j.action_required || 0);
+    if ((j.total || 0) > 0 && j.total !== window._notifPrevTotal) notifDeviceAlerts();
+    window._notifPrevTotal = j.total || 0;
   } catch (e) { /* network err: ignora, ritenta al prossimo poll */ }
+}
+
+// v3.5.0-alpha.172.317 — "Avviso sul dispositivo" (porting Frame MAM, fase 5):
+// notifica del browser per le notifiche nuove con payload.device, finché
+// Claqo è aperto (anche in un'altra scheda). Solo quelle arrivate dopo
+// l'apertura: la prima lettura fissa il punto di partenza.
+async function notifDeviceAlerts() {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  let last = null;
+  try { last = parseInt(sessionStorage.getItem('mf_notif_last_id') || '', 10); } catch (_) {}
+  let items;
+  try { items = await api('GET', '/notifications/api/list?only_unread=true&limit=20'); } catch (_) { return; }
+  const maxId = items.reduce((m, n) => Math.max(m, n.id), Number.isFinite(last) ? last : 0);
+  try { sessionStorage.setItem('mf_notif_last_id', String(maxId)); } catch (_) {}
+  if (!Number.isFinite(last)) return;
+  items.filter(n => n.id > last && n.payload && n.payload.device).reverse().forEach(n => {
+    try {
+      const x = new Notification(n.title || 'Claqo', { body: n.body || '', tag: 'claqo-' + n.id });
+      x.onclick = () => { window.focus(); if (n.link) location.href = n.link; x.close(); };
+    } catch (_) {}
+  });
 }
 
 function notifUpdateBadge(total, action) {

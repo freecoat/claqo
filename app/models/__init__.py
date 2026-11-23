@@ -32,6 +32,7 @@ from app.models.models import (
     PhysicalAsset, PhysicalAssetKind, AssetOwnerType,
     PhysicalLocation, PhysicalAssetLocationMove, PhysicalAssetProjectChange, PhysicalAssetPhoto,
     DeliveryNote, DeliveryNoteLine, DeliveryNoteSignature, PhysicalCopy,
+    NotificationPreference, EntityFollow,
     AssetMovement, AssetMovementType, IngestBatch, AssetMembership,
     ArchiveTicket,
     TransferOrder,

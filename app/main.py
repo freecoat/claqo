@@ -672,6 +672,14 @@ def _auto_migrate_columns():
                 conn.execute(text(
                     "ALTER TABLE tenants ADD COLUMN asset_numbering_config TEXT NULL"
                 ))
+    # v3.5.0-alpha.172.317 — email riassuntiva notifiche (porting Frame MAM, fase 5)
+    if "notifications" in insp.get_table_names():
+        ncols = {c["name"] for c in insp.get_columns("notifications")}
+        with engine.begin() as conn:
+            for col, ddl in (("email_pending", "BOOLEAN NOT NULL DEFAULT 0"), ("emailed_at", "DATETIME NULL")):
+                if col not in ncols:
+                    print(f"[auto-migrate] notifications.{col} mancante -> ALTER TABLE")
+                    conn.execute(text(f"ALTER TABLE notifications ADD COLUMN {col} {ddl}"))
     # v3.5.0-alpha.72 — PhysicalAsset ownership + QR
     if "physical_assets" in insp.get_table_names():
         pacols = {c["name"] for c in insp.get_columns("physical_assets")}
@@ -2510,10 +2518,44 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"[lifespan] notifica CR EOM failed: {e}")
 
+    # v3.5.0-alpha.172.317 — email riassuntiva delle notifiche (porting Frame
+    # MAM, fase 5): ogni 10 minuti, solo se SMTP è configurato in .env.
+    import asyncio as _asyncio
+    _digest_task = None
+
+    async def _digest_loop():
+        from app.database import SessionLocal
+        from app.services.archive_notify import send_email_digests
+
+        def _run():
+            _db = SessionLocal()
+            try:
+                return send_email_digests(_db)
+            finally:
+                _db.close()
+        while True:
+            await _asyncio.sleep(600)
+            try:
+                r = await _asyncio.to_thread(_run)
+                if r.get("sent") or r.get("failed"):
+                    print(f"[digest] email notifiche: {r}")
+            except Exception as e:  # mai fermare il loop
+                print(f"[digest] errore: {e}")
+
+    try:
+        from app.services.archive_notify import smtp_configured
+        if smtp_configured():
+            _digest_task = _asyncio.create_task(_digest_loop())
+    except Exception as e:
+        print(f"[lifespan] digest loop non avviato: {e}")
+
     yield
 
+    if _digest_task:
+        _digest_task.cancel()
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.316", lifespan=lifespan)
+
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.317", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -3074,6 +3116,9 @@ app.include_router(kdm_router.router)  # v3.5.0-alpha.172.226 — KDM/DKDM reque
 app.include_router(kdm_public.router)  # Task 18 — Form pubblico no-auth (token capability)
 app.include_router(admin.router)
 app.include_router(notifications_router.router)
+# v3.5.0-alpha.172.317 — pagina Notifiche, preferenze, "Segui" (porting Frame MAM, fase 5)
+from app.routers import notification_prefs as notification_prefs_router
+app.include_router(notification_prefs_router.router)
 app.include_router(tech_sheets.router)
 app.include_router(team.router)
 app.include_router(admin_data.router)
