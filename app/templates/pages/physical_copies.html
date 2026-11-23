@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+{% set active_page = "physical_assets" %}
+{% block title %}Copie — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="cp.title">Copie</span>{% endblock %}
+{% block topbar_actions %}
+  <a href="/physical-assets/" class="btn btn-ghost btn-sm">← <span data-i18n="cp.back">Supporti</span></a>
+  <button class="btn btn-secondary btn-sm" id="cp-relink-btn">🔗 <span data-i18n="cp.relink">Ricollega ai supporti</span></button>
+  <button class="btn btn-secondary btn-sm" id="cp-new-btn">＋ <span data-i18n="cp.new">Copia manuale</span></button>
+  <button class="btn btn-primary btn-sm" id="cp-import-btn">⬆ <span data-i18n="cp.import">Importa da YoYotta</span></button>
+{% endblock %}
+
+{% block content %}
+<p class="text-sm text-muted" style="margin-top:0;" data-i18n="cp.lead">Registro delle copie e dei backup (YoYotta, MHL o a mano). Sorgenti e destinazioni si collegano da sole alle schede dei supporti.</p>
+<div class="card mb-3" style="padding:10px 14px;">
+  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <div class="btn-group" id="cp-tabs">
+      <button class="btn btn-secondary btn-sm active" data-f=""><span data-i18n="cp.tab.all">Tutte</span> <span class="text-xs" data-cnt="all"></span></button>
+      <button class="btn btn-secondary btn-sm" data-f="error"><span data-i18n="cp.tab.error">Con errore</span> <span class="text-xs" data-cnt="error"></span></button>
+      <button class="btn btn-secondary btn-sm" data-f="unlinked"><span data-i18n="cp.tab.unlinked">Non collegate</span> <span class="text-xs" data-cnt="unlinked"></span></button>
+    </div>
+    <span id="cp-asset-filter" style="display:none;" class="text-sm"></span>
+    <div class="search-bar" style="min-width:220px;flex:1;">
+      <span>🔍</span>
+      <input type="text" id="cp-q" data-i18n="cp.search_ph" data-i18n-attr="placeholder" placeholder="Sorgente, destinazione, job, rulli, progetto…">
+    </div>
+  </div>
+</div>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th data-i18n="cp.col.date">Data</th>
+        <th data-i18n="cp.col.job">Job</th>
+        <th data-i18n="cp.col.project">Progetto</th>
+        <th data-i18n="cp.col.source">Sorgente</th>
+        <th data-i18n="cp.col.dest">Destinazione</th>
+        <th class="text-right" data-i18n="cp.col.files">File</th>
+        <th class="text-right">GB</th>
+        <th data-i18n="cp.col.verify">Verifica</th>
+        <th data-i18n="cp.col.operator">Operatore</th>
+      </tr></thead>
+      <tbody id="cp-body"><tr><td colspan="9" class="text-muted" style="text-align:center;padding:30px;">…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Import -->
+<div class="modal-overlay" id="modal-cp-import">
+  <div class="modal" style="max-width:640px;">
+    <div class="modal-header"><span class="modal-title" data-i18n="cp.import">Importa da YoYotta</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-cp-import')">✕</button></div>
+    <div class="modal-body">
+      <div class="btn-group mb-3" id="cp-imp-tabs">
+        <button class="btn btn-secondary btn-sm active" data-pane="file" data-i18n="cp.imp.tab_file">Report CSV / MHL</button>
+        <button class="btn btn-secondary btn-sm" data-pane="paste" data-i18n="cp.imp.tab_paste">Incolla dal sito</button>
+        <button class="btn btn-secondary btn-sm" data-pane="how" data-i18n="cp.imp.tab_how">Come attivare i report</button>
+      </div>
+      <div data-p="file">
+        <div id="cp-drop" style="border:2px dashed var(--border);border-radius:8px;padding:22px;text-align:center;">
+          <b data-i18n="cp.imp.drop">Trascina qui i report</b><br>
+          <span class="text-sm text-muted" data-i18n="cp.imp.drop_hint">file CSV dei job o file MHL (.mhl), anche molti insieme</span><br><br>
+          <label class="btn btn-secondary btn-sm" style="cursor:pointer;">📄 <span data-i18n="cp.imp.pick_files">Scegli file</span>
+            <input type="file" id="cp-files" multiple accept=".csv,.txt,.tsv,.mhl,.xml" hidden></label>
+          <label class="btn btn-secondary btn-sm" style="cursor:pointer;">📁 <span data-i18n="cp.imp.pick_dir">Scegli cartella report</span>
+            <input type="file" id="cp-dir" webkitdirectory directory multiple hidden></label>
+        </div>
+        <p class="text-xs text-muted" data-i18n="cp.imp.dedupe">I report già importati vengono riconosciuti e saltati: puoi reimportare la stessa cartella ogni volta, entrano solo quelli nuovi.</p>
+        <div id="cp-imp-res"></div>
+      </div>
+      <div data-p="paste" style="display:none;">
+        <p class="text-sm text-muted" style="margin-top:0;" data-i18n="cp.imp.paste_hint">Sul sito YoYotta seleziona la tabella (intestazioni comprese), copia e incolla qui sotto.</p>
+        <textarea id="cp-paste" class="form-input" style="min-height:180px;font-family:ui-monospace,Menlo,monospace;font-size:12px;"></textarea>
+        <div style="text-align:right;margin-top:10px;"><button class="btn btn-primary btn-sm" id="cp-paste-go" data-i18n="cp.imp.paste_go">Importa righe incollate</button></div>
+      </div>
+      <div data-p="how" style="display:none;font-size:13.5px;">
+        <ol style="padding-left:18px;line-height:1.7;margin-top:0;">
+          <li data-i18n="cp.how.1">In YoYotta sul Mac apri Source Browser → scheda Reports.</li>
+          <li data-i18n="cp.how.2">Attiva i report CSV locali con destinazione una cartella condivisa (server o cartella sincronizzata).</li>
+          <li data-i18n="cp.how.3">Attiva "scrivi il report nella cartella del progetto" e "aggiungi data e ora al nome".</li>
+          <li data-i18n="cp.how.4">Ripeti in ogni preset di job che usate.</li>
+          <li data-i18n="cp.how.5">Qui premi "Scegli cartella report" e seleziona quella cartella: entrano solo i report nuovi.</li>
+        </ol>
+        <p class="text-sm text-muted" data-i18n="cp.how.note">YoYotta scrive il CSV solo se tutti i file sono stati copiati e verificati: un report importato equivale a una copia andata a buon fine. Per i job già fatti: Project Browser → seleziona i job → Export → CSV.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Copia (nuova / modifica) -->
+<div class="modal-overlay" id="modal-cp-edit">
+  <div class="modal" style="max-width:640px;">
+    <div class="modal-header"><span class="modal-title" id="cp-edit-title"></span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-cp-edit')">✕</button></div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-group"><label class="form-label" data-i18n="cp.f.date">Data e ora</label><input type="datetime-local" class="form-input" id="cp-f-copied_at"></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.f.job">Job / ID copia</label><input class="form-input" id="cp-f-job_name"></div>
+        <div class="form-group" style="grid-column:1/-1;"><label class="form-label" data-i18n="cp.col.project">Progetto</label><select class="form-select" id="cp-f-project_id"></select></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.col.source">Sorgente</label><input class="form-input" id="cp-f-source"></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.col.dest">Destinazione</label><input class="form-input" id="cp-f-destination"></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.f.src_asset">Supporto sorgente</label><select class="form-select" id="cp-f-source_asset_id"></select></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.f.dest_asset">Supporto destinazione</label><select class="form-select" id="cp-f-dest_asset_id"></select></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.f.files">N° file</label><input type="number" min="0" class="form-input" id="cp-f-file_count"></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.f.size">Dimensione (GB)</label><input type="number" min="0" step="0.01" class="form-input" id="cp-f-size_gb"></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.f.checksum">Checksum (tipo)</label><input class="form-input" id="cp-f-checksum_types"></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.col.verify">Verifica</label>
+          <select class="form-select" id="cp-f-verification" data-no-search="true">
+            <option value="">—</option><option value="ok">OK</option><option value="error" data-i18n="cp.v.error">Errore</option>
+          </select></div>
+        <div class="form-group"><label class="form-label" data-i18n="cp.col.operator">Operatore</label><input class="form-input" id="cp-f-operator"></div>
+        <div class="form-group" style="grid-column:1/-1;"><label class="form-label" data-i18n="cp.f.notes">Note</label><textarea class="form-input" id="cp-f-notes" rows="3"></textarea></div>
+      </div>
+      <p class="text-xs text-muted" id="cp-f-origin" style="margin:0;"></p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="cp-del-btn" style="color:var(--rose);display:none;" data-i18n="cp.delete">Elimina</button>
+      <span style="flex:1;"></span>
+      <button class="btn btn-secondary" onclick="closeModal('modal-cp-edit')" data-i18n="cp.cancel">Annulla</button>
+      <button class="btn btn-primary" id="cp-save-btn" data-i18n="cp.save">Salva</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CP_URL = new URLSearchParams(location.search);
+let cpFilter = '';
+let cpAsset = CP_URL.get('asset') ? Number(CP_URL.get('asset')) : null;
+let cpRows = [];
+let cpEditId = null;
+let cpLists = null;  // {projects, assets}
+
+const cpFmtDate = d => d ? new Date(d).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '';
+function cpAssetLink(text, a) {
+  const t = escapeHtml(text || '—');
+  return a ? `<b>${t}</b> <span class="text-xs" style="color:var(--indigo2);white-space:nowrap;">⧉ ${escapeHtml(a.label)}</span>` : t;
+}
+function cpVerify(v) {
+  if (v === 'ok') return '<span style="color:var(--green);font-weight:600;">OK</span>';
+  if (v === 'error') return `<span style="color:var(--rose);font-weight:600;">${escapeHtml(mfT('cp.v.error'))}</span>`;
+  return v ? escapeHtml(v) : '<span class="text-muted">—</span>';
+}
+
+async function cpLoad() {
+  const p = new URLSearchParams();
+  if (cpFilter) p.set('verification', cpFilter);
+  if (cpAsset) p.set('asset_id', cpAsset);
+  const q = document.getElementById('cp-q').value.trim();
+  if (q) p.set('q', q);
+  const body = document.getElementById('cp-body');
+  try {
+    const [list, cnt] = await Promise.all([
+      api('GET', '/physical-assets/copies/api?' + p.toString()),
+      api('GET', '/physical-assets/copies/api/counts'),
+    ]);
+    cpRows = list;
+    document.querySelectorAll('[data-cnt]').forEach(el => { el.textContent = `(${cnt[el.dataset.cnt] ?? 0})`; });
+    if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="text-muted" style="text-align:center;padding:30px;">${escapeHtml(mfT('cp.empty'))}</td></tr>`; return; }
+    body.innerHTML = list.map(c => `
+      <tr style="cursor:pointer;" data-id="${c.id}">
+        <td class="text-sm" style="white-space:nowrap;">${cpFmtDate(c.copied_at)}</td>
+        <td class="mono text-xs">${escapeHtml(c.job_name || '')}</td>
+        <td class="text-sm">${c.project_code ? `<span class="mono">${escapeHtml(c.project_code)}</span>` : escapeHtml(c.project_label || '—')}</td>
+        <td>${cpAssetLink(c.source, c.source_asset)}</td>
+        <td>${cpAssetLink(c.destination, c.dest_asset)}</td>
+        <td class="text-right">${c.file_count ?? ''}</td>
+        <td class="text-right" style="white-space:nowrap;">${c.size_gb ?? ''}</td>
+        <td>${cpVerify(c.verification)}</td>
+        <td class="text-sm">${escapeHtml(c.operator || '')}</td>
+      </tr>`).join('');
+    body.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => cpOpenEdit(Number(tr.dataset.id)));
+  } catch (e) {
+    body.innerHTML = `<tr><td colspan="9" style="color:var(--rose);padding:20px;">${escapeHtml(e.message)}</td></tr>`;
+  }
+}
+
+async function cpEnsureLists() {
+  if (cpLists) return cpLists;
+  const [projects, assets] = await Promise.all([
+    api('GET', '/projects/api').catch(() => []),
+    api('GET', '/physical-assets/api').catch(() => []),
+  ]);
+  projects.sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { sensitivity: 'base' }));
+  assets.sort((a, b) => (a.label || '').localeCompare(b.label || '', undefined, { sensitivity: 'base' }));
+  cpLists = { projects, assets };
+  return cpLists;
+}
+
+function cpFillSelect(id, items, labelFn, value) {
+  const el = document.getElementById(id);
+  el.innerHTML = `<option value="">—</option>` + items.map(x => `<option value="${x.id}">${escapeHtml(labelFn(x))}</option>`).join('');
+  el.value = value ? String(value) : '';
+}
+
+async function cpOpenEdit(id) {
+  const L = await cpEnsureLists();
+  let c = id ? cpRows.find(r => r.id === id) : null;
+  if (id && !c) {
+    c = (await api('GET', '/physical-assets/copies/api?limit=5000')).find(r => r.id === id);
+    if (!c) { toast(mfT('cp.not_found'), 'error'); return; }
+  }
+  cpEditId = id || null;
+  c = c || {};
+  document.getElementById('cp-edit-title').textContent = mfT(id ? 'cp.edit' : 'cp.new');
+  const dt = c.copied_at ? c.copied_at.slice(0, 16) : (id ? '' : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+  document.getElementById('cp-f-copied_at').value = dt;
+  ['job_name', 'source', 'destination', 'file_count', 'size_gb', 'checksum_types', 'operator', 'notes']
+    .forEach(k => { document.getElementById('cp-f-' + k).value = c[k] ?? ''; });
+  document.getElementById('cp-f-verification').value = c.verification === 'ok' || c.verification === 'error' ? c.verification : (id ? '' : 'ok');
+  cpFillSelect('cp-f-project_id', L.projects, p => `${p.code} — ${p.title}`, c.project_id);
+  const al = a => a.volume && a.volume !== a.label ? `${a.label} · ${a.volume}` : a.label;
+  cpFillSelect('cp-f-source_asset_id', L.assets, al, c.source_asset && c.source_asset.id);
+  cpFillSelect('cp-f-dest_asset_id', L.assets, al, c.dest_asset && c.dest_asset.id);
+  document.getElementById('cp-f-origin').textContent = id
+    ? `${mfT('cp.origin.' + c.origin)}${c.report_name ? ' · ' + c.report_name : ''}` : mfT('cp.auto_link_hint');
+  document.getElementById('cp-del-btn').style.display = id ? '' : 'none';
+  openModal('modal-cp-edit');
+}
+
+async function cpSave() {
+  const fd = new FormData();
+  ['copied_at', 'job_name', 'source', 'destination', 'file_count', 'size_gb', 'checksum_types',
+   'verification', 'operator', 'notes', 'project_id'].forEach(k => fd.append(k, document.getElementById('cp-f-' + k).value));
+  ['source_asset_id', 'dest_asset_id'].forEach(k => {
+    const v = document.getElementById('cp-f-' + k).value;
+    // nuova copia senza supporto scelto → abbinamento automatico per nome
+    fd.append(k, !cpEditId && !v ? 'auto' : v);
+  });
+  try {
+    if (cpEditId) await api('PUT', `/physical-assets/copies/api/${cpEditId}`, fd);
+    else await api('POST', '/physical-assets/copies/api', fd);
+    closeModal('modal-cp-edit');
+    toast(mfT('cp.saved'), 'success');
+    cpLoad();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function cpDelete() {
+  const btn = document.getElementById('cp-del-btn');
+  if (btn.dataset.armed !== '1') {  // conferma a due click, senza dialog del browser
+    btn.dataset.armed = '1'; btn.textContent = mfT('cp.delete_confirm');
+    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = mfT('cp.delete'); }, 4000);
+    return;
+  }
+  btn.dataset.armed = ''; btn.textContent = mfT('cp.delete');
+  try {
+    await api('DELETE', `/physical-assets/copies/api/${cpEditId}`);
+    closeModal('modal-cp-edit'); toast(mfT('cp.deleted'), 'success'); cpLoad();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ── Import ──
+const CP_CHUNK = 40;
+async function cpImportFiles(files) {
+  files = [...files].filter(f => /\.(csv|txt|tsv|mhl|xml)$/i.test(f.name));
+  const res = document.getElementById('cp-imp-res');
+  if (!files.length) { res.innerHTML = `<p class="text-sm" style="color:var(--rose);">${escapeHtml(mfT('cp.imp.no_files'))}</p>`; return; }
+  const tot = { copies: 0, linked: 0, files_listed: 0, skipped: 0, bad: 0, details: [] };
+  for (let i = 0; i < files.length; i += CP_CHUNK) {
+    res.innerHTML = `<p class="text-sm text-muted">${escapeHtml(mfT('cp.imp.progress'))} ${Math.min(i + CP_CHUNK, files.length)}/${files.length}…</p>`;
+    const part = files.slice(i, i + CP_CHUNK);
+    const fd = new FormData();
+    part.forEach(f => fd.append('files', f, f.name));
+    fd.append('mtimes', part.map(f => f.lastModified || '').join(','));
+    try {
+      const r = await api('POST', '/physical-assets/copies/api/import', fd);
+      ['copies', 'linked', 'files_listed', 'skipped', 'bad'].forEach(k => tot[k] += r[k] || 0);
+      tot.details.push(...(r.details || []));
+    } catch (e) { res.innerHTML = `<p style="color:var(--rose);">${escapeHtml(e.message)}</p>`; return; }
+  }
+  const bad = tot.details.filter(d => d.status === 'bad');
+  res.innerHTML = `<div class="card" style="padding:10px 14px;">
+    <b>${tot.copies} ${escapeHtml(mfT('cp.imp.imported'))}</b>
+    ${tot.skipped ? ` · ${tot.skipped} ${escapeHtml(mfT('cp.imp.skipped'))}` : ''}
+    ${tot.bad ? ` · ${tot.bad} ${escapeHtml(mfT('cp.imp.bad'))}` : ''}
+    ${tot.linked ? `<br>${tot.linked} ${escapeHtml(mfT('cp.imp.linked'))}` : ''}
+    ${tot.files_listed ? `<br>${tot.files_listed} ${escapeHtml(mfT('cp.imp.listed'))}` : ''}
+    ${bad.length ? `<ul class="text-xs text-muted" style="margin:6px 0 0;padding-left:16px;">${bad.slice(0, 20).map(d => `<li>${escapeHtml(d.file)}: ${escapeHtml(d.error || '')}</li>`).join('')}</ul>` : ''}
+  </div>`;
+  cpLoad();
+}
+
+async function cpPaste() {
+  const t = document.getElementById('cp-paste').value;
+  if (!t.trim()) { toast(mfT('cp.imp.nothing'), 'error'); return; }
+  const fd = new FormData(); fd.append('text', t);
+  try {
+    const r = await api('POST', '/physical-assets/copies/api/paste', fd);
+    if (r.skipped) toast(mfT('cp.imp.already'), 'info');
+    else toast(`${r.copies} ${mfT('cp.imp.imported')}`, 'success');
+    document.getElementById('cp-paste').value = '';
+    closeModal('modal-cp-import'); cpLoad();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function cpRelink() {
+  try {
+    const r = await api('POST', '/physical-assets/copies/api/relink');
+    toast(`${r.relinked} ${mfT('cp.relinked')}`, r.relinked ? 'success' : 'info');
+    cpLoad();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ── Bind ──
+document.querySelectorAll('#cp-tabs [data-f]').forEach(b => b.onclick = () => {
+  cpFilter = b.dataset.f;
+  document.querySelectorAll('#cp-tabs [data-f]').forEach(x => x.classList.toggle('active', x === b));
+  cpLoad();
+});
+document.querySelectorAll('#cp-imp-tabs [data-pane]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#cp-imp-tabs [data-pane]').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('#modal-cp-import [data-p]').forEach(p => { p.style.display = p.dataset.p === b.dataset.pane ? '' : 'none'; });
+});
+let _cpT = null;
+document.getElementById('cp-q').addEventListener('input', () => { clearTimeout(_cpT); _cpT = setTimeout(cpLoad, 250); });
+document.getElementById('cp-import-btn').onclick = () => { document.getElementById('cp-imp-res').innerHTML = ''; openModal('modal-cp-import'); };
+document.getElementById('cp-new-btn').onclick = () => cpOpenEdit(null);
+document.getElementById('cp-relink-btn').onclick = cpRelink;
+document.getElementById('cp-save-btn').onclick = cpSave;
+document.getElementById('cp-del-btn').onclick = cpDelete;
+document.getElementById('cp-paste-go').onclick = cpPaste;
+document.getElementById('cp-files').onchange = e => { cpImportFiles(e.target.files); e.target.value = ''; };
+document.getElementById('cp-dir').onchange = e => { cpImportFiles(e.target.files); e.target.value = ''; };
+const cpDrop = document.getElementById('cp-drop');
+cpDrop.ondragover = e => { e.preventDefault(); cpDrop.style.borderColor = 'var(--indigo2)'; };
+cpDrop.ondragleave = () => { cpDrop.style.borderColor = ''; };
+cpDrop.ondrop = e => { e.preventDefault(); cpDrop.style.borderColor = ''; cpImportFiles(e.dataTransfer.files); };
+
+if (cpAsset) {
+  const af = document.getElementById('cp-asset-filter');
+  af.style.display = '';
+  af.innerHTML = `${escapeHtml(mfT('cp.asset_filter'))} #${cpAsset} <a href="/physical-assets/copies/" style="color:var(--indigo2);">✕</a>`;
+}
+cpLoad().then(() => { if (CP_URL.get('copy')) cpOpenEdit(Number(CP_URL.get('copy'))); });
+</script>
+{% endblock %}

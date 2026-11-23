@@ -3818,6 +3818,39 @@ class DeliveryNoteSignature(Base):
     __table_args__ = (UniqueConstraint("note_id", "party", name="uq_delivery_note_signature_party"),)
 
 
+# ── v3.5.0-alpha.172.315 — Registro copie (porting Frame MAM, fase 3) ──
+# Una riga = una copia/backup (YoYotta, MHL o manuale). Sorgente e
+# destinazione restano come testo del report; i supporti vengono collegati
+# per nome (label / volume / barcode) quando l'abbinamento è univoco.
+# report_sha256 = impronta del file importato: lo stesso report non entra due
+# volte, così si può reimportare l'intera cartella dei report.
+class PhysicalCopy(Base):
+    __tablename__ = "physical_copies"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    copied_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+    job_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)
+    project_label: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)     # testo dal report
+    production_label: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # testo dal report
+    source: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    destination: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_asset_id: Mapped[Optional[int]] = mapped_column(ForeignKey("physical_assets.id"), nullable=True, index=True)
+    dest_asset_id: Mapped[Optional[int]] = mapped_column(ForeignKey("physical_assets.id"), nullable=True, index=True)
+    file_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    size_gb: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    checksum_types: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)  # es. "MD5 + xxHash"
+    verification: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)    # ok | error | altro testo
+    operator: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    origin: Mapped[str] = mapped_column(String(20), default="manual")  # manual | yoyotta_csv | yoyotta_web | mhl
+    report_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    report_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+
+
 # ── F1 (spec 2026-06-10) — Storage facility + agent + coda comandi ─────────
 class StorageVolume(Base):
     """Volume montato della facility (SAN/NAS). Per-TENANT: la SAN è

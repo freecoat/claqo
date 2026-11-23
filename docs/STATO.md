@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.315** — 23 novembre 2026 — Registro copie YoYotta/MHL (porting Frame MAM, fase 3)
+
+### α.172.315 ✅ (23 nov, main NON pushato)
+
+Pagina Copie: import report CSV/MHL/cartella/tabella incollata, salto dei report già importati (SHA-256), collegamento a supporti sorgente/destinazione per nome, elenco file sul disco di destinazione, copia manuale, storico del supporto. Verificata nel browser su copia del DB.
+
+**Prossimo step**: fase 4 — scanner QR in-app + modalità mobile. Ancora da fare per la fase 2: verifica bolle nel browser (firma su tavoletta, PDF). Valutare import automatico da cartella di rete YoYotta lato server.
+
 **v3.5.0-alpha.172.314** — 22 novembre 2026 — Bolle firmate (porting Frame MAM, fase 2)
 
 ### α.172.314 ⚠ (22 nov, main NON pushato)

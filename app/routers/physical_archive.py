@@ -22,7 +22,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -383,6 +383,23 @@ async def asset_history(asset_id: int, db: Session = Depends(get_db)):
         ev.append({"ts": _iso(ph.taken_at), "kind": "photo", "title": "Foto aggiunta",
                    "detail": " · ".join(x for x in (ph.author_name, ph.note) if x),
                    "photo_id": ph.id})
+    # v3.5.0-alpha.172.315 — copie (YoYotta / MHL / manuali) da/verso il supporto
+    from app.models import PhysicalCopy
+    copies = db.query(PhysicalCopy).filter(
+        PhysicalCopy.tenant_id == tid, PhysicalCopy.deleted_at.is_(None),
+        or_(PhysicalCopy.source_asset_id == a.id, PhysicalCopy.dest_asset_id == a.id)).all()
+    for cp in copies:
+        is_dest = cp.dest_asset_id == a.id
+        other = cp.source if is_dest else cp.destination
+        # copied_at è ora locale del report (naive, senza "Z"); created_at è UTC
+        ev.append({"ts": cp.copied_at.isoformat() if cp.copied_at else _iso(cp.created_at), "kind": "copy",
+                   "title": (f"Copia ricevuta da {other}" if is_dest else f"Copiato su {other}") if other
+                            else ("Copia ricevuta" if is_dest else "Copia effettuata"),
+                   "detail": " · ".join(x for x in (
+                       cp.job_name, f"{cp.file_count} file" if cp.file_count else None,
+                       f"{cp.size_gb:g} GB" if cp.size_gb else None,
+                       "ERRORE di verifica" if cp.verification == "error" else None, cp.operator) if x),
+                   "copy_id": cp.id})
     if a.deposited_at:
         ev.append({"ts": _iso(a.deposited_at), "kind": "movement", "title": "Deposito in archivio",
                    "detail": f"depositato da {a.deposited_by}" if a.deposited_by else ""})

@@ -1,5 +1,21 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.315 — Registro copie YoYotta / MHL (porting Frame MAM, fase 3) (23 nov 2026)
+
+- **Pagina Copie** (`/physical-assets/copies`, link "⧉ Copie" dalla pagina supporti): elenco con tab tutte / con errore / non collegate, ricerca su sorgente, destinazione, job, rulli, progetto.
+- **Importa da YoYotta**: report CSV o MHL (uno, tanti, o una cartella intera) e tabella incollata dal sito YoYotta. Riconosce i CSV a livello file (un report = una copia: n° file, GB, tipi di checksum, rulli/cartelle, volumi) e quelli a livello job (una riga = una copia, con esito verifica OK/errore). MHL v1 e v2.
+- **Report già importati saltati** per impronta del contenuto (SHA-256), anche se rinominati: la stessa cartella si reimporta ogni volta ed entrano solo i nuovi. Un report eliminato si può reimportare.
+- **Collegamento ai supporti** per nome (label, volume, barcode) solo se univoco; sorgente e destinazione separate. Progetto dal report (codice/titolo) oppure dal supporto. "🔗 Ricollega ai supporti" per le copie rimaste scollegate dopo aver creato le schede.
+- **Elenco file** del report aggiunto al contenuto del disco di destinazione (stesso catalogo dell'ingest LTO).
+- **Copia manuale** e modifica/eliminazione (soft delete); **storico del supporto** con le copie ricevute/fatte (filtro "Copie", link alla copia).
+- 80 stringhe in 5 lingue.
+
+Non portato: import automatico dal server da una cartella di rete (nel MAM ogni pochi minuti) — oggi si sceglie la cartella dalla pagina; notifica "copie con errore" → fase 5 (notifiche).
+
+**Sicurezza**: gli MHL con DTD/entità vengono rifiutati (niente XXE / entity expansion).
+
+**Verifica**: +16 test (`test_physical_copies.py`); suite completa 1753 passed (4 blocchi); prova nel browser su copia del DB (import file, salto duplicato, modifica, incolla, storico supporto).
+
 ## v3.5.0-alpha.172.314 — Bolle firmate (porting Frame MAM, fase 2) (22 nov 2026)
 
 - **Bolle di entrata/uscita** (`/physical-assets/delivery-notes`): elenco con tab da firmare / firmate / annullate, procedura in 3 passi (chi e cosa → materiali → conferma), dettaglio con documento, PDF, firme.

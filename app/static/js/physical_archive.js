@@ -219,7 +219,7 @@
   }
 
   // ── Storico ─────────────────────────────────────────────────
-  const EV_ICON = { location: '⇄', project: 'P', movement: '⇅', photo: '📷', verify: '✓', created: '＋' };
+  const EV_ICON = { location: '⇄', project: 'P', movement: '⇅', photo: '📷', verify: '✓', created: '＋', copy: '⧉' };
   async function renderHistory(host, assetId, filterSel) {
     host.textContent = '…';
     let ev = [];
@@ -233,7 +233,9 @@
           <span style="width:22px;height:22px;flex-shrink:0;border-radius:50%;background:var(--bg3);display:inline-flex;align-items:center;justify-content:center;font-size:11px;">${EV_ICON[e.kind] || '•'}</span>
           <div style="min-width:0;"><div>${e.delivery_note_id
               ? `<a href="/physical-assets/delivery-notes/${Number(e.delivery_note_id)}" style="color:var(--indigo2);">${esc(e.title)}</a>`
-              : esc(e.title)}</div>
+              : e.copy_id
+                ? `<a href="/physical-assets/copies/?copy=${Number(e.copy_id)}" style="color:var(--indigo2);">${esc(e.title)}</a>`
+                : esc(e.title)}</div>
             <div class="text-xs text-muted">${e.ts ? new Date(e.ts).toLocaleString() : ''}${e.detail ? ' · ' + esc(e.detail) : ''}</div></div>
         </li>`).join('')}</ul>` : `<span class="text-muted">${esc(T('pa.arch.no_events'))}</span>`;
     };

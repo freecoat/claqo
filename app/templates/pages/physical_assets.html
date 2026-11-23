@@ -5,6 +5,7 @@
 {% block topbar_actions %}
   <a href="/physical-assets/board" class="btn btn-secondary btn-sm">🗂 <span data-i18n="pa.arch.board">Board location</span></a>
   <a href="/physical-assets/delivery-notes/" class="btn btn-secondary btn-sm">📄 <span data-i18n="dn.title">Bolle</span></a>
+  <a href="/physical-assets/copies/" class="btn btn-secondary btn-sm">⧉ <span data-i18n="cp.title">Copie</span></a>
   <button class="btn btn-secondary btn-sm" onclick="openBatchImportModal()">📦 Batch import</button>
   <button class="btn btn-secondary btn-sm" onclick="openNumberingSettings()">🔢 Numerazione</button>
   <button class="btn btn-primary btn-sm" onclick="openNewPhysicalAsset()"><i data-lucide="plus" style="width:14px;height:14px;vertical-align:-2px;"></i> Nuovo asset fisico</button>
@@ -287,6 +288,7 @@
             <option value="project" data-i18n="pa.arch.ev.project">Progetti</option>
             <option value="movement" data-i18n="pa.arch.ev.movement">Ingressi e uscite</option>
             <option value="photo" data-i18n="pa.arch.ev.photo">Foto</option>
+            <option value="copy" data-i18n="pa.arch.ev.copy">Copie</option>
           </select>
           <div id="pa-history-host" style="font-size:12px;max-height:320px;overflow:auto;"></div>
         </div>
