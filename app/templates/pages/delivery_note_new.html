@@ -134,6 +134,7 @@ function step2(out) {
   return `
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
       <div class="search-bar" style="flex:1;min-width:220px;"><span>🔍</span><input type="text" id="w-find" placeholder="${E(T('dn.find_asset'))}"></div>
+      <button class="btn btn-primary btn-sm" id="w-scan">📷 ${E(T('scan.labels_btn'))}</button>
       <button class="btn btn-secondary btn-sm" id="w-free">＋ ${E(T('dn.free_item'))}</button>
     </div>
     <div id="w-find-res" style="margin-bottom:10px;"></div>
@@ -207,6 +208,27 @@ function bind() {
   const free = document.getElementById('w-free');
   if (free) free.onclick = () => { W.lines.push({ item_label: '', contents: '', create_asset: false, kind: 'other' }); draw();
     const ins = B.querySelectorAll('input[data-f="item_label"]'); if (ins.length) ins[ins.length - 1].focus(); };
+  // v3.5.0-alpha.172.316 — scansione continua delle etichette dei supporti
+  const scan = document.getElementById('w-scan');
+  if (scan) scan.onclick = () => {
+    let added = 0;
+    MfScanner.open({
+      title: T('scan.labels_btn'), continuous: true,
+      onClose: () => { if (added) draw(); },
+      onResult: async (r) => {
+        if (r.type !== 'asset') return { ok: false, msg: `${r.name}: ${T('scan.not_asset')}` };
+        const name = r.volume || r.label;
+        if (W.direction === 'out' && r.archive_status === 'out') return { ok: false, msg: `${name}: ${T('scan.is_out')}` };
+        if (W.direction === 'in' && r.archive_status !== 'out') return { ok: false, msg: `${name}: ${T('scan.not_out')}` };
+        if (W.lines.some(l => l.physical_asset_id === r.id)) return { ok: false, msg: `${name} ${T('dn.already_listed')}` };
+        try {
+          const a = await api('GET', `/physical-assets/api/${r.id}`);
+          W.lines.push(assetToLine(a)); added++;
+          return { ok: true, msg: `${name} · ${a.label}` };
+        } catch (e) { return { ok: false, msg: e.message }; }
+      },
+    });
+  };
   const find = document.getElementById('w-find');
   if (find) {
     let t = null;

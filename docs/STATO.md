@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.316** — 23 novembre 2026 — Scanner QR in-app e modalità mobile (porting Frame MAM, fase 4)
+
+### α.172.316 ✅ (23 nov, main NON pushato)
+
+Scanner QR in topbar e barra mobile (BarcodeDetector / jsQR), risoluzione codici, QR delle location, "Sposta con scanner" sulla board, scansione etichette nella bolla, pagina etichetta con "Sposta qui". Modalità mobile su tutta l'app (auto ≤820 px o sempre/mai dal popover 🔍). Verificata nel browser desktop + 390 px.
+
+**Prossimo step**: fase 5 — "Segui" + preferenze email notifiche (include notifica "copie con errore" della fase 3). Da provare su telefono vero con https (fotocamera). Pendente fase 2: firma bolle su tavoletta + PDF nel browser. Avvio server su copia DB: log `[backfill] resource_assignments failed: NOT NULL constraint failed: job_resource_assignments.created_at` (non legato al MAM, da guardare).
+
 **v3.5.0-alpha.172.315** — 23 novembre 2026 — Registro copie YoYotta/MHL (porting Frame MAM, fase 3)
 
 ### α.172.315 ✅ (23 nov, main NON pushato)

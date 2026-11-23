@@ -142,6 +142,8 @@
               <td style="white-space:nowrap;">
                 <button class="btn btn-ghost btn-sm" data-save>${esc(T('pa.arch.save'))}</button>
                 <button class="btn btn-ghost btn-sm" data-toggle>${esc(T(l.is_active ? 'pa.arch.deactivate' : 'pa.arch.reactivate'))}</button>
+                <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" title="${esc(T('scan.loc_label_hint'))}"
+                   href="/physical-assets/archive/api/locations/${Number(l.id)}/label.png">🏷 QR</a>
               </td>
             </tr>`).join('')}</tbody></table></div>
         <div style="display:flex;gap:8px;align-items:flex-end;margin-top:12px;flex-wrap:wrap;">

@@ -1,5 +1,22 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.316 — Scanner QR in-app e modalità mobile (porting Frame MAM, fase 4) (23 nov 2026)
+
+Decisioni di Matteo: modalità mobile su **tutta l'app**; pulsante scanner nella **topbar globale**.
+
+- **Scanner QR** (`qr_scanner.js`, `MfScanner.open`): fotocamera posteriore, decodifica con BarcodeDetector (Chrome/Android) o jsQR caricato solo se serve (Safari/iOS, Firefox; `static/vendor/jsQR.js`, Apache-2.0). Campo manuale sempre disponibile (nome, volume, barcode, seriale, ID, codice location). Apre la scheda del supporto (pagina dell'etichetta) o la board sulla location.
+- **Risoluzione codici** `GET /physical-assets/archive/api/resolve`: URL dell'etichetta Claqo, token, etichette Frame MAM (`#/asset/…`, `#/loc/…`), nome/volume/barcode/seriale (solo se univoco, altrimenti 409 con i candidati), ID, location per URL/codice/nome. Isolata per tenant.
+- **QR delle location** (da appendere all'ingresso): "🏷 QR" in Gestisci location → etichetta PNG; il QR apre `/physical-assets/scan/loc/{id}` → board sulla colonna della location.
+- **Sposta con scanner** (board): prima il QR della location, poi i supporti, spostati uno a uno (storico "con scanner"); usciti e location disattivate segnalati.
+- **Bolla**: "📷 Scansiona etichette" nel passo materiali (scansione continua; controlla direzione entrata/uscita e duplicati).
+- **Pagina dell'etichetta** (`/physical-assets/scan/{token}`): volume, progetto, stato, location, scaffale; "Apri scheda", "Scansiona un altro", **Sposta qui** (con permessi, non per supporti usciti).
+- **Modalità mobile** (`html.mf-mob`): automatica sotto 820 px oppure sempre/mai dal popover 🔍 della topbar. Barra in basso Home · Supporti · **Scansiona** · Bolle · Menu (apre la sidebar), finestre a tutto schermo senza trascinamento, input 16 px (niente zoom iOS), pulsanti più alti, topbar su più righe, toast e copilot sopra la barra. Corretto in mobile lo scorrimento orizzontale dell'intera pagina con tabelle larghe (`.main-area` flex senza `min-width:0`).
+- 37 stringhe in 5 lingue.
+
+Nota: la fotocamera nel browser richiede https o localhost; su http in rete locale resta il campo manuale e la fotocamera del telefono sull'etichetta (apre la pagina dell'etichetta).
+
+**Verifica**: +22 test (`test_physical_scan.py`), suite completa 1775 passed; prova nel browser su copia del DB, desktop e 390 px (scanner, sposta con scanner, pagina etichetta + Sposta qui, bolla, barra, popover, menu).
+
 ## v3.5.0-alpha.172.315 — Registro copie YoYotta / MHL (porting Frame MAM, fase 3) (23 nov 2026)
 
 - **Pagina Copie** (`/physical-assets/copies`, link "⧉ Copie" dalla pagina supporti): elenco con tab tutte / con errore / non collegate, ricerca su sorgente, destinazione, job, rulli, progetto.

@@ -25,6 +25,14 @@
         if (v !== '0') document.documentElement.classList.add('sleek-pre');
       } catch(e) {}
     })();
+    // v3.5.0-alpha.172.316 — Modalità mobile (auto ≤820px | sempre | mai),
+    // applicata prima del primo paint. Logica completa in global.js.
+    (function() {
+      try {
+        var p = localStorage.getItem('mf_mobile') || 'auto';
+        if (p === 'on' || (p === 'auto' && window.innerWidth <= 820)) document.documentElement.classList.add('mf-mob');
+      } catch(e) {}
+    })();
   </script>
   <!-- FullCalendar 6.x: lo stylesheet è incorporato in index.global.min.js — niente CSS separato. -->
   <!-- v3.5.0-alpha.30: Lucide icons (1500+ stroke-based, 1.5px). -->
@@ -272,6 +280,10 @@
       <div class="topbar-actions">
         {% block topbar_actions %}{% endblock %}
         {% if request.state.current_user %}
+        <!-- v3.5.0-alpha.172.316: scanner QR (supporti e location) -->
+        <button id="topbar-scan-btn" class="topbar-bell" data-i18n="scan.title" data-i18n-attr="title" title="Scansiona QR" onclick="MfScanner.open()">
+          <span class="topbar-bell-icon"><i data-lucide="scan-line"></i></span>
+        </button>
         <!-- v3.5.0-alpha.66.19: theme switcher rapido (cycle + popover swatches) -->
         <div class="topbar-theme-wrap" id="topbar-theme-wrap">
           <button id="topbar-theme-btn" class="topbar-bell" data-i18n="topbar.theme" data-i18n-attr="title" title="Apri palette tema" onclick="topbarThemeToggleOpen(event)">
@@ -312,6 +324,18 @@
       {% block content %}{% endblock %}
     </main>
   </div>
+
+  {% if request.state.current_user and not full_screen %}
+  <!-- v3.5.0-alpha.172.316 — barra in basso della modalità mobile -->
+  {% set _p = request.url.path %}
+  <nav class="mf-mobnav" aria-label="Navigazione mobile">
+    <a href="/dashboard" class="{% if _p == '/' or _p.startswith('/dashboard') %}on{% endif %}"><i data-lucide="house"></i><span data-i18n="mob.home">Home</span></a>
+    <a href="/physical-assets/" class="{% if _p.startswith('/physical-assets') and not _p.startswith('/physical-assets/delivery-notes') %}on{% endif %}"><i data-lucide="hard-drive"></i><span data-i18n="mob.assets">Supporti</span></a>
+    <a href="#" role="button" class="scan" onclick="event.preventDefault();MfScanner.open()"><span class="c"><i data-lucide="scan-line"></i></span><span data-i18n="mob.scan">Scansiona</span></a>
+    <a href="/physical-assets/delivery-notes/" class="{% if _p.startswith('/physical-assets/delivery-notes') %}on{% endif %}"><i data-lucide="file-text"></i><span data-i18n="dn.title">Bolle</span></a>
+    <a href="#" role="button" onclick="event.preventDefault();mfToggleSidebar()"><i data-lucide="menu"></i><span data-i18n="mob.menu">Menu</span></a>
+  </nav>
+  {% endif %}
 
 </div>
 
@@ -411,6 +435,7 @@ async function showAboutModal() {
 <script src="/static/js/action_log.js?v={{ app_version }}"></script>
 <script src="/static/js/global.js?v={{ app_version }}"></script>
 <script src="/static/js/i18n.js?v={{ app_version }}"></script>
+{% if request.state.current_user %}<script src="/static/js/qr_scanner.js?v={{ app_version }}"></script>{% endif %}
 <!-- v3.5.0-alpha.172.290: FullCalendar NON è più globale (erano ~275 KB su
      ogni pagina dell'app): servita da /static/vendor e caricata on-demand
      solo dalle viste che la usano (/calendar e "Calendario" di /planning). -->

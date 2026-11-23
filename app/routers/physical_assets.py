@@ -2422,6 +2422,16 @@ async def scan_asset(token: str, request: Request, db: Session = Depends(get_db)
         .all()
     )
 
+    # v3.5.0-alpha.172.316 — campi d'archivio + "Sposta qui" dal telefono
+    from sqlalchemy import func
+    from app.models import PhysicalLocation
+    from app.services.rbac import has_permission
+    locations = db.query(PhysicalLocation).filter(
+        PhysicalLocation.tenant_id == current_tenant_id(), PhysicalLocation.is_active == True,  # noqa: E712
+    ).order_by(PhysicalLocation.sort_order, func.lower(PhysicalLocation.name)).all()
+    can_move = any(has_permission(user, p) for p in ("edit_planning_all", "assign_resources", "manage_assets"))
+    project = db.query(Project).filter(Project.id == a.project_id).first() if a.project_id else None
+
     return _tpl().TemplateResponse(
         "pages/physical_asset_scan.html",
         {
@@ -2432,5 +2442,10 @@ async def scan_asset(token: str, request: Request, db: Session = Depends(get_db)
             ),
             "memberships": memberships,
             "open_tickets": open_tickets,
+            "project": project,
+            "locations": locations,
+            "current_location": next((l for l in locations if l.id == a.location_id), None)
+                                or (a.location_ref if a.location_id else None),
+            "can_move": can_move and (a.archive_status or "in_archive") != "out",
         },
     )

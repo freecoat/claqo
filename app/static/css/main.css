@@ -1802,3 +1802,76 @@ input[type="time"]:not([data-no-time-picker="true"])::-webkit-calendar-picker-in
   color: var(--text2);
   text-align: center;
 }
+
+/* ══ v3.5.0-alpha.172.316 — Scanner QR + modalità mobile (porting Frame MAM, fase 4) ══ */
+.mf-scan-view { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 55vh; background: #000;
+                border-radius: var(--radius); overflow: hidden; }
+.mf-scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mf-scan-frame { position: absolute; inset: 18%; border: 3px solid rgba(255,255,255,.85); border-radius: 14px;
+                 box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
+.topbar-zoom-pop .tz-mobile { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 8px; }
+
+/* barra in basso: esiste nel DOM, visibile solo in modalità mobile */
+.mf-mobnav { display: none; }
+.mf-mob .mf-mobnav {
+  display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1100;
+  background: color-mix(in srgb, var(--bg2) 94%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+}
+.mf-mob .mf-mobnav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  font-size: 10.5px; color: var(--text3); padding: 5px 2px; text-decoration: none; min-width: 0; }
+.mf-mob .mf-mobnav a span:not(.c) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.mf-mob .mf-mobnav a.on { color: var(--text); }
+.mf-mob .mf-mobnav a.on svg { color: var(--indigo2); }
+.mf-mob .mf-mobnav a svg { width: 22px; height: 22px; }
+.mf-mob .mf-mobnav a.scan { color: var(--text); }
+.mf-mob .mf-mobnav a.scan .c { background: var(--indigo); color: #fff; width: 52px; height: 52px; border-radius: 50%;
+  display: grid; place-items: center; margin-top: -24px; border: 3px solid var(--bg2);
+  box-shadow: 0 8px 22px rgba(98,114,245,.45); }
+.mf-mob .mf-mobnav a.scan .c svg { color: #fff; }
+
+/* layout: sidebar a scomparsa, contenuto a tutta larghezza */
+.mf-mob .sidebar { transform: translateX(-100%); position: fixed; top: 0; left: 0; height: 100dvh; z-index: 1200;
+                   transition: transform .2s ease; }
+.mf-mob .sidebar.open { transform: none; }
+.mf-mob .sidebar.collapsed { width: var(--sidebar-w); }
+/* min-width:0: da flex item la main-area si allargava al contenuto (tabelle
+   larghe → pagina scrollabile in orizzontale); ora scorrono solo le tabelle */
+.mf-mob .main-area { margin-left: 0 !important; min-width: 0; max-width: 100vw; }
+.mf-mob .page-content { min-width: 0; max-width: 100%; }
+.mf-mob .page-content .card { max-width: 100%; }
+.mf-mob #copilot-fab { bottom: calc(86px + env(safe-area-inset-bottom)) !important; }
+.mf-mob .mf-sidebar-backdrop { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.45);
+  z-index: 1150; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.mf-mob .mf-sidebar-backdrop.visible { opacity: 1; pointer-events: auto; }
+.mf-mob .page-content { padding: 16px 14px calc(96px + env(safe-area-inset-bottom)); }
+.mf-mob .topbar { padding-top: env(safe-area-inset-top); padding-left: max(10px, env(safe-area-inset-left));
+                  padding-right: max(10px, env(safe-area-inset-right)); gap: 8px; }
+.mf-mob .topbar-title { font-size: 15px; }
+/* azioni su più righe (non a scorrimento: taglierebbe i popover tema/zoom/lingua) */
+.mf-mob .topbar { flex-wrap: wrap; height: auto; min-height: 52px; row-gap: 6px; padding-bottom: 6px; }
+.mf-mob .topbar-actions { gap: 4px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
+.mf-mob .topbar-zoom-pop, .mf-mob .topbar-theme-pop, .mf-mob .topbar-lang-pop { max-width: calc(100vw - 20px); }
+.mf-mob .topbar-user-name, .mf-mob .topbar-user-role, .mf-mob #topbar-scan-btn { display: none; }
+.mf-mob .grid-2, .mf-mob .grid-3, .mf-mob .form-row { grid-template-columns: 1fr; }
+
+/* comandi comodi da toccare; 16 px negli input evita lo zoom automatico di iOS */
+.mf-mob .btn { min-height: 40px; }
+.mf-mob .btn.btn-sm { min-height: 34px; }
+.mf-mob input.form-input, .mf-mob select.form-select, .mf-mob textarea.form-input,
+.mf-mob .search-bar input { font-size: 16px; }
+
+/* finestre a tutto schermo (niente trascinamento) */
+.mf-mob .modal-overlay { padding: 0; align-items: stretch; z-index: 1300; }  /* sopra barra in basso (1100) e sidebar (1200) */
+.mf-mob .modal { max-width: none !important; width: 100% !important; max-height: none; min-height: 100%;
+  border-radius: 0; border: 0; position: static !important; left: auto !important; top: auto !important;
+  margin: 0 !important; }
+.mf-mob .modal-header { position: sticky; top: 0; z-index: 2; background: var(--bg2); cursor: default;
+  padding: 14px 16px; padding-top: calc(14px + env(safe-area-inset-top)); }
+.mf-mob .modal-body { padding: 16px; }
+.mf-mob .modal-footer { position: sticky; bottom: 0; background: var(--bg2); flex-wrap: wrap;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.mf-mob .mf-scan-view { max-height: 50vh; }
+.mf-mob #toast-container { left: 14px; right: 14px; bottom: calc(84px + env(safe-area-inset-bottom)); align-items: stretch; }

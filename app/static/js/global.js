@@ -187,8 +187,56 @@ function _topbarZoomRender() {
     cell.appendChild(lbl);
     pop.appendChild(cell);
   }
+  // v3.5.0-alpha.172.316 — interruttore modalità mobile: auto → sempre → mai
+  const mob = document.createElement('button');
+  mob.type = 'button';
+  mob.className = 'tz-cell tz-mobile' + (mfIsMobile() ? ' active' : '');
+  const mi = document.createElement('span');
+  mi.className = 'tz-icon';
+  mi.textContent = '📱';
+  const ml = document.createElement('span');
+  ml.className = 'tz-lbl';
+  const tr = k => (typeof mfT === 'function' ? mfT(k) : k);
+  ml.textContent = `${tr('mob.mode')}: ${tr('mob.pref.' + mfMobilePref())}`;
+  mob.appendChild(mi);
+  mob.appendChild(ml);
+  mob.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const next = { auto: 'on', on: 'off', off: 'auto' }[mfMobilePref()];
+    mfSetMobilePref(next);
+    toast(`${tr('mob.mode')}: ${tr('mob.pref.' + next)}`, 'info');
+    _topbarZoomRender();
+  });
+  pop.appendChild(mob);
 }
 window._topbarZoomRender = _topbarZoomRender;
+
+// ── v3.5.0-alpha.172.316 — Modalità mobile (porting Frame MAM, fase 4) ──
+// Classe .mf-mob su <html>: automatica sotto 820 px, oppure forzata dal
+// popover 🔍 (sempre / mai). Barra in basso, finestre a tutto schermo,
+// comandi più grandi (CSS in main.css). Prima del paint la applica lo script
+// inline in base.html, qui si gestiscono preferenza e ridimensionamento.
+const MF_MOBILE_BREAKPOINT = 820;
+function mfMobilePref() {
+  try { const v = localStorage.getItem('mf_mobile'); return ['on', 'off'].includes(v) ? v : 'auto'; } catch (_) { return 'auto'; }
+}
+function mfIsMobile() { return document.documentElement.classList.contains('mf-mob'); }
+function mfApplyMobile() {
+  const p = mfMobilePref();
+  const on = p === 'on' || (p === 'auto' && window.innerWidth <= MF_MOBILE_BREAKPOINT);
+  const was = mfIsMobile();
+  document.documentElement.classList.toggle('mf-mob', on);
+  if (was && !on && typeof mfCloseSidebarMobile === 'function') mfCloseSidebarMobile();
+}
+function mfSetMobilePref(v) {
+  try { if (v === 'auto') localStorage.removeItem('mf_mobile'); else localStorage.setItem('mf_mobile', v); } catch (_) {}
+  mfApplyMobile();
+}
+window.mfIsMobile = mfIsMobile;
+window.mfSetMobilePref = mfSetMobilePref;
+let _mfMobT = null;
+window.addEventListener('resize', () => { clearTimeout(_mfMobT); _mfMobT = setTimeout(mfApplyMobile, 150); });
+document.addEventListener('DOMContentLoaded', mfApplyMobile);
 document.addEventListener('DOMContentLoaded', () => { _topbarZoomRender(); });
 
 // v3.4.32.1: variante font opzionale (default = dmsans)
@@ -1920,7 +1968,7 @@ function mfWrapDateTimeLocal(input) {
 function mfToggleSidebar() {
   const sb = document.getElementById('sidebar');
   if (!sb) return;
-  if (window.matchMedia && window.matchMedia('(max-width:768px)').matches) {
+  if (mfIsMobile() || (window.matchMedia && window.matchMedia('(max-width:768px)').matches)) {
     // Mobile: off-canvas via classe .open + backdrop
     const open = !sb.classList.contains('open');
     sb.classList.toggle('open', open);

@@ -4,8 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0,user-scalable=no">
   <title>Asset — Claqo</title>
-  <link rel="stylesheet" href="/static/css/main.css">
+  <link rel="stylesheet" href="/static/css/main.css?v={{ app_version }}">
+  <script src="/static/js/i18n.js?v={{ app_version }}" defer></script>
   <style>
+    .scan-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+    .scan-actions .btn { min-height:46px; justify-content:center; font-size:14px; }
+    .scan-move { display:flex; gap:8px; margin-top:10px; }
+    .scan-move select { flex:1; font-size:16px; min-height:44px; }
+    .scan-msg { font-size:13px; margin-top:8px; }
     body { padding:0; background:var(--bg); }
     .scan-wrap { max-width:480px; margin:0 auto; padding:16px; }
     .scan-card { background:var(--surface); border-radius:12px; padding:18px; margin-bottom:12px; }
@@ -55,6 +61,30 @@
     {% endif %}
     {% if asset.description %}
     <div class="text-sm text-muted" style="margin-top:10px;">{{ asset.description }}</div>
+    {% endif %}
+  </div>
+
+  <!-- v3.5.0-alpha.172.316 — azioni rapide da telefono -->
+  <div class="scan-actions">
+    <a href="/physical-assets/?open={{ asset.id }}" class="btn btn-secondary" data-i18n="scan.open_card">Apri scheda</a>
+    <a href="/physical-assets/?scan=1" class="btn btn-primary">📷 <span data-i18n="scan.scan_another">Scansiona un altro</span></a>
+  </div>
+
+  <div class="scan-card">
+    {% if asset.volume %}<div class="row"><span class="lbl" data-i18n="pa.arch.volume">Volume</span><span class="val mono">{{ asset.volume }}</span></div>{% endif %}
+    {% if project %}<div class="row"><span class="lbl" data-i18n="cp.col.project">Progetto</span><span class="val">{{ project.code }} — {{ project.title }}</span></div>{% endif %}
+    <div class="row"><span class="lbl" data-i18n="scan.archive_status">Stato</span><span class="val" data-i18n="pa.arch.st.{{ asset.archive_status or 'in_archive' }}">{{ asset.archive_status or 'in_archive' }}</span></div>
+    <div class="row"><span class="lbl" data-i18n="scan.location">Location</span>
+      <span class="val" id="scan-loc-name">{% if current_location %}{{ current_location.name }}{% elif asset.archive_status == 'out' %}<span data-i18n="scan.outside">fuori sede</span>{% else %}<span data-i18n="pa.arch.unassigned">Da assegnare</span>{% endif %}</span></div>
+    {% if asset.shelf or asset.library or asset.box %}<div class="row"><span class="lbl" data-i18n="scan.shelf">Libreria / scaffale / scatola</span><span class="val">{{ [asset.library, asset.shelf, asset.box]|select|join(' · ') }}</span></div>{% endif %}
+    {% if can_move and locations %}
+    <div class="scan-move">
+      <select id="scan-loc" class="form-select">
+        {% for l in locations %}<option value="{{ l.id }}" {% if l.id == asset.location_id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary" id="scan-move-btn" data-i18n="scan.move_here">Sposta qui</button>
+    </div>
+    <div class="scan-msg" id="scan-move-msg"></div>
     {% endif %}
   </div>
 
@@ -119,5 +149,36 @@
   </div>
   {% endif %}
 </div>
+{% if not not_found and can_move %}
+<script>
+(function () {
+  const btn = document.getElementById('scan-move-btn');
+  if (!btn) return;
+  const T = k => (typeof mfT === 'function' ? mfT(k) : k);
+  btn.onclick = async () => {
+    const sel = document.getElementById('scan-loc');
+    const out = document.getElementById('scan-move-msg');
+    const fd = new FormData();
+    fd.append('asset_ids', '{{ asset.id }}');
+    fd.append('location_id', sel.value);
+    fd.append('via', 'scanner');
+    btn.disabled = true;
+    try {
+      const r = await fetch('/physical-assets/archive/api/move', { method: 'POST', body: fd, credentials: 'same-origin' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail || r.status);
+      const name = sel.options[sel.selectedIndex].text;
+      document.getElementById('scan-loc-name').textContent = name;
+      out.style.color = 'var(--green)';
+      out.textContent = j.moved ? `✓ ${T('scan.moved_to')} ${name}` : `${T('scan.already_there')} ${name}`;
+      if (navigator.vibrate) { try { navigator.vibrate(60); } catch (_) {} }
+    } catch (e) {
+      out.style.color = 'var(--rose)';
+      out.textContent = String(e.message || e);
+    } finally { btn.disabled = false; }
+  };
+})();
+</script>
+{% endif %}
 </body>
 </html>
