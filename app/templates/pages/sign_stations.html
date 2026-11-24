@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% set active_page = "physical_assets" %}
+{% block title %}Postazioni firma — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="ss.admin_title">Postazioni firma</span>{% endblock %}
+{% block topbar_actions %}
+  <a href="/physical-assets/delivery-notes/" class="btn btn-secondary btn-sm">← <span data-i18n="dn.title">Bolle</span></a>
+{% endblock %}
+
+{% block head %}
+<style>
+  .ss { max-width:980px; margin:0 auto; }
+  .ss-new { display:flex; gap:8px; align-items:center; margin:12px 0 16px; flex-wrap:wrap; }
+  .ss-new input { max-width:280px; }
+  .ss-tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .ss-code { font-family:ui-monospace, monospace; font-size:34px; letter-spacing:.25em; font-weight:800; text-align:center; padding:14px; border:1px dashed var(--border2); border-radius:10px; margin:10px 0; }
+  .ss-acts { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ss">
+  <p class="text-sm text-muted" style="margin-top:0;" data-i18n="ss.admin_lead">Tablet su cui il cliente firma le bolle. Abbina un tablet con il codice, poi dalla bolla usa «Invia alla postazione firma».</p>
+  <div class="ss-new">
+    <input class="form-input" id="ss-name" data-i18n="ss.name_ph" data-i18n-attr="placeholder" placeholder="es. Reception">
+    <button class="btn btn-primary btn-sm" id="ss-create">＋ <span data-i18n="ss.new">Nuova postazione</span></button>
+  </div>
+  <div class="card" style="padding:0;overflow:auto;">
+    <table class="table" style="width:100%;">
+      <thead><tr>
+        <th data-i18n="ss.name">Nome</th><th data-i18n="ss.col.status">Stato</th><th data-i18n="ss.col.notif">Notifiche</th>
+        <th data-i18n="ss.col.last_seen">Ultimo contatto</th><th></th>
+      </tr></thead>
+      <tbody id="ss-rows"><tr><td colspan="5" class="text-muted">…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-ss-code">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-header"><span class="modal-title" data-i18n="ss.code_title">Codice di abbinamento</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-ss-code')">✕</button></div>
+    <div class="modal-body">
+      <div class="text-sm" id="ss-code-station" style="font-weight:600;"></div>
+      <div class="ss-code" id="ss-code"></div>
+      <p class="text-sm text-muted" id="ss-code-text" style="margin:0;"></p>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('modal-ss-code')">OK</button></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const T = (k, v) => { let s = mfT(k); Object.entries(v || {}).forEach(([a, b]) => { s = s.split('{' + a + '}').join(b); }); return s; };
+const E = s => escapeHtml(s);
+const fmtDT = iso => iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const STATION_URL = location.origin + '/public/sign-station/';
+let ROWS = [];
+
+function tag(text, col) { return `<span class="ss-tag" style="background:${col}22;color:${col};">${E(text)}</span>`; }
+
+function render() {
+  const tb = document.getElementById('ss-rows');
+  if (!ROWS.length) { tb.innerHTML = `<tr><td colspan="5" class="text-muted">${E(T('ss.empty'))}</td></tr>`; return; }
+  tb.innerHTML = ROWS.map(s => {
+    const st = !s.is_active ? tag(T('ss.st.disabled'), '#ef4444') : s.paired ? tag(T('ss.st.paired'), '#22c55e') : tag(T('ss.st.unpaired'), '#f59e0b');
+    const nt = !s.paired ? '—' : s.push_ok ? tag(T('ss.notif.ok'), '#22c55e')
+      : `${tag(T('ss.notif.ko'), '#f59e0b')}${s.push_error ? `<div class="text-xs text-muted">${E(s.push_error)}</div>` : ''}`;
+    return `<tr data-id="${s.id}">
+      <td><b>${E(s.name)}</b>${s.device ? `<div class="text-xs text-muted" title="${E(s.device)}">${E(s.device.slice(0, 60))}</div>` : ''}</td>
+      <td>${st}</td><td>${nt}</td><td class="text-sm">${fmtDT(s.last_seen_at)}</td>
+      <td><div class="ss-acts">
+        ${s.is_active ? `<button class="btn btn-secondary btn-sm" data-act="code">🔑 ${E(T('ss.new_code'))}</button>` : ''}
+        ${s.is_active && s.paired ? `<button class="btn btn-secondary btn-sm" data-act="test">🔔 ${E(T('ss.test'))}</button>` : ''}
+        <button class="btn btn-ghost btn-sm" data-act="rename">✎ ${E(T('ss.rename'))}</button>
+        <button class="btn btn-ghost btn-sm" data-act="toggle" ${s.is_active ? 'style="color:var(--rose);"' : ''}>${E(T(s.is_active ? 'ss.disable' : 'ss.enable'))}</button>
+      </div></td></tr>`;
+  }).join('');
+  tb.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act(+b.closest('tr').dataset.id, b.dataset.act, b));
+}
+
+function showCode(s) {
+  document.getElementById('ss-code-station').textContent = s.name;
+  document.getElementById('ss-code').textContent = s.pair_code;
+  document.getElementById('ss-code-text').textContent = T('ss.code_text', { url: STATION_URL });
+  openModal('modal-ss-code');
+}
+
+async function load() {
+  try { ROWS = await api('GET', '/physical-assets/sign-stations/api/stations?all=1'); }
+  catch (e) { toast(e.message || 'Errore', 'error'); ROWS = []; }
+  ROWS.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  render();
+}
+
+async function act(id, what, btn) {
+  const s = ROWS.find(x => x.id === id);
+  const base = `/physical-assets/sign-stations/api/stations/${id}`;
+  try {
+    if (what === 'code') { showCode(await api('POST', `${base}/pair-code`)); }
+    else if (what === 'test') {
+      const r = await api('POST', `${base}/test`);
+      toast(r.ok ? T('ss.test_ok') : (r.push_error || 'Errore'), r.ok ? 'success' : 'error', 6000);
+    } else if (what === 'rename') {
+      const nm = prompt(T('ss.name'), s.name);
+      if (nm == null || !nm.trim()) return;
+      const fd = new FormData(); fd.append('name', nm.trim()); await api('PUT', base, fd);
+    } else if (what === 'toggle') {
+      if (s.is_active && !btn.dataset.armed) {
+        btn.dataset.armed = '1'; btn.textContent = T('ss.disable_confirm');
+        setTimeout(() => { delete btn.dataset.armed; btn.textContent = T('ss.disable'); }, 4000);
+        return;
+      }
+      const fd = new FormData(); fd.append('is_active', s.is_active ? '0' : '1'); await api('PUT', base, fd);
+      if (s.is_active) toast(T('ss.disabled_ok'), 'success');
+    }
+  } catch (e) { toast(e.message || 'Errore', 'error'); }
+  load();
+}
+
+document.getElementById('ss-create').onclick = async () => {
+  const inp = document.getElementById('ss-name');
+  if (!inp.value.trim()) { inp.focus(); return; }
+  const fd = new FormData(); fd.append('name', inp.value.trim());
+  try { const s = await api('POST', '/physical-assets/sign-stations/api/stations', fd); inp.value = ''; showCode(s); load(); }
+  catch (e) { toast(e.message || 'Errore', 'error'); }
+};
+load();
+</script>
+{% endblock %}

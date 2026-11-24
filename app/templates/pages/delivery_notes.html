@@ -3,6 +3,9 @@
 {% block title %}Bolle — Claqo{% endblock %}
 {% block topbar_title %}<span data-i18n="dn.title">Bolle</span>{% endblock %}
 {% block topbar_actions %}
+  {% if has_permission(request.state.current_user, 'manage_settings_global') %}
+  <a href="/physical-assets/sign-stations/" class="btn btn-ghost btn-sm">📲 <span data-i18n="ss.admin_title">Postazioni firma</span></a>
+  {% endif %}
   <a href="/physical-assets/delivery-notes/new?direction=in" class="btn btn-secondary btn-sm">⬇ <span data-i18n="dn.new_in">Bolla di entrata</span></a>
   <a href="/physical-assets/delivery-notes/new?direction=out" class="btn btn-primary btn-sm">⬆ <span data-i18n="dn.new_out">Bolla di uscita</span></a>
 {% endblock %}

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Claqo Firma">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="/public/sign-station/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<title>Claqo · Firma</title>
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#0f172a; color:#e2e8f0;
+         -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  .wrap { min-height:100%; display:flex; flex-direction:column; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .main { flex:1; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .foot { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 20px; font-size:13px; color:#94a3b8; }
+  .foot button { background:none; border:none; color:#94a3b8; font-size:13px; text-decoration:underline; padding:8px; }
+  .center { text-align:center; max-width:560px; }
+  .t { font-size:30px; font-weight:700; margin:14px 0 6px; color:#fff; }
+  .s { font-size:17px; color:#cbd5e1; line-height:1.5; }
+  .clock { margin-top:26px; font-size:15px; color:#94a3b8; }
+  .logo { font-size:22px; font-weight:800; letter-spacing:.06em; color:#fff; }
+  .logo span { color:#818cf8; }
+  .pill { display:inline-block; margin-top:18px; padding:8px 14px; border-radius:999px; font-size:14px; line-height:1.4; }
+  .pill.ok { background:rgba(34,197,94,.15); color:#86efac; }
+  .pill.ko { background:rgba(245,158,11,.15); color:#fcd34d; }
+  .btn { font:inherit; font-size:17px; font-weight:600; border:none; border-radius:10px; padding:14px 22px; cursor:pointer; }
+  .btn.pri { background:#6272f5; color:#fff; }
+  .btn.ok { background:#16a34a; color:#fff; }
+  .btn.sec { background:#e2e8f0; color:#0f172a; }
+  .btn:disabled { opacity:.5; }
+  .card { background:#1e293b; border-radius:14px; padding:24px; text-align:left; }
+  .card ol { padding-left:20px; line-height:1.6; color:#cbd5e1; font-size:16px; }
+  .code { width:100%; font-size:30px; letter-spacing:.3em; text-align:center; text-transform:uppercase; padding:14px; border-radius:10px;
+          border:2px solid #334155; background:#0f172a; color:#fff; margin:8px 0 16px; -webkit-user-select:text; user-select:text; }
+  .msg { margin-top:12px; font-size:15px; color:#fca5a5; min-height:20px; }
+  .doc { background:#fff; color:#111827; width:100%; max-width:900px; border-radius:14px; padding:26px 30px; }
+  .doc .head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+  .doc .co { font-size:20px; font-weight:800; }
+  .doc .num { text-align:right; font-size:14px; color:#4b5563; }
+  .doc .num b { color:#111827; font-size:17px; }
+  .doc h1 { font-size:24px; margin:16px 0 4px; }
+  .doc .intro { color:#4b5563; margin:0 0 12px; font-size:15px; }
+  .doc table { width:100%; border-collapse:collapse; font-size:15px; }
+  .doc th, .doc td { border:1px solid #d1d5db; padding:8px 10px; text-align:left; vertical-align:top; }
+  .doc th { background:#f3f4f6; }
+  .doc .cod { font-size:12.5px; color:#6b7280; }
+  .doc .okline { color:#15803d; font-weight:600; margin:12px 0 0; }
+  .doc label { display:block; font-size:14px; font-weight:600; color:#374151; margin:18px 0 6px; }
+  .doc input { width:100%; font-size:19px; padding:12px; border:1px solid #cbd5e1; border-radius:8px; color:#111827; -webkit-user-select:text; user-select:text; }
+  .pad { position:relative; border:2px dashed #94a3b8; border-radius:10px; background:#fff; touch-action:none; }
+  .pad canvas { width:100%; height:230px; display:block; }
+  .pad .ph { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:20px; pointer-events:none; }
+  .legal { font-size:13px; color:#6b7280; margin:10px 0 0; line-height:1.45; }
+  .btns { display:flex; gap:12px; justify-content:flex-end; margin-top:16px; }
+  .check { width:92px; height:92px; border-radius:50%; background:#16a34a; color:#fff; font-size:54px; display:flex; align-items:center; justify-content:center; margin:0 auto; }
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:#b91c1c; color:#fff; padding:12px 18px; border-radius:10px; font-size:16px; display:none; z-index:9; }
+  @media (max-width:640px) { .doc { padding:16px; } .t { font-size:24px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="main" id="main"></div>
+  <div class="foot" id="foot" style="display:none;"><span id="st-name"></span><button id="unpair"></button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/static/js/i18n.js?v={{ app_version }}"></script>
+<script>
+(function () {
+  // Lingua: quella scelta in Claqo, altrimenti quella del tablet.
+  if (!localStorage.getItem('mf_lang')) {
+    const l = (navigator.language || 'it').slice(0, 2);
+    if ((window.MF_LANGS || []).includes(l)) localStorage.setItem('mf_lang', l);
+  }
+  const T = (k, vars) => { let s = mfT(k); Object.entries(vars || {}).forEach(([a, b]) => { s = s.split('{' + a + '}').join(b); }); return s; };
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const TOKEN_KEY = 'claqo_sign_station_token';
+  const $ = id => document.getElementById(id);
+  const S = { token: localStorage.getItem(TOKEN_KEY), station: null, cur: null, busy: false, timer: null, done: false, lock: null };
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 4000); }
+
+  async function call(method, path, fd) {
+    const headers = {};
+    if (S.token) headers['X-Station-Token'] = S.token;
+    const r = await fetch('/public/sign-station/api/' + path, { method, headers, body: fd, cache: 'no-store' });
+    let data = null; try { data = await r.json(); } catch (_) {}
+    if (!r.ok) { const e = new Error((data && data.detail) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    return data;
+  }
+
+  function b64ToBytes(b64) {
+    const p = '='.repeat((4 - b64.length % 4) % 4);
+    const raw = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, c => c.charCodeAt(0));
+  }
+
+  // Sottoscrizione push (deve partire da un tocco dell'utente).
+  async function subscribe() {
+    if (!pushSupported) return null;
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return null;
+    const reg = await navigator.serviceWorker.register('/public/sign-station/sw.js', { scope: '/public/sign-station/' });
+    await navigator.serviceWorker.ready;
+    const { public_key } = await call('GET', 'vapid');
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      // chiave server cambiata → rifai la sottoscrizione
+      const cur = sub.options && sub.options.applicationServerKey;
+      if (cur && btoa(String.fromCharCode(...new Uint8Array(cur))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') !== public_key) {
+        await sub.unsubscribe(); sub = null;
+      }
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(public_key) });
+    return JSON.stringify(sub.toJSON());
+  }
+
+  function notifState() {
+    if (!pushSupported) return isIOS && !standalone ? 'ios' : 'off';
+    if (Notification.permission === 'denied') return 'denied';
+    if (Notification.permission === 'granted' && S.station && S.station.push_ok) return 'on';
+    return isIOS && !standalone ? 'ios' : 'off';
+  }
+
+  // ── Abbinamento ──
+  function showPair(msg) {
+    stopPoll(); S.cur = null;
+    $('foot').style.display = 'none';
+    $('main').innerHTML = `<div class="center" style="max-width:520px;width:100%;">
+      <div class="logo">CLAQO<span>·</span></div>
+      <div class="t">${E(T('ss.pair_title'))}</div>
+      <div class="card" style="margin-top:18px;">
+        <ol>${isIOS ? `<li>${E(T('ss.pair_step1'))}</li>` : ''}<li>${E(T('ss.pair_step2'))}</li></ol>
+        <label style="font-size:14px;color:#94a3b8;">${E(T('ss.code'))}</label>
+        <input class="code" id="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="btn pri" id="pair" style="width:100%;">${E(T('ss.pair_btn'))}</button>
+        <div class="msg" id="pmsg">${msg ? E(msg) : ''}</div>
+        ${isIOS && !standalone ? `<p class="s" style="font-size:14px;color:#fcd34d;margin:8px 0 0;">${E(T('ss.notif_ios'))}</p>` : ''}
+      </div></div>`;
+    $('pair').onclick = async () => {
+      const code = $('code').value.trim();
+      if (!code) { $('code').focus(); return; }
+      $('pair').disabled = true; $('pmsg').textContent = '';
+      let sub = null;
+      try { sub = await subscribe(); } catch (e) { console.warn('push', e); }
+      const fd = new FormData(); fd.append('code', code); if (sub) fd.append('subscription', sub);
+      try {
+        const r = await call('POST', 'pair', fd);
+        S.token = r.token; localStorage.setItem(TOKEN_KEY, r.token); S.station = r.station;
+        showWait(); startPoll();
+      } catch (e) { $('pmsg').textContent = e.message; $('pair').disabled = false; }
+    };
+  }
+
+  // ── Attesa ──
+  function showWait(msg) {
+    S.cur = null; S.done = false;
+    $('foot').style.display = 'flex';
+    $('st-name').textContent = S.station ? S.station.name : '';
+    const ns = notifState();
+    const pill = ns === 'on' ? `<div class="pill ok">🔔 ${E(T('ss.notif_on'))}</div>`
+      : `<div class="pill ko">🔕 ${E(T(ns === 'ios' ? 'ss.notif_ios' : ns === 'denied' ? 'ss.notif_denied' : 'ss.notif_off'))}</div>
+         ${ns === 'off' ? `<div style="margin-top:12px;"><button class="btn sec" id="notif">${E(T('ss.notif_btn'))}</button></div>` : ''}`;
+    $('main').innerHTML = `<div class="center">
+      <div class="logo">CLAQO<span>·</span></div>
+      <div class="t">${E(T('ss.title'))}</div>
+      <div class="s">${E(msg || T('ss.waiting'))}</div>
+      ${pill}
+      <div class="clock" id="clock"></div></div>`;
+    tick();
+    const nb = $('notif');
+    if (nb) nb.onclick = async () => {
+      nb.disabled = true;
+      try {
+        const sub = await subscribe();
+        if (sub) { const fd = new FormData(); fd.append('subscription', sub); S.station = await call('POST', 'subscription', fd); }
+      } catch (e) { toast(e.message); }
+      showWait();
+    };
+  }
+  function tick() {
+    const c = $('clock');
+    if (!c) return;
+    const s = new Date().toLocaleString(localStorage.getItem('mf_lang') || 'it', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    c.textContent = s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  // ── Firma ──
+  function showSign(R) {
+    S.cur = R; const N = R.note, out = N.direction === 'out';
+    const other = (N.other_signatures || [])[0];
+    const nLines = (N.lines || []).length;
+    $('foot').style.display = 'flex';
+    $('main').innerHTML = `<div class="doc">
+      <div class="head"><div class="co">${E(N.sender_name || '')}</div>
+        <div class="num">${E(T('ss.note_no'))} <b>${E(N.number)}</b><br>${N.note_date ? new Date(N.note_date).toLocaleDateString() : ''}</div></div>
+      <h1>${E(T(out ? 'ss.delivery_title' : 'ss.receipt_title'))}</h1>
+      <p class="intro">${[N.recipient_name, N.project, N.po ? 'PO ' + N.po : ''].filter(Boolean).map(E).join(' · ')}</p>
+      <table><thead><tr><th style="width:40px;">#</th><th>${E(T('ss.material'))}</th><th>${E(T('ss.contents'))}</th></tr></thead><tbody>
+        ${(N.lines || []).map(l => `<tr><td>${l.pos}</td><td><b>${E(l.item_label)}</b>${l.code ? `<div class="cod">${E(T('ss.code_lbl'))} ${E(l.code)}</div>` : ''}</td><td style="white-space:pre-wrap;">${E(l.contents || '')}</td></tr>`).join('')}
+      </tbody></table>
+      ${other ? `<p class="okline">✓ ${E(T('ss.signed_by_company', { co: N.sender_name || '', name: other.signer_name }))}</p>` : ''}
+      <label>${E(T(out ? 'ss.name_label_out' : 'ss.name_label_in'))}</label>
+      <input id="sn" autocomplete="off" value="${E(N.referent || '')}">
+      <label>${E(T('ss.sign_here'))}</label>
+      <div class="pad"><canvas id="pc"></canvas><div class="ph" id="ph">✍</div></div>
+      <p class="legal">${E(T(out ? 'ss.legal_out' : 'ss.legal_in', { n: nLines, num: N.number }))}</p>
+      <div class="btns"><button class="btn sec" id="clr">${E(T('ss.clear'))}</button><button class="btn ok" id="ok">${E(T('ss.confirm'))}</button></div>
+    </div>`;
+    const c = $('pc'); let has = false, drawing = false, last = null;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const fit = () => { c.width = c.offsetWidth * ratio; c.height = c.offsetHeight * ratio; const x = c.getContext('2d'); x.setTransform(ratio, 0, 0, ratio, 0, 0); x.lineWidth = 2.6; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#0f172a'; };
+    fit();
+    const pos = e => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    c.addEventListener('pointerdown', e => { e.preventDefault(); drawing = true; last = pos(e); try { c.setPointerCapture(e.pointerId); } catch (_) {} $('ph').style.display = 'none'; });
+    c.addEventListener('pointermove', e => { if (!drawing) return; e.preventDefault(); const p = pos(e), x = c.getContext('2d'); x.beginPath(); x.moveTo(last.x, last.y); x.lineTo(p.x, p.y); x.stroke(); last = p; has = true; });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => c.addEventListener(t, () => { drawing = false; }));
+    $('clr').onclick = () => { fit(); has = false; $('ph').style.display = ''; };
+    $('ok').onclick = async () => {
+      const name = $('sn').value.trim();
+      if (!name) { toast(T('ss.missing_name')); $('sn').focus(); return; }
+      if (!has) { toast(T('ss.missing_sig')); return; }
+      S.busy = true; $('ok').disabled = true;
+      const fd = new FormData(); fd.append('request_id', R.request_id); fd.append('signer_name', name); fd.append('image_png', c.toDataURL('image/png'));
+      try {
+        const r = await call('POST', 'sign', fd);
+        S.done = true; S.cur = null;
+        $('main').innerHTML = `<div class="center"><div class="check">✓</div>
+          <div class="t">${E(T('ss.thanks'))}, ${E(name.split(' ')[0])}</div>
+          <div class="s">${E(T(r.sealed ? 'ss.done_sealed' : 'ss.done', { num: r.number }))}</div></div>`;
+        setTimeout(() => { if (S.done) showWait(); }, 6000);
+      } catch (e) {
+        $('ok').disabled = false;
+        toast(T('ss.error') + ': ' + e.message);
+        if (e.status === 401) unpaired();
+      }
+      S.busy = false;
+    };
+  }
+
+  // ── Polling ──
+  async function poll() {
+    tick();
+    if (S.busy || !S.token || document.hidden) return;
+    try {
+      const d = await call('GET', 'pending');
+      S.station = d.station;
+      $('st-name').textContent = S.station.name;
+      if (!d.request) {
+        if (S.cur) showWait(T('ss.expired'));
+        else if (!S.done && !$('clock')) showWait();
+        return;
+      }
+      if (S.cur && S.cur.request_id === d.request.request_id) return;
+      S.done = false;
+      showSign(d.request);
+    } catch (e) {
+      if (e.status === 401) unpaired();
+    }
+  }
+  function startPoll() { stopPoll(); S.timer = setInterval(poll, 3000); poll(); }
+  function stopPoll() { clearInterval(S.timer); S.timer = null; }
+  function unpaired() { localStorage.removeItem(TOKEN_KEY); S.token = null; S.station = null; showPair(T('ss.unpaired')); }
+
+  // tasto "Scollega" (due tocchi)
+  const ub = $('unpair'); ub.textContent = T('ss.unpair');
+  ub.onclick = () => {
+    if (!ub.dataset.armed) { ub.dataset.armed = '1'; ub.textContent = T('ss.unpair_confirm'); setTimeout(() => { delete ub.dataset.armed; ub.textContent = T('ss.unpair'); }, 4000); return; }
+    localStorage.removeItem(TOKEN_KEY); S.token = null; showPair();
+  };
+
+  if (pushSupported) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.type === 'sign-request') poll(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      poll();
+      try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { S.lock = l; }).catch(() => {}); } catch (_) {}
+    }
+  });
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { S.lock = l; }).catch(() => {}); } catch (_) {}
+
+  if (S.token) {
+    // service worker sempre registrato (serve alle notifiche già attive)
+    if (pushSupported) navigator.serviceWorker.register('/public/sign-station/sw.js', { scope: '/public/sign-station/' }).catch(() => {});
+    showWait(); startPoll();
+  } else {
+    showPair();
+  }
+})();
+</script>
+</body>
+</html>

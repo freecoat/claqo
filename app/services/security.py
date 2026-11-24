@@ -38,7 +38,9 @@ SEEN_WRITE_EVERY = timedelta(seconds=60)
 EVENT_KINDS = ("login_ok", "login_failed", "login_locked", "mfa_ok", "mfa_failed", "mfa_locked",
                "mfa_enabled", "mfa_disabled", "mfa_reset", "logout", "session_revoked",
                "session_expired", "session_idle", "account_disabled", "account_inactive",
-               "password_reset", "account_review_export", "policy_changed")
+               "password_reset", "account_review_export", "policy_changed",
+               # v3.5.0-alpha.172.319 — postazione firma (tablet)
+               "sign_station_paired", "sign_station_pair_failed", "sign_station_disabled")
 
 
 def _naive(dt: datetime) -> datetime:

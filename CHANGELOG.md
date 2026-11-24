@@ -1,5 +1,22 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.319 — Postazione firma su tablet (porting Frame MAM, fase 8) + fix backfill assegnazioni (24 nov 2026)
+
+Decisioni di Matteo: il tablet è multifunzione (ci girano altre app) → niente account fisso né eccezioni alla sessione di 30 min; la bolla arriva come **notifica**, un tocco apre la firma. Solo la firma del **cliente** passa dal tablet.
+
+- **Postazioni firma** (Bolle → 📲 Postazioni firma, solo `manage_settings_global`): crea la postazione ("Reception"), ottieni un **codice di abbinamento** (8 caratteri, 15 min, una volta sola). Rinomina, nuovo codice (sostituisce il tablet precedente), prova notifica, disattiva (il tablet perde subito l'accesso, richieste in attesa annullate).
+- **Tablet** (`/public/sign-station/`, nessun login): si aggiunge alla schermata Home ("Claqo Firma"), si scrive il codice e si consentono le notifiche. Il tablet riceve un **token di dispositivo** (in DB solo l'hash SHA-256) che apre soltanto la richiesta di firma inviata a lui; il resto di Claqo resta chiuso. Pagina di attesa con stato notifiche e orologio; "Scollega tablet".
+- **Dalla bolla**: "📲 Invia alla postazione firma" sotto la firma del cliente (scelta della postazione se più di una). Parte una **notifica push** (Web Push/VAPID, TTL 15 min): il tocco apre la pagina di firma di quella bolla anche se sul tablet si stava usando altro; se la pagina è già aperta la bolla compare da sola. Il cliente scrive nome e cognome e firma con il dito; la pagina della bolla del personale si aggiorna da sola ("In attesa della firma del cliente su Reception…" con Annulla). Se è la seconda firma la bolla si sigilla (SHA-256) e parte la notifica "bolla firmata".
+- **Regole**: una richiesta in attesa per postazione e per bolla (la nuova annulla la precedente), scadenza 15 min, non riusabile; niente invio se la bolla è annullata, firmata o già firmata dal cliente; il tablet vede solo i dati del documento (niente id di clienti/progetti/supporti). La firma registra "Postazione firma «nome»", dispositivo e IP.
+- **Notifiche non partite** (tablet senza notifiche, sottoscrizione scaduta): la richiesta resta valida, il personale vede il motivo; sottoscrizione scaduta (410) → "riattivarle dalla postazione".
+- **Registro accessi**: abbinamento riuscito/fallito e disattivazione postazione. Abbinamento: max 10 tentativi falliti ogni 15 min per IP.
+- Chiavi VAPID generate al primo uso e salvate cifrate (Fernet) in `app_secrets`. Nuova dipendenza `pywebpush`. Tabelle `sign_stations`, `sign_requests`, `app_secrets` (create all'avvio). 72 stringhe in 5 lingue.
+- **Requisiti**: https in produzione; iPad con iPadOS 16.4+ e app aperta dall'icona Home (su iPad le notifiche web funzionano solo così); `APP_BASE_URL` https nel `.env` (soggetto VAPID richiesto da Apple).
+
+**Fix backfill assegnazioni risorse**: all'avvio `[backfill] resource_assignments failed: NOT NULL constraint failed: job_resource_assignments.created_at`. L'INSERT SQL non valorizzava `created_at` (NOT NULL, default solo lato ORM): falliva appena esisteva una coppia job/risorsa da ricostruire. L'unica nel DB reale: job KTCE25-J020 (post-produzione Kettice), i cui booking erano stati spostati dal job trailer J010 da `scripts/fix_kettice_quote_v2.py` (29 ago) senza portare le assegnazioni → cost report del J020 senza risorse assegnate. Ora l'INSERT passa `created_at`: al primo avvio le 14 risorse tornano sul J020. Rimosse (con backup `db_snapshots/pre-alpha.172.319-jra-cleanup-20261124.db`) le 14 assegnazioni rimaste sul J010, che non ha più booking (create in automatico, senza ore/tariffe/note).
+
+**Verifica**: +20 test (`test_sign_station.py`) + 1 (`test_backfill_resource_assignments.py`), suite archivio/bolle/sicurezza 143/143. Prova nel browser su copia del DB: creazione postazione e codice, abbinamento tablet, invio dalla bolla, firma sul tablet, aggiornamento automatico della bolla, tablet di nuovo in attesa, nessun errore in console. Push: firma VAPID e cifratura aes128gcm verificate decifrando il payload (il browser di test non ha un servizio push: **la notifica vera va provata su iPad in https**). Avvio su copia: backfill ricostruisce le 14 assegnazioni senza errori.
+
 ## v3.5.0-alpha.172.318 — Sicurezza TPN: sessioni, 2FA per ruolo, registro accessi (porting Frame MAM, fase 6) (23 nov 2026)
 
 Decisioni di Matteo: inattività 30 min / sessione 12 h come il MAM; 2FA obbligatoria per ruolo scelta dall'admin (nessuna al deploy); account inutilizzati disattivati dopo 90 giorni contati dal deploy.

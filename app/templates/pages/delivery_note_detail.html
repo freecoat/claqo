@@ -35,6 +35,7 @@
 {% block content %}
 <div class="dnd">
   <div id="dnd-alert"></div>
+  <div id="dnd-station"></div>
   <div class="dnd-actions" id="dnd-actions"></div>
   <div class="dnd-doc" id="dnd-doc"><div class="muted">…</div></div>
 </div>
@@ -55,6 +56,14 @@
       <button class="btn btn-secondary" onclick="closeModal('modal-dn-sign')" data-i18n="dn.cancel_btn">Annulla</button>
       <button class="btn btn-primary" id="sg-ok">✓ <span data-i18n="dn.confirm_sig">Conferma firma</span></button>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-dn-station">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header"><span class="modal-title" data-i18n="ss.choose">Su quale postazione?</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-dn-station')">✕</button></div>
+    <div class="modal-body"></div>
   </div>
 </div>
 
@@ -151,7 +160,8 @@ function render() {
       return `<div class="dnd-sig"><div><b>${E(lab)}</b> — ${E(ent || '')}</div>
         ${s ? `<img src="${s.image_png.startsWith('data:image/png;base64,') ? s.image_png : ''}" alt="">
                <div><b>${E(s.signer_name)}</b></div><div class="muted" style="font-size:12px;">${E(T('dn.signed_on'))} ${fmtDT(s.signed_at)}</div>`
-            : `<div style="height:70px;"></div>${open ? `<button class="btn btn-primary btn-sm" data-sign="${party}">✍ ${E(T('dn.sign'))} — ${E(lab.toLowerCase())}</button>`
+            : `<div style="height:70px;"></div>${open ? `<button class="btn btn-primary btn-sm" data-sign="${party}">✍ ${E(T('dn.sign'))} — ${E(lab.toLowerCase())}</button>
+                 ${party === 'client' && STATIONS.length && !PST.req ? `<button class="btn btn-secondary btn-sm" id="act-station" style="margin-top:6px;">📲 ${E(T('ss.send'))}</button>` : ''}`
                                                   : `<span class="muted">${E(T('dn.awaiting_sig'))}</span>`}`}
       </div>`; }).join('')}</div>
     ${N.is_signed ? `<div class="dnd-hash">${E(T('dn.sealed_text'))} ${fmtDT(N.signed_at)}<br>${E(T('dn.hash'))}: <span class="mono">${E(N.hash_sha256 || '')}</span></div>` : ''}`;
@@ -178,6 +188,70 @@ function bindActions() {
     catch (e) { toast(e.message || 'Errore', 'error'); }
   };
   document.querySelectorAll('[data-sign]').forEach(b => b.onclick = () => openSign(b.dataset.sign));
+  const st = document.getElementById('act-station');
+  if (st) st.onclick = chooseStation;
+  renderStationBanner();
+}
+
+// ── Postazione firma su tablet (fase 8) ──
+let STATIONS = [];
+const PST = { req: null, timer: null };
+const TV = (k, v) => { let s = T(k); Object.entries(v || {}).forEach(([a, b]) => { s = s.split('{' + a + '}').join(b); }); return s; };
+
+function chooseStation() {
+  if (STATIONS.length === 1) return sendToStation(STATIONS[0]);
+  const ov = document.getElementById('modal-dn-station');
+  ov.querySelector('.modal-body').innerHTML = STATIONS.map((s, i) =>
+    `<button class="btn btn-secondary" data-st="${i}" style="width:100%;justify-content:flex-start;margin-bottom:8px;">📲 ${E(s.name)}${s.push_ok ? '' : ` <span class="text-xs text-muted">· ${E(T('ss.notif.ko'))}</span>`}</button>`).join('');
+  ov.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { closeModal('modal-dn-station'); sendToStation(STATIONS[+b.dataset.st]); });
+  openModal('modal-dn-station');
+}
+
+async function sendToStation(s) {
+  const fd = new FormData(); fd.append('note_id', NOTE_ID); fd.append('station_id', s.id);
+  try {
+    PST.req = await api('POST', '/physical-assets/sign-stations/api/requests', fd);
+    if (PST.req.push_sent) toast(TV('ss.sent', { name: s.name }), 'success');
+    else toast(TV('ss.sent_nopush', { name: s.name, err: PST.req.push_error || '—' }), 'info', 9000);
+    render(); watchRequest();
+  } catch (e) { toast(e.message || 'Errore', 'error'); }
+}
+
+function renderStationBanner() {
+  const el = document.getElementById('dnd-station');
+  if (!PST.req) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="card" style="padding:10px 14px;margin-bottom:8px;display:flex;gap:10px;align-items:center;border-color:rgba(98,114,245,.45);">
+    <span style="flex:1;">📲 ${E(TV('ss.waiting_on', { name: PST.req.station_name || '' }))}</span>
+    <button class="btn btn-secondary btn-sm" id="pst-cancel">${E(T('ss.cancel_req'))}</button></div>`;
+  document.getElementById('pst-cancel').onclick = async () => {
+    try { await api('POST', `/physical-assets/sign-stations/api/requests/${PST.req.id}/cancel`); } catch (_) {}
+    stopWatch(); PST.req = null; toast(T('ss.req_cancelled'), 'info'); render();
+  };
+}
+
+function stopWatch() { clearInterval(PST.timer); PST.timer = null; }
+function watchRequest() {
+  stopWatch();
+  PST.timer = setInterval(async () => {
+    if (!PST.req) return stopWatch();
+    let r;
+    try { r = await api('GET', `/physical-assets/sign-stations/api/requests/${PST.req.id}`); } catch (_) { return; }
+    if (r.status === 'pending') return;
+    stopWatch(); PST.req = null;
+    if (r.status === 'signed') {
+      toast(T('ss.req_signed'), 'success');
+      try { N = await api('GET', `/physical-assets/delivery-notes/api/${NOTE_ID}`); } catch (_) {}
+    } else toast(T(r.status === 'expired' ? 'ss.req_expired' : 'ss.req_cancelled'), 'info', 6000);
+    render();
+  }, 2500);
+}
+
+async function initStations() {
+  try { STATIONS = await api('GET', '/physical-assets/sign-stations/api/stations'); } catch (_) { STATIONS = []; }
+  STATIONS.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  try { PST.req = await api('GET', `/physical-assets/sign-stations/api/notes/${NOTE_ID}/pending`); } catch (_) { PST.req = null; }
+  if (N) render();
+  if (PST.req) watchRequest();
 }
 
 function openEdit() {
@@ -254,7 +328,8 @@ function fitCanvas() {
 
 (async () => {
   try { N = await api('GET', `/physical-assets/delivery-notes/api/${NOTE_ID}`); render(); }
-  catch (e) { document.getElementById('dnd-doc').innerHTML = `<div style="color:#b91c1c;">${E(e.message)}</div>`; }
+  catch (e) { document.getElementById('dnd-doc').innerHTML = `<div style="color:#b91c1c;">${E(e.message)}</div>`; return; }
+  initStations();
 })();
 </script>
 {% endblock %}

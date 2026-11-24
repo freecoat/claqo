@@ -8,6 +8,18 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.319** — 24 novembre 2026 — Postazione firma su tablet (porting Frame MAM, fase 8) + fix backfill assegnazioni
+
+### α.172.319 ✅ (24 nov, main NON pushato)
+
+Tablet multifunzione: abbinamento una tantum con codice (Bolle → 📲 Postazioni firma), poi "Invia alla postazione firma" dalla bolla → notifica push sul tablet → un tocco apre la firma del cliente → la bolla del personale si aggiorna da sola. Niente account sul tablet né eccezioni alla sessione. Fix backfill `job_resource_assignments.created_at` (job KTCE25-J020 senza risorse; pulite le 14 assegnazioni orfane del J010, backup in `db_snapshots/`).
+
+**Al deploy**: `pip install -r requirements.txt` (nuovo `pywebpush`), `APP_BASE_URL` https nel `.env`. Poi admin: Bolle → Postazioni firma → Nuova → codice; sul tablet aprire `/public/sign-station/`, Aggiungi a Home, aprire dall'icona, codice + consenti notifiche.
+
+**Fase 7 (migrazione dati MAM) rimandata**: i dati dello zip non sono aggiornati, si farà con un dump fresco.
+
+**Prossimo step**: nuovo aggiornamento del **Post Monitor** (da definire con Matteo). Pendenti: notifica push vera su iPad in https; scanner su telefono vero; firma bolle su tavoletta + PDF nel browser.
+
 **v3.5.0-alpha.172.318** — 23 novembre 2026 — Sicurezza TPN (porting Frame MAM, fase 6)
 
 ### α.172.318 ✅ (23 nov, main NON pushato)

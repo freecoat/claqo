@@ -3834,6 +3834,54 @@ class DeliveryNoteSignature(Base):
     __table_args__ = (UniqueConstraint("note_id", "party", name="uq_delivery_note_signature_party"),)
 
 
+# ── v3.5.0-alpha.172.319 — Postazione firma (porting Frame MAM, fase 8) ──
+# Tablet condiviso (reception) su cui il cliente firma la bolla. Il tablet non
+# ha un account Claqo: si abbina una volta con un codice a scadenza e riceve un
+# token di dispositivo (in DB solo l'hash). Con quel token vede soltanto la
+# richiesta di firma che il personale gli manda (15 min, una alla volta) e può
+# aggiungere solo la firma del cliente. Avviso via Web Push (VAPID).
+class SignStation(Base):
+    __tablename__ = "sign_stations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    token_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True, index=True)
+    pair_code_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    pair_code_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    push_subscription: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    push_error: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    device: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    paired_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+
+
+class SignRequest(Base):
+    __tablename__ = "sign_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    note_id: Mapped[int] = mapped_column(ForeignKey("delivery_notes.id"), index=True)
+    station_id: Mapped[int] = mapped_column(ForeignKey("sign_stations.id"), index=True)
+    party: Mapped[str] = mapped_column(String(10), default="client")
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | signed | cancelled
+    push_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_by_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class AppSecret(Base):
+    """Segreti di istanza generati dall'app (es. chiavi VAPID), cifrati Fernet."""
+    __tablename__ = "app_secrets"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value_enc: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+
+
 # ── v3.5.0-alpha.172.315 — Registro copie (porting Frame MAM, fase 3) ──
 # Una riga = una copia/backup (YoYotta, MHL o manuale). Sorgente e
 # destinazione restano come testo del report; i supporti vengono collegati

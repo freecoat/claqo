@@ -1498,11 +1498,17 @@ def _backfill_resource_assignments():
             select_role = "r.role" if "role" in res_cols else "NULL"
             select_daily = "r.daily_rate" if "daily_rate" in res_cols else "NULL"
             select_hourly = "r.hourly_rate" if "hourly_rate" in res_cols else "NULL"
+            # v3.5.0-alpha.172.319 — created_at esplicito: la colonna è NOT NULL
+            # e il default del modello vale solo via ORM. Senza, l'INSERT falliva
+            # a ogni avvio appena c'era una coppia da ricostruire (job 14 KTCE25,
+            # booking spostati da scripts/fix_kettice_quote_v2.py senza assignment).
+            from app.services.clock import now_utc
             sql = text(f"""
                 INSERT INTO job_resource_assignments
-                  (job_id, resource_id, role_in_project, agreed_daily_rate, agreed_hourly_rate)
+                  (job_id, resource_id, role_in_project, agreed_daily_rate, agreed_hourly_rate,
+                   created_at)
                 SELECT DISTINCT b.job_id, ba.resource_id,
-                       {select_role}, {select_daily}, {select_hourly}
+                       {select_role}, {select_daily}, {select_hourly}, :now
                 FROM booking_assignments ba
                 JOIN bookings b ON b.id = ba.booking_id
                 LEFT JOIN resources r ON r.id = ba.resource_id
@@ -1513,7 +1519,7 @@ def _backfill_resource_assignments():
                       AND jra.resource_id = ba.resource_id
                   )
             """)
-            result = conn.execute(sql)
+            result = conn.execute(sql, {"now": now_utc()})
             inserted = result.rowcount
             if inserted and inserted > 0:
                 print(f"[backfill] {inserted} JobResourceAssignment ricostruiti da booking storici")
@@ -2601,7 +2607,7 @@ async def lifespan(app: FastAPI):
         _digest_task.cancel()
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.317", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.319", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -3250,6 +3256,10 @@ app.include_router(physical_copies_router.router)
 # v3.5.0-alpha.172.316 — scanner QR in-app + QR location (porting Frame MAM, fase 4)
 from app.routers import physical_scan as physical_scan_router
 app.include_router(physical_scan_router.router)
+# v3.5.0-alpha.172.319 — postazione firma su tablet (porting Frame MAM, fase 8)
+from app.routers import sign_station as sign_station_router
+app.include_router(sign_station_router.router)
+app.include_router(sign_station_router.public_router)
 app.include_router(help_router.router)
 app.include_router(suppliers_router.router)
 app.include_router(overhead.router)  # v3.5.0-alpha.87 — Pozzo costi / Spese aziendali
