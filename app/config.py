@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     secret_key: str = "dev-secret-key-change-in-production"
     access_token_expire_minutes: int = 480
     algorithm: str = "HS256"
+    # v3.5.0-alpha.172.318 — sessioni lato server (TPN): un token senza `sid`
+    # o con sessione revocata/scaduta/inattiva non vale. False solo nei test
+    # (tests/conftest.py), dove i token si creano direttamente.
+    session_enforcement: bool = True
 
     database_url: str = "sqlite:///./mediaflow.db"
 

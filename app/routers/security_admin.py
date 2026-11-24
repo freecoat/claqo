@@ -1,0 +1,233 @@
+"""Amministrazione → Sicurezza — porting Frame MAM, fase 6 (v3.5.0-alpha.172.318).
+
+Politica (inattività, durata sessione, account inutilizzati, ruoli con 2FA
+obbligatoria), sessioni aperte con revoca, reimpostazione 2FA, revisione
+degli account (CSV da firmare), registro accessi (CSV). Logica in
+app/services/security.py.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import json
+from datetime import datetime, timedelta
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session
+
+from app.context import current_tenant_id
+from app.database import get_db
+from app.models import Role, SecurityEvent, Tenant, User, UserSession
+from app.services import security as sec
+from app.services.rbac import has_permission, requires_permission
+
+router = APIRouter(prefix="/admin/security", tags=["security_admin"])
+
+
+def _tpl():
+    from app.main import templates
+    return templates
+
+
+def _user_or_404(db: Session, user_id: int) -> User:
+    u = db.query(User).filter(User.id == user_id, User.tenant_id == current_tenant_id()).first()
+    if not u:
+        raise HTTPException(404, "Utente non trovato")
+    return u
+
+
+@router.get("/", response_class=HTMLResponse)
+async def security_page(request: Request, _: User = Depends(requires_permission("manage_users"))):
+    return _tpl().TemplateResponse("pages/admin_security.html", {"request": request})
+
+
+# ── Politica ─────────────────────────────────────────────────
+
+@router.get("/api/policy")
+async def get_policy(db: Session = Depends(get_db), _: User = Depends(requires_permission("manage_users"))):
+    tid = current_tenant_id()
+    pol = sec.get_policy(db, tid)
+    db.commit()
+    roles = db.query(Role).filter(Role.is_active == True, Role.tenant_id == tid).order_by(func.lower(Role.name)).all()  # noqa: E712
+    counts = dict(db.query(User.role_id, func.count(User.id)).filter(
+        User.tenant_id == tid, User.is_active == True).group_by(User.role_id).all())  # noqa: E712
+    no_mfa = dict(db.query(User.role_id, func.count(User.id)).filter(
+        User.tenant_id == tid, User.is_active == True, User.mfa_enabled == False  # noqa: E712
+    ).group_by(User.role_id).all())
+    return {"policy": pol, "limits": sec.LIMITS,
+            "roles": [{"id": r.id, "name": r.name, "code": r.code, "mfa_required": bool(r.mfa_required),
+                       "users": counts.get(r.id, 0), "users_without_mfa": no_mfa.get(r.id, 0)} for r in roles]}
+
+
+@router.put("/api/policy")
+async def put_policy(
+    request: Request,
+    idle_minutes: Optional[int] = Form(None),
+    session_hours: Optional[int] = Form(None),
+    inactive_days: Optional[int] = Form(None),
+    mfa_roles_json: Optional[str] = Form(None),  # [role_id, ...] con 2FA obbligatoria
+    db: Session = Depends(get_db),
+    me: User = Depends(requires_permission("manage_settings_global")),
+):
+    tid = current_tenant_id()
+    vals = {k: v for k, v in (("idle_minutes", idle_minutes), ("session_hours", session_hours),
+                              ("inactive_days", inactive_days)) if v is not None}
+    changes = []
+    try:
+        if vals:
+            sec.set_policy(db, tid, vals)
+            changes.append(", ".join(f"{k}={v}" for k, v in vals.items()))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if mfa_roles_json is not None:
+        try:
+            ids = {int(x) for x in json.loads(mfa_roles_json)}
+        except (ValueError, TypeError):
+            raise HTTPException(400, "mfa_roles_json non valido")
+        for r in db.query(Role).filter(Role.is_active == True, Role.tenant_id == tid).all():  # noqa: E712
+            want = r.id in ids
+            if bool(r.mfa_required) != want:
+                r.mfa_required = want
+                changes.append(f"2FA {'obbligatoria' if want else 'facoltativa'}: {r.name}")
+    if changes:
+        sec.log_event(db, "policy_changed", tenant_id=tid, user=me, request=request, actor=me,
+                      detail="; ".join(changes)[:2000])
+    db.commit()
+    return await get_policy(db, me)
+
+
+# ── Sessioni ─────────────────────────────────────────────────
+
+@router.get("/api/sessions")
+async def list_sessions(request: Request, db: Session = Depends(get_db),
+                        _: User = Depends(requires_permission("manage_users"))):
+    rows = sec.active_sessions(db, current_tenant_id())
+    users = {u.id: u for u in db.query(User).filter(User.id.in_({s.user_id for s in rows})).all()} if rows else {}
+    mine = getattr(request.state, "session_sid", None)
+    return [{**sec.session_dict(s, users), "current": s.sid == mine} for s in rows]
+
+
+@router.post("/api/sessions/{session_id}/revoke")
+async def revoke_session(session_id: int, request: Request, db: Session = Depends(get_db),
+                         me: User = Depends(requires_permission("manage_users"))):
+    s = db.query(UserSession).filter(UserSession.id == session_id,
+                                     UserSession.tenant_id == current_tenant_id()).first()
+    if not s:
+        raise HTTPException(404, "Sessione non trovata")
+    sec.revoke(db, s, "admin")
+    u = db.get(User, s.user_id)
+    sec.log_event(db, "session_revoked", tenant_id=s.tenant_id, user=u, request=request, actor=me,
+                  detail=f"sessione {s.id} ({s.ip or '?'})")
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/users/{user_id}/revoke-sessions")
+async def revoke_user(user_id: int, request: Request, db: Session = Depends(get_db),
+                      me: User = Depends(requires_permission("manage_users"))):
+    u = _user_or_404(db, user_id)
+    n = sec.revoke_user_sessions(db, u.id, "admin",
+                                 except_sid=getattr(request.state, "session_sid", None) if u.id == me.id else None)
+    sec.log_event(db, "session_revoked", tenant_id=u.tenant_id, user=u, request=request, actor=me,
+                  detail=f"chiuse tutte le sessioni ({n})")
+    db.commit()
+    return {"ok": True, "revoked": n}
+
+
+@router.post("/api/users/{user_id}/reset-mfa")
+async def reset_mfa(user_id: int, request: Request, db: Session = Depends(get_db),
+                    me: User = Depends(requires_permission("manage_users"))):
+    """Telefono perso/cambiato: azzera la 2FA. Al prossimo accesso l'utente
+    la riconfigura (obbligatoria se il ruolo la richiede). Sessioni chiuse."""
+    u = _user_or_404(db, user_id)
+    u.mfa_secret_encrypted = None
+    u.mfa_enabled = False
+    u.mfa_enabled_at = None
+    u.mfa_last_step = None
+    sec.revoke_user_sessions(db, u.id, "admin")
+    sec.log_event(db, "mfa_reset", tenant_id=u.tenant_id, user=u, request=request, actor=me)
+    db.commit()
+    return {"ok": True}
+
+
+# ── Revisione account ────────────────────────────────────────
+
+@router.get("/api/review")
+async def review(db: Session = Depends(get_db), _: User = Depends(requires_permission("manage_users"))):
+    rows = sec.account_review(db, current_tenant_id())
+    db.commit()
+    return rows
+
+
+@router.get("/api/review.csv")
+async def review_csv(request: Request, db: Session = Depends(get_db),
+                     me: User = Depends(requires_permission("manage_users"))):
+    tid = current_tenant_id()
+    rows = sec.account_review(db, tid)
+    t = db.get(Tenant, tid)
+    sec.log_event(db, "account_review_export", tenant_id=tid, user=me, request=request, actor=me,
+                  detail=f"{len(rows)} account")
+    db.commit()
+    body = sec.account_review_csv(rows, (t.legal_name or t.name) if t else "")
+    fname = f"revisione-account-{sec._now():%Y%m%d}.csv"
+    return Response(content=body.encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+@router.post("/api/run-inactive")
+async def run_inactive(db: Session = Depends(get_db),
+                       _: User = Depends(requires_permission("manage_settings_global"))):
+    ids = sec.disable_inactive_accounts(db, current_tenant_id())
+    return {"disabled": len(ids)}
+
+
+# ── Registro accessi ─────────────────────────────────────────
+
+def _events_query(db: Session, kind: Optional[str], user_id: Optional[int], q: Optional[str],
+                  days: Optional[int]):
+    qry = db.query(SecurityEvent).filter(SecurityEvent.tenant_id == current_tenant_id())
+    if kind:
+        kinds = [k for k in kind.split(",") if k]
+        bad = [k for k in kinds if k not in sec.EVENT_KINDS]
+        if bad:
+            raise HTTPException(400, f"Tipo non valido: {bad[0]}")
+        qry = qry.filter(SecurityEvent.kind.in_(kinds))
+    if user_id:
+        qry = qry.filter(SecurityEvent.user_id == user_id)
+    if q:
+        like = f"%{q.strip()}%"
+        qry = qry.filter(or_(SecurityEvent.email.ilike(like), SecurityEvent.ip.ilike(like),
+                             SecurityEvent.detail.ilike(like)))
+    if days:
+        qry = qry.filter(SecurityEvent.created_at >= sec._now() - timedelta(days=max(1, min(days, 400))))
+    return qry.order_by(SecurityEvent.created_at.desc(), SecurityEvent.id.desc())
+
+
+@router.get("/api/events")
+async def events(kind: Optional[str] = None, user_id: Optional[int] = None, q: Optional[str] = None,
+                 days: Optional[int] = 30, limit: int = 500, db: Session = Depends(get_db),
+                 _: User = Depends(requires_permission("manage_users"))):
+    rows = _events_query(db, kind, user_id, q, days).limit(max(1, min(limit, 5000))).all()
+    return [sec.event_dict(e) for e in rows]
+
+
+@router.get("/api/events.csv")
+async def events_csv(kind: Optional[str] = None, user_id: Optional[int] = None, q: Optional[str] = None,
+                     days: Optional[int] = 90, db: Session = Depends(get_db),
+                     _: User = Depends(requires_permission("manage_users"))):
+    rows = _events_query(db, kind, user_id, q, days).limit(100000).all()
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["Data e ora (UTC)", "Evento", "Email", "IP", "Metodo", "Dettaglio", "Browser"])
+
+    def safe(v):
+        s = "" if v is None else str(v)
+        return "'" + s if s[:1] in ("=", "+", "-", "@") else s
+    for e in rows:
+        w.writerow([safe(x) for x in (e.created_at.strftime("%Y-%m-%d %H:%M:%S"), e.kind, e.email, e.ip,
+                                      e.method, e.detail, e.user_agent)])
+    return Response(content=("﻿" + buf.getvalue()).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="registro-accessi-{sec._now():%Y%m%d}.csv"'})

@@ -42,6 +42,10 @@ if _REAL_DB.exists():
 # Deve essere impostato PRIMA di importare app.config/app.database: l'engine
 # globale e SessionLocal useranno la copia, mai il DB reale.
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB.as_posix()}"
+# v3.5.0-alpha.172.318 — i test creano i token con create_access_token (senza
+# sessione lato server): il controllo sessioni si accende solo nei test della
+# sicurezza (tests/test_security_tpn.py).
+os.environ["SESSION_ENFORCEMENT"] = "0"
 
 from app.models.models import Base  # noqa: E402
 

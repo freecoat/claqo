@@ -248,6 +248,9 @@
         <a href="/admin/audit-log" data-nav-id="admin_audit_log" class="nav-item {% if active_page == 'admin_audit_log' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="shield-check"></i></span> <span data-i18n="nav.audit_log">Audit TPN</span>
         </a>
+        <a href="/admin/security/" data-nav-id="admin_security" class="nav-item {% if active_page == 'admin_security' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="lock"></i></span> <span data-i18n="nav.security">Sicurezza</span>
+        </a>
         {% endif %}
         {% if has_permission(_user, 'manage_api_keys') %}
         <a href="/admin/api-keys" data-nav-id="admin_api_keys" class="nav-item {% if active_page == 'admin_api_keys' %}active{% endif %}">
@@ -436,7 +439,8 @@ async function showAboutModal() {
 <script src="/static/js/global.js?v={{ app_version }}"></script>
 <script src="/static/js/i18n.js?v={{ app_version }}"></script>
 {% if request.state.current_user %}<script src="/static/js/qr_scanner.js?v={{ app_version }}"></script>
-<script src="/static/js/follow.js?v={{ app_version }}"></script>{% endif %}
+<script src="/static/js/follow.js?v={{ app_version }}"></script>
+<script src="/static/js/session_idle.js?v={{ app_version }}"></script>{% endif %}
 <!-- v3.5.0-alpha.172.290: FullCalendar NON è più globale (erano ~275 KB su
      ogni pagina dell'app): servita da /static/vendor e caricata on-demand
      solo dalle viste che la usano (/calendar e "Calendario" di /planning). -->

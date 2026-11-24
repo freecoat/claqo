@@ -672,6 +672,17 @@ def _auto_migrate_columns():
                 conn.execute(text(
                     "ALTER TABLE tenants ADD COLUMN asset_numbering_config TEXT NULL"
                 ))
+    # v3.5.0-alpha.172.318 — sicurezza TPN (porting Frame MAM, fase 6)
+    for _tbl, _cols in (("users", (("mfa_last_step", "INTEGER NULL"),)),
+                        ("roles", (("mfa_required", "BOOLEAN NOT NULL DEFAULT 0"),)),
+                        ("tenants", (("security_policy", "JSON NULL"),))):
+        if _tbl in insp.get_table_names():
+            _have = {c["name"] for c in insp.get_columns(_tbl)}
+            with engine.begin() as conn:
+                for col, ddl in _cols:
+                    if col not in _have:
+                        print(f"[auto-migrate] {_tbl}.{col} mancante -> ALTER TABLE")
+                        conn.execute(text(f"ALTER TABLE {_tbl} ADD COLUMN {col} {ddl}"))
     # v3.5.0-alpha.172.317 — email riassuntiva notifiche (porting Frame MAM, fase 5)
     if "notifications" in insp.get_table_names():
         ncols = {c["name"] for c in insp.get_columns("notifications")}
@@ -2549,8 +2560,43 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"[lifespan] digest loop non avviato: {e}")
 
+    # v3.5.0-alpha.172.318 — sicurezza TPN: account inutilizzati da N giorni
+    # disattivati, registro accessi oltre 13 mesi e sessioni vecchie puliti.
+    # All'avvio e poi ogni 6 ore.
+    def _security_maintenance():
+        from app.database import SessionLocal
+        from app.models import Tenant as _T
+        from app.services import security as _sec
+        _db = SessionLocal()
+        try:
+            out = {}
+            for (tid,) in _db.query(_T.id).filter(_T.is_active == True).all():  # noqa: E712
+                ids = _sec.disable_inactive_accounts(_db, tid)
+                if ids:
+                    out[tid] = len(ids)
+            cl = _sec.cleanup(_db)
+            return out, cl
+        finally:
+            _db.close()
+
+    async def _security_loop():
+        while True:
+            try:
+                dis, cl = await _asyncio.to_thread(_security_maintenance)
+                if dis or cl.get("events") or cl.get("sessions"):
+                    print(f"[security] account disattivati {dis} · pulizia {cl}")
+            except Exception as e:
+                print(f"[security] manutenzione fallita: {e}")
+            await _asyncio.sleep(6 * 3600)
+
+    # nei test (session_enforcement=False) non gira: lavorerebbe in un thread
+    # sullo stesso DB in memoria del test
+    _security_task = _asyncio.create_task(_security_loop()) if settings.session_enforcement else None
+
     yield
 
+    if _security_task:
+        _security_task.cancel()
     if _digest_task:
         _digest_task.cancel()
 
@@ -2661,6 +2707,7 @@ templates.env.globals["has_permission"] = _rbac.has_permission
 # static `?v={{ app_version }}` invece di stringhe hardcoded per file.
 # Bump app version una volta = invalida TUTTI gli static in un colpo.
 templates.env.globals["app_version"] = app.version
+templates.env.globals["app_env"] = settings.app_env  # v3.5.0-alpha.172.318 — es. credenziali demo solo in sviluppo
 
 # v3.5.0-alpha.172.40 (Sprint 5.A BLOCCO 6) — JCLBilledSlice immutability
 # event listener model-level. Defense-in-depth: nessuna modifica ORM ai
@@ -2750,32 +2797,60 @@ PUBLIC_PATHS = ("/auth/", "/static/", "/health", "/docs", "/openapi.json", "/fav
 # v3.5.0-alpha.97: portale cliente — auth proprio (cookie portal_token).
 # Path UI portale bypassano il middleware admin. Endpoint /portal/api/access*
 # restano protetti dal middleware admin (servono a creare/revocare accessi).
+# v3.5.0-alpha.172.318 — percorsi /auth/ consentiti a una sessione che deve
+# ancora passare la 2FA obbligatoria del ruolo (tutto il resto: 403/redirect).
+_MFA_PENDING_ALLOWED = ("/auth/login", "/auth/logout", "/auth/mfa-required", "/auth/mfa-challenge",
+                        "/auth/mfa-verify", "/auth/api/mfa/", "/auth/api/session/")
 PORTAL_PUBLIC_PATHS = ("/portal/login", "/portal/logout", "/portal/", "/portal/project/", "/portal/api/me")
 
 
-def _resolve_user_from_token(token: str):
-    """Apre una sessione DB minima e ritorna l'utente. None se token invalido o utente disabilitato."""
+def _resolve_user_from_token(token: str, method: str = "GET", path: str = "/"):
+    """Apre una sessione DB minima e ritorna (utente, sessione_info, motivo).
+    utente None se token invalido, utente disabilitato o sessione non valida.
+
+    v3.5.0-alpha.172.318 — sessioni lato server (porting Frame MAM, fase 6):
+    con settings.session_enforcement il token deve portare `sid` di una
+    sessione aperta (non revocata, non scaduta, non inattiva). sessione_info =
+    {"sid", "mfa_verified"}; motivo = perché la sessione non vale (idle, ...).
+    """
     if not token:
-        return None
+        return None, None, None
     from app.services.auth import decode_token
     payload = decode_token(token)
-    if not payload:
-        return None
+    if not payload or payload.get("mfa_pending"):
+        return None, None, None
     email = payload.get("sub")
     if not email:
-        return None
+        return None, None, None
     from app.database import SessionLocal
     from app.models import User
     from sqlalchemy.orm import joinedload
     db = SessionLocal()
     try:
-        u = db.query(User).options(joinedload(User.role_obj)).filter(
+        q = db.query(User).options(joinedload(User.role_obj)).filter(
             User.email == email, User.is_active == True  # noqa: E712
-        ).first()
-        if u:
-            # Forza il caricamento dei permessi prima del detach
-            _ = u.role_obj.permissions if u.role_obj else None
-        return u
+        )
+        if payload.get("tid") is not None:
+            q = q.filter(User.tenant_id == int(payload["tid"]))
+        u = q.first()
+        if not u:
+            return None, None, None
+        # Forza il caricamento dei permessi prima del detach
+        _ = u.role_obj.permissions if u.role_obj else None
+        _ = u.role_obj.mfa_required if u.role_obj else None
+        info = None
+        if settings.session_enforcement:
+            from app.services.security import check_session
+            s, why = check_session(db, u, payload.get("sid"), method=method, path=path)
+            if s is None:
+                return None, None, why
+            info = {"sid": s.sid, "mfa_verified": bool(s.mfa_verified)}
+            # check_session può fare commit: con expire_on_commit l'utente
+            # tornerebbe "scaduto" e, staccato dalla sessione, inutilizzabile
+            db.refresh(u)
+            if u.role_obj:
+                _ = u.role_obj.permissions, u.role_obj.mfa_required
+        return u, info, None
     finally:
         db.close()
 
@@ -2919,7 +2994,9 @@ async def auth_guard(request: Request, call_next):
     if plain_key:
         return await _api_key_guard(request, call_next, path, plain_key)
 
-    user = _resolve_user_from_token(request.cookies.get("access_token"))
+    user, sess_info, sess_reason = _resolve_user_from_token(
+        request.cookies.get("access_token"), request.method, path)
+    request.state.session_sid = sess_info["sid"] if sess_info else None
     # v3.5.0-alpha.101 R-MT1 — Cross-tenant gate: se l'utente JWT.tid ≠
     # tenant resolved da host, sta provando ad accedere a tenant diverso
     # → invalida l'auth (user resta None). Forzato re-login sul tenant
@@ -2929,6 +3006,16 @@ async def auth_guard(request: Request, call_next):
         if request_tid is not None and getattr(user, "tenant_id", None) not in (None, request_tid):
             user = None
     request.state.current_user = user
+
+    # v3.5.0-alpha.172.318 — 2FA obbligatoria per il ruolo e sessione non
+    # ancora verificata: anche sotto /auth/ (pubblico) passano solo login,
+    # uscita, configurazione/verifica 2FA e stato sessione. Prima del
+    # controllo PUBLIC_PATHS, altrimenti /auth/api/* privilegiati resterebbero aperti.
+    if user is not None and sess_info is not None and not sess_info["mfa_verified"] \
+            and path.startswith("/auth/") and not path.startswith(_MFA_PENDING_ALLOWED):
+        from app.services.security import role_requires_mfa
+        if role_requires_mfa(user):
+            return _mfa_required(request, path)
 
     if any(path == p.rstrip("/") or path.startswith(p) for p in PUBLIC_PATHS):
         return await call_next(request)
@@ -2941,7 +3028,14 @@ async def auth_guard(request: Request, call_next):
             return await call_next(request)
 
     if not user:
-        return _unauthorized(request, path)
+        return _unauthorized(request, path, sess_reason)
+
+    # v3.5.0-alpha.172.318 — ruolo con 2FA obbligatoria: finché la sessione
+    # non ha passato la verifica si vedono solo /auth/* (configurazione 2FA).
+    if sess_info is not None and not sess_info["mfa_verified"]:
+        from app.services.security import role_requires_mfa
+        if role_requires_mfa(user):
+            return _mfa_required(request, path)
 
     # ── RBAC: blacklist path/prefix per ruolo ────────────────────
     forbidden = _is_forbidden_for_role(path, user)
@@ -3062,17 +3156,34 @@ def _forbidden(request: Request, path: str):
     return HTMLResponse(html, status_code=403)
 
 
-def _unauthorized(request: Request, path: str):
+def _unauthorized(request: Request, path: str, reason: "str | None" = None):
     accept = request.headers.get("accept", "")
     # /v1 = contratto tra sistemi: sempre JSON (mai redirect al login)
     is_api = path.startswith("/api/") or "/api/" in path or path == "/v1" or path.startswith("/v1/") or "application/json" in accept
     if is_api:
         from fastapi.responses import JSONResponse
-        return JSONResponse({"detail": "Non autenticato"}, status_code=401)
+        body = {"detail": "Non autenticato"}
+        if reason in ("idle", "expired", "admin", "disabled", "password"):
+            body["session_end"] = reason
+        return JSONResponse(body, status_code=401)
+    from urllib.parse import quote
     next_url = path
     if request.url.query:
         next_url += f"?{request.url.query}"
-    return RedirectResponse(url=f"/auth/login?next={next_url}", status_code=303)
+    extra = f"&reason={reason}" if reason in ("idle", "expired", "admin", "disabled", "password") else ""
+    return RedirectResponse(url=f"/auth/login?next={quote(next_url, safe='/')}{extra}", status_code=303)
+
+
+def _mfa_required(request: Request, path: str):
+    """v3.5.0-alpha.172.318 — 2FA obbligatoria per il ruolo, sessione non verificata."""
+    accept = request.headers.get("accept", "")
+    if path.startswith("/api/") or "/api/" in path or "application/json" in accept:
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail": "Verifica in due passaggi richiesta", "mfa_required": True},
+                            status_code=403)
+    from urllib.parse import quote
+    next_url = path + (f"?{request.url.query}" if request.url.query else "")
+    return RedirectResponse(url=f"/auth/mfa-required?next={quote(next_url, safe='/')}", status_code=303)
 
 app.include_router(auth.router)
 app.include_router(clients.router)
@@ -3119,6 +3230,9 @@ app.include_router(notifications_router.router)
 # v3.5.0-alpha.172.317 — pagina Notifiche, preferenze, "Segui" (porting Frame MAM, fase 5)
 from app.routers import notification_prefs as notification_prefs_router
 app.include_router(notification_prefs_router.router)
+# v3.5.0-alpha.172.318 — Amministrazione → Sicurezza (porting Frame MAM, fase 6)
+from app.routers import security_admin as security_admin_router
+app.include_router(security_admin_router.router)
 app.include_router(tech_sheets.router)
 app.include_router(team.router)
 app.include_router(admin_data.router)

@@ -8,6 +8,16 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.318** — 23 novembre 2026 — Sicurezza TPN (porting Frame MAM, fase 6)
+
+### α.172.318 ✅ (23 nov, main NON pushato)
+
+Sessioni lato server revocabili (30 min inattività con avviso, 12 h massimo), 2FA obbligatoria per ruolo, blocchi password/2FA, codici non riusabili, registro accessi 13 mesi, Amministrazione → Sicurezza (politica, sessioni, revisione account CSV, registro), account inutilizzati disattivati dopo 90 gg dal deploy. Chiusi: creazione utente pubblica su `/auth/api/users`, credenziali demo visibili in produzione.
+
+**Al deploy**: tutti rifanno il login una volta. Poi l'admin sceglie in Sicurezza i ruoli con 2FA obbligatoria (consigliati tutti) ed esporta la prima revisione account.
+
+**Prossimo step**: fase 7 — migrazione dati reali MAM → Claqo con anteprima abbinamenti + conferma (fase 8 tablet firma dopo). Pendenti: scanner su telefono vero in https, firma bolle su tavoletta + PDF. Esistenti non toccati: `/admin/api/users` e ruoli senza filtro tenant; `project_access.CURRENT_TENANT` fissato all'import.
+
 **v3.5.0-alpha.172.317** — 23 novembre 2026 — "Segui" e preferenze notifiche (porting Frame MAM, fase 5)
 
 ### α.172.317 ✅ (23 nov, main NON pushato)

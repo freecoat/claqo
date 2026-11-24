@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verifica in due passaggi — Claqo</title>
+  <link rel="stylesheet" href="/static/css/main.css?v={{ app_version }}">
+  <script src="/static/js/i18n.js?v={{ app_version }}" defer></script>
+</head>
+<body>
+<div class="login-page">
+  <div class="login-card" style="max-width:440px;">
+    <div class="login-logo">
+      <div class="logo-mark" style="width:38px;height:38px;border-radius:9px;background:var(--indigo);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:#fff;">MF</div>
+      <span style="font-size:20px;font-weight:700;letter-spacing:-0.5px;">Claqo</span>
+    </div>
+    <p style="font-size:14px;color:var(--text2);margin-bottom:6px;">
+      🔒 <strong data-i18n="sec.mfa_req.title">Verifica in due passaggi obbligatoria</strong>
+    </p>
+    <p style="font-size:12px;color:var(--text3);margin:0 0 18px;font-family:var(--font-mono);">{{ email }}</p>
+
+    {% if mfa_enabled %}
+    <p style="font-size:13px;color:var(--text2);" data-i18n="sec.mfa_req.verify_hint">Inserisci il codice a 6 cifre della tua app di autenticazione.</p>
+    {% else %}
+    <p style="font-size:13px;color:var(--text2);" data-i18n="sec.mfa_req.setup_hint">Il tuo ruolo richiede la verifica in due passaggi. Inquadra il QR con un'app di autenticazione (Google Authenticator, Microsoft Authenticator, 1Password…) e inserisci il codice.</p>
+    <div id="mr-qr-wrap" style="text-align:center;margin:12px 0;">
+      <img id="mr-qr" alt="QR" style="max-width:220px;background:#fff;padding:8px;border-radius:8px;display:none;">
+      <div id="mr-secret" style="font-family:var(--font-mono);font-size:11px;color:var(--text3);word-break:break-all;margin-top:6px;"></div>
+    </div>
+    {% endif %}
+
+    <div id="mr-err" style="display:none;background:rgba(244,63,94,.1);border:1px solid rgba(244,63,94,.3);border-radius:var(--radius);padding:10px 14px;font-size:13px;color:var(--rose);margin-bottom:12px;"></div>
+    <div class="form-group">
+      <input class="form-input" id="mr-otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code"
+             style="font-size:24px;letter-spacing:8px;text-align:center;font-family:var(--font-mono);">
+    </div>
+    <button class="btn btn-primary" id="mr-go" style="width:100%;" data-i18n="sec.mfa_req.confirm">Conferma</button>
+    <div style="margin-top:18px;text-align:center;font-size:12px;">
+      <a href="/auth/logout" style="color:var(--text3);" data-i18n="sec.mfa_req.logout">Esci</a>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const NEXT = {{ next|tojson }};
+  const ENABLED = {{ 'true' if mfa_enabled else 'false' }};
+  const err = document.getElementById('mr-err');
+  const T = k => (typeof mfT === 'function' ? mfT(k) : k);
+  function showErr(m) { err.textContent = m; err.style.display = ''; }
+  async function post(url, fd) {
+    const r = await fetch(url, { method: 'POST', body: fd, credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.detail || r.status);
+    return j;
+  }
+  if (!ENABLED) {
+    post('/auth/api/mfa/setup', new FormData()).then(d => {
+      const img = document.getElementById('mr-qr');
+      img.src = 'data:image/png;base64,' + d.qr_png_base64;
+      img.style.display = '';
+      document.getElementById('mr-secret').textContent = d.secret;
+    }).catch(e => showErr(String(e.message || e)));
+  }
+  const go = document.getElementById('mr-go');
+  const otp = document.getElementById('mr-otp');
+  otp.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+  go.onclick = async () => {
+    const code = otp.value.trim();
+    if (!/^\d{6}$/.test(code)) { showErr(T('sec.mfa_req.six_digits')); return; }
+    const fd = new FormData(); fd.append('otp', code);
+    go.disabled = true;
+    try {
+      await post(ENABLED ? '/auth/api/mfa/verify-session' : '/auth/api/mfa/verify-setup', fd);
+      location.href = NEXT;
+    } catch (e) { showErr(String(e.message || e)); otp.value = ''; otp.focus(); }
+    go.disabled = false;
+  };
+  otp.focus();
+})();
+</script>
+</body>
+</html>

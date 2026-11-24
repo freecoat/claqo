@@ -1,5 +1,26 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.318 — Sicurezza TPN: sessioni, 2FA per ruolo, registro accessi (porting Frame MAM, fase 6) (23 nov 2026)
+
+Decisioni di Matteo: inattività 30 min / sessione 12 h come il MAM; 2FA obbligatoria per ruolo scelta dall'admin (nessuna al deploy); account inutilizzati disattivati dopo 90 giorni contati dal deploy.
+
+- **Sessioni lato server** (`user_sessions`): il token porta `sid`; la sessione vale finché non è revocata, non supera la durata massima e l'utente non resta inattivo oltre il limite. Attività = pagine aperte, azioni, interazioni (mouse/tastiera/tocco, segnalate ogni 2 min); i controlli automatici in background (campanella, refresh) **non** allungano la sessione. Un minuto prima compare **"Sessione in scadenza"** con "Resta collegato" (conta l'attività di tutte le schede). Al rientro il login spiega il motivo (inattività, scadenza, chiusa dall'amministratore, account disattivato, password reimpostata). **Al deploy tutti rifanno il login una volta.**
+- **2FA per ruolo** (`roles.mfa_required`, Amministrazione → Sicurezza): chi ha il ruolo e non ha la 2FA viene portato alla configurazione (QR + codice) prima di usare Claqo — anche gli endpoint sotto `/auth/` restano chiusi tranne login, uscita, 2FA e stato sessione; se il ruolo diventa obbligatorio a sessione aperta, al passo successivo. Con il ruolo obbligatorio la 2FA non si può disattivare.
+- **Blocchi**: 10 password errate → 15 minuti per quell'email; 5 codici 2FA errati → 5 minuti. **Un codice 2FA non vale due volte.**
+- **Registro accessi** (`security_events`, 13 mesi): accessi, falliti, blocchi, 2FA, uscite, sessioni scadute/inattive/chiuse, account disattivati, reset 2FA/password, export revisione, modifiche alla politica — con IP e browser. Filtri e CSV.
+- **Amministrazione → Sicurezza** (`/admin/security/`): politica (inattività, durata, giorni di inutilizzo, ruoli con 2FA), sessioni aperte con "Chiudi", **revisione account** (ruolo, permessi effettivi, 2FA, ultimo accesso, sessioni) con CSV da firmare, "Reimposta 2FA" e "Chiudi sessioni" per utente, registro accessi.
+- **Account inutilizzati**: disattivati dopo N giorni (90) dall'ultimo accesso o dalla data di attivazione della regola; mai l'ultimo amministratore attivo. All'avvio e ogni 6 ore, insieme alla pulizia del registro (> 13 mesi) e delle sessioni chiuse da oltre 30 giorni.
+- Disattivazione/eliminazione utente e reset password chiudono subito le sue sessioni.
+- 76 stringhe in 5 lingue. Migrazione automatica: `users.mfa_last_step`, `roles.mfa_required`, `tenants.security_policy`; tabelle `user_sessions`, `security_events`.
+
+**Sicurezza — corretti problemi esistenti**:
+- `POST /auth/api/users` era **pubblico** (`/auth/` non richiede login): chiunque poteva creare un utente scegliendo il ruolo, anche admin. Ora serve `manage_users` (e l'utente nasce nel tenant di chi lo crea).
+- Le **credenziali demo** (admin/admin123) comparivano nella pagina di login anche in produzione: ora solo con `APP_ENV=development`.
+- Dopo il codice 2FA il token perdeva il tenant; il passaggio 2FA cercava l'utente per sola email; un token "2FA in attesa" veniva accettato come accesso; l'utente del token veniva cercato per email senza tenant.
+- Configurazione/disattivazione 2FA modificavano un oggetto utente fuori dalla sessione DB della richiesta.
+
+**Verifica**: +19 test (`test_security_tpn.py`, con sessioni attive e `expire_on_commit` come in produzione); prova nel browser su copia del DB (login reale, pagina Sicurezza, avviso di inattività + "Resta collegato", rientro con motivo). Nei test esistenti il controllo sessioni è spento (`SESSION_ENFORCEMENT=0` in `tests/conftest.py`).
+
 ## v3.5.0-alpha.172.317 — "Segui" e preferenze notifiche dell'archivio (porting Frame MAM, fase 5) (23 nov 2026)
 
 - **7 notifiche dell'archivio**: bolle da firmare, materiali entrati, materiali usciti (una per bolla), bolle firmate, supporti da riconsegnare, spostamenti, copie con errore (chiude il pendente della fase 3).

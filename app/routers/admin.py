@@ -309,6 +309,12 @@ async def update_user(
         u.role_id = role.id
         u.role = _role_code_to_enum(role.code)
     if is_active is not None:
+        if u.is_active and not is_active:
+            # v3.5.0-alpha.172.318 — disattivazione: sessioni chiuse subito
+            from app.services import security as sec
+            sec.revoke_user_sessions(db, u.id, "disabled")
+            sec.log_event(db, "account_disabled", tenant_id=u.tenant_id, user=u, request=request,
+                          actor=_, detail="disattivato dall'amministratore")
         u.is_active = is_active
     db.commit(); db.refresh(u)
     return _user_dict(u)
@@ -355,6 +361,10 @@ async def reset_password(
         raise HTTPException(404, "Utente non trovato")
     new_pwd = _gen_temp_password()
     u.hashed_password = hash_password(new_pwd)
+    # v3.5.0-alpha.172.318 — password reimpostata: sessioni chiuse
+    from app.services import security as sec
+    sec.revoke_user_sessions(db, u.id, "password")
+    sec.log_event(db, "password_reset", tenant_id=u.tenant_id, user=u, request=request, actor=_)
     db.commit()
     return {"ok": True, "temp_password": new_pwd, "email": u.email}
 
@@ -372,6 +382,10 @@ async def delete_user(
         raise HTTPException(404, "Utente non trovato")
     # Soft delete preferito
     u.is_active = False
+    from app.services import security as sec
+    sec.revoke_user_sessions(db, u.id, "disabled")
+    sec.log_event(db, "account_disabled", tenant_id=u.tenant_id, user=u, request=request, actor=me,
+                  detail="eliminato (disattivato) dall'amministratore")
     db.commit()
     return {"ok": True}
 

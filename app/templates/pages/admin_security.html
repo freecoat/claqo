@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% set active_page = "admin_security" %}
+{% block title %}Sicurezza — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="sec.title">Sicurezza</span>{% endblock %}
+
+{% block content %}
+<p class="text-sm text-muted" style="margin-top:0;" data-i18n="sec.lead">Requisiti TPN: verifica in due passaggi, sessioni, revisione degli account, registro accessi.</p>
+<div class="btn-group mb-3" id="sc-tabs">
+  <button class="btn btn-secondary btn-sm active" data-tab="policy" data-i18n="sec.tab.policy">Politica</button>
+  <button class="btn btn-secondary btn-sm" data-tab="sessions" data-i18n="sec.tab.sessions">Sessioni aperte</button>
+  <button class="btn btn-secondary btn-sm" data-tab="review" data-i18n="sec.tab.review">Revisione account</button>
+  <button class="btn btn-secondary btn-sm" data-tab="log" data-i18n="sec.tab.log">Registro accessi</button>
+</div>
+
+<!-- Politica -->
+<div data-pane="policy">
+  <div class="card" style="padding:14px 16px;max-width:760px;">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+      <div class="form-group"><label class="form-label" data-i18n="sec.idle">Chiusura per inattività (minuti)</label><input type="number" class="form-input" id="sc-idle"></div>
+      <div class="form-group"><label class="form-label" data-i18n="sec.hours">Durata massima sessione (ore)</label><input type="number" class="form-input" id="sc-hours"></div>
+      <div class="form-group"><label class="form-label" data-i18n="sec.inactive_days">Disattiva account senza accessi da (giorni, 0 = mai)</label><input type="number" class="form-input" id="sc-days"></div>
+    </div>
+    <p class="text-xs text-muted" id="sc-baseline" style="margin:0 0 12px;"></p>
+    <h3 style="font-size:14px;margin:6px 0 8px;" data-i18n="sec.mfa_roles">Ruoli con verifica in due passaggi obbligatoria</h3>
+    <div id="sc-roles"></div>
+    <p class="text-xs text-muted" style="margin:8px 0 12px;" data-i18n="sec.mfa_roles_hint">Chi ha uno di questi ruoli e non ha ancora la 2FA viene portato alla configurazione al prossimo accesso (o alla prossima pagina).</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+      <button class="btn btn-secondary btn-sm" id="sc-run-inactive" data-i18n="sec.run_inactive">Controlla ora gli account inutilizzati</button>
+      <button class="btn btn-primary btn-sm" id="sc-save" data-i18n="sec.save">Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sessioni -->
+<div data-pane="sessions" style="display:none;">
+  <div class="card"><div class="table-wrap"><table>
+    <thead><tr>
+      <th data-i18n="sec.col.user">Utente</th><th data-i18n="sec.col.method">Metodo</th><th>IP</th>
+      <th data-i18n="sec.col.started">Inizio</th><th data-i18n="sec.col.activity">Ultima attività</th><th data-i18n="sec.col.expires">Scade</th><th></th>
+    </tr></thead>
+    <tbody id="sc-sessions"></tbody>
+  </table></div></div>
+</div>
+
+<!-- Revisione account -->
+<div data-pane="review" style="display:none;">
+  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;">
+    <p class="text-sm text-muted" style="margin:0;flex:1;min-width:240px;" data-i18n="sec.review_hint">Esportala ogni 3 mesi, falla firmare al responsabile e archiviala (requisito TPN).</p>
+    <a class="btn btn-primary btn-sm" href="/admin/security/api/review.csv" data-i18n="sec.export_csv">Esporta CSV</a>
+  </div>
+  <div class="card"><div class="table-wrap"><table>
+    <thead><tr>
+      <th data-i18n="sec.col.user">Utente</th><th data-i18n="sec.col.role">Ruolo</th><th>2FA</th>
+      <th data-i18n="sec.col.last_access">Ultimo accesso</th><th data-i18n="sec.col.sessions">Sessioni</th><th data-i18n="sec.col.status">Stato</th><th></th>
+    </tr></thead>
+    <tbody id="sc-review"></tbody>
+  </table></div></div>
+</div>
+
+<!-- Registro -->
+<div data-pane="log" style="display:none;">
+  <div class="card mb-3" style="padding:10px 14px;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <select id="sc-log-kind" class="form-select" data-no-search="true" style="width:auto;"></select>
+      <select id="sc-log-days" class="form-select" data-no-search="true" style="width:auto;">
+        <option value="1">24 h</option><option value="7">7 gg</option><option value="30" selected>30 gg</option><option value="90">90 gg</option><option value="396">13 mesi</option>
+      </select>
+      <div class="search-bar" style="min-width:200px;flex:1;"><span>🔍</span><input type="text" id="sc-log-q" data-i18n="sec.log_search" data-i18n-attr="placeholder" placeholder="Email, IP, dettaglio…"></div>
+      <a class="btn btn-secondary btn-sm" id="sc-log-csv" href="#" data-i18n="sec.export_csv">Esporta CSV</a>
+    </div>
+  </div>
+  <div class="card"><div class="table-wrap"><table>
+    <thead><tr><th data-i18n="sec.col.when">Quando</th><th data-i18n="sec.col.event">Evento</th><th>Email</th><th>IP</th><th data-i18n="sec.col.detail">Dettaglio</th></tr></thead>
+    <tbody id="sc-log"></tbody>
+  </table></div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SC_KINDS = ['login_ok', 'login_failed', 'login_locked', 'mfa_ok', 'mfa_failed', 'mfa_locked', 'mfa_enabled',
+  'mfa_disabled', 'mfa_reset', 'logout', 'session_revoked', 'session_expired', 'session_idle', 'account_disabled',
+  'account_inactive', 'password_reset', 'account_review_export', 'policy_changed'];
+const SC_BAD = new Set(['login_failed', 'login_locked', 'mfa_failed', 'mfa_locked', 'account_inactive', 'account_disabled']);
+let SC_POL = null;
+const scDt = iso => iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+async function scLoadPolicy() {
+  SC_POL = await api('GET', '/admin/security/api/policy');
+  const p = SC_POL.policy;
+  document.getElementById('sc-idle').value = p.idle_minutes;
+  document.getElementById('sc-hours').value = p.session_hours;
+  document.getElementById('sc-days').value = p.inactive_days;
+  document.getElementById('sc-baseline').textContent = p.baseline_at
+    ? `${mfT('sec.baseline')} ${scDt(p.baseline_at + 'Z')}` : '';
+  document.getElementById('sc-roles').innerHTML = SC_POL.roles.map(r => `
+    <label style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:13px;">
+      <input type="checkbox" data-role="${r.id}" ${r.mfa_required ? 'checked' : ''}>
+      <b style="font-weight:500;">${escapeHtml(r.name)}</b>
+      <span class="text-xs text-muted">${r.users} ${escapeHtml(mfT('sec.users'))}${r.users_without_mfa ? ` · ${r.users_without_mfa} ${escapeHtml(mfT('sec.without_mfa'))}` : ''}</span>
+    </label>`).join('');
+}
+
+async function scSavePolicy() {
+  const fd = new FormData();
+  fd.append('idle_minutes', document.getElementById('sc-idle').value);
+  fd.append('session_hours', document.getElementById('sc-hours').value);
+  fd.append('inactive_days', document.getElementById('sc-days').value);
+  fd.append('mfa_roles_json', JSON.stringify([...document.querySelectorAll('#sc-roles [data-role]:checked')].map(c => Number(c.dataset.role))));
+  try { await api('PUT', '/admin/security/api/policy', fd); toast(mfT('sec.saved'), 'success'); scLoadPolicy(); }
+  catch (e) { toast(e.message, 'error'); }
+}
+
+async function scLoadSessions() {
+  const rows = await api('GET', '/admin/security/api/sessions');
+  const body = document.getElementById('sc-sessions');
+  body.innerHTML = rows.length ? rows.map(s => `
+    <tr><td><b style="font-weight:500;">${escapeHtml(s.user_name || '')}</b><div class="text-xs text-muted">${escapeHtml(s.email || '')}</div></td>
+      <td class="text-sm">${escapeHtml(s.method)}${s.mfa_verified ? ' ✓' : ''}</td>
+      <td class="mono text-xs">${escapeHtml(s.ip || '')}</td>
+      <td class="text-sm">${scDt(s.created_at)}</td><td class="text-sm">${scDt(s.last_activity_at)}</td><td class="text-sm">${scDt(s.expires_at)}</td>
+      <td>${s.current ? `<span class="text-xs text-muted">${escapeHtml(mfT('sec.this_session'))}</span>`
+        : `<button class="btn btn-ghost btn-sm" data-rev="${s.id}" style="color:var(--rose);">${escapeHtml(mfT('sec.revoke'))}</button>`}</td></tr>`).join('')
+    : `<tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px;">—</td></tr>`;
+  body.querySelectorAll('[data-rev]').forEach(b => b.onclick = async () => {
+    try { await api('POST', `/admin/security/api/sessions/${b.dataset.rev}/revoke`); toast(mfT('sec.revoked'), 'success'); scLoadSessions(); }
+    catch (e) { toast(e.message, 'error'); }
+  });
+}
+
+function scArm(btn, fn) {  // conferma a due click, senza dialog del browser
+  if (btn.dataset.armed !== '1') {
+    const orig = btn.textContent;
+    btn.dataset.armed = '1'; btn.textContent = mfT('sec.click_again');
+    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = orig; }, 4000);
+    return;
+  }
+  btn.dataset.armed = '';
+  fn();
+}
+
+async function scLoadReview() {
+  const rows = await api('GET', '/admin/security/api/review');
+  const body = document.getElementById('sc-review');
+  body.innerHTML = rows.map(r => `
+    <tr style="${r.active ? '' : 'opacity:.55;'}">
+      <td><b style="font-weight:500;">${escapeHtml(r.name || '')}</b><div class="text-xs text-muted">${escapeHtml(r.email)}</div></td>
+      <td class="text-sm">${escapeHtml(r.role)}</td>
+      <td class="text-sm">${r.mfa_enabled ? '✓' : (r.mfa_required ? `<span style="color:var(--rose);">${escapeHtml(mfT('sec.missing'))}</span>` : '—')}</td>
+      <td class="text-sm">${r.last_access ? scDt(r.last_access) + (r.inactive_days ? ` <span class="text-xs text-muted">(${r.inactive_days} gg)</span>` : '') : '—'}</td>
+      <td class="text-sm">${r.open_sessions}</td>
+      <td class="text-sm">${escapeHtml(mfT(r.active ? 'sec.active' : 'sec.disabled'))}</td>
+      <td style="white-space:nowrap;">
+        ${r.open_sessions ? `<button class="btn btn-ghost btn-sm" data-close="${r.id}">${escapeHtml(mfT('sec.close_sessions'))}</button>` : ''}
+        ${r.mfa_enabled ? `<button class="btn btn-ghost btn-sm" data-mfa="${r.id}" style="color:var(--rose);">${escapeHtml(mfT('sec.reset_mfa'))}</button>` : ''}
+      </td></tr>`).join('');
+  body.querySelectorAll('[data-close]').forEach(b => b.onclick = () => scArm(b, async () => {
+    try { const r = await api('POST', `/admin/security/api/users/${b.dataset.close}/revoke-sessions`); toast(`${r.revoked} ${mfT('sec.revoked_n')}`, 'success'); scLoadReview(); }
+    catch (e) { toast(e.message, 'error'); }
+  }));
+  body.querySelectorAll('[data-mfa]').forEach(b => b.onclick = () => scArm(b, async () => {
+    try { await api('POST', `/admin/security/api/users/${b.dataset.mfa}/reset-mfa`); toast(mfT('sec.mfa_reset_done'), 'success'); scLoadReview(); }
+    catch (e) { toast(e.message, 'error'); }
+  }));
+}
+
+function scLogParams() {
+  const p = new URLSearchParams();
+  const k = document.getElementById('sc-log-kind').value; if (k) p.set('kind', k);
+  p.set('days', document.getElementById('sc-log-days').value);
+  const q = document.getElementById('sc-log-q').value.trim(); if (q) p.set('q', q);
+  return p;
+}
+async function scLoadLog() {
+  const p = scLogParams();
+  document.getElementById('sc-log-csv').href = '/admin/security/api/events.csv?' + p.toString();
+  const rows = await api('GET', '/admin/security/api/events?' + p.toString());
+  document.getElementById('sc-log').innerHTML = rows.length ? rows.map(e => `
+    <tr><td class="text-sm" style="white-space:nowrap;">${scDt(e.created_at)}</td>
+      <td class="text-sm" style="${SC_BAD.has(e.kind) ? 'color:var(--rose);' : ''}">${escapeHtml(mfT('sec.ev.' + e.kind))}</td>
+      <td class="text-sm">${escapeHtml(e.email || '')}</td><td class="mono text-xs">${escapeHtml(e.ip || '')}</td>
+      <td class="text-xs text-muted">${escapeHtml([e.method, e.detail].filter(Boolean).join(' · '))}</td></tr>`).join('')
+    : `<tr><td colspan="5" class="text-muted" style="text-align:center;padding:24px;">—</td></tr>`;
+}
+
+document.getElementById('sc-log-kind').innerHTML = `<option value="">${escapeHtml(mfT('sec.all_events'))}</option>` +
+  `<option value="login_failed,login_locked,mfa_failed,mfa_locked">${escapeHtml(mfT('sec.only_failures'))}</option>` +
+  SC_KINDS.map(k => `<option value="${k}">${escapeHtml(mfT('sec.ev.' + k))}</option>`).join('');
+const SC_LOADERS = { policy: scLoadPolicy, sessions: scLoadSessions, review: scLoadReview, log: scLoadLog };
+document.querySelectorAll('#sc-tabs [data-tab]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#sc-tabs [data-tab]').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('[data-pane]').forEach(p => { p.style.display = p.dataset.pane === b.dataset.tab ? '' : 'none'; });
+  SC_LOADERS[b.dataset.tab]().catch(e => toast(e.message, 'error'));
+});
+document.getElementById('sc-save').onclick = scSavePolicy;
+document.getElementById('sc-run-inactive').onclick = async () => {
+  try { const r = await api('POST', '/admin/security/api/run-inactive'); toast(`${r.disabled} ${mfT('sec.disabled_n')}`, 'info'); }
+  catch (e) { toast(e.message, 'error'); }
+};
+['sc-log-kind', 'sc-log-days'].forEach(id => document.getElementById(id).onchange = scLoadLog);
+let _scT = null;
+document.getElementById('sc-log-q').addEventListener('input', () => { clearTimeout(_scT); _scT = setTimeout(scLoadLog, 250); });
+scLoadPolicy().catch(e => toast(e.message, 'error'));
+</script>
+{% endblock %}

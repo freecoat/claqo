@@ -669,6 +669,13 @@ async function api(method, url, body, options) {
   };
   const _parseError = async (resp) => {
     const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+    // v3.5.0-alpha.172.318 — sessione chiusa (inattività, scadenza, revoca):
+    // torna al login con il motivo invece di mostrare errori a cascata.
+    if (resp.status === 401 && err && err.session_end && typeof window.mfGoLogin === 'function') {
+      window.mfGoLogin(err.session_end);
+    } else if (resp.status === 403 && err && err.mfa_required) {
+      location.href = '/auth/mfa-required?next=' + encodeURIComponent(location.pathname + location.search);
+    }
     let humanMsg;
     if (typeof err.detail === 'string') {
       humanMsg = err.detail;

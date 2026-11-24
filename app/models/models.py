@@ -546,6 +546,8 @@ class Role(SyncIdentityMixin, UpdatedAtMixin, Base):
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    # v3.5.0-alpha.172.318 — TPN: verifica in due passaggi obbligatoria per il ruolo
+    mfa_required: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # v3.5.0-alpha.172.40 (Sprint 5.F BLOCCO 6) — JSON shape validation.
     @validates("permissions")
@@ -601,6 +603,8 @@ class User(SyncIdentityMixin, UpdatedAtMixin, Base):
     mfa_secret_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     mfa_enabled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # v3.5.0-alpha.172.318 — ultimo intervallo TOTP usato: un codice non vale due volte
+    mfa_last_step: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # v3.5.0-alpha.104 — Super-admin platform: vede TUTTI i tenant.
     # Solo user di tenant=1 (Default) con questo flag → accesso /platform/*.
     # Bypass tenant filter su endpoint cross-tenant management.
@@ -714,6 +718,9 @@ class Tenant(Base):
     # Counter incrementato ad ogni create. pad = zero-padding (003 vs 3).
     # Esempio risultato: "LTO-001", "LTO-002", "HDD-042".
     asset_numbering_config: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    # v3.5.0-alpha.172.318 — politica di sicurezza TPN (porting Frame MAM, fase 6):
+    # {idle_minutes, session_hours, inactive_days, baseline_at}. Vedi services/security.py
+    security_policy: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     # v3.5.0-alpha.87 — Soglia auto-CAPEX per OverheadCost.
     # PhysicalAsset acquisito con unit_cost > soglia crea OverheadCost
     # is_capex=True (ammortamento attivo). Sotto soglia → categoria normale
@@ -4464,6 +4471,43 @@ class NotificationPreference(Base):
     types: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     only_followed: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+
+
+# ── v3.5.0-alpha.172.318 — Sessioni e registro accessi (porting Frame MAM, fase 6) ──
+# Sessione lato server: il JWT porta `sid`; una sessione revocata, scaduta
+# (durata massima) o inattiva (nessuna attività dell'utente) non vale più.
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sid: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    method: Mapped[str] = mapped_column(String(20), default="password")  # password | password+2fa
+    mfa_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)        # qualsiasi richiesta
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)    # azioni dell'utente
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+    revoked_reason: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)  # logout | idle | expired | admin | disabled | password
+
+
+# Registro accessi e sicurezza (append-only, conservato 13 mesi).
+class SecurityEvent(Base):
+    __tablename__ = "security_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    user_agent: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    method: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    actor_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
 
 
 # Cosa segue un utente: produzione (client), progetto, supporto (asset).
