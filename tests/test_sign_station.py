@@ -16,7 +16,7 @@ from app.models.models import (
 )
 from app.services.clock import now_utc
 
-SUB = {"endpoint": "https://push.example.test/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
+SUB = {"endpoint": "https://web.push.apple.com/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
 
 
 def _png() -> str:
@@ -408,9 +408,15 @@ def test_pair_without_notifications(env):
     st = _station(env)
     r = _pair(env, st["pair_code"], sub=None)
     assert r.status_code == 200 and r.json()["station"]["push_ok"] is False
-    bad = {"endpoint": "http://insecure", "keys": {"p256dh": "a", "auth": "b"}}
     st2 = _station(env, "B")
-    assert _pair(env, st2["pair_code"], sub=bad).status_code == 400
+    # solo servizi push dei browser (niente SSRF verso host scelti dal tablet)
+    for ep in ("http://web.push.apple.com/x", "https://169.254.169.254/latest", "https://localhost/x",
+               "https://web.push.apple.com.evil.test/x", "https://evilweb.push.apple.com/x",
+               "https://fcm.googleapis.com:8443/x", "https://user@fcm.googleapis.com/x"):
+        bad = {"endpoint": ep, "keys": {"p256dh": "a", "auth": "b"}}
+        assert _pair(env, st2["pair_code"], sub=bad).status_code == 400, ep
+    ok = {"endpoint": "https://wns2-db5p.notify.windows.com/w/?token=x", "keys": {"p256dh": "a", "auth": "b"}}
+    assert _pair(env, st2["pair_code"], sub=ok).status_code == 200
 
 
 def test_tenant_isolation(env):

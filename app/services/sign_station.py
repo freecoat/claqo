@@ -96,7 +96,7 @@ def send_push(db: Session, station: SignStation, payload: dict) -> bool:
     """Invia una notifica al tablet. False (con push_error) se non riesce;
     410/404 = sottoscrizione scaduta → va rifatto l'abbinamento notifiche."""
     sub = station.push_subscription
-    if not sub or not sub.get("endpoint"):
+    if not sub or not _push_host_allowed(str(sub.get("endpoint") or "")):
         station.push_error = "Notifiche non attive sul tablet"
         return False
     try:
@@ -116,7 +116,7 @@ def send_push(db: Session, station: SignStation, payload: dict) -> bool:
             station.push_subscription = None
             station.push_error = "Notifiche scadute sul tablet: riattivarle dalla postazione"
         else:
-            station.push_error = f"Invio notifica non riuscito ({code or 'rete'})"
+            station.push_error = "Invio notifica non riuscito"
         logger.warning("[sign-station] push %s fallita: %s", station.id, e)
         return False
     except Exception as e:  # rete, timeout
@@ -184,10 +184,28 @@ def pair(db: Session, tenant_id: Optional[int], code: str, subscription: Optiona
     return s, token
 
 
+# Il server invia richieste HTTP all'endpoint della sottoscrizione: solo i
+# servizi push dei browser, mai un host scelto da chi abbina il tablet (SSRF).
+PUSH_HOSTS = ("web.push.apple.com", "fcm.googleapis.com", "android.googleapis.com",
+              "updates.push.services.mozilla.com", "notify.windows.com")
+
+
+def _push_host_allowed(endpoint: str) -> bool:
+    from urllib.parse import urlparse
+    try:
+        u = urlparse(endpoint)
+    except ValueError:
+        return False
+    host = (u.hostname or "").rstrip(".").lower()
+    if u.scheme != "https" or not host or u.port not in (None, 443) or u.username or u.password:
+        return False
+    return any(host == h or host.endswith("." + h) for h in PUSH_HOSTS)
+
+
 def set_subscription(s: SignStation, subscription: Optional[dict]) -> None:
     if subscription is None:
         return
-    if (not isinstance(subscription, dict) or not str(subscription.get("endpoint", "")).startswith("https://")
+    if (not isinstance(subscription, dict) or not _push_host_allowed(str(subscription.get("endpoint", "")))
             or not isinstance(subscription.get("keys"), dict)
             or not subscription["keys"].get("p256dh") or not subscription["keys"].get("auth")):
         raise HTTPException(400, "Sottoscrizione notifiche non valida")
