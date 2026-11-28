@@ -14,7 +14,7 @@
 
 Chiavi ruotate sul DB di questa macchina con `scripts/rotate_secrets.py` (nuova SECRET_KEY e AI_KEY_ENCRYPTION_KEY, segreti ricifrati, token Google eliminato). Cronologia git ripulita da `.env`, copie/export del DB, log, `.playwright-mcp/` e ripubblicata su GitHub (force-push concordato con Matteo). Backup della cronologia originale fuori da OneDrive (vedi CHANGELOG/risposta in sessione).
 
-**Da fare (Matteo)**: rigenerare la chiave Tavily (era nel `.env` della cronologia, identica a quella in uso) e le chiavi Claude e DeepSeek salvate in Claqo (presenti cifrate nelle copie DB della cronologia); ricollegare Google da Impostazioni; su ogni altra macchina con Claqo (Mac) **riclonare** il repository e lanciare lì `python scripts/rotate_secrets.py --encryption-key --secret-key --revoke-google` sul suo DB; chiedere al supporto GitHub di eliminare le viste in cache dei vecchi commit. Cancellare `db_snapshots/pre-rotate-*.db` e `.env.backup-rotate-*` dopo aver verificato che tutto funziona.
+**Decisione Matteo**: chiavi Tavily, Claude e DeepSeek mantenute (ritenute non compromesse), basta averle tolte da GitHub. **Da fare**: ricollegare Google da Impostazioni; su ogni altra macchina con Claqo (Mac) **riclonare** il repository e lanciare lì `python scripts/rotate_secrets.py --encryption-key --secret-key --revoke-google` sul suo DB; chiedere al supporto GitHub di eliminare le viste in cache dei vecchi commit. Cancellare `db_snapshots/pre-rotate-*.db` e `.env.backup-rotate-*` dopo aver verificato che tutto funziona.
 
 **v3.5.0-alpha.172.322** — 28 novembre 2026 — Correzioni dal pentest a più agenti
 
