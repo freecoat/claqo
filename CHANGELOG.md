@@ -1,5 +1,11 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.326 — Lavagna: preventivi solo a chi può vederli (28 nov 2026)
+
+Correzione dalla revisione di sicurezza della F1: la scheda progetto della lavagna (`/post-monitor/api/board`) restituiva preventivi e importi a chiunque avesse solo `view_planning`. Ora `quotes` è incluso solo con `view_quotes` o `view_finance`, altrimenti `null` e la voce "Preventivi" non compare nella scheda.
+
+**Verifica**: +1 test (`test_api_quotes_only_with_quote_permission`), `test_post_board.py` 33/33.
+
 ## v3.5.0-alpha.172.325 — Post Monitor v2, F1: la lavagna (28 nov 2026)
 
 Prima fase del nuovo Post Monitor, ricostruito dal Google Sheet di Matteo (`POST_MONITOR_GSHEETS_PME.xlsx`). Spec: `docs/superpowers/specs/2026-11-28-post-monitor-v2-design.md`. Decisioni: colonne = progetti, fasi miste (pianificazione + correzione a mano, la mano vince), `+N` = altre fasi nascoste.

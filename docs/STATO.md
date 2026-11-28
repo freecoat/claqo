@@ -8,6 +8,8 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.326** — 28 novembre 2026 — Lavagna: preventivi solo con view_quotes/view_finance (fix sicurezza F1)
+
 **v3.5.0-alpha.172.325** — 28 novembre 2026 — Post Monitor v2, F1: lavagna
 
 ### α.172.325 ✅ (28 nov, main NON pushato)

@@ -58,11 +58,14 @@ async def post_monitor_grid(db: Session = Depends(get_db)):
 # ── Lavagna (v2) ─────────────────────────────────────────────
 
 @router.get("/api/board", dependencies=[RequireViewPlanning])
-async def board(start: Optional[str] = None, end: Optional[str] = None, idle: int = 0,
+async def board(request: Request, start: Optional[str] = None, end: Optional[str] = None, idle: int = 0,
                 db: Session = Depends(get_db)):
     today = date.today()
+    user = getattr(request.state, "current_user", None)
+    # Preventivi e importi solo a chi può vederli: view_planning da solo non basta.
+    show_quotes = bool(user and (has_permission(user, "view_quotes") or has_permission(user, "view_finance")))
     out = pb.board(db, current_tenant_id(), _date(start, today - timedelta(weeks=4)),
-                   _date(end, today + timedelta(weeks=26)), include_idle=bool(idle))
+                   _date(end, today + timedelta(weeks=26)), include_idle=bool(idle), show_quotes=show_quotes)
     db.commit()   # eventuale seed iniziale del catalogo
     return out
 

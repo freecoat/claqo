@@ -258,7 +258,8 @@ def _cell_payload(cat: Catalog, tokens: list, *, source: str, auto: list, note=N
     return out
 
 
-def project_info(p) -> dict:
+def project_info(p, *, show_quotes: bool = False) -> dict:
+    """show_quotes: preventivi (con importi) solo a chi ha view_quotes/view_finance; altrimenti None."""
     def iso(v):
         return v.isoformat()[:10] if v else None
     quotes = [q for q in (p.quotes or []) if getattr(q, "deleted_at", None) is None]
@@ -270,14 +271,16 @@ def project_info(p) -> dict:
         "director": p.director, "producer": p.producer, "dop": p.dop,
         "shoot_start": iso(p.shoot_start), "shoot_end": iso(p.shoot_end),
         "post_start": iso(p.post_start), "delivery_deadline": iso(p.delivery_deadline),
-        "quotes": [{"number": q.number, "title": q.title, "status": q.status.value if hasattr(q.status, "value") else q.status,
-                    "total": float(q.total_after_discount or 0)} for q in quotes][:12],
+        "quotes": ([{"number": q.number, "title": q.title,
+                     "status": q.status.value if hasattr(q.status, "value") else q.status,
+                     "total": float(q.total_after_discount or 0)} for q in quotes][:12] if show_quotes else None),
         "jobs": [{"code": j.code, "title": j.title, "status": j.status.value if hasattr(j.status, "value") else j.status}
                  for j in (p.jobs or [])][:12],
     }
 
 
-def board(db: Session, tid: int, w_from: date, w_to: date, *, include_idle: bool = False) -> dict:
+def board(db: Session, tid: int, w_from: date, w_to: date, *, include_idle: bool = False,
+          show_quotes: bool = False) -> dict:
     from sqlalchemy.orm import joinedload
     from app.models import PostBoardCell, Project
     w_from, w_to = monday(w_from), monday(w_to)
@@ -318,7 +321,7 @@ def board(db: Session, tid: int, w_from: date, w_to: date, *, include_idle: bool
             else:
                 cells[wk.isoformat()] = _cell_payload(cat, a[wk], source="auto", auto=a[wk])
         future = sorted(k for k, v in cells.items() if k >= today_w.isoformat() and v["tokens"])
-        info = project_info(p)
+        info = project_info(p, show_quotes=show_quotes)
         info["next"] = ({"week": future[0], "text": cells[future[0]]["text"]} if future else None)
         cols.append({**info, "cells": cells})
     return {

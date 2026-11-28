@@ -230,6 +230,27 @@ def test_api_board_and_permissions(env):
     assert adm.delete(f"/post-monitor/api/settings/map/{r['id']}").json()["ok"]
 
 
+def test_api_quotes_only_with_quote_permission(env):
+    """Preventivi e importi nella scheda progetto solo con view_quotes/view_finance."""
+    from app.models.models import Quote
+    s = env["s"]
+    prj = s.get(Project, env["prj"])
+    s.add(Quote(tenant_id=1, number="Q-2026-001", title="Post", project_id=prj.id, client_id=prj.client_id,
+                issue_date=date(2026, 3, 1)))
+    fin = Role(tenant_id=1, code="pb_fin", name="Preventivi", permissions=["view_planning", "view_quotes"],
+               is_system=True, is_active=True)
+    s.add(fin); s.flush()
+    s.add(User(tenant_id=1, email="fin@t1.it", full_name="fin", hashed_password=hash_password(PWD),
+               role=UserRole.staff, role_id=fin.id, is_active=True))
+    s.commit()
+    book(env, "Conforming", MON, 1)
+    params = {"start": "2026-03-02", "end": "2026-03-02"}
+    col = login(env, "ro@t1.it").get("/post-monitor/api/board", params=params).json()["projects"][0]
+    assert col["code"] == "ART25" and col["quotes"] is None
+    col = login(env, "fin@t1.it").get("/post-monitor/api/board", params=params).json()["projects"][0]
+    assert [q["number"] for q in col["quotes"]] == ["Q-2026-001"] and "total" in col["quotes"][0]
+
+
 def test_api_tenant_isolation(env):
     pb.set_cell(env["s"], 1, env["prj"], MON, "cf")
     env["s"].commit()

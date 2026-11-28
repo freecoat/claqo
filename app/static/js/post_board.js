@@ -182,7 +182,7 @@
         <dt>${esc(T("pb.c.post"))}</dt><dd>${fmtDate(p.post_start)}</dd>
         <dt>${esc(T("pb.c.delivery"))}</dt><dd>${fmtDate(p.delivery_deadline)}</dd>
         <dt>${esc(T("pb.c.next"))}</dt><dd>${p.next ? esc(fmtWeek(p.next.week) + " · " + p.next.text) : "—"}</dd>
-        <dt>${esc(T("pb.c.quotes"))}</dt><dd>${quotes}</dd>
+        ${p.quotes ? `<dt>${esc(T("pb.c.quotes"))}</dt><dd>${quotes}</dd>` : ""}
         <dt>${esc(T("pb.c.jobs"))}</dt><dd>${jobs}</dd>
       </dl>
       <div class="text-xs text-muted" style="margin-top:6px;">${esc(T("pb.c.click"))}</div>`;
