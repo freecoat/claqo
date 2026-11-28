@@ -1,5 +1,20 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.325 — Post Monitor v2, F1: la lavagna (28 nov 2026)
+
+Prima fase del nuovo Post Monitor, ricostruito dal Google Sheet di Matteo (`POST_MONITOR_GSHEETS_PME.xlsx`). Spec: `docs/superpowers/specs/2026-11-28-post-monitor-v2-design.md`. Decisioni: colonne = progetti, fasi miste (pianificazione + correzione a mano, la mano vince), `+N` = altre fasi nascoste.
+
+- **Lavagna** (`/post-monitor`, nuova vista predefinita; Griglia e Gantt restano): righe = settimane, colonne = progetti (⇄ per invertire), riga di oggi evidenziata e portata in vista, intestazioni e prima colonna fisse.
+- **Fasi**: catalogo per tenant dalle IMPOSTAZIONI del foglio (20 fasi con colore, codice rapido, reparto Prod/V/A/V+A, fatturazione, peso %). Celle con una o più fasi (`/`), START/END, previsioni `?` (corsivo, bordo tratteggiato; rosse se nel passato), testo libero segnalato, prime 2 fasi + `+N`.
+- **Dalla pianificazione**: etichetta di lavorazione (descrizione riga di costo o prima riga delle note) → fase con la MAPPA PME del foglio (64 regole) per corrispondenza esatta, poi per inizio etichetta ("Color correction 4k" → COLOR); voci "non mostrare" (DAILIES, CALL, …); riprese dalle date del progetto; START/END sulle serie di settimane consecutive; ordine per giorni prenotati. Le etichette senza fase compaiono sopra la lavagna (per chi gestisce le impostazioni).
+- **A mano** (permesso nuovo `edit_post_monitor`, concesso una volta ai ruoli che modificano la pianificazione di tutti): clic sulla cella → editor con codici rapidi (`mx`, `mxs`, `cf?`, `co/mx`), anteprima colorata, nota, "Svuota", "Torna automatica". La cella manuale vince; angolo blu = scritta a mano, punto arancio = diversa dalla pianificazione (che resta nel tooltip).
+- **Scheda progetto** al passaggio del mouse sull'intestazione (cliente, stato, regia, produzione, DOP, riprese, inizio post, consegna, prossima fase, preventivi con importo, commesse); clic → pannello dettaglio esistente. **Filtri**: ricerca, cliente, stato, reparto (Prod/Video/Audio), periodo, progetti attivi senza fasi; **Legenda**.
+- **Impostazioni** (`manage_settings_global`): fasi (codice, colore, reparto, fatturazione, peso, attiva) e regole etichetta → fase, con le etichette non mappate proposte.
+- **Importazione dal Google Sheet con anteprima**: abbinamento colonne (ART25-01, -02…) per codice progetto, per titolo (foglio PROGETTI) o a mano; lavorazioni dello stesso progetto unite; commenti → note; celle già scritte in Claqo lasciate salvo "sovrascrivi". Provata sul foglio reale (13/67 progetti abbinabili oggi): **non eseguita**, decisione di Matteo di attendere i progetti da PAWS.
+- Tabelle `post_phases`, `post_phase_maps`, `post_board_cells` (create all'avvio). Stringhe in 5 lingue.
+
+**Verifica**: +32 test (`test_post_board.py`); v1 + sicurezza 110/110 con i nuovi. Prova nel browser su copia del DB: lavagna (12 progetti, 0,6 s per un anno), scheda al passaggio del mouse, modifica cella con anteprima e nota, vista invertita, impostazioni, anteprima d'importazione sul foglio reale.
+
 ## v3.5.0-alpha.172.324 — Ruoli dai gruppi Google (28 nov 2026)
 
 Accessi centralizzati (richiesta CIO): oltre a chi entra e chi viene disattivato, anche il **ruolo** in Claqo può derivare da Google Workspace.

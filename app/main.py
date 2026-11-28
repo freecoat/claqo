@@ -2372,6 +2372,31 @@ async def lifespan(app: FastAPI):
                 _db.close()
     except Exception as e:
         print(f"[lifespan] backfill JCL.total_expected failed: {e}")
+    # v3.5.0-alpha.172.325 — nuovo permesso "edit_post_monitor" (lavagna):
+    # una volta sola ai ruoli che già modificano la pianificazione di tutti
+    # (l'admin lo riceve comunque). Dopo, decide l'amministratore.
+    try:
+        marker = Path(settings.upload_dir) / ".grant_edit_post_monitor_v1"
+        if not marker.exists():
+            from app.database import SessionLocal
+            from app.models import Role as _Role
+            _db = SessionLocal()
+            try:
+                n = 0
+                for r in _db.query(_Role).all():
+                    perms = list(r.permissions or [])
+                    if "edit_planning_all" in perms and "edit_post_monitor" not in perms:
+                        r.permissions = perms + ["edit_post_monitor"]
+                        n += 1
+                _db.commit()
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_text("ok")
+                if n:
+                    print(f"[lifespan] permesso edit_post_monitor concesso a {n} ruoli")
+            finally:
+                _db.close()
+    except Exception as e:
+        print(f"[lifespan] grant edit_post_monitor failed: {e}")
     # v3.5.0-alpha.58 — Backfill JCLBilledSlice da BillingBatch già fatturati.
     # Foundation per α.59 (hard-block backedit booking dentro periodo slice-ato)
     # e α.60 (cost report 3 colonne). Per ogni BillingBatchLine appartenente a
@@ -2646,7 +2671,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.324", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.325", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

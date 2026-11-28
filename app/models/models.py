@@ -3889,6 +3889,59 @@ class AppSecret(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
 
 
+# ── v3.5.0-alpha.172.325 — Post Monitor v2: lavagna (F1) ─────────────
+# Dal Google Sheet di Matteo (spec 2026-11-28-post-monitor-v2-design.md).
+# Catalogo fasi e mappa pianificazione→fase sono per tenant e modificabili;
+# la lavagna mostra per progetto × settimana le fasi ricavate dalle
+# prenotazioni, sostituite da quelle scritte a mano dove presenti.
+
+class PostPhase(Base):
+    """Fase della lavagna (AGREEMENT, SHOOTING, …, DELIVERIES, ALTRO)."""
+    __tablename__ = "post_phases"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_post_phase_tenant_name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    name: Mapped[str] = mapped_column(String(40))              # "SOFT CONFORM"
+    code: Mapped[str] = mapped_column(String(10))              # codice rapido "SCF"
+    color: Mapped[str] = mapped_column(String(9), default="#d9d9d9")
+    color_group: Mapped[int] = mapped_column(Integer, default=0)
+    department: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)   # Prod | V | A | V+A
+    billing: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)     # "30%", "Fattura audio"
+    weight_pct: Mapped[float] = mapped_column(Float, default=0)                    # peso avanzamento (F4)
+    description: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class PostPhaseMap(Base):
+    """Etichetta di lavorazione della pianificazione → fase della lavagna.
+    `include=False`: etichetta nota ma non mostrata (DAILIES, CALL, …)."""
+    __tablename__ = "post_phase_maps"
+    __table_args__ = (UniqueConstraint("tenant_id", "label", name="uq_post_phase_map_tenant_label"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    label: Mapped[str] = mapped_column(String(120))            # minuscolo, senza spazi ai bordi
+    phase_name: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    include: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class PostBoardCell(Base):
+    """Cella scritta a mano: progetto × settimana (lunedì). Vince sulle fasi
+    ricavate dalla pianificazione. `text` vuoto = cella svuotata a mano
+    (nasconde le fasi automatiche)."""
+    __tablename__ = "post_board_cells"
+    __table_args__ = (UniqueConstraint("tenant_id", "project_id", "week_start", name="uq_post_cell"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    week_start: Mapped[date] = mapped_column(Date, index=True)
+    text: Mapped[str] = mapped_column(String(300), default="")
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(String(20), default="manual")   # manual | import
+    updated_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+
+
 # ── v3.5.0-alpha.172.315 — Registro copie (porting Frame MAM, fase 3) ──
 # Una riga = una copia/backup (YoYotta, MHL o manuale). Sorgente e
 # destinazione restano come testo del report; i supporti vengono collegati

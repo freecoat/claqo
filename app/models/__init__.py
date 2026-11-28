@@ -33,6 +33,7 @@ from app.models.models import (
     PhysicalLocation, PhysicalAssetLocationMove, PhysicalAssetProjectChange, PhysicalAssetPhoto,
     DeliveryNote, DeliveryNoteLine, DeliveryNoteSignature, PhysicalCopy,
     SignStation, SignRequest, AppSecret,
+    PostPhase, PostPhaseMap, PostBoardCell,
     NotificationPreference, EntityFollow, UserSession, SecurityEvent,
     AssetMovement, AssetMovementType, IngestBatch, AssetMembership,
     ArchiveTicket,

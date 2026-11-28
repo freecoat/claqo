@@ -49,6 +49,7 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "edit_planning_all":     ["Modifica booking di tutti"],
         "assign_resources":      ["Assegna risorse a job (kanban)"],
         "approve_overtime":      ["Approva straordinari sui booking"],
+        "edit_post_monitor":     ["Modifica la lavagna del Post Monitor"],  # α.172.325
     },
     "HR / Timbrature": {
         "view_punches_own":       ["Visualizza proprie timbrature"],
@@ -150,7 +151,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_projects", "edit_projects", "create_projects", "delete_projects",
         "view_acquisitions", "manage_acquisitions",
         "view_calendar", "manage_calendar",
-        "view_planning", "edit_planning_own", "edit_planning_all", "assign_resources",
+        "view_planning", "edit_planning_own", "edit_planning_all", "assign_resources", "edit_post_monitor",
         "approve_overtime",
         "view_punches_own", "view_punches_all", "edit_punches_own", "edit_punches_all",
         "approve_unavailability",
@@ -178,7 +179,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_projects", "edit_projects", "create_projects", "delete_projects",
         "view_acquisitions", "manage_acquisitions",
         "view_calendar", "manage_calendar",
-        "view_planning", "edit_planning_own", "edit_planning_all", "assign_resources",
+        "view_planning", "edit_planning_own", "edit_planning_all", "assign_resources", "edit_post_monitor",
         "approve_overtime",
         "view_punches_own", "view_punches_all", "edit_punches_own", "edit_punches_all",
         "approve_unavailability",

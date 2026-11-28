@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.325** — 28 novembre 2026 — Post Monitor v2, F1: lavagna
+
+### α.172.325 ✅ (28 nov, main NON pushato)
+
+Nuova lavagna del Post Monitor dal Google Sheet di Matteo (spec `docs/superpowers/specs/2026-11-28-post-monitor-v2-design.md`, memoria `post-monitor-v2-plan`): settimane × progetti, fasi dalla pianificazione + correzioni a mano, scheda al passaggio del mouse, filtri, impostazioni fasi/mappa, importazione dal foglio con anteprima (pronta, **non eseguita**: si aspettano i progetti da PAWS — oggi in Claqo 12 progetti reali, il foglio ne ha 67).
+
+**Prossimo step**: Matteo prova la F1; poi **F2 — scheda lavorazione** (tipo lav., formato, PO, accordo firmato, piano di post, colorist, re-rec mixer, post SPV, producer V/A, note economiche, date di fatturazione per trigger). Quando i progetti PAWS sono in Claqo: importazione del foglio (Impostazioni lavagna → Importa).
+
 **v3.5.0-alpha.172.324** — 28 novembre 2026 — Ruoli dai gruppi Google
 
 ### α.172.324 ✅ (28 nov, main NON pushato)
@@ -16,7 +24,7 @@ Regole gruppo Google → ruolo Claqo nella sincronizzazione directory (anteprima
 
 **Al deploy (IT)**: nella delega a livello di dominio aggiungere l'ambito `admin.directory.group.readonly` accanto a `admin.directory.user.readonly`. **Da concordare con il CIO**: elenco dei gruppi Google e ruolo corrispondente. Prima giro sempre con Anteprima.
 
-**Pendenti**: richiesta a supporto GitHub (cache vecchi commit, testo pronto in sessione); valutazione GDPR delle copie DB che erano pubbliche (CIO/DPO); ricollegare Google; riclonare sul Mac + `rotate_secrets.py` lì; Post Monitor; push iPad https.
+**Sicurezza GitHub: chiusa** (Matteo, 28 nov: dati nelle copie DB solo parziali, nessuna ulteriore azione). **Pendenti**: ricollegare Google; riclonare sul Mac + `rotate_secrets.py` lì; **Post Monitor (in corso)**; push iPad https.
 
 **v3.5.0-alpha.172.323** — 28 novembre 2026 — Rotazione segreti e pulizia repository
 

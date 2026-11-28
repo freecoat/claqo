@@ -144,13 +144,81 @@
   .pm-drawer-table th { text-align: left; color: var(--text2); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--border); }
   .pm-drawer-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); }
   .pm-drawer-empty { color: var(--text2); font-size: 12px; }
+
+  /* ── v3.5.0-alpha.172.325 — lavagna ── */
+  .pb-editor[hidden], .pb-pop[hidden], .pb-legend[hidden], .pb-unmapped[hidden] { display:none !important; }
+  .main-area { min-width:0; }   /* la lavagna larga non deve allargare la pagina */
+  #pm-board-view { min-width:0; max-width:100%; }
+  #pm-board-view .pb-card, #pm-board-view .pb-scroll { max-width:100%; }
+  .pb-table thead th, .pb-table tbody th { text-transform:none; letter-spacing:0; }
+  #pb-table thead th, #pb-table tbody th { background:var(--bg2); }
+  #pb-table thead th[data-hp]:hover, #pb-table tbody th[data-hp]:hover { background:var(--bg3); }
+  #pb-table tr.pb-today th { background:#3b47b8; color:#fff; }
+  .pb-bar { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .pb-bar-group { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .pb-input { width:auto; min-width:0; height:32px; padding:4px 8px; font-size:13px; }
+  #pb-q { min-width:220px; }
+  .pb-date { width:140px; }
+  .pb-lbl { font-size:12px; color:var(--text2); }
+  .pb-check { font-size:12px; color:var(--text2); display:flex; gap:5px; align-items:center; }
+  .pb-legend, .pb-unmapped { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; font-size:11px; }
+  .pb-legend span { padding:2px 7px; border-radius:4px; color:#1b1f2e; font-weight:600; }
+  .pb-unmapped { color:var(--text2); align-items:center; }
+  .pb-unmapped code { background:var(--bg3); padding:1px 5px; border-radius:4px; }
+  .pb-card { padding:0; overflow:hidden; }
+  .pb-scroll { overflow:auto; max-height:calc(100vh - 250px); }
+  .pb-table { border-collapse:separate; border-spacing:0; font-size:11px; }
+  .pb-table th, .pb-table td { border-right:1px solid var(--border); border-bottom:1px solid var(--border); }
+  .pb-table thead th { position:sticky; top:0; z-index:3; background:var(--bg2); padding:6px 6px; min-width:118px; max-width:150px;
+    text-align:left; vertical-align:bottom; cursor:pointer; font-weight:600; color:var(--text); }
+  .pb-table th .pb-h-code { display:block; font-family:var(--font-mono); font-size:10px; color:var(--text2); }
+  .pb-table th .pb-h-title { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pb-table th .pb-h-next { display:block; font-size:10px; color:#a8b3ff; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pb-table thead th:hover { background:var(--bg3); }
+  .pb-table th.pb-corner { left:0; z-index:4; min-width:84px; cursor:default; }
+  .pb-table tbody th { position:sticky; left:0; z-index:2; background:var(--bg2); padding:4px 8px; font-weight:500;
+    color:var(--text2); white-space:nowrap; text-align:left; font-family:var(--font-mono); font-size:11px; cursor:default; }
+  .pb-table tr.pb-today th { color:#fff; background:#3b47b8; }
+  .pb-table tr.pb-today td { box-shadow: inset 0 2px 0 #6272f5, inset 0 -2px 0 #6272f5; }
+  .pb-table tr.pb-month th { border-top:2px solid var(--text3); }
+  .pb-table td { height:26px; min-width:118px; max-width:150px; padding:0 5px; position:relative; color:#1b1f2e;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+  .pb-table td.pb-empty { background:transparent; }
+  .pb-table td.pb-editable { cursor:pointer; }
+  .pb-table td.pb-editable:hover { outline:2px solid #6272f5; outline-offset:-2px; }
+  .pb-table td.pb-fc { font-style:italic; border:1px dashed #44495c; }
+  .pb-table td.pb-stale { border:2px dashed #e5484d; }
+  .pb-table td.pb-free { text-decoration: underline dotted; }
+  .pb-table td.pb-manual::after { content:""; position:absolute; top:0; right:0; border-style:solid; border-width:0 7px 7px 0;
+    border-color:transparent #3b47b8 transparent transparent; }
+  .pb-table td .pb-diff { position:absolute; bottom:2px; right:3px; width:6px; height:6px; border-radius:50%; background:#f5a623; }
+  .pb-table td .pb-note { position:absolute; top:1px; left:2px; font-size:9px; }
+  .pb-table td.pb-cleared { background: repeating-linear-gradient(45deg, transparent 0 4px, var(--bg3) 4px 6px); }
+  .pb-flip .pb-table tbody th { font-family:inherit; color:var(--text); cursor:pointer; min-width:170px; }
+  .pb-flip .pb-table thead th { min-width:96px; font-family:var(--font-mono); font-size:10px; cursor:default; }
+  .pb-pop { position:fixed; z-index:1200; background:var(--bg2); border:1px solid var(--border); border-radius:8px;
+    box-shadow:0 8px 24px rgba(0,0,0,.35); padding:10px 12px; font-size:12px; width:320px; color:var(--text); pointer-events:none; }
+  .pb-pop dl { display:grid; grid-template-columns:96px 1fr; gap:3px 8px; margin:6px 0 0; }
+  .pb-pop dt { color:var(--text2); } .pb-pop dd { margin:0; }
+  .pb-editor { position:fixed; z-index:1250; background:var(--bg2); border:1px solid var(--border); border-radius:10px;
+    box-shadow:0 10px 30px rgba(0,0,0,.45); padding:12px; width:340px; display:flex; flex-direction:column; gap:8px; }
+  .pb-editor-head { display:flex; justify-content:space-between; gap:8px; align-items:baseline; font-size:13px; }
+  .pb-ed-preview { min-height:22px; display:flex; flex-wrap:wrap; gap:4px; }
+  .pb-ed-preview span { padding:2px 6px; border-radius:4px; color:#1b1f2e; font-size:11px; font-weight:600; }
+  .pb-ed-preview span.fc { font-style:italic; outline:1px dashed #44495c; }
+  .pb-ed-actions { display:flex; gap:6px; align-items:center; }
+  .pb-set-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .pb-set-table th { text-align:left; color:var(--text2); font-weight:600; padding:4px 6px; border-bottom:1px solid var(--border); }
+  .pb-set-table td { padding:3px 6px; border-bottom:1px solid var(--border); }
+  .pb-set-table input, .pb-set-table select { height:28px; padding:2px 6px; font-size:12px; }
 </style>
 <div class="pm-toolbar">
   <div class="pm-view-toggle">
-    <button id="pm-view-grid-btn" class="active" onclick="pmSwitchView('grid')" data-i18n="post_monitor.view.grid">Griglia</button>
+    <button id="pm-view-board-btn" class="active" onclick="pmSwitchView('board')" data-i18n="pb.view">Lavagna</button>
+    <button id="pm-view-grid-btn" onclick="pmSwitchView('grid')" data-i18n="post_monitor.view.grid">Griglia</button>
     <button id="pm-view-gantt-btn" onclick="pmSwitchView('gantt')" data-i18n="post_monitor.view.gantt">Gantt</button>
   </div>
-  <div class="pm-filters">
+  <div class="pm-filters" id="pm-v1-filters" style="display:none;">
     <div class="pm-filter" id="pm-filter-client">
       <button class="pm-filter-btn" onclick="pmToggleFilterPop('client')">
         <span data-i18n="post_monitor.filter.clients">Clienti</span>
@@ -180,7 +248,94 @@
     <button class="pm-reset-btn" onclick="pmResetFilters()" data-i18n="post_monitor.filter.reset">Reset filtri</button>
   </div>
 </div>
-<div class="card" id="pm-grid-view">
+{# v3.5.0-alpha.172.325 — Post Monitor v2: lavagna (logica in /static/js/post_board.js) #}
+<div id="pm-board-view">
+  <div class="pb-bar">
+    <div class="pb-bar-group">
+      <input type="search" id="pb-q" class="form-input pb-input" data-i18n="pb.search" data-i18n-attr="placeholder" placeholder="Cerca progetto, codice, cliente…">
+      <select id="pb-client" class="form-select pb-input" data-no-search="true"></select>
+      <select id="pb-status" class="form-select pb-input" data-no-search="true">
+        <option value="" data-i18n="pb.status.all">Tutti gli stati</option>
+        <option value="active" data-i18n="pb.status.active">Attivi</option>
+        <option value="other" data-i18n="pb.status.other">Non attivi</option>
+      </select>
+      <select id="pb-dept" class="form-select pb-input" data-no-search="true">
+        <option value="" data-i18n="pb.dept.all">Tutti i reparti</option>
+        <option value="Prod">Prod</option><option value="V" data-i18n="pb.dept.v">Video</option><option value="A" data-i18n="pb.dept.a">Audio</option>
+      </select>
+      <label class="pb-check"><input type="checkbox" id="pb-idle"> <span data-i18n="pb.idle">Anche progetti attivi senza fasi</span></label>
+    </div>
+    <div class="pb-bar-group">
+      <label class="pb-lbl" data-i18n="pb.from">Dal</label><input type="date" id="pb-from" class="form-input pb-input pb-date">
+      <label class="pb-lbl" data-i18n="pb.to">al</label><input type="date" id="pb-to" class="form-input pb-input pb-date">
+      <button class="btn btn-ghost btn-sm" id="pb-today" data-i18n="pb.today">Oggi</button>
+      <button class="btn btn-ghost btn-sm" id="pb-flip" data-i18n="pb.flip" title="">⇄ Inverti</button>
+      <button class="btn btn-ghost btn-sm" id="pb-legend-btn" data-i18n="pb.legend">Legenda</button>
+      {% if pm_can_settings %}<button class="btn btn-ghost btn-sm" id="pb-settings-btn" data-i18n="pb.settings">Impostazioni</button>{% endif %}
+    </div>
+  </div>
+  <div id="pb-legend" class="pb-legend" hidden></div>
+  <div id="pb-unmapped" class="pb-unmapped" hidden></div>
+  <div class="card pb-card"><div class="pb-scroll" id="pb-scroll"><table class="pb-table" id="pb-table"></table></div></div>
+  <p class="text-xs text-muted" style="margin-top:6px;" data-i18n="pb.hint">Fasi ricavate dalla pianificazione; le celle scritte a mano (contrassegnate da un angolo) hanno la precedenza. "?" = previsione, "+N" = altre fasi nella settimana.</p>
+</div>
+<div id="pb-card-pop" class="pb-pop" hidden></div>
+<div id="pb-editor" class="pb-editor" hidden>
+  <div class="pb-editor-head"><b id="pb-ed-title"></b><span class="text-xs text-muted" id="pb-ed-week"></span></div>
+  <input class="form-input" id="pb-ed-text" list="pb-ed-list" autocomplete="off" data-i18n="pb.ed.placeholder" data-i18n-attr="placeholder" placeholder="es. co / mx?  ·  COLOR END">
+  <datalist id="pb-ed-list"></datalist>
+  <div class="pb-ed-preview" id="pb-ed-preview"></div>
+  <div class="text-xs text-muted" id="pb-ed-auto"></div>
+  <textarea class="form-input" id="pb-ed-note" rows="2" data-i18n="pb.ed.note" data-i18n-attr="placeholder" placeholder="Nota (facoltativa)"></textarea>
+  <div class="pb-ed-actions">
+    <button class="btn btn-ghost btn-sm" id="pb-ed-auto-btn" data-i18n="pb.ed.auto">Torna automatica</button>
+    <button class="btn btn-ghost btn-sm" id="pb-ed-clear" data-i18n="pb.ed.clear">Svuota</button>
+    <span style="flex:1"></span>
+    <button class="btn btn-secondary btn-sm" id="pb-ed-cancel" data-i18n="pb.ed.cancel">Annulla</button>
+    <button class="btn btn-primary btn-sm" id="pb-ed-save" data-i18n="pb.ed.save">Salva</button>
+  </div>
+</div>
+{% if pm_can_settings %}
+<div class="modal-overlay" id="pb-settings-modal">
+  <div class="modal" style="max-width:920px;width:96vw;">
+    <div class="modal-header"><h3 data-i18n="pb.set.title">Impostazioni lavagna</h3><button class="modal-close" onclick="closeModal('pb-settings-modal')">✕</button></div>
+    <div class="modal-body" style="max-height:72vh;overflow:auto;">
+      <h4 style="font-size:13px;margin:0 0 6px;" data-i18n="pb.set.phases">Fasi</h4>
+      <div class="table-wrap"><table class="pb-set-table"><thead><tr>
+        <th data-i18n="pb.set.phase">Fase</th><th data-i18n="pb.set.code">Codice</th><th data-i18n="pb.set.color">Colore</th>
+        <th data-i18n="pb.set.dept">Reparto</th><th data-i18n="pb.set.billing">Fatturazione</th><th data-i18n="pb.set.weight">Peso %</th><th data-i18n="pb.set.active">Attiva</th>
+      </tr></thead><tbody id="pb-set-phases"></tbody></table></div>
+      <h4 style="font-size:13px;margin:16px 0 6px;" data-i18n="pb.set.map">Etichette della pianificazione → fase</h4>
+      <p class="text-xs text-muted" style="margin:0 0 8px;" data-i18n="pb.set.map_hint">Vale la corrispondenza esatta, poi l'inizio dell'etichetta ("color" vale anche per "Color correction 4k"). "Non mostrare" = etichetta nota ma fuori dalla lavagna.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+        <input class="form-input" id="pb-map-label" style="flex:2;min-width:180px;" data-i18n="pb.set.label" data-i18n-attr="placeholder" placeholder="Etichetta (es. Color trimpass)">
+        <select class="form-select" id="pb-map-phase" data-no-search="true" style="flex:1;min-width:150px;"></select>
+        <button class="btn btn-primary btn-sm" id="pb-map-add" data-i18n="pb.set.add">Aggiungi</button>
+      </div>
+      <div class="table-wrap" style="max-height:300px;overflow:auto;"><table class="pb-set-table"><tbody id="pb-set-map"></tbody></table></div>
+
+      <h4 style="font-size:13px;margin:16px 0 6px;" data-i18n="pb.imp.title">Importa dal Google Sheet</h4>
+      <p class="text-xs text-muted" style="margin:0 0 8px;" data-i18n="pb.imp.hint">Scarica il foglio come Excel (.xlsx) e caricalo: le colonne (es. ART25-01) si abbinano ai progetti per codice o per titolo. Prima vedi l'anteprima, poi importi.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+        <input type="file" class="form-input" id="pb-imp-file" accept=".xlsx" style="flex:1;min-width:220px;">
+        <button class="btn btn-secondary btn-sm" id="pb-imp-preview" data-i18n="pb.imp.preview">Anteprima</button>
+      </div>
+      <div id="pb-imp-result" hidden>
+        <p class="text-sm" id="pb-imp-summary" style="margin:0 0 6px;"></p>
+        <div class="table-wrap" style="max-height:280px;overflow:auto;"><table class="pb-set-table">
+          <thead><tr><th data-i18n="pb.imp.code">Codice nel foglio</th><th data-i18n="pb.imp.cells">Celle</th><th data-i18n="pb.imp.project">Progetto Claqo</th></tr></thead>
+          <tbody id="pb-imp-rows"></tbody></table></div>
+        <div style="display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:8px;flex-wrap:wrap;">
+          <label class="pb-check"><input type="checkbox" id="pb-imp-overwrite"> <span data-i18n="pb.imp.overwrite">Sovrascrivi le celle già scritte in Claqo</span></label>
+          <button class="btn btn-primary btn-sm" id="pb-imp-apply" data-i18n="pb.imp.apply">Importa</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card" id="pm-grid-view" style="display:none;">
   <div class="table-wrap">
     <table id="pm-table">
       <thead id="pm-thead"></thead>
@@ -222,7 +377,7 @@ function pmStatusLabel(status) {
 
 let PM_DATA = null;
 let PM_GANTT_INSTANCE = null;
-let PM_ACTIVE_VIEW = "grid";
+let PM_ACTIVE_VIEW = "board";   // α.172.325 — la lavagna è la vista predefinita
 // Set vuoto = nessun filtro attivo (mostra tutti). Popolato solo quando
 // l'utente deseleziona esplicitamente qualcosa.
 const PM_FILTER = { clientIds: new Set(), projectIds: new Set() };
@@ -257,6 +412,7 @@ function pmFilteredProjects() {
 }
 
 function pmRenderActiveView() {
+  if (PM_ACTIVE_VIEW === "board") return;   // α.172.325 — la lavagna si disegna da sé (post_board.js)
   if (PM_ACTIVE_VIEW === "grid") {
     pmRenderGrid();
   } else {
@@ -358,10 +514,14 @@ function pmUpdateFilterBadge(kind) {
 
 function pmSwitchView(view) {
   PM_ACTIVE_VIEW = view;
+  document.getElementById("pm-view-board-btn").classList.toggle("active", view === "board");
   document.getElementById("pm-view-grid-btn").classList.toggle("active", view === "grid");
   document.getElementById("pm-view-gantt-btn").classList.toggle("active", view === "gantt");
+  document.getElementById("pm-board-view").style.display = view === "board" ? "" : "none";
   document.getElementById("pm-grid-view").style.display = view === "grid" ? "" : "none";
   document.getElementById("pm-gantt-view").style.display = view === "gantt" ? "" : "none";
+  document.getElementById("pm-v1-filters").style.display = view === "board" ? "none" : "";
+  try { localStorage.setItem("pm_view", view); } catch (e) {}
   pmRenderActiveView();
 }
 
@@ -642,7 +802,15 @@ function pmCloseDrawer() {
   document.body.classList.remove("pm-drawer-open");
 }
 
-document.addEventListener("DOMContentLoaded", pmLoad);
+document.addEventListener("DOMContentLoaded", () => {
+  pmLoad();
+  let v = "board";
+  try { v = localStorage.getItem("pm_view") || "board"; } catch (e) {}
+  if (v !== "board") pmSwitchView(v);
+});
+window.PB_CAN_EDIT = {{ 'true' if pm_can_edit else 'false' }};
+window.PB_CAN_SETTINGS = {{ 'true' if pm_can_settings else 'false' }};
 </script>
 <script src="/static/vendor/vis-timeline-graph2d-7.7.3.min.js"></script>
+<script src="/static/js/post_board.js?v={{ app_version }}"></script>
 {% endblock %}
