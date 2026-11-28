@@ -78,6 +78,10 @@ def parse_service_account(text: str) -> dict:
             raise DirectoryError(f"Nel file manca '{k}'")
     if "PRIVATE KEY" not in sa["private_key"]:
         raise DirectoryError("Chiave privata non valida")
+    # il token si chiede sempre a Google: un token_uri diverso nel file
+    # farebbe partire la richiesta (con l'asserzione firmata) verso altri host
+    if sa.get("token_uri") not in (None, "", DEFAULT_TOKEN_URI):
+        raise DirectoryError(f"token_uri non ammesso: deve essere {DEFAULT_TOKEN_URI}")
     return sa
 
 
@@ -156,7 +160,7 @@ def _http_json(req: urllib.request.Request) -> dict:
 def access_token(sa: dict, admin_email: str) -> str:
     import jwt
     now = int(time.time())
-    token_uri = sa.get("token_uri") or DEFAULT_TOKEN_URI
+    token_uri = DEFAULT_TOKEN_URI  # mai dal file caricato
     assertion = jwt.encode({"iss": sa["client_email"], "sub": admin_email, "scope": SCOPE,
                             "aud": token_uri, "iat": now, "exp": now + 3600},
                            sa["private_key"], algorithm="RS256",

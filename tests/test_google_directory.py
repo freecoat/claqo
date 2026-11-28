@@ -206,6 +206,18 @@ def test_parse_service_account_rejects(txt):
         gd.parse_service_account(txt)
 
 
+def test_token_uri_pinned_to_google(monkeypatch):
+    sa_txt, _ = _sa_json()
+    bad = {**json.loads(sa_txt), "token_uri": "http://169.254.169.254/x"}
+    with pytest.raises(gd.DirectoryError):
+        gd.parse_service_account(json.dumps(bad))
+    # anche se un file vecchio lo contenesse, la richiesta va solo a Google
+    seen = {}
+    monkeypatch.setattr(gd, "_http_json", lambda req: seen.setdefault("url", req.full_url) and {"access_token": "t"})
+    gd.access_token(bad, "it@frame.it")
+    assert seen["url"] == gd.DEFAULT_TOKEN_URI
+
+
 def test_admin_api(env, monkeypatch):
     s = env["s"]
     c = TestClient(env["app"], follow_redirects=False)
