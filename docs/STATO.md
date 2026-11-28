@@ -8,6 +8,16 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.324** — 28 novembre 2026 — Ruoli dai gruppi Google
+
+### α.172.324 ✅ (28 nov, main NON pushato)
+
+Regole gruppo Google → ruolo Claqo nella sincronizzazione directory (anteprima con conferma per riga, automatico con soglia, ultimo admin protetto). Repository GitHub reso **privato** (decisione Matteo); chiavi API mantenute.
+
+**Al deploy (IT)**: nella delega a livello di dominio aggiungere l'ambito `admin.directory.group.readonly` accanto a `admin.directory.user.readonly`. **Da concordare con il CIO**: elenco dei gruppi Google e ruolo corrispondente. Prima giro sempre con Anteprima.
+
+**Pendenti**: richiesta a supporto GitHub (cache vecchi commit, testo pronto in sessione); valutazione GDPR delle copie DB che erano pubbliche (CIO/DPO); ricollegare Google; riclonare sul Mac + `rotate_secrets.py` lì; Post Monitor; push iPad https.
+
 **v3.5.0-alpha.172.323** — 28 novembre 2026 — Rotazione segreti e pulizia repository
 
 ### α.172.323 ✅ (28 nov)

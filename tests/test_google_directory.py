@@ -253,3 +253,127 @@ def test_admin_api(env, monkeypatch):
     c2 = TestClient(env["app"], follow_redirects=False)
     c2.post("/auth/login", data={"email": "ok@frame.it", "password": PWD, "next": "/dashboard"})
     assert c2.post("/admin/security/api/directory/preview").status_code == 403
+
+
+# ── Ruoli dai gruppi Google (v3.5.0-alpha.172.324) ───────────
+
+def _roles(env):
+    return {r.code: r.id for r in env["s"].query(Role).all()}
+
+
+def _with_groups(groups_by_id):
+    return [{**u, "groups": groups_by_id.get(u["id"], [])} for u in DIRECTORY]
+
+
+def test_group_rules_validation(env):
+    s, ro = env["s"], _roles(env)
+    with pytest.raises(gd.DirectoryError):
+        gd.set_config(s, 1, group_roles=[{"group": "non-email", "role_id": ro["d_op"]}])
+    with pytest.raises(gd.DirectoryError):
+        gd.set_config(s, 1, group_roles=[{"group": "a@frame.it", "role_id": 99999}])
+    with pytest.raises(gd.DirectoryError):
+        gd.set_config(s, 1, group_roles=[{"group": "a@frame.it", "role_id": ro["d_op"]},
+                                         {"group": "A@frame.it", "role_id": ro["d_admin"]}])
+    cfg = gd.set_config(s, 1, group_roles=[{"group": " Admins@Frame.it ", "role_id": ro["d_admin"]},
+                                           {"group": "", "role_id": None}])
+    assert cfg["group_roles"] == [{"group": "admins@frame.it", "role_id": ro["d_admin"]}]
+    assert gd.SCOPE_GROUPS in cfg["scope"]
+
+
+def test_plan_role_changes_first_rule_wins(env):
+    s, ro = env["s"], _roles(env)
+    gd.set_config(s, 1, group_roles=[{"group": "admins@frame.it", "role_id": ro["d_admin"]},
+                                     {"group": "staff@frame.it", "role_id": ro["d_op"]}])
+    s.commit()
+    p = gd.plan(s, 1, _with_groups({"g-ok": ["staff@frame.it", "admins@frame.it"],   # prima regola: admin
+                                    "g-al": ["staff@frame.it"]}))                    # già operatore: nulla
+    r = _by_email(p)
+    assert r["ok@frame.it"]["role_to_id"] == ro["d_admin"] and r["ok@frame.it"]["role_group"] == "admins@frame.it"
+    assert "role_to_id" not in r["vecchia@frame.it"]
+    assert "role_to_id" not in r["susp@frame.it"]          # chi va disattivato non cambia ruolo
+    assert p["role_changes"] == 1
+
+
+def test_last_admin_not_demoted_by_groups(env):
+    s, ro = env["s"], _roles(env)
+    gd.set_config(s, 1, group_roles=[{"group": "staff@frame.it", "role_id": ro["d_op"]}])
+    s.commit()
+    p = gd.plan(s, 1, _with_groups({"g-admin": ["staff@frame.it"]}))
+    a = _by_email(p)["admin@frame.it"]
+    assert "role_to_id" not in a and a["role_note"] == "last_admin"
+
+
+def test_apply_roles_only_confirmed_and_auto(env):
+    s, ro = env["s"], _roles(env)
+    gd.set_config(s, 1, group_roles=[{"group": "admins@frame.it", "role_id": ro["d_admin"]}])
+    s.commit()
+    dir_ = _with_groups({"g-ok": ["admins@frame.it"], "g-al": ["admins@frame.it"]})
+    # manuale: nessun ruolo confermato → nessun cambio
+    res = gd.run(s, 1, automatic=False, only_ids=set(), only_role_ids=set(), fetch=lambda db, t: dir_)
+    assert res["roles_changed"] == 0
+    res = gd.run(s, 1, automatic=False, only_ids=set(), only_role_ids={env["ok"]}, fetch=lambda db, t: dir_)
+    s.expire_all()
+    assert res["role_changed_ids"] == [env["ok"]] and s.get(User, env["ok"]).role_id == ro["d_admin"]
+    assert s.get(User, env["alias"]).role_id == ro["d_op"]
+    ev = s.query(SecurityEvent).filter_by(kind="role_changed", user_id=env["ok"]).one()
+    assert "admins@frame.it" in ev.detail
+    # automatico: applica gli altri cambi (entro la soglia)
+    res = gd.run(s, 1, automatic=True, fetch=lambda db, t: dir_)
+    s.expire_all()
+    assert s.get(User, env["alias"]).role_id == ro["d_admin"]
+
+
+def test_auto_role_changes_over_limit_blocked(env):
+    s, ro = env["s"], _roles(env)
+    gd.set_config(s, 1, group_roles=[{"group": "admins@frame.it", "role_id": ro["d_admin"]}])
+    for i in range(5):
+        s.add(User(tenant_id=1, email=f"y{i}@frame.it", full_name=f"Y{i}", hashed_password="x",
+                   role=UserRole.viewer, role_id=ro["d_op"], is_active=True))
+    s.commit()
+    dir_ = [u for u in DIRECTORY if not u.get("suspended") and not u.get("archived")] + \
+        [{"id": f"y{i}", "primaryEmail": f"y{i}@frame.it", "groups": ["admins@frame.it"]} for i in range(5)]
+    res = gd.run(s, 1, automatic=True, fetch=lambda db, t: dir_)
+    assert res["blocked"] == "over_limit" and res["roles_changed"] == 0
+
+
+def test_fetch_attaches_groups(env, monkeypatch):
+    s, ro = env["s"], _roles(env)
+    sa_txt, _ = _sa_json()
+    gd.save_service_account(s, 1, sa_txt)
+    gd.set_config(s, 1, admin_email="it@frame.it",
+                  group_roles=[{"group": "admins@frame.it", "role_id": ro["d_admin"]}])
+    s.commit()
+    seen = {}
+    monkeypatch.setattr(gd, "access_token", lambda sa, adm, scopes=gd.SCOPE: seen.setdefault("scopes", scopes) and "tok")
+    monkeypatch.setattr(gd, "list_users", lambda tok, doms: [dict(u) for u in DIRECTORY])
+    monkeypatch.setattr(gd, "list_group_members", lambda tok, g: {"g-ok"})
+    users = {u["id"]: u for u in gd.fetch_directory(s, 1)}
+    assert users["g-ok"]["groups"] == ["admins@frame.it"] and users["g-s"]["groups"] == []
+    assert gd.SCOPE_GROUPS in seen["scopes"]
+
+
+def test_list_group_members_paginates(monkeypatch):
+    pages = iter([{"members": [{"id": "1", "type": "USER"}, {"id": "g9", "type": "GROUP"}], "nextPageToken": "p2"},
+                  {"members": [{"id": "2", "type": "USER"}]}])
+    urls = []
+    monkeypatch.setattr(gd, "_http_json", lambda req: (urls.append(req.full_url), next(pages))[1])
+    assert gd.list_group_members("tok", "staff@frame.it") == {"1", "2"}
+    assert "staff%40frame.it/members" in urls[0] and "includeDerivedMembership=true" in urls[0] and "pageToken=p2" in urls[1]
+
+
+def test_api_group_roles_and_apply(env, monkeypatch):
+    s, ro = env["s"], _roles(env)
+    c = TestClient(env["app"], follow_redirects=False)
+    c.post("/auth/login", data={"email": "admin@frame.it", "password": PWD, "next": "/dashboard"})
+    rules = [{"group": "admins@frame.it", "role_id": ro["d_admin"]}]
+    r = c.put("/admin/security/api/directory", data={"group_roles_json": json.dumps(rules)})
+    assert r.status_code == 200 and r.json()["group_roles"] == rules
+    assert c.put("/admin/security/api/directory", data={"group_roles_json": "{bad"}).status_code == 400
+    monkeypatch.setattr(gd, "fetch_directory", lambda db, tid: _with_groups({"g-ok": ["admins@frame.it"]}))
+    p = c.post("/admin/security/api/directory/preview").json()
+    assert p["role_changes"] == 1
+    r = c.post("/admin/security/api/directory/apply",
+               data={"user_ids_json": "[]", "role_user_ids_json": json.dumps([env["ok"]])})
+    assert r.status_code == 200 and r.json()["roles_changed"] == 1
+    s.expire_all()
+    assert s.get(User, env["ok"]).role_id == ro["d_admin"]

@@ -174,12 +174,19 @@ async def put_directory(
     auto: Optional[bool] = Form(None),
     credentials: Optional[UploadFile] = File(None),
     remove_credentials: Optional[bool] = Form(None),
+    group_roles_json: Optional[str] = Form(None),   # [{"group": "...", "role_id": n}, ...] in ordine
     db: Session = Depends(get_db),
     me: User = Depends(requires_permission("manage_settings_global")),
 ):
     from app.services import google_directory as gd
     tid = current_tenant_id()
     changes = []
+    group_roles = None
+    if group_roles_json is not None:
+        try:
+            group_roles = json.loads(group_roles_json)
+        except ValueError:
+            raise HTTPException(400, "group_roles_json non valido")
     try:
         if remove_credentials:
             gd.save_service_account(db, tid, None)
@@ -192,8 +199,8 @@ async def put_directory(
             gd.save_service_account(db, tid, raw.decode("utf-8", errors="replace"))
             changes.append("service account caricato")
         before = gd.get_config(db, tid)
-        after = gd.set_config(db, tid, admin_email=admin_email, auto=auto)
-        for k in ("admin_email", "auto"):
+        after = gd.set_config(db, tid, admin_email=admin_email, auto=auto, group_roles=group_roles)
+        for k in ("admin_email", "auto", "group_roles"):
             if before[k] != after[k]:
                 changes.append(f"{k}: {before[k]} → {after[k]}")
     except gd.DirectoryError as e:
@@ -219,17 +226,23 @@ async def preview_directory(db: Session = Depends(get_db), _: User = Depends(req
 
 
 @router.post("/api/directory/apply")
-async def apply_directory(request: Request, user_ids_json: str = Form(...), db: Session = Depends(get_db),
+async def apply_directory(request: Request, user_ids_json: str = Form("[]"),
+                          role_user_ids_json: str = Form("[]"), db: Session = Depends(get_db),
                           me: User = Depends(requires_permission("manage_users"))):
-    """Disattiva gli utenti confermati dall'amministratore dopo l'anteprima
-    (rilegge la directory: si applica solo ciò che risulta ancora da disattivare)."""
+    """Applica le scelte dell'amministratore dopo l'anteprima: disattivazioni
+    e cambi di ruolo spuntati (rilegge la directory: si applica solo ciò che
+    risulta ancora valido)."""
     from app.services import google_directory as gd
     try:
         ids = {int(x) for x in json.loads(user_ids_json)}
+        role_ids = {int(x) for x in json.loads(role_user_ids_json)}
     except (ValueError, TypeError):
-        raise HTTPException(400, "user_ids_json non valido")
+        raise HTTPException(400, "Elenco utenti non valido")
+    if role_ids and not has_permission(me, "manage_roles") and not has_permission(me, "manage_settings_global"):
+        raise HTTPException(403, "Per cambiare i ruoli serve il permesso di gestione ruoli")
     try:
-        res = gd.run(db, current_tenant_id(), automatic=False, only_ids=ids, actor=me, request=request)
+        res = gd.run(db, current_tenant_id(), automatic=False, only_ids=ids, actor=me, request=request,
+                     only_role_ids=role_ids)
     except gd.DirectoryError as e:
         raise HTTPException(400, str(e))
     return res

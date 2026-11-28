@@ -1,5 +1,17 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.324 — Ruoli dai gruppi Google (28 nov 2026)
+
+Accessi centralizzati (richiesta CIO): oltre a chi entra e chi viene disattivato, anche il **ruolo** in Claqo può derivare da Google Workspace.
+
+- **Regole "gruppo Google → ruolo Claqo"** in Amministrazione → Sicurezza → Elenco utenti Google, in ordine: vale la prima regola di cui la persona fa parte (anche tramite gruppi annidati, `includeDerivedMembership`). Chi non è in nessun gruppo mappato mantiene il ruolo attuale. Validazione: email del gruppo, ruolo attivo del tenant, nessun gruppo ripetuto.
+- **Lettura gruppi**: con regole presenti il token del service account chiede anche `admin.directory.group.readonly` (l'ambito da autorizzare nella delega è mostrato nella card).
+- **Anteprima**: nuova colonna Ruolo ("Operatore → Manager", gruppo che lo determina) con casella per ogni cambio; "Applica le modifiche selezionate" applica disattivazioni e cambi di ruolo spuntati (cambi di ruolo: serve anche `manage_roles` o `manage_settings_global`).
+- **Automatico**: i cambi di ruolo si applicano nel giro ogni 30 min; stessa soglia di sicurezza (più di 3 e più del 20% → nulla applicato). Mai togliere i permessi di amministrazione all'ultimo amministratore; chi va disattivato non cambia ruolo.
+- Registro accessi: evento `role_changed` con ruolo precedente, nuovo e gruppo.
+
+**Verifica**: +9 test (`test_google_directory.py`, 20/20); sicurezza/login/pentest 85/85; card provata nel browser su copia del DB (salvataggio e ricarica delle regole).
+
 ## v3.5.0-alpha.172.323 — Rotazione dei segreti e pulizia del repository (28 nov 2026)
 
 Seguito del pentest (α.172.322). Decisione di Matteo: ruotare le chiavi e ripulire anche GitHub.

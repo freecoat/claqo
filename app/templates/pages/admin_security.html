@@ -78,6 +78,11 @@
       <div class="form-group"><label class="form-label" data-i18n="sec.d.file">File JSON del service account</label><input type="file" class="form-input" id="sc-d-file" accept=".json,application/json"></div>
       <div class="form-group"><label class="form-label" data-i18n="sec.d.admin">Email amministratore Google Workspace</label><input class="form-input" id="sc-d-admin" placeholder="it@azienda.it"></div>
     </div>
+    {# v3.5.0-alpha.172.324 — ruoli dai gruppi Google #}
+    <h4 style="font-size:13px;margin:6px 0 4px;" data-i18n="sec.dg.title">Ruoli dai gruppi Google</h4>
+    <p class="text-xs text-muted" style="margin:0 0 8px;" data-i18n="sec.dg.hint">In ordine: vale la prima regola di cui la persona fa parte (anche tramite gruppi annidati). Chi non è in nessun gruppo mantiene il ruolo attuale. Serve anche l'ambito di lettura dei gruppi nella delega.</p>
+    <div id="sc-dg-rules" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;"></div>
+    <button class="btn btn-ghost btn-sm" id="sc-dg-add" style="margin-bottom:12px;" data-i18n="sec.dg.add">+ Aggiungi regola</button>
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-bottom:6px;">
       <input type="checkbox" id="sc-d-auto" style="margin-top:3px;">
       <span><span data-i18n="sec.d.auto">Sincronizza in automatico ogni 30 minuti</span>
@@ -92,11 +97,11 @@
     <div id="sc-d-result" style="display:none;margin-top:14px;">
       <p class="text-sm" id="sc-d-summary" style="margin:0 0 8px;"></p>
       <div class="table-wrap"><table>
-        <thead><tr><th></th><th data-i18n="sec.col.user">Utente</th><th>Google</th><th data-i18n="sec.col.status">Stato</th></tr></thead>
+        <thead><tr><th></th><th data-i18n="sec.col.user">Utente</th><th>Google</th><th data-i18n="sec.col.status">Stato</th><th data-i18n="sec.col.role">Ruolo</th></tr></thead>
         <tbody id="sc-d-rows"></tbody>
       </table></div>
       <div style="display:flex;justify-content:flex-end;margin-top:10px;">
-        <button class="btn btn-primary btn-sm" id="sc-d-apply" style="background:var(--rose);border-color:var(--rose);" data-i18n="sec.d.apply">Disattiva i selezionati</button>
+        <button class="btn btn-primary btn-sm" id="sc-d-apply" data-i18n="sec.d.apply2">Applica le modifiche selezionate</button>
       </div>
     </div>
   </div>
@@ -152,7 +157,7 @@
 const SC_KINDS = ['login_ok', 'login_failed', 'login_locked', 'mfa_ok', 'mfa_failed', 'mfa_locked', 'mfa_enabled',
   'mfa_disabled', 'mfa_reset', 'logout', 'session_revoked', 'session_expired', 'session_idle', 'account_disabled',
   'account_inactive', 'password_reset', 'account_review_export', 'policy_changed',
-  'google_linked', 'google_unlinked', 'login_google_denied', 'directory_sync'];
+  'google_linked', 'google_unlinked', 'login_google_denied', 'directory_sync', 'role_changed'];
 const SC_BAD = new Set(['login_failed', 'login_locked', 'mfa_failed', 'mfa_locked', 'account_inactive', 'account_disabled',
   'login_google_denied']);
 let SC_POL = null;
@@ -206,7 +211,33 @@ async function scSaveSso() {
 }
 
 // v3.5.0-alpha.172.321 — directory Google Workspace
+// v3.5.0-alpha.172.324 — regole gruppo → ruolo
+function scDgRow(rule) {
+  const roles = (SC_POL && SC_POL.roles) || [];
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;';
+  row.innerHTML = `<input class="form-input" data-dg="group" placeholder="gruppo@azienda.it" style="flex:2;min-width:180px;">
+    <span class="text-xs text-muted">→</span>
+    <select class="form-select" data-dg="role" data-no-search="true" style="flex:1;min-width:140px;">
+      ${roles.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('')}</select>
+    <button class="btn btn-ghost btn-sm" data-dg="up" title="↑">↑</button>
+    <button class="btn btn-ghost btn-sm" data-dg="del" style="color:var(--rose);">✕</button>`;
+  row.querySelector('[data-dg=group]').value = rule.group || '';
+  if (rule.role_id) row.querySelector('[data-dg=role]').value = String(rule.role_id);
+  row.querySelector('[data-dg=del]').onclick = () => row.remove();
+  row.querySelector('[data-dg=up]').onclick = () => { if (row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling); };
+  document.getElementById('sc-dg-rules').appendChild(row);
+}
+function scDgCollect() {
+  return [...document.querySelectorAll('#sc-dg-rules > div')].map(r => ({
+    group: r.querySelector('[data-dg=group]').value.trim(), role_id: Number(r.querySelector('[data-dg=role]').value),
+  })).filter(x => x.group);
+}
+
 function scRenderDir(d) {
+  const host = document.getElementById('sc-dg-rules');
+  host.innerHTML = '';
+  (d.group_roles || []).forEach(scDgRow);
   document.getElementById('sc-d-scope').textContent = d.scope;
   document.getElementById('sc-d-clientid-wrap').style.display = d.client_id ? '' : 'none';
   document.getElementById('sc-d-clientid').textContent = d.client_id || '';
@@ -218,7 +249,7 @@ function scRenderDir(d) {
   document.getElementById('sc-d-file').value = '';
   const lr = d.last_run;
   document.getElementById('sc-d-last').textContent = !lr ? '' : `${mfT('sec.d.last')} ${scDt(lr.at)} — ` + (lr.ok
-    ? `${lr.directory_users} ${mfT('sec.d.in_dir')} · ${mfT('sec.d.disabled')}: ${lr.disabled}` + (lr.blocked ? ` · ${mfT('sec.d.blocked_' + lr.blocked)}` : '')
+    ? `${lr.directory_users} ${mfT('sec.d.in_dir')} · ${mfT('sec.d.disabled')}: ${lr.disabled} · ${mfT('sec.dg.changed_n')}: ${lr.roles_changed || 0}` + (lr.blocked ? ` · ${mfT('sec.d.blocked_' + lr.blocked)}` : '')
     : `${mfT('sec.d.error')}: ${lr.error}`);
 }
 async function scLoadDir() { scRenderDir(await api('GET', '/admin/security/api/directory')); }
@@ -226,6 +257,7 @@ async function scSaveDir(extra) {
   const fd = new FormData();
   fd.append('admin_email', document.getElementById('sc-d-admin').value);
   fd.append('auto', document.getElementById('sc-d-auto').checked);
+  fd.append('group_roles_json', JSON.stringify(scDgCollect()));
   const f = document.getElementById('sc-d-file').files[0];
   if (f) fd.append('credentials', f);
   if (extra) Object.entries(extra).forEach(([k, v]) => fd.append(k, v));
@@ -239,27 +271,36 @@ async function scPreviewDir() {
     const p = await api('POST', '/admin/security/api/directory/preview');
     document.getElementById('sc-d-result').style.display = '';
     document.getElementById('sc-d-summary').textContent =
-      `${p.directory_users} ${mfT('sec.d.in_dir')} · ${p.matched} ${mfT('sec.d.matched')} · ${p.to_disable} ${mfT('sec.d.to_disable')}`;
+      `${p.directory_users} ${mfT('sec.d.in_dir')} · ${p.matched} ${mfT('sec.d.matched')} · ${p.to_disable} ${mfT('sec.d.to_disable')} · ${p.role_changes || 0} ${mfT('sec.dg.changes')}`;
     const order = { deleted: 0, suspended: 0, archived: 0, not_found: 1, active: 2 };
-    const rows = [...p.rows].sort((a, b) => order[a.status] - order[b.status]);
+    const rank = r => order[r.status] - (r.role_to_id ? 0.5 : 0);
+    const rows = [...p.rows].sort((a, b) => rank(a) - rank(b));
+    const roleCell = r => r.role_to_id
+      ? `<label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" data-rolechg="${r.user_id}" checked>
+           <span>${escapeHtml(r.role_from || '—')} → <b style="font-weight:500;">${escapeHtml(r.role_to)}</b></span></label>
+         <div class="text-xs text-muted">${escapeHtml(r.role_group || '')}</div>`
+      : (r.role_note === 'last_admin' ? `<span class="text-xs text-muted">${escapeHtml(mfT('sec.d.last_admin'))}</span>` : '');
     document.getElementById('sc-d-rows').innerHTML = rows.length ? rows.map(r => `
       <tr><td>${r.action === 'disable' ? `<input type="checkbox" data-dis="${r.user_id}" checked>` : ''}</td>
         <td><b style="font-weight:500;">${escapeHtml(r.name || '')}</b><div class="text-xs text-muted">${escapeHtml(r.email)}</div></td>
         <td class="text-xs">${escapeHtml(r.google_email || '—')}</td>
-        <td class="text-sm" style="${r.action === 'disable' ? 'color:var(--rose);' : ''}">${escapeHtml(mfT('sec.d.st_' + r.status))}${r.note === 'last_admin' ? ` <span class="text-xs text-muted">(${escapeHtml(mfT('sec.d.last_admin'))})</span>` : ''}</td></tr>`).join('')
-      : `<tr><td colspan="4" class="text-muted" style="text-align:center;padding:16px;">—</td></tr>`;
-    document.getElementById('sc-d-apply').style.display = p.to_disable ? '' : 'none';
+        <td class="text-sm" style="${r.action === 'disable' ? 'color:var(--rose);' : ''}">${escapeHtml(mfT('sec.d.st_' + r.status))}${r.note === 'last_admin' ? ` <span class="text-xs text-muted">(${escapeHtml(mfT('sec.d.last_admin'))})</span>` : ''}</td>
+        <td class="text-sm">${roleCell(r)}</td></tr>`).join('')
+      : `<tr><td colspan="5" class="text-muted" style="text-align:center;padding:16px;">—</td></tr>`;
+    document.getElementById('sc-d-apply').style.display = (p.to_disable || p.role_changes) ? '' : 'none';
   } catch (e) { toast(e.message, 'error'); }
   finally { btn.disabled = false; }
 }
 async function scApplyDir() {
   const ids = [...document.querySelectorAll('#sc-d-rows [data-dis]:checked')].map(c => Number(c.dataset.dis));
-  if (!ids.length) return;
+  const roleIds = [...document.querySelectorAll('#sc-d-rows [data-rolechg]:checked')].map(c => Number(c.dataset.rolechg));
+  if (!ids.length && !roleIds.length) return;
   const fd = new FormData();
   fd.append('user_ids_json', JSON.stringify(ids));
+  fd.append('role_user_ids_json', JSON.stringify(roleIds));
   try {
     const r = await api('POST', '/admin/security/api/directory/apply', fd);
-    toast(`${r.disabled} ${mfT('sec.disabled_n')}`, 'success');
+    toast(`${r.disabled} ${mfT('sec.disabled_n')} · ${r.roles_changed} ${mfT('sec.dg.changed_n')}`, 'success');
     document.getElementById('sc-d-result').style.display = 'none';
     scLoadDir();
   } catch (e) { toast(e.message, 'error'); }
@@ -345,7 +386,7 @@ async function scLoadLog() {
 document.getElementById('sc-log-kind').innerHTML = `<option value="">${escapeHtml(mfT('sec.all_events'))}</option>` +
   `<option value="login_failed,login_locked,mfa_failed,mfa_locked">${escapeHtml(mfT('sec.only_failures'))}</option>` +
   SC_KINDS.map(k => `<option value="${k}">${escapeHtml(mfT('sec.ev.' + k))}</option>`).join('');
-const SC_LOADERS = { policy: () => Promise.all([scLoadPolicy(), scLoadSso(), scLoadDir()]), sessions: scLoadSessions, review: scLoadReview, log: scLoadLog };
+const SC_LOADERS = { policy: () => Promise.all([scLoadPolicy().then(scLoadDir), scLoadSso()]), sessions: scLoadSessions, review: scLoadReview, log: scLoadLog };
 document.querySelectorAll('#sc-tabs [data-tab]').forEach(b => b.onclick = () => {
   document.querySelectorAll('#sc-tabs [data-tab]').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('[data-pane]').forEach(p => { p.style.display = p.dataset.pane === b.dataset.tab ? '' : 'none'; });
@@ -362,10 +403,11 @@ document.getElementById('sc-log-q').addEventListener('input', () => { clearTimeo
 document.getElementById('sc-g-save').onclick = scSaveSso;
 document.getElementById('sc-d-save').onclick = () => scSaveDir();
 document.getElementById('sc-d-preview').onclick = scPreviewDir;
+document.getElementById('sc-dg-add').onclick = () => scDgRow({});
 document.getElementById('sc-d-apply').onclick = function () { scArm(this, scApplyDir); };
 document.getElementById('sc-d-remove').onclick = function () { scArm(this, () => scSaveDir({ remove_credentials: true })); };
-scLoadPolicy().catch(e => toast(e.message, 'error'));
+scLoadPolicy().then(scLoadDir).catch(e => toast(e.message, 'error'));
 scLoadSso().catch(e => toast(e.message, 'error'));
-scLoadDir().catch(e => toast(e.message, 'error'));
+// i ruoli delle regole vengono dalla politica: prima la politica, poi la directory
 </script>
 {% endblock %}

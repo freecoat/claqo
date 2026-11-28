@@ -44,7 +44,9 @@ EVENT_KINDS = ("login_ok", "login_failed", "login_locked", "mfa_ok", "mfa_failed
                # v3.5.0-alpha.172.320 — accesso con Google
                "google_linked", "google_unlinked", "login_google_denied",
                # v3.5.0-alpha.172.321 — sincronizzazione directory Google
-               "directory_sync")
+               "directory_sync",
+               # v3.5.0-alpha.172.324 — ruolo cambiato dai gruppi Google
+               "role_changed")
 
 
 def _naive(dt: datetime) -> datetime:
