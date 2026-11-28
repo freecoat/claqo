@@ -2599,19 +2599,52 @@ async def lifespan(app: FastAPI):
                 print(f"[security] manutenzione fallita: {e}")
             await _asyncio.sleep(6 * 3600)
 
+    # v3.5.0-alpha.172.321 — directory Google Workspace: account sospesi o
+    # eliminati in Google disattivati anche in Claqo (solo tenant con
+    # sincronizzazione automatica accesa). Ogni 30 minuti.
+    def _directory_sync():
+        from app.database import SessionLocal
+        from app.services import google_directory as _gd
+        _db = SessionLocal()
+        out = {}
+        try:
+            for tid in _gd.auto_tenants(_db):
+                try:
+                    r = _gd.run(_db, tid, automatic=True)
+                    if r["disabled"] or r["blocked"]:
+                        out[tid] = {"disattivati": r["disabled"], "bloccato": r["blocked"]}
+                except _gd.DirectoryError as e:
+                    out[tid] = {"errore": str(e)}
+            return out
+        finally:
+            _db.close()
+
+    async def _directory_loop():
+        while True:
+            try:
+                res = await _asyncio.to_thread(_directory_sync)
+                if res:
+                    print(f"[directory] {res}")
+            except Exception as e:
+                print(f"[directory] sincronizzazione fallita: {e}")
+            await _asyncio.sleep(30 * 60)
+
     # nei test (session_enforcement=False) non gira: lavorerebbe in un thread
     # sullo stesso DB in memoria del test
     _security_task = _asyncio.create_task(_security_loop()) if settings.session_enforcement else None
+    _directory_task = _asyncio.create_task(_directory_loop()) if settings.session_enforcement else None
 
     yield
 
     if _security_task:
         _security_task.cancel()
+    if _directory_task:
+        _directory_task.cancel()
     if _digest_task:
         _digest_task.cancel()
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.320", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.321", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in

@@ -42,7 +42,9 @@ EVENT_KINDS = ("login_ok", "login_failed", "login_locked", "mfa_ok", "mfa_failed
                # v3.5.0-alpha.172.319 — postazione firma (tablet)
                "sign_station_paired", "sign_station_pair_failed", "sign_station_disabled",
                # v3.5.0-alpha.172.320 — accesso con Google
-               "google_linked", "google_unlinked", "login_google_denied")
+               "google_linked", "google_unlinked", "login_google_denied",
+               # v3.5.0-alpha.172.321 — sincronizzazione directory Google
+               "directory_sync")
 
 
 def _naive(dt: datetime) -> datetime:

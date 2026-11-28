@@ -8,6 +8,16 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.321** — 28 novembre 2026 — Sincronizzazione con la directory Google Workspace
+
+### α.172.321 ✅ (28 nov, main NON pushato)
+
+Account sospeso/archiviato/eliminato in Google → disattivato in Claqo (sessioni chiuse). Service account con delega di dominio (sola lettura), anteprima + conferma manuale, automatico ogni 30 min opzionale con soglia di sicurezza. Mai creazione/riattivazione, mai l'ultimo admin, utenti non trovati lasciati attivi.
+
+**Al deploy (IT)**: Google Cloud → service account + Admin SDK API + chiave JSON; console Admin Google → Delega a livello di dominio con Client ID e ambito `admin.directory.user.readonly`; in Sicurezza caricare il JSON + email di un amministratore Workspace → Anteprima → solo dopo, eventualmente, automatico.
+
+**Prossimo step proposto**: ruoli Claqo ricavati dai gruppi Google (decidere con Matteo/CIO la mappa gruppi → ruoli). Pendenti: Post Monitor (da definire), push iPad in https.
+
 **v3.5.0-alpha.172.320** — 28 novembre 2026 — Accesso con Google Workspace
 
 ### α.172.320 ✅ (28 nov, main NON pushato)

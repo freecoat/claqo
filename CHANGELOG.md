@@ -1,5 +1,16 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.321 — Sincronizzazione con la directory Google Workspace (28 nov 2026)
+
+Seguito dell'accesso con Google (richiesta CIO: accessi centralizzati). Un account sospeso, archiviato o eliminato dall'IT in Google Workspace viene disattivato anche in Claqo, con le sessioni chiuse. Claqo non crea né riattiva utenti.
+
+- **Accesso alla directory**: service account Google con delega a livello di dominio, ambito di sola lettura `admin.directory.user.readonly`, per conto di un amministratore Workspace. JSON del service account caricato da Sicurezza e salvato cifrato (Fernet) in `app_secrets` (`google_directory_sa:{tenant}`); mai restituito dalle API. Token via JWT RS256 firmato con PyJWT + cryptography (nessuna dipendenza nuova).
+- **Abbinamento**: utenti collegati a Google per id directory (= `sub`), gli altri per email o alias nei domini ammessi. Sospeso/archiviato → da disattivare; collegato ma assente → eliminato → da disattivare; non collegato e non trovato → solo segnalato e lasciato attivo (es. utente tecnico dell'integrazione PAWS). Email fuori dai domini (collaboratori esterni) e amministratori di piattaforma ignorati. Mai l'ultimo amministratore.
+- **Amministrazione → Sicurezza → Elenco utenti Google**: istruzioni per l'IT (Client ID e ambito da autorizzare), caricamento/rimozione file, email amministratore, **Anteprima** (nessuna modifica) con elenco e caselle, **Disattiva i selezionati** (rilegge la directory e applica solo ciò che risulta ancora da disattivare).
+- **Automatico** (opzionale) ogni 30 minuti: se le disattivazioni superano la soglia (più di 3 e più del 20% degli abbinati) o Google restituisce un elenco vuoto non si applica nulla; esito dell'ultimo giro mostrato nella card. Disattivazioni nel registro accessi (`account_disabled`, metodo `google-directory`), giri con modifiche/errori in `directory_sync`.
+
+**Verifica**: +11 test (`test_google_directory.py`: regole, soglia, elenco vuoto, conferma parziale, firma JWT verificata con la chiave pubblica, paginazione, API admin); suite sicurezza/Google/OAuth/postazione firma 125/125. Card controllata nel browser su copia del DB. **La lettura reale della directory va provata dopo la configurazione del service account da parte dell'IT.**
+
 ## v3.5.0-alpha.172.320 — Accesso con Google Workspace (28 nov 2026)
 
 Richiesta del CIO: accessi centralizzati, unica fonte di verità per ogni dato. Decisione di Matteo: si procede con l'autenticazione Google; Claqo resta un'app unica collegata a PAWS via API (nessuna separazione in app distinte).

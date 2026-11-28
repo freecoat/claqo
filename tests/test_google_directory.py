@@ -1,0 +1,243 @@
+"""Sincronizzazione directory Google Workspace (v3.5.0-alpha.172.321).
+
+Copre: abbinamento (sub/email/alias), sospesi/archiviati/eliminati,
+utenti non trovati lasciati attivi, esterni ignorati, ultimo admin
+protetto, soglia in automatico, elenco vuoto, applicazione solo dei
+confermati, firma JWT del service account, paginazione, API admin.
+"""
+import json
+import urllib.parse
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.models import Role
+from app.models.models import Base, SecurityEvent, Tenant, User, UserRole, UserSession
+from app.services import google_directory as gd
+from app.services import security as sec
+from app.services.auth import hash_password
+
+PWD = "Segreta-123!"
+
+
+def _sa_json():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                            serialization.NoEncryption()).decode()
+    sa = {"type": "service_account", "client_email": "sync@progetto.iam.gserviceaccount.com",
+          "client_id": "1234567890", "private_key_id": "k1", "private_key": pem,
+          "token_uri": "https://oauth2.googleapis.com/token"}
+    return json.dumps(sa), key.public_key()
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    import app.database as database
+    import app.main as main_mod
+    from app.config import settings
+    from app.database import get_db
+
+    monkeypatch.setenv("AI_KEY_ENCRYPTION_KEY", "test-key-directory-sync")
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False},
+                           poolclass=StaticPool, future=True)
+    Base.metadata.create_all(engine)
+    TS = sessionmaker(bind=engine, expire_on_commit=True, autoflush=False)
+    monkeypatch.setattr(database, "engine", engine)
+    monkeypatch.setattr(database, "SessionLocal", TS)
+    monkeypatch.setattr(settings, "upload_dir", tmp_path)
+    monkeypatch.setattr(settings, "session_enforcement", True)
+    s = TS()
+    s.add(Tenant(id=1, name="Frame", slug="t1", is_active=True)); s.flush()
+    r_admin = Role(tenant_id=1, code="d_admin", name="Admin",
+                   permissions=["manage_users", "manage_settings_global"], is_system=True, is_active=True)
+    r_op = Role(tenant_id=1, code="d_op", name="Operatore", permissions=["assign_resources"],
+                is_system=True, is_active=True)
+    s.add_all([r_admin, r_op]); s.flush()
+    hp = hash_password(PWD)
+
+    def mk(email, name, role, **kw):
+        u = User(tenant_id=1, email=email, full_name=name, hashed_password=hp, is_active=True,
+                 role=UserRole.admin if role is r_admin else UserRole.viewer, role_id=role.id, **kw)
+        s.add(u)
+        return u
+    users = {
+        "admin": mk("admin@frame.it", "Anna Admin", r_admin, google_sub="g-admin"),
+        "ok": mk("ok@frame.it", "Olga", r_op, google_sub="g-ok"),
+        "susp": mk("susp@frame.it", "Sara Sospesa", r_op),
+        "arch": mk("arch@frame.it", "Aldo Archiviato", r_op),
+        "gone": mk("gone@frame.it", "Gino Eliminato", r_op, google_sub="g-gone", google_email="gone@frame.it"),
+        "tech": mk("paws@frame.it", "PAWS integrazione", r_op),
+        "alias": mk("vecchia@frame.it", "Alice Alias", r_op),
+        "ext": mk("ext@fornitore.it", "Esterno", r_op),
+    }
+    s.commit()
+    sec.set_sso(s, 1, {"google_enabled": True, "google_domains": "frame.it"})
+    s.commit()
+
+    def _override():
+        yield s
+
+    main_mod.app.dependency_overrides[get_db] = _override
+    try:
+        yield {"app": main_mod.app, "s": s, **{k: u.id for k, u in users.items()}}
+    finally:
+        main_mod.app.dependency_overrides.pop(get_db, None)
+        s.close(); engine.dispose()
+
+
+DIRECTORY = [
+    {"id": "g-admin", "primaryEmail": "admin@frame.it"},
+    {"id": "g-ok", "primaryEmail": "olga.nuova@frame.it"},
+    {"id": "g-s", "primaryEmail": "susp@frame.it", "suspended": True},
+    {"id": "g-a", "primaryEmail": "arch@frame.it", "archived": True},
+    {"id": "g-al", "primaryEmail": "alice@frame.it", "emails": [{"address": "vecchia@frame.it"}]},
+]
+
+
+def _by_email(p):
+    return {r["email"]: r for r in p["rows"]}
+
+
+def test_plan_rules(env):
+    p = gd.plan(env["s"], 1, DIRECTORY)
+    r = _by_email(p)
+    assert r["susp@frame.it"]["status"] == "suspended" and r["susp@frame.it"]["action"] == "disable"
+    assert r["arch@frame.it"]["status"] == "archived" and r["arch@frame.it"]["action"] == "disable"
+    assert r["gone@frame.it"]["status"] == "deleted" and r["gone@frame.it"]["action"] == "disable"
+    assert r["paws@frame.it"]["status"] == "not_found" and r["paws@frame.it"]["action"] == "none"
+    assert r["vecchia@frame.it"]["status"] == "active"           # trovato tramite alias
+    assert r["ok@frame.it"]["google_email"] == "olga.nuova@frame.it"  # trovato tramite sub
+    assert "ext@fornitore.it" not in r                            # dominio esterno ignorato
+    assert p["to_disable"] == 3 and p["matched"] == 5
+
+
+def test_last_admin_never_disabled(env):
+    p = gd.plan(env["s"], 1, [u for u in DIRECTORY if u["id"] != "g-admin"])
+    a = _by_email(p)["admin@frame.it"]
+    assert a["status"] == "deleted" and a["action"] == "none" and a["note"] == "last_admin"
+
+
+def test_run_manual_applies_only_confirmed(env):
+    s = env["s"]
+    c = TestClient(env["app"], follow_redirects=False)
+    c.post("/auth/login", data={"email": "susp@frame.it", "password": PWD, "next": "/dashboard"})
+    res = gd.run(s, 1, automatic=False, only_ids={env["susp"], env["gone"]}, fetch=lambda db, tid: DIRECTORY)
+    assert sorted(res["disabled_ids"]) == sorted([env["susp"], env["gone"]])
+    s.expire_all()
+    assert s.get(User, env["susp"]).is_active is False and s.get(User, env["arch"]).is_active is True
+    sess = s.query(UserSession).filter_by(user_id=env["susp"]).one()
+    assert sess.revoked_at is not None
+    ev = s.query(SecurityEvent).filter_by(kind="account_disabled", user_id=env["susp"]).one()
+    assert ev.method == "google-directory" and "sospeso" in ev.detail
+    assert gd.get_config(s, 1)["last_run"]["disabled"] == 2
+    assert c.get("/dashboard").status_code in (302, 303, 401)
+
+
+def test_auto_threshold_and_empty(env):
+    s = env["s"]
+    # 8 da disattivare su 10 abbinati: oltre la soglia → nessuna modifica;
+    # poi 3 su 10: entro la soglia (serve più di 3) → applica
+    many = [u for u in DIRECTORY] + [{"id": f"x{i}", "primaryEmail": f"x{i}@frame.it"} for i in range(5)]
+    for i in range(5):
+        s.add(User(tenant_id=1, email=f"x{i}@frame.it", full_name=f"X{i}", hashed_password="x",
+                   role=UserRole.viewer, is_active=True))
+    s.commit()
+    suspended_all = [{**u, "suspended": True} if u["id"].startswith("x") else u for u in many]
+    res = gd.run(s, 1, automatic=True, fetch=lambda db, tid: suspended_all)
+    assert res["blocked"] == "over_limit" and res["disabled"] == 0
+    assert s.query(User).filter_by(is_active=False).count() == 0
+    assert s.query(SecurityEvent).filter_by(kind="directory_sync").count() == 1
+    res = gd.run(s, 1, automatic=True, fetch=lambda db, tid: [])
+    assert res["blocked"] == "empty" and res["disabled"] == 0
+    res = gd.run(s, 1, automatic=True, fetch=lambda db, tid: many)
+    assert res["disabled"] == 3 and res["blocked"] is None
+
+
+def test_run_error_recorded(env):
+    def boom(db, tid):
+        raise gd.DirectoryError("Google ha risposto 403: Not Authorized")
+    with pytest.raises(gd.DirectoryError):
+        gd.run(env["s"], 1, automatic=True, fetch=boom)
+    lr = gd.get_config(env["s"], 1)["last_run"]
+    assert lr["ok"] is False and "403" in lr["error"]
+
+
+def test_access_token_signs_jwt(monkeypatch):
+    sa_txt, pub = _sa_json()
+    sa = gd.parse_service_account(sa_txt)
+    seen = {}
+
+    def fake(req):
+        seen["url"] = req.full_url
+        seen["form"] = urllib.parse.parse_qs(req.data.decode())
+        return {"access_token": "tok"}
+    monkeypatch.setattr(gd, "_http_json", fake)
+    assert gd.access_token(sa, "it@frame.it") == "tok"
+    claims = jwt.decode(seen["form"]["assertion"][0], pub, algorithms=["RS256"],
+                        audience="https://oauth2.googleapis.com/token")
+    assert claims["iss"] == sa["client_email"] and claims["sub"] == "it@frame.it" and claims["scope"] == gd.SCOPE
+    assert seen["form"]["grant_type"] == ["urn:ietf:params:oauth:grant-type:jwt-bearer"]
+
+
+def test_list_users_paginates(monkeypatch):
+    pages = iter([{"users": [{"id": "1", "primaryEmail": "a@frame.it"}], "nextPageToken": "p2"},
+                  {"users": [{"id": "2", "primaryEmail": "b@frame.it"}, {"id": "1", "primaryEmail": "a@frame.it"}]}])
+    urls = []
+
+    def fake(req):
+        urls.append(req.full_url)
+        assert req.headers["Authorization"] == "Bearer tok"
+        return next(pages)
+    monkeypatch.setattr(gd, "_http_json", fake)
+    out = gd.list_users("tok", ["frame.it"])
+    assert [u["id"] for u in out] == ["1", "2"] and "pageToken=p2" in urls[1] and "domain=frame.it" in urls[0]
+
+
+@pytest.mark.parametrize("txt", ["non json", json.dumps({"type": "user"}),
+                                 json.dumps({"type": "service_account", "client_email": "x"})])
+def test_parse_service_account_rejects(txt):
+    with pytest.raises(gd.DirectoryError):
+        gd.parse_service_account(txt)
+
+
+def test_admin_api(env, monkeypatch):
+    s = env["s"]
+    c = TestClient(env["app"], follow_redirects=False)
+    c.post("/auth/login", data={"email": "admin@frame.it", "password": PWD, "next": "/dashboard"})
+    d = c.get("/admin/security/api/directory").json()
+    assert d["has_credentials"] is False and d["scope"] == gd.SCOPE
+    # auto senza credenziali: rifiutato
+    assert c.put("/admin/security/api/directory", data={"auto": "true", "admin_email": "it@frame.it"}).status_code == 400
+    assert c.put("/admin/security/api/directory", files={"credentials": ("sa.json", b"{}", "application/json")},
+                 data={"admin_email": "it@frame.it"}).status_code == 400
+    sa_txt, _ = _sa_json()
+    r = c.put("/admin/security/api/directory", files={"credentials": ("sa.json", sa_txt.encode(), "application/json")},
+              data={"admin_email": "IT@frame.it", "auto": "true"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["has_credentials"] and d["client_id"] == "1234567890" and d["admin_email"] == "it@frame.it" and d["auto"]
+    assert "private_key" not in json.dumps(d)
+    assert gd.auto_tenants(s) == [1]
+
+    monkeypatch.setattr(gd, "fetch_directory", lambda db, tid: DIRECTORY)
+    p = c.post("/admin/security/api/directory/preview").json()
+    assert p["to_disable"] == 3
+    s.expire_all()
+    assert s.get(User, env["susp"]).is_active is True       # l'anteprima non cambia nulla
+    r = c.post("/admin/security/api/directory/apply", data={"user_ids_json": json.dumps([env["arch"]])})
+    assert r.status_code == 200 and r.json()["disabled_ids"] == [env["arch"]]
+    s.expire_all()
+    assert s.get(User, env["arch"]).is_active is False and s.get(User, env["susp"]).is_active is True
+
+    r = c.put("/admin/security/api/directory", data={"remove_credentials": "true"})
+    assert r.json()["has_credentials"] is False and r.json()["auto"] is False
+    # operatore senza permessi
+    c2 = TestClient(env["app"], follow_redirects=False)
+    c2.post("/auth/login", data={"email": "ok@frame.it", "password": PWD, "next": "/dashboard"})
+    assert c2.post("/admin/security/api/directory/preview").status_code == 403

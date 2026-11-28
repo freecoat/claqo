@@ -60,6 +60,46 @@
       <button class="btn btn-primary btn-sm" id="sc-g-save" data-i18n="sec.save">Salva</button>
     </div>
   </div>
+
+  {# v3.5.0-alpha.172.321 — directory Google Workspace #}
+  <div class="card" style="padding:14px 16px;max-width:760px;margin-top:14px;">
+    <h3 style="font-size:14px;margin:0 0 6px;" data-i18n="sec.d.title">Elenco utenti Google (directory)</h3>
+    <p class="text-xs text-muted" style="margin:0 0 10px;" data-i18n="sec.d.lead">Chi viene sospeso, archiviato o eliminato in Google Workspace viene disattivato anche in Claqo, con le sessioni chiuse. Claqo non crea né riattiva utenti.</p>
+    <details style="margin-bottom:12px;">
+      <summary class="text-xs" style="cursor:pointer;color:var(--accent);" data-i18n="sec.d.howto">Come si configura (per l'IT)</summary>
+      <ol class="text-xs text-muted" style="margin:8px 0 0;padding-left:18px;line-height:1.7;">
+        <li data-i18n="sec.d.step1">Google Cloud Console: crea un service account, abilita "Admin SDK API" e scarica la chiave in formato JSON.</li>
+        <li><span data-i18n="sec.d.step2">Console di amministrazione Google → Sicurezza → Controlli API → Delega a livello di dominio: aggiungi il Client ID del service account con questo ambito:</span> <code class="mono" id="sc-d-scope"></code> <span id="sc-d-clientid-wrap" style="display:none;">· Client ID <code class="mono" id="sc-d-clientid"></code></span></li>
+        <li data-i18n="sec.d.step3">Qui: carica il file JSON e indica l'email di un amministratore Google Workspace (serve solo a leggere l'elenco utenti).</li>
+      </ol>
+    </details>
+    <p class="text-sm" style="margin:0 0 10px;" id="sc-d-cred"></p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+      <div class="form-group"><label class="form-label" data-i18n="sec.d.file">File JSON del service account</label><input type="file" class="form-input" id="sc-d-file" accept=".json,application/json"></div>
+      <div class="form-group"><label class="form-label" data-i18n="sec.d.admin">Email amministratore Google Workspace</label><input class="form-input" id="sc-d-admin" placeholder="it@azienda.it"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-bottom:6px;">
+      <input type="checkbox" id="sc-d-auto" style="margin-top:3px;">
+      <span><span data-i18n="sec.d.auto">Sincronizza in automatico ogni 30 minuti</span>
+        <span class="text-xs text-muted" style="display:block;" data-i18n="sec.d.auto_hint">Se in un giro risultano da disattivare più di 3 utenti e più del 20%, non si applica nulla e serve la conferma manuale.</span></span>
+    </label>
+    <p class="text-xs text-muted" style="margin:8px 0 12px;" id="sc-d-last"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+      <button class="btn btn-ghost btn-sm" id="sc-d-remove" style="color:var(--rose);display:none;" data-i18n="sec.d.remove">Rimuovi file</button>
+      <button class="btn btn-secondary btn-sm" id="sc-d-preview" data-i18n="sec.d.preview">Anteprima</button>
+      <button class="btn btn-primary btn-sm" id="sc-d-save" data-i18n="sec.save">Salva</button>
+    </div>
+    <div id="sc-d-result" style="display:none;margin-top:14px;">
+      <p class="text-sm" id="sc-d-summary" style="margin:0 0 8px;"></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th></th><th data-i18n="sec.col.user">Utente</th><th>Google</th><th data-i18n="sec.col.status">Stato</th></tr></thead>
+        <tbody id="sc-d-rows"></tbody>
+      </table></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+        <button class="btn btn-primary btn-sm" id="sc-d-apply" style="background:var(--rose);border-color:var(--rose);" data-i18n="sec.d.apply">Disattiva i selezionati</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Sessioni -->
@@ -112,7 +152,7 @@
 const SC_KINDS = ['login_ok', 'login_failed', 'login_locked', 'mfa_ok', 'mfa_failed', 'mfa_locked', 'mfa_enabled',
   'mfa_disabled', 'mfa_reset', 'logout', 'session_revoked', 'session_expired', 'session_idle', 'account_disabled',
   'account_inactive', 'password_reset', 'account_review_export', 'policy_changed',
-  'google_linked', 'google_unlinked', 'login_google_denied'];
+  'google_linked', 'google_unlinked', 'login_google_denied', 'directory_sync'];
 const SC_BAD = new Set(['login_failed', 'login_locked', 'mfa_failed', 'mfa_locked', 'account_inactive', 'account_disabled',
   'login_google_denied']);
 let SC_POL = null;
@@ -163,6 +203,66 @@ async function scSaveSso() {
   fd.append('google_counts_as_2fa', document.getElementById('sc-g-2fa').checked);
   try { scRenderSso(await api('PUT', '/admin/security/api/sso', fd)); toast(mfT('sec.saved'), 'success'); }
   catch (e) { toast(e.message, 'error'); }
+}
+
+// v3.5.0-alpha.172.321 — directory Google Workspace
+function scRenderDir(d) {
+  document.getElementById('sc-d-scope').textContent = d.scope;
+  document.getElementById('sc-d-clientid-wrap').style.display = d.client_id ? '' : 'none';
+  document.getElementById('sc-d-clientid').textContent = d.client_id || '';
+  document.getElementById('sc-d-cred').textContent = d.has_credentials
+    ? `${mfT('sec.d.cred_ok')} ${d.client_email}` : mfT('sec.d.cred_none');
+  document.getElementById('sc-d-remove').style.display = d.has_credentials ? '' : 'none';
+  document.getElementById('sc-d-admin').value = d.admin_email;
+  document.getElementById('sc-d-auto').checked = d.auto;
+  document.getElementById('sc-d-file').value = '';
+  const lr = d.last_run;
+  document.getElementById('sc-d-last').textContent = !lr ? '' : `${mfT('sec.d.last')} ${scDt(lr.at)} — ` + (lr.ok
+    ? `${lr.directory_users} ${mfT('sec.d.in_dir')} · ${mfT('sec.d.disabled')}: ${lr.disabled}` + (lr.blocked ? ` · ${mfT('sec.d.blocked_' + lr.blocked)}` : '')
+    : `${mfT('sec.d.error')}: ${lr.error}`);
+}
+async function scLoadDir() { scRenderDir(await api('GET', '/admin/security/api/directory')); }
+async function scSaveDir(extra) {
+  const fd = new FormData();
+  fd.append('admin_email', document.getElementById('sc-d-admin').value);
+  fd.append('auto', document.getElementById('sc-d-auto').checked);
+  const f = document.getElementById('sc-d-file').files[0];
+  if (f) fd.append('credentials', f);
+  if (extra) Object.entries(extra).forEach(([k, v]) => fd.append(k, v));
+  try { scRenderDir(await api('PUT', '/admin/security/api/directory', fd)); toast(mfT('sec.saved'), 'success'); }
+  catch (e) { toast(e.message, 'error'); }
+}
+async function scPreviewDir() {
+  const btn = document.getElementById('sc-d-preview');
+  btn.disabled = true;
+  try {
+    const p = await api('POST', '/admin/security/api/directory/preview');
+    document.getElementById('sc-d-result').style.display = '';
+    document.getElementById('sc-d-summary').textContent =
+      `${p.directory_users} ${mfT('sec.d.in_dir')} · ${p.matched} ${mfT('sec.d.matched')} · ${p.to_disable} ${mfT('sec.d.to_disable')}`;
+    const order = { deleted: 0, suspended: 0, archived: 0, not_found: 1, active: 2 };
+    const rows = [...p.rows].sort((a, b) => order[a.status] - order[b.status]);
+    document.getElementById('sc-d-rows').innerHTML = rows.length ? rows.map(r => `
+      <tr><td>${r.action === 'disable' ? `<input type="checkbox" data-dis="${r.user_id}" checked>` : ''}</td>
+        <td><b style="font-weight:500;">${escapeHtml(r.name || '')}</b><div class="text-xs text-muted">${escapeHtml(r.email)}</div></td>
+        <td class="text-xs">${escapeHtml(r.google_email || '—')}</td>
+        <td class="text-sm" style="${r.action === 'disable' ? 'color:var(--rose);' : ''}">${escapeHtml(mfT('sec.d.st_' + r.status))}${r.note === 'last_admin' ? ` <span class="text-xs text-muted">(${escapeHtml(mfT('sec.d.last_admin'))})</span>` : ''}</td></tr>`).join('')
+      : `<tr><td colspan="4" class="text-muted" style="text-align:center;padding:16px;">—</td></tr>`;
+    document.getElementById('sc-d-apply').style.display = p.to_disable ? '' : 'none';
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; }
+}
+async function scApplyDir() {
+  const ids = [...document.querySelectorAll('#sc-d-rows [data-dis]:checked')].map(c => Number(c.dataset.dis));
+  if (!ids.length) return;
+  const fd = new FormData();
+  fd.append('user_ids_json', JSON.stringify(ids));
+  try {
+    const r = await api('POST', '/admin/security/api/directory/apply', fd);
+    toast(`${r.disabled} ${mfT('sec.disabled_n')}`, 'success');
+    document.getElementById('sc-d-result').style.display = 'none';
+    scLoadDir();
+  } catch (e) { toast(e.message, 'error'); }
 }
 
 async function scLoadSessions() {
@@ -245,7 +345,7 @@ async function scLoadLog() {
 document.getElementById('sc-log-kind').innerHTML = `<option value="">${escapeHtml(mfT('sec.all_events'))}</option>` +
   `<option value="login_failed,login_locked,mfa_failed,mfa_locked">${escapeHtml(mfT('sec.only_failures'))}</option>` +
   SC_KINDS.map(k => `<option value="${k}">${escapeHtml(mfT('sec.ev.' + k))}</option>`).join('');
-const SC_LOADERS = { policy: () => Promise.all([scLoadPolicy(), scLoadSso()]), sessions: scLoadSessions, review: scLoadReview, log: scLoadLog };
+const SC_LOADERS = { policy: () => Promise.all([scLoadPolicy(), scLoadSso(), scLoadDir()]), sessions: scLoadSessions, review: scLoadReview, log: scLoadLog };
 document.querySelectorAll('#sc-tabs [data-tab]').forEach(b => b.onclick = () => {
   document.querySelectorAll('#sc-tabs [data-tab]').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('[data-pane]').forEach(p => { p.style.display = p.dataset.pane === b.dataset.tab ? '' : 'none'; });
@@ -260,7 +360,12 @@ document.getElementById('sc-run-inactive').onclick = async () => {
 let _scT = null;
 document.getElementById('sc-log-q').addEventListener('input', () => { clearTimeout(_scT); _scT = setTimeout(scLoadLog, 250); });
 document.getElementById('sc-g-save').onclick = scSaveSso;
+document.getElementById('sc-d-save').onclick = () => scSaveDir();
+document.getElementById('sc-d-preview').onclick = scPreviewDir;
+document.getElementById('sc-d-apply').onclick = function () { scArm(this, scApplyDir); };
+document.getElementById('sc-d-remove').onclick = function () { scArm(this, () => scSaveDir({ remove_credentials: true })); };
 scLoadPolicy().catch(e => toast(e.message, 'error'));
 scLoadSso().catch(e => toast(e.message, 'error'));
+scLoadDir().catch(e => toast(e.message, 'error'));
 </script>
 {% endblock %}

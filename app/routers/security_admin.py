@@ -13,7 +13,7 @@ import json
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -157,6 +157,82 @@ async def unlink_google(user_id: int, request: Request, db: Session = Depends(ge
     u.google_sub = u.google_email = u.google_linked_at = None
     db.commit()
     return {"ok": True}
+
+
+# ── Directory Google Workspace (v3.5.0-alpha.172.321) ───────
+
+@router.get("/api/directory")
+async def get_directory(db: Session = Depends(get_db), _: User = Depends(requires_permission("manage_users"))):
+    from app.services import google_directory as gd
+    return gd.get_config(db, current_tenant_id())
+
+
+@router.put("/api/directory")
+async def put_directory(
+    request: Request,
+    admin_email: Optional[str] = Form(None),
+    auto: Optional[bool] = Form(None),
+    credentials: Optional[UploadFile] = File(None),
+    remove_credentials: Optional[bool] = Form(None),
+    db: Session = Depends(get_db),
+    me: User = Depends(requires_permission("manage_settings_global")),
+):
+    from app.services import google_directory as gd
+    tid = current_tenant_id()
+    changes = []
+    try:
+        if remove_credentials:
+            gd.save_service_account(db, tid, None)
+            changes.append("service account rimosso")
+            auto = False
+        elif credentials is not None and credentials.filename:
+            raw = await credentials.read()
+            if len(raw) > 64 * 1024:
+                raise gd.DirectoryError("File troppo grande")
+            gd.save_service_account(db, tid, raw.decode("utf-8", errors="replace"))
+            changes.append("service account caricato")
+        before = gd.get_config(db, tid)
+        after = gd.set_config(db, tid, admin_email=admin_email, auto=auto)
+        for k in ("admin_email", "auto"):
+            if before[k] != after[k]:
+                changes.append(f"{k}: {before[k]} → {after[k]}")
+    except gd.DirectoryError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    if changes:
+        sec.log_event(db, "policy_changed", tenant_id=tid, user=me, request=request, actor=me,
+                      detail=("Directory Google — " + "; ".join(changes))[:2000])
+    db.commit()
+    return gd.get_config(db, tid)
+
+
+@router.post("/api/directory/preview")
+async def preview_directory(db: Session = Depends(get_db), _: User = Depends(requires_permission("manage_users"))):
+    """Legge la directory e mostra cosa cambierebbe, senza modificare nulla."""
+    from app.services import google_directory as gd
+    tid = current_tenant_id()
+    try:
+        directory = gd.fetch_directory(db, tid)
+    except gd.DirectoryError as e:
+        raise HTTPException(400, str(e))
+    return gd.plan(db, tid, directory)
+
+
+@router.post("/api/directory/apply")
+async def apply_directory(request: Request, user_ids_json: str = Form(...), db: Session = Depends(get_db),
+                          me: User = Depends(requires_permission("manage_users"))):
+    """Disattiva gli utenti confermati dall'amministratore dopo l'anteprima
+    (rilegge la directory: si applica solo ciò che risulta ancora da disattivare)."""
+    from app.services import google_directory as gd
+    try:
+        ids = {int(x) for x in json.loads(user_ids_json)}
+    except (ValueError, TypeError):
+        raise HTTPException(400, "user_ids_json non valido")
+    try:
+        res = gd.run(db, current_tenant_id(), automatic=False, only_ids=ids, actor=me, request=request)
+    except gd.DirectoryError as e:
+        raise HTTPException(400, str(e))
+    return res
 
 
 # ── Sessioni ─────────────────────────────────────────────────
