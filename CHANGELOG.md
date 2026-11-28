@@ -1,5 +1,14 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.323 — Rotazione dei segreti e pulizia del repository (28 nov 2026)
+
+Seguito del pentest (α.172.322). Decisione di Matteo: ruotare le chiavi e ripulire anche GitHub.
+
+- **`scripts/rotate_secrets.py`** (server fermo): `--encryption-key` genera una nuova `AI_KEY_ENCRYPTION_KEY` e ricifra in una sola transazione tutti i segreti del DB (2FA, chiavi AI, token OAuth, portali di consegna, segreti di istanza), con verifica prima del commit; `--secret-key` nuova `SECRET_KEY` (tutti rifanno il login); `--revoke-google` revoca presso Google ed elimina i token OAuth salvati; `--dry-run` solo controllo. Backup automatico di DB e `.env`; si ferma se un valore non si decifra.
+- **Eseguito sul DB di questa macchina**: 2 chiavi AI ricifrate e verificate, nuova `SECRET_KEY`, collegamento Google eliminato (il token risultava già non valido presso Google).
+- **`run.py`**: `FORWARDED_ALLOW_IPS` dal `.env` (default 127.0.0.1 = proxy locale; vuoto = nessun proxy; `*` rifiutato). Documentato in `.env.example`.
+- **Repository**: copie ed export del DB, log (anche con cookie di sessione) e artefatti `.playwright-mcp/` tolti dal tracciamento e dalla cronologia git (riscritta e ripubblicata su GitHub). `.gitignore` non fa più eccezione per `db_snapshots/`.
+
 ## v3.5.0-alpha.172.322 — Correzioni dal pentest a più agenti (28 nov 2026)
 
 Simulazione di attacco autorizzata: 4 agenti in parallelo (accesso e sessioni, permessi e tenant, injection e file, superfici pubbliche/integrazioni) + un secondo giro di verifica, su un'istanza locale con copia del DB. Corrette tutte le falle confermate nel codice.
