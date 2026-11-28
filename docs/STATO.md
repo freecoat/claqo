@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.328** — 28 novembre 2026 — Post Monitor v2, F5 + F6: viste Sale/Personale/Audio, export, link in sola lettura
+
+### α.172.328 ✅ (28 nov, main NON pushato)
+
+Matteo ha scartato F3 (controlli) e F4 (avanzamento/SAL). Fatte F5 (schede Sale, Personale, Audio in /post-monitor, ricavate da prenotazioni, indisponibilità e festivi) e F6 (Excel lavagna con colori, PDF lavagna A3, Excel viste F5, PDF scheda progetto, link in sola lettura per esterni con scadenza, revoca e registro accessi). Dettagli in CHANGELOG.
+
+**Prossimo step**: Matteo prova F2+F5+F6. Poi **programma AI**: revisione delle funzioni AI esistenti (copilot, capability `propose_*`, tool loop, AI mail), affinamento, nuove funzioni, accesso più immediato. Partire da un audit e proporre una strategia prima di toccare codice.
+
 **v3.5.0-alpha.172.327** — 28 novembre 2026 — Post Monitor v2, F2: scheda lavorazione
 
 ### α.172.327 ✅ (28 nov, main NON pushato)

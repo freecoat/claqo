@@ -384,6 +384,11 @@
 
   // ── avvio ────────────────────────────────────────────────
   window.pbReload = () => load();
+  // F6 (α.172.328): stato corrente per export e link (progetti filtrati, periodo)
+  window.pbExportState = () => ({
+    ids: PB.data ? filtered().map((p) => p.id) : [],
+    start: $("pb-from").value, end: $("pb-to").value, idle: $("pb-idle").checked ? 1 : 0,
+  });
   function init() {
     if (!$("pb-table")) return;
     const today = mondayOf(new Date());

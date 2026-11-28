@@ -221,12 +221,28 @@
   .pb-set-table th { text-align:left; color:var(--text2); font-weight:600; padding:4px 6px; border-bottom:1px solid var(--border); }
   .pb-set-table td { padding:3px 6px; border-bottom:1px solid var(--border); }
   .pb-set-table input, .pb-set-table select { height:28px; padding:2px 6px; font-size:12px; }
+  /* α.172.328 — F5 viste Sale / Personale / Audio */
+  .pv-table td, .pv-table th { white-space:nowrap; }
+  .pv-table td.pv-group { background:var(--bg3); font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--text2); }
+  .pv-people th, .pv-people td { min-width:120px; vertical-align:top; }
+  .pv-people .pv-sticky { position:sticky; left:0; background:var(--bg2); z-index:1; min-width:150px; }
+  .pv-people thead th { position:sticky; top:0; background:var(--bg2); z-index:2; }
+  .pv-people thead th.pv-sticky { z-index:3; }
+  .pv-people .pv-today { background:rgba(255,245,157,.08); }
+  .pv-chip { display:block; margin:1px 0; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:600; background:var(--bg3);
+             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px; }
+  .pv-chip small { font-weight:400; opacity:.7; }
+  .pv-chip.pv-abs { background:transparent; border:1px dashed var(--border); color:var(--text2); font-weight:400; }
+  .pv-chip.pv-int { background:transparent; border:1px solid var(--border); }
 </style>
 <div class="pm-toolbar">
   <div class="pm-view-toggle">
     <button id="pm-view-board-btn" class="active" onclick="pmSwitchView('board')" data-i18n="pb.view">Lavagna</button>
     <button id="pm-view-grid-btn" onclick="pmSwitchView('grid')" data-i18n="post_monitor.view.grid">Griglia</button>
     <button id="pm-view-gantt-btn" onclick="pmSwitchView('gantt')" data-i18n="post_monitor.view.gantt">Gantt</button>
+    <button id="pm-view-rooms-btn" onclick="pmSwitchView('rooms')" data-i18n="pv.rooms">Sale</button>
+    <button id="pm-view-people-btn" onclick="pmSwitchView('people')" data-i18n="pv.people">Personale</button>
+    <button id="pm-view-audio-btn" onclick="pmSwitchView('audio')" data-i18n="pv.audio">Audio</button>
   </div>
   <div class="pm-filters" id="pm-v1-filters" style="display:none;">
     <div class="pm-filter" id="pm-filter-client">
@@ -284,6 +300,9 @@
       <button class="btn btn-ghost btn-sm" id="pb-flip" data-i18n="pb.flip" title="">⇄ Inverti</button>
       <button class="btn btn-ghost btn-sm" id="pb-legend-btn" data-i18n="pb.legend">Legenda</button>
       {% if pm_can_settings %}<button class="btn btn-ghost btn-sm" id="pb-settings-btn" data-i18n="pb.settings">Impostazioni</button>{% endif %}
+      <button class="btn btn-ghost btn-sm" id="pb-xlsx" data-i18n="px.xlsx">⬇ Excel</button>
+      <button class="btn btn-ghost btn-sm" id="pb-pdf" data-i18n="px.pdf">⬇ PDF</button>
+      {% if pm_can_edit %}<button class="btn btn-ghost btn-sm" id="pb-share-btn" data-i18n="px.share">🔗 Condividi</button>{% endif %}
     </div>
   </div>
   <div id="pb-legend" class="pb-legend" hidden></div>
@@ -358,6 +377,59 @@
 <div class="card" id="pm-gantt-view" style="display:none;">
   <div id="pm-gantt"></div>
 </div>
+{# v3.5.0-alpha.172.328 — F5: viste Sale, Personale, Audio (logica in /static/js/post_views.js) #}
+<div id="pm-views-view" style="display:none;">
+  <div class="pb-bar">
+    <div class="pb-bar-group" id="pv-ctrl-rooms">
+      <label class="pb-lbl" data-i18n="pv.year">Anno</label>
+      <select id="pv-year" class="form-select pb-input" data-no-search="true"></select>
+    </div>
+    <div class="pb-bar-group" id="pv-ctrl-range">
+      <label class="pb-lbl" data-i18n="pb.from">Dal</label><input type="date" id="pv-from" class="form-input pb-input pb-date">
+      <label class="pb-lbl" data-i18n="pb.to">al</label><input type="date" id="pv-to" class="form-input pb-input pb-date">
+      <select id="pv-dept" class="form-select pb-input" data-no-search="true"></select>
+      <label class="pb-check" id="pv-all-wrap"><input type="checkbox" id="pv-all"> <span data-i18n="pv.all_people">Anche persone senza lavori</span></label>
+    </div>
+    <div class="pb-bar-group">
+      <button class="btn btn-ghost btn-sm" id="pv-xlsx" data-i18n="px.views_xlsx">⬇ Excel Sale, Personale, Audio</button>
+    </div>
+  </div>
+  <div class="card pb-card"><div class="pb-scroll" id="pv-body"></div></div>
+  <p class="text-xs text-muted" style="margin-top:6px;" id="pv-hint"></p>
+</div>
+
+{% if pm_can_edit %}
+<div class="modal-overlay" id="px-share-modal">
+  <div class="modal" style="max-width:720px;width:96vw;">
+    <div class="modal-header"><h3 data-i18n="px.sh.title">Link in sola lettura</h3><button class="modal-close" onclick="closeModal('px-share-modal')">✕</button></div>
+    <div class="modal-body" style="max-height:74vh;overflow:auto;">
+      <p class="text-xs text-muted" style="margin:0 0 10px;" data-i18n="px.sh.hint">Per produzioni e clienti senza account: vedono solo la lavagna dei progetti scelti (niente importi, fatturazione, PO, persone, note). Il link si vede una volta sola: copialo subito.</p>
+      <div class="ps-form">
+        <div class="ps-row"><label data-i18n="px.sh.label">Nome</label><input class="form-input" id="px-sh-label" maxlength="120" data-i18n="px.sh.label_ph" data-i18n-attr="placeholder" placeholder="es. Produzione Wildside"></div>
+        <div class="ps-row"><label data-i18n="px.sh.projects">Progetti</label>
+          <select class="form-select" id="px-sh-scope" data-no-search="true">
+            <option value="filtered" data-i18n="px.sh.filtered">Quelli filtrati ora in lavagna</option>
+            <option value="all" data-i18n="px.sh.all">Tutti quelli con attività (attenzione: anche altri clienti)</option>
+          </select></div>
+        <div class="text-xs text-muted" id="px-sh-count" style="margin:-4px 0 8px;"></div>
+        <div class="ps-row"><label data-i18n="px.sh.days">Scade tra (giorni)</label><input class="form-input" type="number" id="px-sh-days" min="1" max="180" value="30"></div>
+        <div class="ps-row"><label data-i18n="px.sh.window">Settimane prima / dopo oggi</label>
+          <div style="display:flex;gap:6px;"><input class="form-input" type="number" id="px-sh-back" min="0" max="26" value="2"><input class="form-input" type="number" id="px-sh-ahead" min="1" max="104" value="26"></div></div>
+        <div style="display:flex;justify-content:flex-end;"><button class="btn btn-primary btn-sm" id="px-sh-create" data-i18n="px.sh.create">Crea link</button></div>
+      </div>
+      <div id="px-sh-new" class="ps-bform" hidden>
+        <div class="text-sm" style="margin-bottom:6px;" data-i18n="px.sh.copy_now">Copia il link adesso: non sarà più visibile.</div>
+        <div style="display:flex;gap:6px;"><input class="form-input" id="px-sh-url" readonly><button class="btn btn-secondary btn-sm" id="px-sh-copy" data-i18n="px.sh.copy">Copia</button></div>
+      </div>
+      <h4 style="font-size:13px;margin:16px 0 6px;" data-i18n="px.sh.list">Link creati</h4>
+      <div class="table-wrap"><table class="pb-set-table"><thead><tr>
+        <th data-i18n="px.sh.label">Nome</th><th data-i18n="px.sh.state">Stato</th><th data-i18n="px.sh.expires">Scade</th>
+        <th data-i18n="px.sh.opens">Aperture</th><th></th>
+      </tr></thead><tbody id="px-sh-rows"></tbody></table></div>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <div id="pm-drawer-overlay" onclick="pmCloseDrawer()"></div>
 <div id="pm-drawer" role="dialog" aria-label="Dettaglio progetto">
@@ -525,15 +597,18 @@ function pmUpdateFilterBadge(kind) {
 }
 
 function pmSwitchView(view) {
+  const F5 = ["rooms", "people", "audio"];
+  if (!["board", "grid", "gantt"].concat(F5).includes(view)) view = "board";
   PM_ACTIVE_VIEW = view;
-  document.getElementById("pm-view-board-btn").classList.toggle("active", view === "board");
-  document.getElementById("pm-view-grid-btn").classList.toggle("active", view === "grid");
-  document.getElementById("pm-view-gantt-btn").classList.toggle("active", view === "gantt");
+  ["board", "grid", "gantt"].concat(F5).forEach(v =>
+    document.getElementById("pm-view-" + v + "-btn").classList.toggle("active", view === v));
   document.getElementById("pm-board-view").style.display = view === "board" ? "" : "none";
   document.getElementById("pm-grid-view").style.display = view === "grid" ? "" : "none";
   document.getElementById("pm-gantt-view").style.display = view === "gantt" ? "" : "none";
-  document.getElementById("pm-v1-filters").style.display = view === "board" ? "none" : "";
+  document.getElementById("pm-views-view").style.display = F5.includes(view) ? "" : "none";
+  document.getElementById("pm-v1-filters").style.display = (view === "grid" || view === "gantt") ? "" : "none";
   try { localStorage.setItem("pm_view", view); } catch (e) {}
+  if (F5.includes(view)) { if (window.pvShow) window.pvShow(view); return; }
   pmRenderActiveView();
 }
 
@@ -808,6 +883,7 @@ async function pmOpenDrawer(projectId) {
         : `<div class="pm-drawer-empty">${escapeHtml(mfT("post_monitor.drawer.no_jobs"))}</div>`}
     </div>
     <a href="/projects#${p.id}" class="pm-drawer-empty" style="display:inline-block;color:#a8b3ff;">${escapeHtml(mfT("post_monitor.drawer.open_project"))}</a>
+    <a href="/post-monitor/export/project/${encodeURIComponent(p.id)}.pdf" class="pm-drawer-empty" style="display:inline-block;color:#a8b3ff;margin-left:12px;">${escapeHtml(mfT("px.project_pdf"))}</a>
   `;
   if (window.psRenderSheet) window.psRenderSheet(p.id, document.getElementById("ps-sheet"));
 }
@@ -828,4 +904,5 @@ window.PB_CAN_SETTINGS = {{ 'true' if pm_can_settings else 'false' }};
 <script src="/static/vendor/vis-timeline-graph2d-7.7.3.min.js"></script>
 <script src="/static/js/post_board.js?v={{ app_version }}"></script>
 <script src="/static/js/post_sheet.js?v={{ app_version }}"></script>
+<script src="/static/js/post_views.js?v={{ app_version }}"></script>
 {% endblock %}

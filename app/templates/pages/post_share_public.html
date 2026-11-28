@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>{% if data %}{{ data.label }} — {% endif %}Post Monitor</title>
+  <link rel="stylesheet" href="/static/css/main.css?v={{ app_version }}">
+  <style>
+    body { display: block; background: var(--bg, #12131a); }
+    .sp-wrap { padding: 16px; box-sizing: border-box; }
+    .sp-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; margin-bottom: 12px; }
+    .sp-head h1 { font-size: 20px; margin: 0; }
+    .sp-muted { color: var(--text2, #9aa0b4); font-size: 12px; }
+    .sp-btn { border: 1px solid var(--border, #333); border-radius: 6px; padding: 5px 10px; color: inherit;
+              text-decoration: none; font-size: 12px; }
+    .sp-scroll { overflow: auto; max-height: calc(100vh - 120px); border: 1px solid var(--border, #333); border-radius: 8px; }
+    table.sp { border-collapse: separate; border-spacing: 2px; font-size: 11px; }
+    table.sp th { position: sticky; top: 0; background: var(--bg2, #1b1d27); z-index: 2; padding: 4px 6px;
+                  min-width: 110px; max-width: 160px; text-align: center; vertical-align: bottom; }
+    table.sp th.sp-week, table.sp td.sp-week { position: sticky; left: 0; z-index: 3; min-width: 64px;
+                  background: var(--bg2, #1b1d27); white-space: nowrap; }
+    table.sp th.sp-week { z-index: 4; }
+    table.sp td { padding: 3px 5px; text-align: center; border-radius: 3px; height: 18px; }
+    table.sp td.sp-cell { color: #111; font-weight: 600; }
+    table.sp td.sp-fc { font-style: italic; opacity: .75; }
+    tr.sp-today td.sp-week { background: #fff59d; color: #111; font-weight: 700; }
+    .sp-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .sp-legend span { padding: 2px 7px; border-radius: 4px; color: #111; font-size: 11px; }
+    .sp-err { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+              text-align: center; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+{% if error %}
+  <div class="sp-err"><div style="max-width:460px">
+    <div style="font-size:56px;opacity:.3">{% if error in ('expired','revoked') %}⏰{% else %}🔒{% endif %}</div>
+    {% if error == 'expired' %}
+      <h1 data-i18n="sp.expired">Link scaduto</h1>
+    {% elif error == 'revoked' %}
+      <h1 data-i18n="sp.revoked">Link revocato</h1>
+    {% else %}
+      <h1 data-i18n="sp.not_found">Link non valido</h1>
+    {% endif %}
+    <p class="sp-muted" data-i18n="sp.ask_new">Chiedi un nuovo link alla casa di post-produzione.</p>
+  </div></div>
+{% else %}
+  <div class="sp-wrap">
+    <div class="sp-head">
+      <h1>{{ data.label }}</h1>
+      <span class="sp-muted"><span data-i18n="sp.readonly">Sola lettura</span> ·
+        <span data-i18n="sp.expires">scade il</span> {{ data.expires_at[8:10] }}/{{ data.expires_at[5:7] }}/{{ data.expires_at[0:4] }}</span>
+      <a class="sp-btn" href="/public/post-board/{{ token }}/board.pdf" data-i18n="sp.pdf">Scarica PDF</a>
+    </div>
+    {% if not data.projects %}
+      <p class="sp-muted" data-i18n="sp.empty">Nessuna lavorazione nel periodo.</p>
+    {% else %}
+    <div class="sp-scroll">
+      <table class="sp">
+        <thead><tr>
+          <th class="sp-week" data-i18n="sp.week">Settimana</th>
+          {% for p in data.projects %}
+          <th title="{{ p.client or '' }}{% if p.director %} · {{ p.director }}{% endif %}">
+            <div>{{ p.code or '' }}</div><div style="font-weight:400">{{ p.title or '' }}</div>
+            {% if p.work_type %}<div class="sp-muted">{{ p.work_type }}</div>{% endif %}
+          </th>
+          {% endfor %}
+        </tr></thead>
+        <tbody>
+        {% for wk in data.weeks %}
+          <tr class="{% if wk == data.today_week %}sp-today{% endif %}">
+            <td class="sp-week">{{ wk[8:10] }}/{{ wk[5:7] }}/{{ wk[2:4] }}</td>
+            {% for p in data.projects %}
+              {% set c = p.cells.get(wk) %}
+              {% if c %}
+                {% set ph = (c.tokens | selectattr('phase') | map(attribute='phase') | first) %}
+                {% set fc = (c.tokens | selectattr('forecast') | list | length) > 0 %}
+                <td class="sp-cell{% if fc %} sp-fc{% endif %}" {% if colors.get(ph) %}style="background:{{ colors.get(ph) }}"{% endif %}>{{ c.text }}</td>
+              {% else %}
+                <td></td>
+              {% endif %}
+            {% endfor %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="sp-legend">
+      {% for ph in data.phases %}<span style="background:{{ colors.get(ph.name) or '#efefef' }}">{{ ph.code }} · {{ ph.name }}</span>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+{% endif %}
+<script>
+  try {
+    if (!localStorage.getItem('mf_lang')) {
+      var l = (navigator.language || 'it').slice(0, 2);
+      if (['it', 'en', 'fr', 'de', 'es'].indexOf(l) >= 0) localStorage.setItem('mf_lang', l);
+    }
+  } catch (e) {}
+</script>
+<script src="/static/js/i18n.js?v={{ app_version }}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var today = document.querySelector('tr.sp-today');
+    if (today) today.scrollIntoView({block: 'center'});
+  });
+</script>
+</body>
+</html>

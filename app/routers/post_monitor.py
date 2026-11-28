@@ -329,3 +329,219 @@ async def save_billing(project_id: int, phase: str = Form(...), invoiced_on: Opt
         raise HTTPException(400, str(e))
     db.commit()
     return ps.billing(db, tid, ps._project(db, tid, project_id))
+
+
+# ── F5: viste Sale, Personale, Audio ─────────────────────────
+
+def _year(v: Optional[int]) -> int:
+    y = v or date.today().year
+    if not 2000 <= y <= 2100:
+        raise HTTPException(400, "Anno non valido")
+    return y
+
+
+def _people_range(start, end):
+    today = date.today()
+    return _date(start, today - timedelta(weeks=2)), _date(end, today + timedelta(weeks=12))
+
+
+def _audio_range(start, end):
+    today = date.today()
+    return _date(start, date(today.year, 1, 1)), _date(end, date(today.year, 12, 31))
+
+
+@router.get("/api/views/rooms", dependencies=[RequireViewPlanning])
+async def view_rooms(year: Optional[int] = None, db: Session = Depends(get_db)):
+    from app.services import post_views as pv
+    return pv.rooms(db, current_tenant_id(), _year(year))
+
+
+@router.get("/api/views/people", dependencies=[RequireViewPlanning])
+async def view_people(start: Optional[str] = None, end: Optional[str] = None, db: Session = Depends(get_db)):
+    from app.services import post_views as pv
+    out = pv.people(db, current_tenant_id(), *_people_range(start, end))
+    db.commit()
+    return out
+
+
+@router.get("/api/views/audio", dependencies=[RequireViewPlanning])
+async def view_audio(start: Optional[str] = None, end: Optional[str] = None, db: Session = Depends(get_db)):
+    from app.services import post_views as pv
+    out = pv.audio(db, current_tenant_id(), *_audio_range(start, end))
+    db.commit()
+    return out
+
+
+# ── F6: export ───────────────────────────────────────────────
+
+def _download(data: bytes, filename: str, media: str):
+    from fastapi.responses import Response
+    return Response(content=data, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
+
+
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _ids(v: Optional[str]) -> Optional[set]:
+    if not v:
+        return None
+    try:
+        return {int(x) for x in v.split(",") if x.strip()}
+    except ValueError:
+        raise HTTPException(400, "Progetti non validi")
+
+
+def _export_board(db, start, end, idle, ids):
+    today = date.today()
+    out = pb.board(db, current_tenant_id(), _date(start, today - timedelta(weeks=4)),
+                   _date(end, today + timedelta(weeks=26)), include_idle=bool(idle), show_quotes=False)
+    db.commit()
+    keep = _ids(ids)
+    if keep is not None:
+        out["projects"] = [p for p in out["projects"] if p["id"] in keep]
+    return out
+
+
+@router.get("/export/board.xlsx", dependencies=[RequireViewPlanning])
+async def export_board_xlsx(start: Optional[str] = None, end: Optional[str] = None, idle: int = 0,
+                            ids: Optional[str] = None, db: Session = Depends(get_db)):
+    from app.services import post_export as px
+    b = _export_board(db, start, end, idle, ids)
+    return _download(px.board_xlsx(b), f"post-monitor-{b['weeks'][0]}.xlsx", _XLSX)
+
+
+@router.get("/export/board.pdf", dependencies=[RequireViewPlanning])
+async def export_board_pdf(start: Optional[str] = None, end: Optional[str] = None, idle: int = 0,
+                           ids: Optional[str] = None, db: Session = Depends(get_db)):
+    from app.services import post_export as px
+    b = _export_board(db, start, end, idle, ids)
+    return _download(px.board_pdf(b), f"post-monitor-{b['weeks'][0]}.pdf", "application/pdf")
+
+
+@router.get("/export/views.xlsx", dependencies=[RequireViewPlanning])
+async def export_views_xlsx(year: Optional[int] = None, start: Optional[str] = None, end: Optional[str] = None,
+                            astart: Optional[str] = None, aend: Optional[str] = None,
+                            db: Session = Depends(get_db)):
+    from app.services import post_export as px
+    from app.services import post_views as pv
+    tid = current_tenant_id()
+    y = _year(year)
+    data = px.views_xlsx(pv.rooms(db, tid, y), pv.people(db, tid, *_people_range(start, end)),
+                         pv.audio(db, tid, *_audio_range(astart, aend)))
+    db.commit()
+    return _download(data, f"post-monitor-sale-personale-audio-{y}.xlsx", _XLSX)
+
+
+@router.get("/export/project/{project_id}.pdf", dependencies=[RequireViewPlanning])
+async def export_project_pdf(project_id: int, db: Session = Depends(get_db)):
+    from app.services import post_export as px
+    from app.services import post_sheet as ps
+    tid = current_tenant_id()
+    try:
+        sheet = ps.get_sheet(db, tid, project_id, show_money=False, show_billing=False)
+        p = ps._project(db, tid, project_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    today = date.today()
+    b = pb.board(db, tid, today - timedelta(weeks=80), today + timedelta(weeks=80), include_idle=True)
+    db.commit()
+    col = next((x for x in b["projects"] if x["id"] == project_id), None)
+    info = col or pb.project_info(p)
+    data = px.project_pdf(sheet, info, (col or {}).get("cells", {}), b["phases"])
+    return _download(data, f"scheda-{(p.code or p.id)}.pdf".replace(" ", "_"), "application/pdf")
+
+
+# ── F6: link in sola lettura ─────────────────────────────────
+
+@router.get("/api/shares")
+async def list_shares(db: Session = Depends(get_db), user=Depends(RequireEditBoard)):
+    from app.services import post_share as sh
+    return sh.list_links(db, current_tenant_id())
+
+
+@router.post("/api/shares")
+async def create_share(request: Request, label: str = Form(...), days: int = Form(30),
+                       project_ids: str = Form(""), weeks_back: int = Form(2), weeks_ahead: int = Form(26),
+                       db: Session = Depends(get_db), user=Depends(RequireEditBoard)):
+    from app.services import post_share as sh
+    from app.services.security import log_event
+    try:
+        link, token = sh.create(db, current_tenant_id(), label=label, project_ids=_ids(project_ids) or None,
+                                days=days, weeks_back=weeks_back, weeks_ahead=weeks_ahead, user=user)
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    log_event(db, "post_share_created", tenant_id=current_tenant_id(), user=user, request=request,
+              detail=f"Link lavagna {link.id}: {link.label}"[:250])
+    db.commit()
+    base = str(request.base_url).rstrip("/")
+    return {**sh.serialize(link), "url": f"{base}/public/post-board/{token}"}
+
+
+@router.delete("/api/shares/{link_id}")
+async def revoke_share(link_id: int, db: Session = Depends(get_db), user=Depends(RequireEditBoard)):
+    from app.services import post_share as sh
+    try:
+        link = sh.revoke(db, current_tenant_id(), link_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    db.commit()
+    return sh.serialize(link)
+
+
+@router.get("/api/shares/{link_id}/accesses")
+async def share_accesses(link_id: int, db: Session = Depends(get_db), user=Depends(RequireEditBoard)):
+    from app.services import post_share as sh
+    try:
+        return sh.accesses(db, current_tenant_id(), link_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+# Vista pubblica (senza login): /public/ è già escluso dall'autenticazione.
+public_router = APIRouter(tags=["post_monitor_public"])
+_PUBLIC_HEADERS = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}
+
+
+def _public_link(db, token: str, request: Request):
+    from app.services import post_share as sh
+    from app.services.security import client_ip
+    link, why = sh.resolve(db, token)
+    if why:
+        return None, why
+    sh.record_access(db, link, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
+    db.commit()
+    return link, None
+
+
+@public_router.get("/public/post-board/{token}", response_class=HTMLResponse)
+async def public_board_page(token: str, request: Request, db: Session = Depends(get_db)):
+    from app.services import post_share as sh
+    link, why = _public_link(db, token, request)
+    if why:
+        return _tpl().TemplateResponse("pages/post_share_public.html", {"request": request, "error": why},
+                                       status_code=410 if why in ("expired", "revoked") else 404,
+                                       headers=_PUBLIC_HEADERS)
+    data = sh.public_board(db, link)
+    db.commit()
+    import re
+    colors = {p["name"]: p["color"] for p in data["phases"]
+              if re.fullmatch(r"#[0-9a-fA-F]{6}", p.get("color") or "")}   # solo colori validi nello style
+    return _tpl().TemplateResponse("pages/post_share_public.html", {
+        "request": request, "error": None, "data": data, "colors": colors, "token": token,
+    }, headers=_PUBLIC_HEADERS)
+
+
+@public_router.get("/public/post-board/{token}/board.pdf")
+async def public_board_pdf(token: str, request: Request, db: Session = Depends(get_db)):
+    from app.services import post_export as px
+    from app.services import post_share as sh
+    link, why = _public_link(db, token, request)
+    if why:
+        raise HTTPException(410 if why in ("expired", "revoked") else 404, "Link non valido")
+    data = sh.public_board(db, link)
+    db.commit()
+    resp = _download(px.board_pdf(data, title=data["label"]), "post-monitor.pdf", "application/pdf")
+    resp.headers.update(_PUBLIC_HEADERS)
+    return resp

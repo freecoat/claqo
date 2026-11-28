@@ -2671,7 +2671,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.327", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.328", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3279,6 +3279,7 @@ app.include_router(planning_unavailabilities.router)
 app.include_router(delivery_templates.router)
 app.include_router(finance.router)
 app.include_router(post_monitor.router)
+app.include_router(post_monitor.public_router)
 app.include_router(dam.router)
 app.include_router(agent_api.router)  # v3.5.0-alpha.172.210 (F1) — API facility-side per Claqo Agent
 app.include_router(storage_admin.router)  # v3.5.0-alpha.172.211 (F1) — Admin storage: volumi/agent/job/proposte

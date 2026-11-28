@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.328 — Post Monitor v2, F5 + F6: viste Sale/Personale/Audio, export, link in sola lettura (28 nov 2026)
+
+Decisione di Matteo: F3 (controlli) e F4 (avanzamento/SAL) non servono; fatte F5 e F6.
+
+- **Sale** (nuova scheda in Post Monitor): per sala (risorse di tipo Sala) e semestre: giorni utili (lun-ven meno festivi italiani e chiusure aziendali), lavorati, festivi lavorati, festività, manutenzione (prenotazioni di manutenzione o indisponibilità approvate della sala), persi (giorni utili passati né lavorati né in manutenzione), liberi (da oggi in poi), occupazione %. Scelta dell'anno, raggruppate per reparto, elenco festivi.
+- **Personale**: persona × settimana → progetti dalle prenotazioni (colore della fase), lavori interni, assenze approvate. Filtro reparto, "anche persone senza lavori".
+- **Audio**: progetti con fasi audio (reparto A) nel periodo: codice, titolo, tipo, inizio/fine mix, produzione, regia, mixer (dalla scheda o dalle prenotazioni), turni per sala e totale. Se non ci sono prenotazioni audio, date prese dalle celle della lavagna (✎). Etichette di pianificazione non in mappa: vale la prima parola se è una fase ("Mix 5.1" → MIX).
+- **Export**: lavagna in Excel (settimane × progetti, colori delle fasi, riga di oggi, intestazioni bloccate, foglio legenda) e PDF A3 orizzontale; entrambi seguono filtri e periodo della lavagna. Excel unico con Sale, Personale, Audio. Scheda progetto in PDF (link nel pannello). Mai importi, preventivi o fatturazione; testi protetti dalle formule.
+- **Link in sola lettura** ("🔗 Condividi", permesso `edit_post_monitor`): per produzioni e clienti senza account. Progetti filtrati in lavagna (o tutti, con avviso), scadenza 1-180 giorni, finestra di settimane, revoca. Il link si vede una volta: nel DB solo l'impronta SHA-256. Pagina pubblica `/public/post-board/{token}` (+ PDF): codice, titolo, cliente, regia, tipo lavorazione e celle; niente PO, accordi, persone, note di cella, importi. Ogni apertura registrata (ora, IP, browser); creazione nel registro sicurezza. Noindex, no-referrer, no-store.
+- Tabelle `post_share_links`, `post_share_accesses` (create all'avvio). Stringhe in 5 lingue (pagina pubblica nella lingua del browser).
+
+**Verifica**: +6 test (`test_post_views.py`); post monitor, lavagna, scheda, permessi, sicurezza, route, mobile 119/119. Prova nel browser su copia del DB: Sale con dati veri (9 sale), Personale, Audio (vuoto: in Claqo non ci sono ancora prenotazioni audio), 4 export scaricati e PDF controllati a vista, link creato dalla lavagna e aperto senza login, console senza errori.
+
 ## v3.5.0-alpha.172.327 — Post Monitor v2, F2: scheda lavorazione (28 nov 2026)
 
 Seconda fase del nuovo Post Monitor: i campi dell'intestazione del Google Sheet che il progetto non aveva. Decisioni di Matteo: persone = risorsa Claqo o nome libero; PO, accordo e piano di post sul progetto; fatturazione per fase proposta da Claqo e confermata a mano.

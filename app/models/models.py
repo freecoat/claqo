@@ -3996,6 +3996,39 @@ class PostBillingMark(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
 
 
+class PostShareLink(Base):
+    """Link in sola lettura della lavagna per chi non ha un account (F6, α.172.328).
+
+    Nel DB resta solo l'impronta SHA-256 del token: il link si vede una volta,
+    alla creazione. `project_ids` vuoto = tutti i progetti con attività.
+    Finestra mobile: da `weeks_back` settimane fa a `weeks_ahead` settimane avanti.
+    Mai importi, preventivi, fatturazione, PO o note."""
+    __tablename__ = "post_share_links"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    label: Mapped[str] = mapped_column(String(120))
+    project_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    weeks_back: Mapped[int] = mapped_column(Integer, default=2)
+    weeks_ahead: Mapped[int] = mapped_column(Integer, default=26)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    last_access_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    access_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PostShareAccess(Base):
+    """Registro accessi ai link in sola lettura."""
+    __tablename__ = "post_share_accesses"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("post_share_links.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
+    ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
+
 # ── v3.5.0-alpha.172.315 — Registro copie (porting Frame MAM, fase 3) ──
 # Una riga = una copia/backup (YoYotta, MHL o manuale). Sorgente e
 # destinazione restano come testo del report; i supporti vengono collegati
