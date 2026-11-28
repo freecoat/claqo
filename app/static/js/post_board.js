@@ -43,6 +43,20 @@
     sel.innerHTML = `<option value="">${esc(T("pb.client.all"))}</option>` +
       opts.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("");
     sel.value = opts.some(([id]) => String(id) === cur) ? cur : "";
+    // F2: tipo lavorazione e producer dalla scheda lavorazione
+    const fillSel = (id, allKey, values) => {
+      const s = $(id), c = s.value;
+      const vals = [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+      s.innerHTML = `<option value="">${esc(T(allKey))}</option>` + vals.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+      s.value = vals.includes(c) ? c : "";
+    };
+    fillSel("pb-wtype", "pb.wtype.all", PB.data.projects.map((p) => (p.sheet || {}).work_type));
+    fillSel("pb-producer", "pb.producer.all", PB.data.projects.flatMap(producers));
+  }
+
+  function producers(p) {
+    const pp = (p.sheet || {}).people || {};
+    return [...(pp.producer_v || []), ...(pp.producer_a || [])];
   }
 
   function renderLegend() {
@@ -65,8 +79,11 @@
   function filtered() {
     const q = $("pb-q").value.trim().toLowerCase();
     const client = $("pb-client").value, status = $("pb-status").value;
+    const wtype = $("pb-wtype").value, prod = $("pb-producer").value;
     return PB.data.projects.filter((p) => {
       if (client && String(p.client_id) !== client) return false;
+      if (wtype && (p.sheet || {}).work_type !== wtype) return false;
+      if (prod && !producers(p).includes(prod)) return false;
       if (status === "active" && p.status !== "active") return false;
       if (status === "other" && p.status === "active") return false;
       if (q && ![p.code, p.title, p.client].some((v) => (v || "").toLowerCase().includes(q))) return false;
@@ -171,9 +188,16 @@
     const quotes = (p.quotes || []).map((q) => `${esc(q.number)} · ${money(q.total)}`).join("<br>") || "—";
     const jobs = (p.jobs || []).map((j) => esc(j.code || j.title)).join(", ") || "—";
     const shoot = p.shoot_start || p.shoot_end ? `${fmtDate(p.shoot_start)} → ${fmtDate(p.shoot_end)}` : "—";
+    const sh = p.sheet || {}, pp = sh.people || {};
+    const tri = (v) => (v === "yes" ? "✓" : v === "no" ? "✗" : "?");
+    const ppl = (role, key) => (pp[role] || []).length ? `<dt>${esc(T(key))}</dt><dd>${esc(pp[role].join(", "))}</dd>` : "";
     pop.innerHTML = `<b>${esc(p.title)}</b> <span class="text-xs text-muted">${esc(p.code || "")}</span>
       <dl>
         <dt>${esc(T("pb.c.client"))}</dt><dd>${esc(p.client || "—")}</dd>
+        <dt>${esc(T("ps.work_type"))}</dt><dd>${esc(sh.work_type || "—")}</dd>
+        <dt>${esc(T("ps.flags"))}</dt><dd>PO ${tri(sh.po_status)} · ${esc(T("ps.agreement"))} ${tri(sh.agreement_status)} · ${esc(T("ps.post_plan"))} ${tri(sh.post_plan_status)}</dd>
+        ${ppl("post_spv", "ps.role.post_spv")}${ppl("producer_v", "ps.role.producer_v")}${ppl("producer_a", "ps.role.producer_a")}
+        ${ppl("colorist", "ps.role.colorist")}${ppl("mixer", "ps.role.mixer")}
         <dt>${esc(T("pb.c.status"))}</dt><dd>${esc(p.status || "—")}${p.project_type ? " · " + esc(p.project_type) : ""}</dd>
         <dt>${esc(T("pb.c.director"))}</dt><dd>${esc(p.director || "—")}</dd>
         <dt>${esc(T("pb.c.producer"))}</dt><dd>${esc(p.producer || "—")}</dd>
@@ -359,6 +383,7 @@
   }
 
   // ── avvio ────────────────────────────────────────────────
+  window.pbReload = () => load();
   function init() {
     if (!$("pb-table")) return;
     const today = mondayOf(new Date());
@@ -366,7 +391,7 @@
     $("pb-to").value = LS.get("to", iso(addWeeks(today, 26)));
     PB.flip = LS.get("flip", "0") === "1";
     $("pb-idle").checked = LS.get("idle", "0") === "1";
-    ["pb-q", "pb-client", "pb-status", "pb-dept"].forEach((id) => $(id).addEventListener("input", render));
+    ["pb-q", "pb-client", "pb-status", "pb-dept", "pb-wtype", "pb-producer"].forEach((id) => $(id).addEventListener("input", render));
     $("pb-idle").onchange = () => { LS.set("idle", $("pb-idle").checked ? "1" : "0"); load(); };
     ["pb-from", "pb-to"].forEach((id) => $(id).onchange = () => { LS.set(id.slice(3), $(id).value); PB.scrolled = false; load(); });
     $("pb-today").onclick = () => {

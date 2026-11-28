@@ -303,6 +303,8 @@ def board(db: Session, tid: int, w_from: date, w_to: date, *, include_idle: bool
     for c in db.query(PostBoardCell).filter(PostBoardCell.tenant_id == tid, PostBoardCell.week_start >= w_from,
                                             PostBoardCell.week_start <= w_to).all():
         manual[c.project_id][c.week_start] = c
+    from app.services.post_sheet import sheets_by_project
+    sheets = sheets_by_project(db, tid, list(pmap))
     today_w = monday(date.today())
     cols = []
     for p in sorted(projects, key=lambda x: ((x.code or x.title or "").lower())):
@@ -322,6 +324,7 @@ def board(db: Session, tid: int, w_from: date, w_to: date, *, include_idle: bool
                 cells[wk.isoformat()] = _cell_payload(cat, a[wk], source="auto", auto=a[wk])
         future = sorted(k for k, v in cells.items() if k >= today_w.isoformat() and v["tokens"])
         info = project_info(p, show_quotes=show_quotes)
+        info["sheet"] = sheets.get(p.id, {})
         info["next"] = ({"week": future[0], "text": cells[future[0]]["text"]} if future else None)
         cols.append({**info, "cells": cells})
     return {

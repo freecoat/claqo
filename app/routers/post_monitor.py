@@ -243,3 +243,89 @@ async def delete_map(map_id: int, db: Session = Depends(get_db), _=Depends(Requi
     db.delete(m)
     db.commit()
     return {"ok": True}
+
+
+# ── Scheda lavorazione (F2, v3.5.0-alpha.172.327) ────────────
+
+def _money_flags(user) -> tuple:
+    """(show_money, show_billing): note economiche con view_quotes/view_finance, fatture solo view_finance."""
+    fin = bool(user and has_permission(user, "view_finance"))
+    return fin or bool(user and has_permission(user, "view_quotes")), fin
+
+
+@router.get("/api/sheet/{project_id}", dependencies=[RequireViewPlanning])
+async def get_sheet(project_id: int, request: Request, db: Session = Depends(get_db)):
+    from app.services import post_sheet as ps
+    user = getattr(request.state, "current_user", None)
+    money, bill = _money_flags(user)
+    try:
+        out = ps.get_sheet(db, current_tenant_id(), project_id, show_money=money, show_billing=bill)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    can_edit = bool(user and has_permission(user, "edit_post_monitor"))
+    out["can_edit"] = can_edit
+    out["can_edit_project"] = can_edit and has_permission(user, "edit_projects")
+    out["can_edit_billing"] = can_edit and bill
+    if can_edit:
+        out["resources"] = ps.resources_for_picker(db, current_tenant_id())
+    db.commit()   # eventuale seed del catalogo
+    return out
+
+
+@router.put("/api/sheet/{project_id}")
+async def save_sheet(project_id: int, request: Request, db: Session = Depends(get_db),
+                     user=Depends(RequireEditBoard)):
+    """Form: solo i campi inviati vengono aggiornati; persone in `people_json`."""
+    import json
+    from app.services import post_sheet as ps
+    form = await request.form()
+    allowed = ("work_type", "po_status", "po_number", "agreement_status", "agreement_signed_at", "paws_status",
+               "post_plan_status", "post_plan_url", "notes", "economic_notes") + ps.PROJECT_FIELDS
+    data = {k: form.get(k) for k in allowed if k in form}
+    if "people_json" in form:
+        try:
+            people = json.loads(form.get("people_json") or "{}")
+            ok = isinstance(people, dict) and all(isinstance(v, list) and all(isinstance(x, dict) for x in v)
+                                                  for v in people.values())
+        except ValueError:
+            ok = False
+        if not ok:
+            raise HTTPException(400, "Persone non valide")
+        data["people"] = people
+    money, bill = _money_flags(user)
+    try:
+        ps.save_sheet(db, current_tenant_id(), project_id, data, user=user,
+                      can_edit_project=has_permission(user, "edit_projects"), can_edit_money=money)
+    except LookupError as e:
+        db.rollback()
+        raise HTTPException(404, str(e))
+    except PermissionError as e:
+        db.rollback()
+        raise HTTPException(403, str(e))
+    except (ValueError, TypeError) as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    db.commit()
+    return ps.get_sheet(db, current_tenant_id(), project_id, show_money=money, show_billing=bill)
+
+
+@router.put("/api/sheet/{project_id}/billing")
+async def save_billing(project_id: int, phase: str = Form(...), invoiced_on: Optional[str] = Form(None),
+                       invoice_id: Optional[int] = Form(None), note: Optional[str] = Form(None),
+                       db: Session = Depends(get_db), user=Depends(RequireEditBoard)):
+    from app.services import post_sheet as ps
+    if not has_permission(user, "view_finance"):
+        raise HTTPException(403, "Permesso view_finance mancante")
+    tid = current_tenant_id()
+    try:
+        ps.set_billing(db, tid, project_id, phase,
+                       invoiced_on=_date(invoiced_on, date.today()) if invoiced_on else None,
+                       invoice_id=invoice_id or None, note=note, user=user)
+    except LookupError as e:
+        db.rollback()
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    db.commit()
+    return ps.billing(db, tid, ps._project(db, tid, project_id))

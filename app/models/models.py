@@ -3942,6 +3942,60 @@ class PostBoardCell(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
 
 
+# ── v3.5.0-alpha.172.327 — Post Monitor v2, F2: scheda lavorazione ──
+# Campi dell'intestazione del Google Sheet che il progetto non ha già.
+# Regista, DOP e formato (project_type) restano sul progetto. Stati a tre
+# valori: "yes" | "no" | "unknown" (il "?" del foglio).
+
+class PostProjectSheet(Base):
+    __tablename__ = "post_project_sheets"
+    __table_args__ = (UniqueConstraint("tenant_id", "project_id", name="uq_post_sheet"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    work_type: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)      # POST V+A, POST V, …
+    po_status: Mapped[str] = mapped_column(String(8), default="unknown")
+    po_number: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    agreement_status: Mapped[str] = mapped_column(String(8), default="unknown")
+    agreement_signed_at: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    paws_status: Mapped[str] = mapped_column(String(8), default="unknown")
+    post_plan_status: Mapped[str] = mapped_column(String(8), default="unknown")
+    post_plan_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    economic_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    updated_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+
+
+class PostProjectPerson(Base):
+    """Persona di riferimento per ruolo (colorist, mixer, post SPV, producer
+    V/A): una risorsa Claqo oppure un nome libero (esterni)."""
+    __tablename__ = "post_project_people"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    role: Mapped[str] = mapped_column(String(20))
+    resource_id: Mapped[Optional[int]] = mapped_column(ForeignKey("resources.id"), nullable=True)
+    name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PostBillingMark(Base):
+    """Fatturazione di una fase-trigger (AGREEMENT, CONFORM, MIX, DELIVERIES…)
+    confermata a mano: data ed eventuale fattura Claqo collegata."""
+    __tablename__ = "post_billing_marks"
+    __table_args__ = (UniqueConstraint("tenant_id", "project_id", "phase_name", name="uq_post_billing"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    phase_name: Mapped[str] = mapped_column(String(40))
+    invoiced_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    invoice_id: Mapped[Optional[int]] = mapped_column(ForeignKey("invoices.id"), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    updated_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+
+
 # ── v3.5.0-alpha.172.315 — Registro copie (porting Frame MAM, fase 3) ──
 # Una riga = una copia/backup (YoYotta, MHL o manuale). Sorgente e
 # destinazione restano come testo del report; i supporti vengono collegati

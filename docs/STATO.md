@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.327** — 28 novembre 2026 — Post Monitor v2, F2: scheda lavorazione
+
+### α.172.327 ✅ (28 nov, main NON pushato)
+
+Scheda lavorazione nel pannello del progetto in lavagna: tipo lav., formato, PO, accordo, PAWS, piano di post, persone (risorsa o esterno), note, stato dati, fatturazione per fase-trigger (prevista dalla lavagna, fattura proposta, conferma a mano). Filtri tipo lav. e producer. Dettagli in CHANGELOG.
+
+**Prossimo step**: Matteo prova la F2 (dal telefono: link trycloudflare della sessione); poi **F3 — controlli e occupazione sale**.
+
 **v3.5.0-alpha.172.326** — 28 novembre 2026 — Lavagna: preventivi solo con view_quotes/view_finance (fix sicurezza F1)
 
 **v3.5.0-alpha.172.325** — 28 novembre 2026 — Post Monitor v2, F1: lavagna

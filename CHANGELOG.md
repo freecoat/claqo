@@ -1,5 +1,19 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.327 — Post Monitor v2, F2: scheda lavorazione (28 nov 2026)
+
+Seconda fase del nuovo Post Monitor: i campi dell'intestazione del Google Sheet che il progetto non aveva. Decisioni di Matteo: persone = risorsa Claqo o nome libero; PO, accordo e piano di post sul progetto; fatturazione per fase proposta da Claqo e confermata a mano.
+
+- **Scheda lavorazione** nel pannello del progetto (clic sull'intestazione della colonna in lavagna): tipo lavorazione (POST V+A, POST V, POST A, COLOR, DCP, DELIVERIES…), formato, regia, DOP, PO (sì/no/? + numero), accordo (sì/no/? + data firma), PAWS, piano di post (sì/no/? + link), note. "Stato dati": cosa manca (tipo lav., formato, PO, accordo, piano di post, post SPV, producer). Numero PO o data firma con stato "?" diventano "Sì".
+- **Persone**: colorist, re-recording mixer, post SPV, producer V, producer A. Nomi separati da virgola: quelli che corrispondono a una risorsa Claqo vengono collegati (base per la vista Personale, F5), gli altri restano come esterni.
+- **Fatturazione per fase-trigger** (fasi con "Fatturazione" nelle impostazioni: AGREEMENT 30%, CONFORM 40%, MIX audio, DELIVERIES 30%): data prevista = data firma accordo o ultima settimana della fase in lavagna (scritta a mano o dalla pianificazione); stato in programma / da fatturare / fatturata / fase non in lavagna; fattura del progetto proposta (la più vicina alla data, entro 60 giorni, non già usata); "Segna fatturata" con fattura, data e nota; "Annulla".
+- **Lavagna**: scheda al passaggio del mouse con tipo lav., PO/accordo/piano, persone; filtri nuovi per tipo lavorazione e producer.
+- **Permessi**: lettura con `view_planning`; modifica con `edit_post_monitor`; regia/DOP/formato (campi del progetto) anche con `edit_projects`; note economiche solo con `view_quotes`/`view_finance`; fatturazione e fatture solo con `view_finance`.
+- Pannello del progetto non più largo dello schermo sul telefono.
+- Tabelle `post_project_sheets`, `post_project_people`, `post_billing_marks` (create all'avvio). Stringhe in 5 lingue.
+
+**Verifica**: +4 test (`test_post_sheet.py`), lavagna + scheda 37/37, post monitor v1 + permessi + sicurezza 65/65. Prova nel browser su copia del DB: lettura, modifica con risorsa collegata ed esterni, segna fatturata con nota, filtri, scheda al passaggio del mouse, larghezza telefono (400 px), console senza errori.
+
 ## v3.5.0-alpha.172.326 — Lavagna: preventivi solo a chi può vederli (28 nov 2026)
 
 Correzione dalla revisione di sicurezza della F1: la scheda progetto della lavagna (`/post-monitor/api/board`) restituiva preventivi e importi a chiunque avesse solo `view_planning`. Ora `quotes` è incluso solo con `view_quotes` o `view_finance`, altrimenti `null` e la voce "Preventivi" non compare nella scheda.
