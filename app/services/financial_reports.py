@@ -7,6 +7,7 @@ Servizio con:
 - export_csv / export_xlsx generation
 """
 from __future__ import annotations
+from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 import csv
 import io
 from datetime import date, datetime
@@ -137,7 +138,7 @@ def export_csv(db: Session, year: int, granularity: str = "month",
         rows = months
     buf = io.StringIO()
     buf.write("﻿")  # BOM for Excel
-    w = csv.writer(buf, delimiter=";")
+    w = _csv_safe.writer(buf, delimiter=";")
     w.writerow([f"MediaFlow Financial Report — Anno {year} — Granularità {granularity}"])
     w.writerow([f"Generato: {datetime.now():%Y-%m-%d %H:%M}"])
     w.writerow([])
@@ -213,5 +214,6 @@ def export_xlsx(db: Session, year: int, granularity: str = "month",
         ws2.column_dimensions[ws2.cell(row=4, column=i).column_letter].width = w
 
     buf = io.BytesIO()
+    _csv_safe.sanitize_workbook(wb)
     wb.save(buf)
     return buf.getvalue()

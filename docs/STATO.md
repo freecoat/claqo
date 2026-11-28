@@ -8,6 +8,18 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.322** — 28 novembre 2026 — Correzioni dal pentest a più agenti
+
+### α.172.322 ✅ (28 nov, main NON pushato)
+
+Pentest autorizzato (4 agenti + secondo giro) su istanza locale con copia DB. Corrette nel codice: 2 critiche (gestione utenti/ruoli e utente-da-risorsa tra tenant), escalation di permessi, fornitori/spese generali/accessi portale/registro asset senza controlli, formule negli export, IP falsificabile nei registri, clickjacking, logout CSRF, azioni AI di altri, più rafforzamenti. Dettagli in CHANGELOG.
+
+**APERTO — decisione di Matteo (non fatto, operazioni sulla cronologia git e sui segreti)**:
+1. `.env` è stato tracciato in git (b087bf3 → 27dd068) e `db_snapshots/*.db` (34 copie del DB) sono tracciati: tutto su GitHub (repo privato). Con `AI_KEY_ENCRYPTION_KEY` della cronologia si decifrano i segreti nelle copie (chiavi AI, token Google, segreti 2FA).
+2. Ruotare `SECRET_KEY` (oggi il segnaposto "cambia-questa…": tutti rifanno il login) e `AI_KEY_ENCRYPTION_KEY` (serve uno script che ricifri i segreti salvati); revocare/ricollegare i token Google e le chiavi AI salvate.
+3. Togliere `db_snapshots/` dal tracciamento e riscrivere la cronologia (force-push) oppure valutare il repo come compromesso.
+4. Deploy: uvicorn con `--forwarded-allow-ips` = IP esatto del proxy (cloudflared/nginx), mai `*`.
+
 **v3.5.0-alpha.172.321** — 28 novembre 2026 — Sincronizzazione con la directory Google Workspace
 
 ### α.172.321 ✅ (28 nov, main NON pushato)

@@ -153,9 +153,7 @@ def _is_edit_token_alive(ts: ProjectTechSheet) -> bool:
 
 
 def _client_ip(request: Request) -> Optional[str]:
-    fwd = request.headers.get("x-forwarded-for") or request.headers.get("cf-connecting-ip")
-    if fwd:
-        return fwd.split(",")[0].strip()[:64]
+    # α.172.322 (pentest): header X-Forwarded-For/CF-Connecting-IP non fidati
     if request.client:
         return request.client.host[:64]
     return None

@@ -141,7 +141,8 @@ async def create_access(
     }
 
 
-@router.get("/api/access")
+# v3.5.0-alpha.172.322 (pentest) — era leggibile da qualunque utente collegato
+@router.get("/api/access", dependencies=[RequireAdminLink])
 async def list_access(
     client_id: Optional[int] = None,
     include_revoked: int = 0,

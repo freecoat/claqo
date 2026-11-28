@@ -2,6 +2,7 @@
 Riusa deliverable_assets.link_asset/unlink_asset come fonte di verità dei
 link. Nessuna funzione committa (commit gestito dal router)."""
 from __future__ import annotations
+from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 import csv as _csv
 import io
 from typing import Optional
@@ -220,7 +221,7 @@ def export_manifest_csv(db: Session, user, *, items=None, filters=None, cap: int
             logging.getLogger(__name__).warning(
                 "export_manifest_csv: troncato a cap=%d righe (altri risultati disponibili)", cap)
     buf = io.StringIO()
-    w = _csv.DictWriter(buf, fieldnames=_CSV_COLUMNS, extrasaction="ignore")
+    w = _csv_safe.DictWriter(buf, fieldnames=_CSV_COLUMNS, extrasaction="ignore")
     w.writeheader()
     for r in rows:
         w.writerow(_row_to_csv_dict(r))

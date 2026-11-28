@@ -212,8 +212,8 @@ async def sign_note(
 ):
     user = _require_perm(request)
     n = svc.get_note(db, note_id)
-    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    ip = fwd or (request.client.host if request.client else None)
+    from app.services.security import client_ip
+    ip = client_ip(request)  # α.172.322: non dall'header falsificabile
     svc.sign(db, n, party=party, signer_name=signer_name, image_png=image_png, user=user,
              device=request.headers.get("user-agent"), ip=ip)
     if n.is_signed:  # seconda firma: bolla sigillata

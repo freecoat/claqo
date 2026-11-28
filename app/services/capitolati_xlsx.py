@@ -16,6 +16,7 @@ Fogli:
 Read-only: non tocca il DB.
 """
 from __future__ import annotations
+from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 
 import json
 from io import BytesIO
@@ -324,5 +325,6 @@ def build_capitolati_xlsx(db: Session, templates: list[DeliveryTemplate]) -> byt
         del wb["Sheet"]
 
     buf = BytesIO()
+    _csv_safe.sanitize_workbook(wb)
     wb.save(buf)
     return buf.getvalue()

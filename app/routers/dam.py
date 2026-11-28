@@ -33,6 +33,15 @@ import os
 
 router = APIRouter(prefix="/dam", tags=["dam"])
 
+
+def _attachment(fname: str) -> str:
+    """v3.5.0-alpha.172.322 (pentest) — nome file dall'upload: niente
+    virgolette/a capo nell'header (RFC 6266 con filename* UTF-8)."""
+    from urllib.parse import quote
+    safe = "".join(c for c in (fname or "file") if c >= " " and c not in '"\\') or "file"
+    ascii_ = safe.encode("ascii", "replace").decode().replace("?", "_")
+    return f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{quote(safe)}"
+
 # v3.5.0-alpha.66.15.2 — tenant scope (R1)
 # Manca permesso DAM-specifico nello schema RBAC; usato `edit_planning_all`
 # come fallback ragionevole (chi gestisce la pianificazione operativa
@@ -488,14 +497,16 @@ async def download_asset(
     is_s3 = a and a.file_path and a.file_path.startswith("s3://")
     if not a:
         raise HTTPException(404, "Asset non trovato")
-    if not is_s3 and not os.path.exists(a.file_path):
-        raise HTTPException(404, "Asset non trovato")
+    # v3.5.0-alpha.172.322 (pentest) — prima il controllo di accesso, poi
+    # l'esistenza del file: chi non ha accesso non deve sapere se c'è
     # v3.5.0-alpha.70 — TPN access check
     if not user_can_access_asset(user, a, db):
         log_asset_access(db, user=user, action=AssetAccessAction.deny,
                          asset_id=asset_id, project_id=a.project_id, request=request,
                          extra="download denied")
         raise HTTPException(403, "Accesso negato (TPN compartimentalizzazione)")
+    if not is_s3 and not os.path.exists(a.file_path):
+        raise HTTPException(404, "Asset non trovato")
     # v3.5.0-alpha.70.3 — IP allowlist per progetto
     if not check_project_ip_allowlist(a.project_id, request, db):
         log_asset_access(db, user=user, action=AssetAccessAction.deny,
@@ -526,7 +537,7 @@ async def download_asset(
                 fname = (a.original_name.rsplit(".", 1)[0]
                          + "_wm.jpg") if "." in a.original_name else a.original_name + "_wm.jpg"
                 return Response(content=wm_bytes, media_type="image/jpeg",
-                                headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+                                headers={"Content-Disposition": _attachment(fname)})
     # v3.5.0-alpha.172.147 (audit TPN gap #4) — watermark anche su PDF
     # (capitolati, allegati, delivery note). Non-admin: forzato (no bypass
     # via ?watermark=0). Video/DCP/altri binari restano fuori scope (serve
@@ -542,7 +553,7 @@ async def download_asset(
             fname = (a.original_name.rsplit(".", 1)[0]
                      + "_wm.pdf") if "." in a.original_name else a.original_name + "_wm.pdf"
             return Response(content=wm_bytes, media_type="application/pdf",
-                            headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+                            headers={"Content-Disposition": _attachment(fname)})
     # v3.5.0-alpha.110 — Se file su S3 → redirect a presigned URL.
     if is_s3:
         try:

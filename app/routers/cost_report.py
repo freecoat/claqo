@@ -1,6 +1,7 @@
 """
 Router Cost Report — rendicontazione per job vs quotazione, Over/Under analysis.
 """
+from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, Response
 from fastapi.responses import HTMLResponse
 from typing import Optional
@@ -1883,7 +1884,7 @@ async def cost_report_client_csv(
     header, rows = _client_export_rows(report, bool(rendiconto), vista=vista)
     buf = io.StringIO()
     buf.write("﻿")  # BOM per Excel
-    w = csv.writer(buf, delimiter=";")
+    w = _csv_safe.writer(buf, delimiter=";")
     job = report.get("job") or {}
     w.writerow([f"Cost Report — {job.get('code', '')} · {job.get('title', '')}"])
     w.writerow([f"Cliente: {job.get('client') or '—'}"])
@@ -1953,6 +1954,7 @@ async def cost_report_client_xlsx(
         ws.column_dimensions[col].width = w
 
     buf = BytesIO()
+    _csv_safe.sanitize_workbook(wb)
     wb.save(buf)
     suffix = "_rendiconto" if rendiconto else ""
     filename = f"rendicontazione_{job.get('code', f'job-{job_id}')}{suffix}.xlsx"

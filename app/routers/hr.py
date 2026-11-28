@@ -8,6 +8,7 @@ booking = intenzione di pianificazione, time_punch = presenza effettiva.
 MVP: CRUD + lista filtrabile + totali per kind. Aggregazioni avanzate (report
 mensile, costo orario × ore, esportazione cedolino) in iterazione successiva.
 """
+from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 from app.services.clock import now_utc
 from datetime import date, datetime, time, timedelta
 from typing import Optional
@@ -1376,7 +1377,7 @@ def _build_csv(header: list[str], rows: list[list]) -> bytes:
     import csv
     from io import StringIO
     buf = StringIO()
-    writer = csv.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL)
+    writer = _csv_safe.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL)
     writer.writerow(header)
     for row in rows:
         writer.writerow(row)
@@ -1491,6 +1492,7 @@ def _build_xlsx(header: list[str], rows: list[list], title: str) -> bytes:
         ws2.column_dimensions[col_letter].width = w
 
     buf = BytesIO()
+    _csv_safe.sanitize_workbook(wb)
     wb.save(buf)
     return buf.getvalue()
 

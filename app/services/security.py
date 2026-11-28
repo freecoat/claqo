@@ -172,10 +172,17 @@ def role_requires_mfa(user: User) -> bool:
 # ── Registro ─────────────────────────────────────────────────
 
 def client_ip(request) -> Optional[str]:
+    """IP del client. v3.5.0-alpha.172.322 (pentest): mai dall'header
+    X-Forwarded-For grezzo (lo scrive chiunque): request.client.host, che
+    uvicorn ricava da X-Forwarded-For solo se la connessione arriva da un
+    proxy fidato (FORWARDED_ALLOW_IPS, default 127.0.0.1 = cloudflared/nginx
+    locale), prendendo l'ultimo indirizzo non fidato."""
     if request is None:
         return None
-    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    return (fwd or (request.client.host if request.client else None) or "")[:64] or None
+    try:
+        return ((request.client.host if request.client else None) or "")[:64] or None
+    except Exception:
+        return None
 
 
 def log_event(db: Session, kind: str, *, tenant_id: int, user: Optional[User] = None,

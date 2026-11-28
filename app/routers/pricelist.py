@@ -2,6 +2,7 @@
 Router listino prezzi — CRUD categorie e voci.
 Fase 1-bis: aggiunti department_id e keywords su PriceItem.
 """
+from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 from app.services.clock import now_utc
 from app.services.cost_line_sync import price_item_is_deliverable, is_time_based_unit
 import json
@@ -454,7 +455,7 @@ async def export_pricelist_csv(db: Session = Depends(get_db)):
     import csv, io
     headers, rows = _pricelist_rows_for_export(db)
     buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL)
+    w = _csv_safe.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL)
     w.writerow(headers)
     for r in rows:
         w.writerow(r)
@@ -499,6 +500,7 @@ async def export_pricelist_xlsx(db: Session = Depends(get_db)):
         ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 2, 60)
     ws.freeze_panes = "A2"
     buf = io.BytesIO()
+    _csv_safe.sanitize_workbook(wb)
     wb.save(buf)
     filename = f"mediaflow_listino_{now_utc().strftime('%Y%m%d_%H%M%S')}.xlsx"
     return Response(

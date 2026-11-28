@@ -29,7 +29,18 @@ from app.models import (
 )
 from app.context import current_tenant_id
 
-router = APIRouter(prefix="/suppliers", tags=["suppliers"])
+def _suppliers_guard(request: Request) -> None:
+    """v3.5.0-alpha.172.322 (pentest) — prima nessun controllo: anche un
+    utente in sola lettura leggeva e modificava fornitori (IBAN) e fatture
+    passive. Lettura: view_finance; scrittura: edit_invoices."""
+    from app.services.rbac import current_user, has_permission
+    user = current_user(request)
+    need = ("view_finance",) if request.method in ("GET", "HEAD", "OPTIONS") else ("view_finance", "edit_invoices")
+    if not all(has_permission(user, p) for p in need):
+        raise HTTPException(403, "Permesso negato")
+
+
+router = APIRouter(prefix="/suppliers", tags=["suppliers"], dependencies=[Depends(_suppliers_guard)])
 
 
 

@@ -252,12 +252,40 @@ def _user_dict(u: User) -> dict:
     }
 
 
+# v3.5.0-alpha.172.322 (pentest) — utenti e ruoli sempre nel tenant corrente
+# (prima un admin di un altro tenant poteva gestire utenti/ruoli di tutti) e
+# nessuno può concedere permessi che non ha.
+def _user_in_tenant(db: Session, user_id: int) -> User:
+    u = db.query(User).filter(User.id == user_id, User.tenant_id == current_tenant_id()).first()
+    if not u:
+        raise HTTPException(404, "Utente non trovato")
+    return u
+
+
+def _role_in_tenant(db: Session, role_id: int, *, active_only: bool = True) -> Role:
+    q = db.query(Role).filter(Role.id == role_id, Role.tenant_id == current_tenant_id())
+    if active_only:
+        q = q.filter(Role.is_active == True)  # noqa: E712
+    r = q.first()
+    if not r:
+        raise HTTPException(404, "Ruolo non trovato")
+    return r
+
+
+def _assert_grantable(me: User, perms: set) -> None:
+    from app.services.rbac import _user_permissions
+    missing = sorted(set(perms) - set(_user_permissions(me)))
+    if missing:
+        raise HTTPException(403, f"Non puoi concedere permessi che non hai: {', '.join(missing)}")
+
+
 @router.get("/api/users")
 async def list_users(
     request: Request, db: Session = Depends(get_db),
     _: User = Depends(requires_permission("manage_users")),
 ):
-    users = db.query(User).options(joinedload(User.role_obj), joinedload(User.resources)).order_by(User.id).all()
+    users = db.query(User).options(joinedload(User.role_obj), joinedload(User.resources)).filter(
+        User.tenant_id == current_tenant_id()).order_by(User.id).all()
     return [_user_dict(u) for u in users]
 
 
@@ -272,14 +300,14 @@ async def create_user(
     db: Session = Depends(get_db),
     _: User = Depends(requires_permission("manage_users")),
 ):
-    if db.query(User).filter(User.email == email).first():
+    tid = current_tenant_id()
+    if db.query(User).filter(User.tenant_id == tid, User.email == email).first():
         raise HTTPException(400, f"Email già registrata: {email}")
-    role = db.query(Role).filter(Role.id == role_id, Role.is_active == True).first()  # noqa: E712
-    if not role:
-        raise HTTPException(404, "Ruolo non trovato")
+    role = _role_in_tenant(db, role_id)
+    _assert_grantable(_, set(role.permissions or []))
     pwd = password or _gen_temp_password()
     u = User(
-        email=email, full_name=full_name, hashed_password=hash_password(pwd),
+        tenant_id=tid, email=email, full_name=full_name, hashed_password=hash_password(pwd),
         role_id=role.id, is_active=is_active,
         # legacy enum: tenta il mapping inverso
         role=_role_code_to_enum(role.code),
@@ -297,15 +325,12 @@ async def update_user(
     db: Session = Depends(get_db),
     _: User = Depends(requires_permission("manage_users")),
 ):
-    u = db.query(User).filter(User.id == user_id).first()
-    if not u:
-        raise HTTPException(404, "Utente non trovato")
+    u = _user_in_tenant(db, user_id)
     if full_name is not None:
         u.full_name = full_name
     if role_id is not None:
-        role = db.query(Role).filter(Role.id == role_id, Role.is_active == True).first()  # noqa: E712
-        if not role:
-            raise HTTPException(404, "Ruolo non trovato")
+        role = _role_in_tenant(db, role_id)
+        _assert_grantable(_, set(role.permissions or []))
         u.role_id = role.id
         u.role = _role_code_to_enum(role.code)
     if is_active is not None:
@@ -333,13 +358,12 @@ async def update_user_extra_permissions(
     qui presenti vengono concesse al singolo utente in aggiunta a quelle
     del ruolo. Non è possibile sottrarre permessi del ruolo da qui.
     """
-    u = db.query(User).filter(User.id == user_id).first()
-    if not u:
-        raise HTTPException(404, "Utente non trovato")
+    u = _user_in_tenant(db, user_id)
     perms = [p.strip() for p in extra_permissions.split(",") if p.strip()]
     invalid = [p for p in perms if p not in ALL_PERMISSION_KEYS]
     if invalid:
         raise HTTPException(400, f"Permessi non validi: {', '.join(invalid)}")
+    _assert_grantable(_, set(perms))
     # Pulizia: scarta quelli già presenti nel ruolo (ridondanti)
     role_perms: set = set()
     if u.role_obj and u.role_obj.permissions:
@@ -356,9 +380,7 @@ async def reset_password(
     db: Session = Depends(get_db),
     _: User = Depends(requires_permission("manage_users")),
 ):
-    u = db.query(User).filter(User.id == user_id).first()
-    if not u:
-        raise HTTPException(404, "Utente non trovato")
+    u = _user_in_tenant(db, user_id)
     new_pwd = _gen_temp_password()
     u.hashed_password = hash_password(new_pwd)
     # v3.5.0-alpha.172.318 — password reimpostata: sessioni chiuse
@@ -377,9 +399,7 @@ async def delete_user(
 ):
     if user_id == me.id:
         raise HTTPException(400, "Non puoi eliminare te stesso")
-    u = db.query(User).filter(User.id == user_id).first()
-    if not u:
-        raise HTTPException(404, "Utente non trovato")
+    u = _user_in_tenant(db, user_id)
     # Soft delete preferito
     u.is_active = False
     from app.services import security as sec
@@ -413,7 +433,7 @@ async def list_roles(
     ) if False else {}
     # Workaround: count manuale
     from sqlalchemy import func
-    rows = db.query(User.role_id, func.count(User.id)).filter(User.role_id.isnot(None), User.is_active == True).group_by(User.role_id).all()  # noqa: E712
+    rows = db.query(User.role_id, func.count(User.id)).filter(User.tenant_id == current_tenant_id(), User.role_id.isnot(None), User.is_active == True).group_by(User.role_id).all()  # noqa: E712
     counts = {rid: n for rid, n in rows}
     return [_role_dict(r, counts.get(r.id, 0)) for r in roles]
 
@@ -455,9 +475,7 @@ async def update_role(
     db: Session = Depends(get_db),
     _: User = Depends(requires_permission("manage_roles")),
 ):
-    r = db.query(Role).filter(Role.id == role_id).first()
-    if not r:
-        raise HTTPException(404, "Ruolo non trovato")
+    r = _role_in_tenant(db, role_id, active_only=False)
     # Admin role: permessi non modificabili (resta sempre full)
     if r.code == "admin" and permissions is not None:
         raise HTTPException(400, "I permessi del ruolo admin non sono modificabili")
@@ -481,12 +499,10 @@ async def delete_role(
     db: Session = Depends(get_db),
     _: User = Depends(requires_permission("manage_roles")),
 ):
-    r = db.query(Role).filter(Role.id == role_id).first()
-    if not r:
-        raise HTTPException(404, "Ruolo non trovato")
+    r = _role_in_tenant(db, role_id, active_only=False)
     if r.is_system:
         raise HTTPException(400, "I ruoli built-in non possono essere eliminati (puoi disattivarli)")
-    n_users = db.query(User).filter(User.role_id == role_id).count()
+    n_users = db.query(User).filter(User.tenant_id == r.tenant_id, User.role_id == role_id).count()
     if n_users > 0:
         raise HTTPException(400, f"Ruolo in uso da {n_users} utenti — riassegnali prima di eliminare")
     db.delete(r); db.commit()
@@ -520,7 +536,9 @@ async def list_audit_log(
     _: User = Depends(requires_permission("manage_users")),
 ):
     from app.models import AssetAccessLog, AssetAccessAction, Asset
-    q = db.query(AssetAccessLog).order_by(AssetAccessLog.ts.desc())
+    # v3.5.0-alpha.172.322 (pentest round 2) — solo il registro del tenant corrente
+    tid = current_tenant_id()
+    q = db.query(AssetAccessLog).filter(AssetAccessLog.tenant_id == tid).order_by(AssetAccessLog.ts.desc())
     if asset_id: q = q.filter(AssetAccessLog.asset_id == asset_id)
     if project_id: q = q.filter(AssetAccessLog.project_id == project_id)
     if user_id: q = q.filter(AssetAccessLog.user_id == user_id)
@@ -535,10 +553,10 @@ async def list_audit_log(
     user_ids = list({r.user_id for r in rows if r.user_id})
     asset_ids = list({r.asset_id for r in rows if r.asset_id})
     proj_ids = list({r.project_id for r in rows if r.project_id})
-    users = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
-    assets = {a.id: a for a in db.query(Asset).filter(Asset.id.in_(asset_ids)).all()} if asset_ids else {}
+    users = {u.id: u for u in db.query(User).filter(User.tenant_id == tid, User.id.in_(user_ids)).all()} if user_ids else {}
+    assets = {a.id: a for a in db.query(Asset).filter(Asset.tenant_id == tid, Asset.id.in_(asset_ids)).all()} if asset_ids else {}
     from app.models import Project as _P
-    projects = {p.id: p for p in db.query(_P).filter(_P.id.in_(proj_ids)).all()} if proj_ids else {}
+    projects = {p.id: p for p in db.query(_P).filter(_P.tenant_id == tid, _P.id.in_(proj_ids)).all()} if proj_ids else {}
     return {
         "rows": [
             {

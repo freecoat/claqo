@@ -42,9 +42,8 @@ def _client_ip(request) -> Optional[str]:
     if request is None:
         return None
     try:
-        xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-        if xff:
-            return xff
+        # α.172.322 (pentest): l'allowlist IP non deve dipendere da un header
+        # scritto dal client; uvicorn gestisce i proxy fidati
         return request.client.host if request.client else None
     except Exception:
         return None
@@ -234,10 +233,7 @@ def log_asset_access(
     ua = None
     if request is not None:
         try:
-            ip = (
-                (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-                or (request.client.host if request.client else None)
-            )
+            ip = request.client.host if request.client else None  # α.172.322
         except Exception:
             ip = None
         try:

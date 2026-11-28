@@ -2644,7 +2644,11 @@ async def lifespan(app: FastAPI):
         _digest_task.cancel()
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.321", lifespan=lifespan)
+# v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
+_DOCS_ON = settings.app_env != "production"
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.322", lifespan=lifespan,
+              docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
+              openapi_url="/openapi.json" if _DOCS_ON else None)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -2772,6 +2776,17 @@ async def no_cache_html(request: Request, call_next):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    # v3.5.0-alpha.172.322 (pentest) — intestazioni di sicurezza: nessun sito
+    # esterno può incorniciare Claqo (clickjacking), niente sniffing dei tipi,
+    # referrer ridotto, HTTPS forzato in produzione. Chi le imposta già
+    # (es. postazione firma con DENY) le mantiene.
+    h = response.headers
+    h.setdefault("X-Frame-Options", "SAMEORIGIN")
+    h.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if settings.app_env == "production":
+        h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
 
 
@@ -3142,7 +3157,8 @@ async def tenant_resolver(request: Request, call_next):
 
 # Path/prefix vietati a staff/viewer (non vedono finanza, listino, quote, settings, reparti).
 # I router HR e planning gestiscono internamente lo scoping fine (vedi rbac.scope_resource_id).
-_FINANCE_BLOCKED_PREFIXES = ("/quotes", "/cost-report", "/finance", "/pricelist", "/clients")
+_FINANCE_BLOCKED_PREFIXES = ("/quotes", "/cost-report", "/finance", "/pricelist", "/clients",
+                             "/suppliers")  # α.172.322 pentest
 _NON_ELEVATED_BLOCKED_PREFIXES = ("/resources",)  # anagrafica risorse globale
 _ADMIN_ONLY_PREFIXES = ("/departments", "/settings/api/working-hours", "/settings/api/ai")
 # Solo i sottopath /contacts sono accessibili a chi ha view_clients (senza view_finance).

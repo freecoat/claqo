@@ -36,8 +36,13 @@ _REASON_MSG = {
 
 
 def _safe_next(next_url: str) -> str:
+    # v3.5.0-alpha.172.322 (pentest) — solo percorsi interni: niente //host,
+    # /\host (alcuni browser lo leggono come //host), caratteri di controllo
     n = (next_url or "/dashboard").strip()
-    return n if n.startswith("/") and not n.startswith("//") else "/dashboard"
+    if not n.startswith("/") or n[1:2] in ("/", "\\") or "\\" in n \
+            or any(ord(c) < 32 or ord(c) == 127 for c in n):
+        return "/dashboard"
+    return n
 
 
 def _set_session_cookie(resp, token: str, hours: int):
@@ -393,6 +398,10 @@ async def session_activity(request: Request, db: Session = Depends(get_db),
 
 @router.get("/logout")
 async def logout(request: Request, db: Session = Depends(get_db)):
+    # v3.5.0-alpha.172.322 (pentest) — un sito esterno non può chiudere la
+    # sessione con un link (CSRF): il browser segnala la provenienza
+    if (request.headers.get("sec-fetch-site") or "").lower() == "cross-site":
+        return RedirectResponse(url="/dashboard", status_code=303)
     s = _current_session(request, db)
     user = getattr(request.state, "current_user", None)
     if s:

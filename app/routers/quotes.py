@@ -1,4 +1,5 @@
 """Router quotazioni — ora ancorate al Progetto."""
+from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 from app.services.clock import now_utc
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, Response
 from fastapi.responses import HTMLResponse
@@ -3209,7 +3210,7 @@ async def quote_export_csv(quote_id: int, db: Session = Depends(get_db)):
     if not q: raise HTTPException(404)
     headers, body, footer = _quote_export_rows(q)
     buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL)
+    w = _csv_safe.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL)
     w.writerow([f"Quotazione {q.number} — {q.title or ''}"])
     if q.client:
         w.writerow([f"Cliente: {q.client.name}"])
@@ -3315,6 +3316,7 @@ async def quote_export_xlsx(quote_id: int, db: Session = Depends(get_db)):
     ws.freeze_panes = f"A{start_row + 1}"
 
     buf = io.BytesIO()
+    _csv_safe.sanitize_workbook(wb)
     wb.save(buf)
     filename = f"quote_{q.number.replace('/', '-')}.xlsx"
     return Response(content=buf.getvalue(),

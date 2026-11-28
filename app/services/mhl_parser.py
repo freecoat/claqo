@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import logging
 import xml.etree.ElementTree as ET
+
+from defusedxml import DefusedXmlException
+from defusedxml.ElementTree import fromstring as _safe_fromstring
 from typing import Optional
 
 log = logging.getLogger(__name__)
@@ -51,8 +54,8 @@ def parse_mhl_bytes(data: bytes) -> dict:
         }
     """
     try:
-        root = ET.fromstring(data)
-    except ET.ParseError as e:
+        root = _safe_fromstring(data)  # α.172.322 pentest: defusedxml (no entità/DTD)
+    except (ET.ParseError, DefusedXmlException) as e:
         raise ValueError(f"MHL XML parse error: {e}")
 
     root_tag = root.tag.split("}")[-1].lower()

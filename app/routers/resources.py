@@ -107,6 +107,7 @@ async def list_resources(
 
 @router.post("/api", dependencies=[RequireEditResources])
 async def create_resource(
+    request: Request,
     name: str = Form(...),
     type: ResourceType = Form(...),
     department_id: Optional[int] = Form(None),
@@ -182,15 +183,29 @@ async def create_resource(
         from app.models import User, UserRole, Role
         from app.services.auth import hash_password
         from app.routers.admin import _gen_temp_password, _role_code_to_enum
-        if db.query(User).filter(User.email == r.email).first():
+        # v3.5.0-alpha.172.322 (pentest round 2) — prima utente e ruolo finivano
+        # nel tenant 1 qualunque fosse il tenant di chi creava: un admin di un
+        # altro tenant si creava un admin qui. Ora tutto nel tenant corrente e
+        # mai un ruolo con permessi che chi crea non ha.
+        from app.routers.admin import _assert_grantable
+        from app.services.rbac import current_user
+        tid = current_tenant_id()
+        if db.query(User).filter(User.tenant_id == tid, User.email == r.email).first():
             db.rollback()
             raise HTTPException(400, f"Esiste già un utente con email {r.email}")
         target_code = (user_role_code or "operator").lower()
-        target_role = db.query(Role).filter(Role.code == target_code, Role.is_active == True).first()  # noqa: E712
+        target_role = db.query(Role).filter(Role.tenant_id == tid, Role.code == target_code,
+                                            Role.is_active == True).first()  # noqa: E712
         if not target_role:
-            target_role = db.query(Role).filter(Role.code == "operator").first()
+            target_role = db.query(Role).filter(Role.tenant_id == tid, Role.code == "operator").first()
+        try:
+            _assert_grantable(current_user(request), set((target_role.permissions or []) if target_role else []))
+        except HTTPException:
+            db.rollback()
+            raise
         temp_password = _gen_temp_password()
         u = User(
+            tenant_id=tid,
             email=r.email,
             full_name=r.name,
             hashed_password=hash_password(temp_password),

@@ -133,6 +133,16 @@ def scan_now(vol_id: int, request: Request, db: Session = Depends(get_db)):
     return {"ok": True, "job_id": job.id}
 
 
+def _safe_rel(rel_path: str) -> str:
+    """v3.5.0-alpha.172.322 (pentest) — percorso relativo al volume: niente
+    '..' né percorsi assoluti, che porterebbero l'agent fuori dal volume."""
+    rp = (rel_path or "").strip().replace("\\", "/").strip("/")
+    parts = [p for p in rp.split("/") if p not in ("", ".")]
+    if any(p == ".." for p in parts) or ":" in rp or "\x00" in rp:
+        raise HTTPException(400, "Percorso non valido")
+    return "/".join(parts)
+
+
 @router.post("/api/volumes/{vol_id}/browse", dependencies=[RequireStorage])
 def browse_volume(vol_id: int, request: Request, rel_path: str = Form(""),
                   db: Session = Depends(get_db)):
@@ -144,7 +154,7 @@ def browse_volume(vol_id: int, request: Request, rel_path: str = Form(""),
     job = enqueue_job(
         db, tenant_id=CURRENT_TENANT, type=AgentJobType.browse,
         payload={"volume_id": vol_id,
-                 "rel_path": rel_path.strip().strip("/\\")},
+                 "rel_path": _safe_rel(rel_path)},
         requested_by_user_id=getattr(user, "id", None),
     )
     db.commit()
@@ -280,7 +290,7 @@ def register_path(
         db,
         tenant_id=CURRENT_TENANT,
         type=AgentJobType.probe,
-        payload={"volume_id": volume_id, "rel_path": rel_path.strip().lstrip("/")},
+        payload={"volume_id": volume_id, "rel_path": _safe_rel(rel_path)},
         requested_by_user_id=getattr(user, "id", None),
     )
     db.commit()

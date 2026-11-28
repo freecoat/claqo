@@ -1,5 +1,22 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.322 — Correzioni dal pentest a più agenti (28 nov 2026)
+
+Simulazione di attacco autorizzata: 4 agenti in parallelo (accesso e sessioni, permessi e tenant, injection e file, superfici pubbliche/integrazioni) + un secondo giro di verifica, su un'istanza locale con copia del DB. Corrette tutte le falle confermate nel codice.
+
+- **Critico — gestione utenti/ruoli tra tenant**: `/admin/api/users*` e `/admin/api/roles/{id}` non filtravano il tenant: un admin di un altro tenant elencava, modificava, disattivava, reimpostava la password degli utenti e cambiava i ruoli di tutti. Ora tutto confinato al tenant corrente; utente creato nel tenant di chi lo crea.
+- **Critico — utente collegato a una risorsa** (`POST /resources/api` con `create_user`): utente e ruolo finivano sempre nel tenant 1 → un admin di un altro tenant si creava un admin qui. Ora tenant corrente.
+- **Escalation**: nessuno può concedere permessi o ruoli con permessi che non ha (permessi extra, cambio ruolo, nuovo utente, utente da risorsa).
+- **Fornitori** (`/suppliers/*`) senza alcun controllo: anche un utente in sola lettura leggeva/modificava IBAN e fatture passive. Ora `view_finance` (+ `edit_invoices` per scrivere) e blocco nel middleware finanza. **Spese generali** (`/overhead/api*` in lettura) ora `view_overhead`. **Accessi portale clienti** (`GET /portal/api/access`) ora solo admin. **Registro accessi asset** (`/admin/api/audit-log`) limitato al tenant.
+- **Formule negli export**: testi che iniziano con `=`, `+`, `@` (e `-` seguito da operatori) neutralizzati nei CSV (apostrofo); negli .xlsx le celle restano testo. Nuovo `app/services/csv_safe.py` su listino, preventivi, cost report, HR, report finanziari, capitolati, export media.
+- **IP nel registro**: non più dall'header `X-Forwarded-For` scritto dal client (registro accessi, firme delle bolle, schede tecniche, allowlist IP progetto, limite tentativi postazione firma). Fonte unica `security.client_ip` = `request.client.host`, che uvicorn ricava dal proxy solo se fidato (`FORWARDED_ALLOW_IPS`).
+- **Intestazioni di sicurezza** su tutte le risposte: X-Frame-Options/CSP `frame-ancestors 'self'` (no clickjacking), nosniff, Referrer-Policy, HSTS in produzione. `/docs`, `/redoc`, `/openapi.json` spenti in produzione.
+- **Uscita** (`/auth/logout`) ignorata se arriva da un altro sito (CSRF). `next` del login: solo percorsi interni (rifiutati `\`, `//`, caratteri di controllo).
+- **Azioni AI**: applica/rifiuta solo dal proprietario (prima un'azione senza utente passava).
+- **Rafforzamenti**: MHL letti con defusedxml; percorsi verso l'agent di storage senza `..`; nome file nei download con watermark senza virgolette/a capo; DAM: controllo di accesso prima dell'esistenza del file; avviso all'avvio se `SECRET_KEY` è debole (rifiutata in produzione, incluso il segnaposto del vecchio `.env`).
+
+**Verifica**: +44 test (`test_pentest_fixes.py`); secondo giro d'attacco: tutte le correzioni reggono; suite dei moduli toccati 309/309 + sicurezza/chiavi API 80/80. **Da fare fuori dal codice** (vedi STATO): ruotare `SECRET_KEY` e `AI_KEY_ENCRYPTION_KEY`, ripulire `.env` e `db_snapshots/` dalla cronologia git, uvicorn dietro proxy con `FORWARDED_ALLOW_IPS` esatto.
+
 ## v3.5.0-alpha.172.321 — Sincronizzazione con la directory Google Workspace (28 nov 2026)
 
 Seguito dell'accesso con Google (richiesta CIO: accessi centralizzati). Un account sospeso, archiviato o eliminato dall'IT in Google Workspace viene disattivato anche in Claqo, con le sessioni chiuse. Claqo non crea né riattiva utenti.

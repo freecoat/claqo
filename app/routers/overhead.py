@@ -132,7 +132,7 @@ async def overhead_page(request: Request, db: Session = Depends(get_db)):
 
 # ── API ───────────────────────────────────────────────────────────────
 
-@router.get("/api")
+@router.get("/api", dependencies=[RequireViewOverhead])  # α.172.322 pentest: era aperto a tutti
 async def list_overhead(
     category: Optional[str] = None,
     department_id: Optional[int] = None,
@@ -180,7 +180,7 @@ async def list_overhead(
     return [_overhead_to_dict(o) for o in rows]
 
 
-@router.get("/api/summary")
+@router.get("/api/summary", dependencies=[RequireViewOverhead])
 async def overhead_summary(
     from_date: Optional[date] = None,
     to_date: Optional[date] = None,
@@ -387,7 +387,7 @@ async def delete_overhead(oc_id: int, db: Session = Depends(get_db)):
     return {"ok": True, "id": oc_id}
 
 
-@router.get("/api/categories")
+@router.get("/api/categories", dependencies=[RequireViewOverhead])
 async def list_categories():
     """Espone enum categorie + label IT per popolare dropdown UI."""
     labels = {
@@ -411,7 +411,7 @@ async def list_categories():
 # per category='write_off' ma le voci write-off vivono in LossEntry (single
 # source of truth), non in OverheadCost. Endpoint dedicato che lista le
 # LossEntry del tenant in formato compatibile con la UI drawer.
-@router.get("/api/losses")
+@router.get("/api/losses", dependencies=[RequireViewOverhead])
 async def list_losses(
     from_date: Optional[date] = None,
     to_date: Optional[date] = None,

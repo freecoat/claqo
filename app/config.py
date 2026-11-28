@@ -117,13 +117,18 @@ settings = Settings()
 # L'audit ha rilevato: secret_key default debole + auth_required=False default
 # (fallback al primo utente attivo = bypass auth). Innocui in dev, voragini se
 # deployati. Questo guard rifiuta l'avvio se app_env=production è insicuro.
-_INSECURE_SECRET_KEYS = {"dev-secret-key-change-in-production", ""}
+_INSECURE_SECRET_KEYS = {"dev-secret-key-change-in-production", "",
+                         # v3.5.0-alpha.172.322 (pentest) — segnaposto del vecchio .env tracciato in git
+                         "cambia-questa-chiave-segreta-in-produzione"}
 
 
 def assert_production_security(s: "Settings" = settings) -> None:
     """Solleva RuntimeError se app_env=production con config insicura.
     No-op in development/staging. Chiamato all'avvio (main.lifespan)."""
     if (s.app_env or "").lower() != "production":
+        if (s.secret_key in _INSECURE_SECRET_KEYS) or len(s.secret_key or "") < 32:
+            print("[sicurezza] ATTENZIONE: SECRET_KEY debole o di esempio. Chiunque la conosca può "
+                  "firmare token di accesso. Generane una nuova nel .env prima di esporre il server.")
         return
     errors = []
     if not s.auth_required:

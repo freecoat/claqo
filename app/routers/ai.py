@@ -394,7 +394,7 @@ async def action_apply(
     act = db.query(AIAction).filter(AIAction.id == action_id).first()
     if not act:
         raise HTTPException(404, "Azione non trovata")
-    if u and act.user_id and act.user_id != u.id:
+    if not u or act.user_id != u.id:  # α.172.322 pentest: fail closed (solo il proprietario)
         raise HTTPException(403, "Azione di un altro utente")
     if act.status != "proposed":
         raise HTTPException(400, f"Azione già in stato {act.status}")
@@ -444,7 +444,7 @@ async def action_reject(
     act = db.query(AIAction).filter(AIAction.id == action_id).first()
     if not act:
         raise HTTPException(404, "Azione non trovata")
-    if u and act.user_id and act.user_id != u.id:
+    if not u or act.user_id != u.id:  # α.172.322 pentest: fail closed (solo il proprietario)
         raise HTTPException(403, "Azione di un altro utente")
     if act.status != "proposed":
         raise HTTPException(400, f"Azione già in stato {act.status}")
