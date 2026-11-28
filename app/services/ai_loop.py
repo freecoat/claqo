@@ -308,7 +308,13 @@ def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
         else:
             messages.append({"role": "user", "content": user_message})
 
-    tools = to_anthropic_tools()
+    # α.172.329 — utente della conversazione: decide strumenti e permessi.
+    from app.services.ai_permissions import allowed as _allowed, denied_message as _denied, filter_tools
+    _user_for_readonly = None
+    if conv.user_id:
+        from app.models import User as _U
+        _user_for_readonly = db.query(_U).filter(_U.id == conv.user_id).first()
+    tools = filter_tools(_user_for_readonly, to_anthropic_tools())
     final_text = ""
     pending_actions: list[dict] = []
 
@@ -361,12 +367,13 @@ def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
         # Esegue readonly inline; raccoglie mutation come AIAction.
         tool_results: list[dict] = []
         has_mutation = False
-        # Recupera l'utente della conversazione (per handler che lo richiedono).
-        _user_for_readonly = None
-        if conv.user_id:
-            from app.models import User as _U
-            _user_for_readonly = db.query(_U).filter(_U.id == conv.user_id).first()
         for tu in resp.tool_uses:
+            if not _allowed(_user_for_readonly, tu.name):
+                # Fail closed: né lettura né proposta. Il modello riceve l'errore
+                # e può spiegarlo all'utente.
+                tool_results.append({"tool_use_id": tu.id, "is_error": True, "content": json.dumps(
+                    {"error": _denied(_user_for_readonly, tu.name)}, ensure_ascii=False)})
+                continue
             if is_readonly(tu.name):
                 content = _exec_readonly(db, tu, user=_user_for_readonly)
                 tool_results.append({"tool_use_id": tu.id, "content": content})

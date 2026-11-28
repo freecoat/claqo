@@ -8,7 +8,6 @@ from app.services import ai_context
 
 
 def test_planning_context_with_unavailability_no_crash(db, monkeypatch):
-    monkeypatch.setattr(ai_context, "CURRENT_TENANT", 1)
     t = db.query(m.Tenant).filter(m.Tenant.id == 1).first()
     if not t:
         db.add(m.Tenant(id=1, name="T", slug="t", default_currency="EUR")); db.flush()
@@ -27,7 +26,6 @@ def test_planning_context_with_unavailability_no_crash(db, monkeypatch):
 
 
 def test_planning_context_permit_recovery_labels(db, monkeypatch):
-    monkeypatch.setattr(ai_context, "CURRENT_TENANT", 1)
     t = db.query(m.Tenant).filter(m.Tenant.id == 1).first()
     if not t:
         db.add(m.Tenant(id=1, name="T", slug="t", default_currency="EUR")); db.flush()

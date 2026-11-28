@@ -1,5 +1,16 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.329 — Programma AI, fase 0: permessi e tenant dell'assistente (28 nov 2026)
+
+Primo passo del programma AI concordato con Matteo (revisione delle funzioni AI). Prima di tutto la sicurezza: l'assistente non guardava i permessi di chi lo usava.
+
+- **Permessi per ogni capability** (`app/services/ai_permissions.py`): le ~60 capability dell'assistente dichiarano i permessi richiesti, gli stessi delle pagine equivalenti (preventivi `view_quotes`+`edit_quotes`, pianificazione `edit_planning_all`, fornitori e fatture passive `view_finance`+`edit_invoices`, impostazioni `manage_settings_global`, ecc.). Controllo in tre punti: strumenti offerti al modello (non vede ciò che l'utente non può fare), letture eseguite nel loop, applicazione delle azioni proposte. Capability non censita = negata; un test verifica che ogni capability e ogni strumento abbiano la sua voce.
+- **Contesto senza cifre per chi non può vederle**: importi di preventivi e job solo con `view_quotes`/`view_finance`, prezzi di listino solo con `view_pricelist`/`edit_quotes`; altrimenti "€[riservato]".
+- **Tenant**: contesto e capability usano l'azienda della richiesta invece della costante 1 (progetti, preventivi, job, risorse, conteggi, nuove risorse). Prima un utente di un'altra azienda poteva leggere e modificare i dati della prima tramite l'assistente.
+- **Bug**: "crea voce di listino" (`propose_price_item`) era collegata alla funzione sbagliata e non poteva funzionare; "trasmetti a fatturazione" (`propose_transmit_to_billing`) importava un nome inesistente e falliva sempre.
+
+**Verifica**: +6 test (`test_ai_permissions.py`); test AI esistenti aggiornati (costante tenant rimossa). Suite completa 1965/1965.
+
 ## v3.5.0-alpha.172.328 — Post Monitor v2, F5 + F6: viste Sale/Personale/Audio, export, link in sola lettura (28 nov 2026)
 
 Decisione di Matteo: F3 (controlli) e F4 (avanzamento/SAL) non servono; fatte F5 e F6.

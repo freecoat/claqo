@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 
 # v3.5.0-alpha.66.14.3 — Tenant scope per le query del context AI.
-# I router applicano già `tenant_id == CURRENT_TENANT` ovunque, ma `build_context`
+# I router applicano già `tenant_id == current_tenant_id()` ovunque, ma `build_context`
 # ignorava questa policy → cross-tenant data leak latente in Fase 7 multi-tenant
 # hard. Applicato qui ai modelli che hanno la colonna `tenant_id`.
 # Project/Quote/Job/JobCostLine non hanno tenant_id (audit HIGH #1, sarà
@@ -56,7 +56,6 @@ logger = logging.getLogger(__name__)
 # v3.5.0-alpha.66.17.0 (R6) — System prompt + context builder estratti in
 # app/services/ai_context.py. Re-export per compatibilita' call site.
 from app.services.ai_context import (
-    CURRENT_TENANT,
     ASSISTANT_SYSTEM_PROMPT,
     _short_money,
     build_context,
@@ -94,8 +93,11 @@ def build_system_prompt(db: Session, *, use_tools: bool,
                         project_id: Optional[int] = None,
                         quote_id: Optional[int] = None,
                         job_id: Optional[int] = None,
-                        page: Optional[str] = None) -> str:
+                        page: Optional[str] = None,
+                        user=None) -> str:
     """Costruisce il system prompt + sezione contesto.
+
+    α.172.329: `user` decide importi/prezzi visibili nel contesto.
 
     Quando `use_tools=True` (provider con tool_use nativo) usa la versione slim
     `ASSISTANT_SYSTEM_PROMPT_TOOLS` di `ai_tools` (niente schema action inline).
@@ -105,7 +107,7 @@ def build_system_prompt(db: Session, *, use_tools: bool,
         from app.services.ai_tools import ASSISTANT_SYSTEM_PROMPT_TOOLS as base
     else:
         base = ASSISTANT_SYSTEM_PROMPT
-    context = build_context(db, project_id, quote_id, job_id, page=page) if db is not None else ""
+    context = build_context(db, project_id, quote_id, job_id, page=page, user=user) if db is not None else ""
     if context:
         result = base + f"\n\n━━━ CONTESTO ATTUALE ━━━\n{context}"
     else:
@@ -136,8 +138,10 @@ def chat_with_assistant(db: Session,
             "error": "provider_disabled",
         }
 
+    from app.models import User as _User
+    _u = db.query(_User).filter(_User.id == user_id).first() if user_id else None
     system = build_system_prompt(db, use_tools=False, project_id=project_id,
-                                 quote_id=quote_id, job_id=job_id, page=page)
+                                 quote_id=quote_id, job_id=job_id, page=page, user=_u)
 
     try:
         # α.172.146 — era 2000: i blocchi ```action (propose_quote multi-riga)
@@ -176,15 +180,18 @@ def apply_action(db: Session, action: AIAction) -> dict:
     if not handler:
         return {"ok": False, "error": f"Tipo azione non supportato: {action.action_type}"}
 
+    # α.172.329 — permessi dell'utente che ha creato (e applica) l'azione.
+    from app.models import User
+    from app.services.ai_permissions import allowed, denied_message
+    user = db.query(User).filter(User.id == action.user_id).first() if action.user_id else None
+    if not allowed(user, action.action_type):
+        return {"ok": False, "error": denied_message(user, action.action_type)}
+
     try:
         import inspect
         sig = inspect.signature(handler)
         kwargs: dict = {}
         if "user" in sig.parameters:
-            user = None
-            if action.user_id:
-                from app.models import User
-                user = db.query(User).filter(User.id == action.user_id).first()
             kwargs["user"] = user
         result = handler(db, payload, **kwargs)
         return {"ok": True, "result": result}
@@ -195,7 +202,6 @@ def apply_action(db: Session, action: AIAction) -> dict:
 
 # Handler concreti ────────────────────────────────────────────
 
-@ai_capability("propose_price_item")
 def _coerce_price(v, *, field: str = "price_list", required: bool = False) -> float:
     """Coerce prezzo da JSON AI in float. Tollera "150", "150,00", "€ 150".
     Errore CHIARO se non numerico: il modello a volte confonde price_list con
@@ -213,6 +219,7 @@ def _coerce_price(v, *, field: str = "price_list", required: bool = False) -> fl
         )
 
 
+@ai_capability("propose_price_item")   # α.172.329: era sopra _coerce_price (handler sbagliato)
 def _h_propose_price_item(db: Session, data: dict) -> dict:
     name = (data.get("name") or "").strip()
     if not name:
@@ -1228,7 +1235,7 @@ def _h_propose_resource(db: Session, data: dict) -> dict:
         color = "#6272f5"
 
     r = Resource(
-        tenant_id=1,
+        tenant_id=current_tenant_id(),
         name=name,
         type=rtype,
         department_id=(department.id if department else None),
@@ -1275,7 +1282,6 @@ def _h_propose_booking(db: Session, data: dict) -> dict:
     """
     from app.models import Booking, BookingAssignment, BookingStatus, BookingKind, Resource, Job, JobCostLine
     from datetime import datetime as _dt
-    CURRENT_TENANT = 1
 
     # Risolvi job (per kind=project)
     kind_str = (data.get("kind") or "project").strip()
@@ -1296,7 +1302,7 @@ def _h_propose_booking(db: Session, data: dict) -> dict:
 
     line_id = data.get("job_cost_line_id")
     if line_id:
-        line = db.query(JobCostLine).filter(JobCostLine.id == line_id).first()
+        line = db.query(JobCostLine).filter(JobCostLine.id == line_id, JobCostLine.tenant_id == current_tenant_id()).first()
         if not line:
             raise ValueError(f"Lavorazione #{line_id} non trovata")
         if line.job_id != job_id:
@@ -1329,7 +1335,7 @@ def _h_propose_booking(db: Session, data: dict) -> dict:
     # Conflict check
     for i, pa in enumerate(parsed):
         c = db.query(BookingAssignment).join(Booking).filter(
-            Booking.tenant_id == CURRENT_TENANT,
+            Booking.tenant_id == current_tenant_id(),
             Booking.status != BookingStatus.cancelled,
             BookingAssignment.resource_id == pa["resource_id"],
             BookingAssignment.start_datetime < pa["end_datetime"],
@@ -1343,7 +1349,7 @@ def _h_propose_booking(db: Session, data: dict) -> dict:
     env_e = max(pa["end_datetime"] for pa in parsed)
     from app.models import BookingState
     b = Booking(
-        tenant_id=CURRENT_TENANT,
+        tenant_id=current_tenant_id(),
         job_id=job_id, job_cost_line_id=line_id,
         start_datetime=env_s, end_datetime=env_e,
         status=BookingStatus.tentative, kind=kind,
@@ -1395,7 +1401,6 @@ def _assert_no_blocking_slice(db: Session, b: Booking) -> None:
 
 def _resolve_booking_for_planning(db: Session, data: dict) -> Booking:
     """Helper comune per move/resize/delete: risolve booking_id obbligatorio."""
-    CURRENT_TENANT = 1  # v3.5.0-alpha.51.1 fix A1
     bid = data.get("booking_id")
     if not bid:
         raise ValueError("Manca 'booking_id'")
@@ -1404,7 +1409,7 @@ def _resolve_booking_for_planning(db: Session, data: dict) -> Booking:
     except (TypeError, ValueError):
         raise ValueError(f"booking_id non numerico: {bid}")
     b = db.query(Booking).filter(
-        Booking.id == bid, Booking.tenant_id == CURRENT_TENANT,
+        Booking.id == bid, Booking.tenant_id == current_tenant_id(),
     ).first()
     if not b:
         raise ValueError(f"Booking #{bid} non trovato")
@@ -1472,7 +1477,7 @@ def _h_propose_move_booking(db: Session, data: dict) -> dict:
         except (TypeError, ValueError):
             raise ValueError(f"new_resource_id non numerico: {new_resource_id}")
         # Verifica esistenza
-        if not db.query(Resource).filter(Resource.id == target).first():
+        if not db.query(Resource).filter(Resource.id == target, Resource.tenant_id == current_tenant_id()).first():
             raise ValueError(f"Risorsa #{target} non trovata")
         for a in b.assignments:
             remap[a.id] = target  # qui la chiave è assignment_id (univoca)
@@ -1482,7 +1487,7 @@ def _h_propose_move_booking(db: Session, data: dict) -> dict:
             to = int(entry["to_resource_id"])
         except (KeyError, TypeError, ValueError):
             raise ValueError("assignments_remap entry malformato (need from_resource_id, to_resource_id)")
-        if not db.query(Resource).filter(Resource.id == to).first():
+        if not db.query(Resource).filter(Resource.id == to, Resource.tenant_id == current_tenant_id()).first():
             raise ValueError(f"Risorsa #{to} non trovata")
         for a in b.assignments:
             if a.resource_id == fr:
@@ -1802,14 +1807,13 @@ def _h_analyze_conflicts(db: Session, data: dict) -> dict:
     Payload: {"days"?: int (default 14), "project_id"?: int, "department_id"?: int}
     """
     from datetime import datetime as _dt, timedelta as _td
-    CURRENT_TENANT = 1
     days = int(data.get("days") or 14)
     project_id = data.get("project_id")
     department_id = data.get("department_id")
     now = now_utc()
     end = now + _td(days=days)
     q = db.query(BookingAssignment).join(Booking).filter(
-        Booking.tenant_id == CURRENT_TENANT,
+        Booking.tenant_id == current_tenant_id(),
         Booking.status != BookingStatus.cancelled,
         BookingAssignment.start_datetime < end,
         BookingAssignment.end_datetime > now,
@@ -1828,10 +1832,10 @@ def _h_analyze_conflicts(db: Session, data: dict) -> dict:
             cur, nxt = lst[i], lst[i + 1]
             if nxt.start_datetime < cur.end_datetime:
                 if department_id:
-                    res = db.query(Resource).filter(Resource.id == rid).first()
+                    res = db.query(Resource).filter(Resource.id == rid, Resource.tenant_id == current_tenant_id()).first()
                     if not res or res.department_id != int(department_id):
                         continue
-                res = db.query(Resource).filter(Resource.id == rid).first()
+                res = db.query(Resource).filter(Resource.id == rid, Resource.tenant_id == current_tenant_id()).first()
                 conflicts.append({
                     "resource_id": rid,
                     "resource_name": res.name if res else f"#{rid}",
@@ -1873,7 +1877,6 @@ def _h_find_free_slots(db: Session, data: dict) -> dict:
     }
     """
     from datetime import datetime as _dt, timedelta as _td, date as _d, time as _t
-    CURRENT_TENANT = 1
     duration_min = int(data.get("duration_minutes") or 0)
     if duration_min <= 0:
         raise ValueError("duration_minutes deve essere > 0")
@@ -1902,7 +1905,7 @@ def _h_find_free_slots(db: Session, data: dict) -> dict:
     # Booking esistenti per le risorse target nell'intervallo
     busy_by_res: dict[int, list] = {rid: [] for rid in rids}
     rows = db.query(BookingAssignment).join(Booking).filter(
-        Booking.tenant_id == CURRENT_TENANT,
+        Booking.tenant_id == current_tenant_id(),
         Booking.status != BookingStatus.cancelled,
         BookingAssignment.resource_id.in_(rids),
         BookingAssignment.start_datetime < _dt.combine(end_d, h_e),
@@ -2254,7 +2257,6 @@ def _h_propose_recurring_bookings(db: Session, data: dict) -> dict:
     """
     from datetime import datetime as _dt, timedelta as _td, date as _d, time as _t
     from app.models import BookingKind
-    CURRENT_TENANT = 1
     DAYS = {"MON": 0, "TUE": 1, "WED": 2, "THU": 3, "FRI": 4, "SAT": 5, "SUN": 6}
 
     # v3.5.0-alpha.172.15 — Resolver job_id robusto:
@@ -2348,7 +2350,7 @@ def _h_propose_recurring_bookings(db: Session, data: dict) -> dict:
     if not job:
         raise ValueError(f"Job #{job_id} non trovato")
     for _rid in rids:
-        if not db.query(Resource).filter(Resource.id == _rid).first():
+        if not db.query(Resource).filter(Resource.id == _rid, Resource.tenant_id == current_tenant_id()).first():
             raise ValueError(f"Risorsa #{_rid} non trovata")
 
     # v3.5.0-alpha.172.17 — HARD-BLOCK booking project senza JCL.
@@ -2499,7 +2501,7 @@ def _h_propose_recurring_bookings(db: Session, data: dict) -> dict:
             env_start = min(a["start"] for a in assignments_for_day)
             env_end = max(a["end"] for a in assignments_for_day)
             b = Booking(
-                tenant_id=CURRENT_TENANT, job_id=job.id,
+                tenant_id=current_tenant_id(), job_id=job.id,
                 start_datetime=env_start, end_datetime=env_end,
                 status=BookingStatus.confirmed, kind=BookingKind.project,
                 job_cost_line_id=int(jcl_id),
@@ -2552,7 +2554,6 @@ def _h_propose_bulk_move(db: Session, data: dict) -> dict:
     Payload: {"booking_ids": [int], "shift_minutes": int}
     """
     from datetime import timedelta as _td
-    CURRENT_TENANT = 1
     bids_raw = data.get("booking_ids") or []
     if not bids_raw or not isinstance(bids_raw, list):
         raise ValueError("booking_ids deve essere una lista non vuota")
@@ -2563,7 +2564,7 @@ def _h_propose_bulk_move(db: Session, data: dict) -> dict:
 
     bookings = db.query(Booking).filter(
         Booking.id.in_(bids),
-        Booking.tenant_id == CURRENT_TENANT,
+        Booking.tenant_id == current_tenant_id(),
         Booking.status != BookingStatus.cancelled,
     ).all()
     if not bookings:
@@ -2653,7 +2654,6 @@ def _h_propose_bulk_booking_status_change(db: Session, data: dict) -> dict:
     from datetime import date as _d, datetime as _dt, time as _t
     from app.models import BookingState
     from app.services.booking_state import apply_state_to_booking, state_label
-    CURRENT_TENANT = 1
 
     # --- Validate new_state
     ns_raw = data.get("new_state")
@@ -2688,7 +2688,7 @@ def _h_propose_bulk_booking_status_change(db: Session, data: dict) -> dict:
         raise ValueError("Passa `booking_ids` (lista) o `filter` (criteri).")
 
     q = db.query(Booking).filter(
-        Booking.tenant_id == CURRENT_TENANT,
+        Booking.tenant_id == current_tenant_id(),
         Booking.status != BookingStatus.cancelled,
     )
 
@@ -2858,7 +2858,6 @@ def _resolve_bookings_for_bulk(db: Session, data: dict) -> list:
     """
     from datetime import date as _d, datetime as _dt, time as _t
     from app.models import BookingState
-    CURRENT_TENANT = 1
     bids_raw = data.get("booking_ids")
     filter_in = data.get("filter")
     if bids_raw and filter_in:
@@ -2867,7 +2866,7 @@ def _resolve_bookings_for_bulk(db: Session, data: dict) -> list:
         raise ValueError("Passa `booking_ids` (lista) o `filter` (criteri).")
 
     q = db.query(Booking).filter(
-        Booking.tenant_id == CURRENT_TENANT,
+        Booking.tenant_id == current_tenant_id(),
         Booking.status != BookingStatus.cancelled,
     )
     if bids_raw:
@@ -3180,12 +3179,11 @@ def _h_query_project_finance(db: Session, data: dict) -> dict:
     from sqlalchemy import func as _func
     from app.models import Expense, Invoice
     from app.models.models import InvoiceStatus
-    CURRENT_TENANT = 1
     pid = int(data.get("project_id") or 0)
     if not pid:
         raise ValueError("project_id obbligatorio")
     proj = db.query(Project).filter(
-        Project.id == pid, Project.tenant_id == CURRENT_TENANT
+        Project.id == pid, Project.tenant_id == current_tenant_id()
     ).first()
     if not proj:
         raise ValueError(f"Progetto #{pid} non trovato")
@@ -3285,14 +3283,14 @@ def _h_propose_quote_from_template(db: Session, data: dict) -> dict:
     if tid:
         t = db.query(DeliveryTemplate).filter(
             DeliveryTemplate.id == int(tid),
-            DeliveryTemplate.tenant_id == CURRENT_TENANT,
+            DeliveryTemplate.tenant_id == current_tenant_id(),
         ).first()
     if not t:
         code = (data.get("template_code") or "").strip().upper()
         if code:
             t = db.query(DeliveryTemplate).filter(
                 DeliveryTemplate.code == code,
-                DeliveryTemplate.tenant_id == CURRENT_TENANT,
+                DeliveryTemplate.tenant_id == current_tenant_id(),
             ).first()
     if not t:
         raise ValueError(
@@ -3330,7 +3328,7 @@ def _h_propose_quote_from_template(db: Session, data: dict) -> dict:
             continue
         item = db.query(PriceItem).filter(
             PriceItem.id == int(pid),
-            PriceItem.tenant_id == CURRENT_TENANT,
+            PriceItem.tenant_id == current_tenant_id(),
             PriceItem.is_active == True,  # noqa: E712
         ).first()
         if not item:
@@ -3395,7 +3393,7 @@ def _h_propose_quote_from_template(db: Session, data: dict) -> dict:
 def _h_query_physical_assets(db: Session, data: dict) -> dict:
     from app.models import PhysicalAsset, PhysicalAssetKind, AssetOwnerType
     q = db.query(PhysicalAsset).filter(
-        PhysicalAsset.tenant_id == CURRENT_TENANT,
+        PhysicalAsset.tenant_id == current_tenant_id(),
         PhysicalAsset.deleted_at.is_(None),
     )
     if data.get("kind"):
@@ -3443,14 +3441,14 @@ def _h_query_asset_contents(db: Session, data: dict) -> dict:
     if pid:
         pa = db.query(PhysicalAsset).filter(
             PhysicalAsset.id == int(pid),
-            PhysicalAsset.tenant_id == CURRENT_TENANT,
+            PhysicalAsset.tenant_id == current_tenant_id(),
         ).first()
     if not pa:
         lbl = (data.get("label") or "").strip()
         if lbl:
             pa = db.query(PhysicalAsset).filter(
                 PhysicalAsset.label == lbl,
-                PhysicalAsset.tenant_id == CURRENT_TENANT,
+                PhysicalAsset.tenant_id == current_tenant_id(),
             ).first()
     if not pa:
         raise ValueError(
@@ -3459,7 +3457,7 @@ def _h_query_asset_contents(db: Session, data: dict) -> dict:
     include_removed = bool(data.get("include_removed", False))
     q = db.query(AssetMembership).filter(
         AssetMembership.physical_asset_id == pa.id,
-        AssetMembership.tenant_id == CURRENT_TENANT,
+        AssetMembership.tenant_id == current_tenant_id(),
     )
     if not include_removed:
         q = q.filter(AssetMembership.removed_at.is_(None))
@@ -3497,14 +3495,14 @@ def _h_propose_asset_movement(db: Session, data: dict) -> dict:
     if pid:
         pa = db.query(PhysicalAsset).filter(
             PhysicalAsset.id == int(pid),
-            PhysicalAsset.tenant_id == CURRENT_TENANT,
+            PhysicalAsset.tenant_id == current_tenant_id(),
         ).first()
     if not pa:
         lbl = (data.get("asset_label") or "").strip()
         if lbl:
             pa = db.query(PhysicalAsset).filter(
                 PhysicalAsset.label == lbl,
-                PhysicalAsset.tenant_id == CURRENT_TENANT,
+                PhysicalAsset.tenant_id == current_tenant_id(),
             ).first()
     if not pa:
         raise ValueError("Asset fisico non trovato")
@@ -3515,7 +3513,7 @@ def _h_propose_asset_movement(db: Session, data: dict) -> dict:
     from app.routers.physical_assets import _next_ddt_number
     ddt = _next_ddt_number(db)
     m = AssetMovement(
-        tenant_id=CURRENT_TENANT,
+        tenant_id=current_tenant_id(),
         physical_asset_id=pa.id,
         movement_type=mt,
         delivery_note_number=ddt,
@@ -3550,7 +3548,7 @@ def _h_query_suppliers(db: Session, data: dict) -> dict:
     q_str = (data.get("q") or "").strip().lower()
     only_outstanding = bool(data.get("only_with_outstanding", False))
     rows = db.query(Supplier).filter(
-        Supplier.tenant_id == CURRENT_TENANT,
+        Supplier.tenant_id == current_tenant_id(),
         Supplier.deleted_at.is_(None),
         Supplier.is_active == True,  # noqa: E712
     ).all()
@@ -3561,7 +3559,7 @@ def _h_query_suppliers(db: Session, data: dict) -> dict:
     for s in rows:
         invs = db.query(SupplierInvoice).filter(
             SupplierInvoice.supplier_id == s.id,
-            SupplierInvoice.tenant_id == CURRENT_TENANT,
+            SupplierInvoice.tenant_id == current_tenant_id(),
             SupplierInvoice.deleted_at.is_(None),
             SupplierInvoice.payment_status != SupplierInvoiceStatus.cancelled,
         ).all()
@@ -3603,7 +3601,7 @@ def _h_query_supplier_invoices(db: Session, data: dict) -> dict:
     q = db.query(SupplierInvoice).options(
         joinedload(SupplierInvoice.supplier)
     ).filter(
-        SupplierInvoice.tenant_id == CURRENT_TENANT,
+        SupplierInvoice.tenant_id == current_tenant_id(),
         SupplierInvoice.deleted_at.is_(None),
     )
     sup_id = data.get("supplier_id")
@@ -3613,7 +3611,7 @@ def _h_query_supplier_invoices(db: Session, data: dict) -> dict:
     if sup_name and not sup_id:
         sup = db.query(Supplier).filter(
             Supplier.name == sup_name,
-            Supplier.tenant_id == CURRENT_TENANT,
+            Supplier.tenant_id == current_tenant_id(),
             Supplier.deleted_at.is_(None),
         ).first()
         if sup:
@@ -3724,7 +3722,7 @@ def _h_query_filesystem(db: Session, data: dict) -> dict:
     max_results = max(1, min(int(data.get("max_results") or 100), 500))
 
     # Whitelist tenant
-    t = db.query(_Tenant).filter(_Tenant.id == CURRENT_TENANT).first()
+    t = db.query(_Tenant).filter(_Tenant.id == current_tenant_id()).first()
     allowed = t.fs_scan_allowed_paths if t else None
     if not allowed:
         return {
@@ -3861,7 +3859,7 @@ def _h_propose_supplier(db: Session, data: dict) -> dict:
     if not name:
         raise ValueError("Manca 'name'")
     s = Supplier(
-        tenant_id=CURRENT_TENANT,
+        tenant_id=current_tenant_id(),
         name=name,
         vat_number=(data.get("vat_number") or "").strip() or None,
         tax_code=(data.get("tax_code") or "").strip() or None,
@@ -3894,7 +3892,7 @@ def _h_propose_supplier_invoice(db: Session, data: dict) -> dict:
     if sup_id:
         sup = db.query(Supplier).filter(
             Supplier.id == int(sup_id),
-            Supplier.tenant_id == CURRENT_TENANT,
+            Supplier.tenant_id == current_tenant_id(),
             Supplier.deleted_at.is_(None),
         ).first()
     if not sup:
@@ -3902,7 +3900,7 @@ def _h_propose_supplier_invoice(db: Session, data: dict) -> dict:
         if name:
             sup = db.query(Supplier).filter(
                 Supplier.name == name,
-                Supplier.tenant_id == CURRENT_TENANT,
+                Supplier.tenant_id == current_tenant_id(),
                 Supplier.deleted_at.is_(None),
             ).first()
     if not sup:
@@ -3929,7 +3927,7 @@ def _h_propose_supplier_invoice(db: Session, data: dict) -> dict:
     dup = db.query(SupplierInvoice).filter(
         SupplierInvoice.supplier_id == sup.id,
         SupplierInvoice.number == number,
-        SupplierInvoice.tenant_id == CURRENT_TENANT,
+        SupplierInvoice.tenant_id == current_tenant_id(),
         SupplierInvoice.deleted_at.is_(None),
     ).first()
     if dup:
@@ -3949,7 +3947,7 @@ def _h_propose_supplier_invoice(db: Session, data: dict) -> dict:
     else:
         status = SupplierInvoiceStatus.partial
     inv = SupplierInvoice(
-        tenant_id=CURRENT_TENANT,
+        tenant_id=current_tenant_id(),
         supplier_id=sup.id,
         number=number,
         issue_date=issue_date,
@@ -3991,7 +3989,7 @@ def _h_propose_transmit_to_billing(db: Session, data: dict) -> dict:
 
     Payload: {"project_id": int, "include_extras"?: bool, "notes"?: str}
     """
-    from app.routers.billing import _transmit_core, CURRENT_TENANT as CT
+    from app.routers.billing import _transmit_core
     return _transmit_core(
         db,
         project_id=int(data["project_id"]),
@@ -4016,7 +4014,7 @@ def _h_propose_promote_phantom(db: Session, data: dict) -> dict:
         raise ValueError("quote_id richiesto")
     q = db.query(Quote).filter(
         Quote.id == int(qid),
-        Quote.tenant_id == CURRENT_TENANT,
+        Quote.tenant_id == current_tenant_id(),
     ).first()
     if not q:
         raise ValueError(f"Quote {qid} non trovata")
@@ -4057,13 +4055,13 @@ def _h_propose_merge_phantom(db: Session, data: dict) -> dict:
         raise ValueError("source_quote_id e target_quote_id richiesti")
     src = db.query(Quote).filter(
         Quote.id == int(src_id),
-        Quote.tenant_id == CURRENT_TENANT,
+        Quote.tenant_id == current_tenant_id(),
     ).first()
     if not src or not src.is_phantom or src.phantom_status != PhantomStatus.standby:
         raise ValueError("Source non è Quotazione a Consuntivo standby")
     tgt = db.query(Quote).filter(
         Quote.id == int(tgt_id),
-        Quote.tenant_id == CURRENT_TENANT,
+        Quote.tenant_id == current_tenant_id(),
     ).first()
     if not tgt or tgt.is_phantom:
         raise ValueError("Target non valida (non esiste o è phantom)")
@@ -4088,7 +4086,7 @@ def _h_propose_merge_phantom(db: Session, data: dict) -> dict:
         valid_until=tgt.valid_until,
         vat_rate=tgt.vat_rate,
         notes=(tgt.notes or "") + f"\n[AI merge] da Consuntivo {src.number}",
-        tenant_id=CURRENT_TENANT,
+        tenant_id=current_tenant_id(),
     )
     db.add(new_q); db.flush()
 
@@ -4139,11 +4137,11 @@ def _h_propose_ccnl_params(db: Session, data: dict) -> dict:
     if whp_id:
         whp = db.query(WorkingHoursPolicy).filter(
             WorkingHoursPolicy.id == int(whp_id),
-            WorkingHoursPolicy.tenant_id == CURRENT_TENANT,
+            WorkingHoursPolicy.tenant_id == current_tenant_id(),
         ).first()
     else:
         whp = db.query(WorkingHoursPolicy).filter(
-            WorkingHoursPolicy.tenant_id == CURRENT_TENANT,
+            WorkingHoursPolicy.tenant_id == current_tenant_id(),
             WorkingHoursPolicy.is_default == True,  # noqa: E712
         ).first()
     if not whp:
@@ -4230,7 +4228,7 @@ def _h_propose_holiday_set(db: Session, data: dict) -> dict:
         from sqlalchemy import extract
         for yr in years:
             existing = db.query(Holiday).filter(
-                Holiday.tenant_id == CURRENT_TENANT,
+                Holiday.tenant_id == current_tenant_id(),
                 extract("year", Holiday.date) == yr,
                 Holiday.is_active == True,  # noqa: E712
             ).all()
@@ -4240,7 +4238,7 @@ def _h_propose_holiday_set(db: Session, data: dict) -> dict:
     created_ids: list[int] = []
     for p in parsed:
         h = Holiday(
-            tenant_id=CURRENT_TENANT,
+            tenant_id=current_tenant_id(),
             date=p["date"], name=p["name"], kind=p["kind"],
             scope_location=(p["scope_location"][:100] if p["scope_location"] else None),
             scope_resource_id=p["scope_resource_id"],
@@ -4268,17 +4266,16 @@ def _h_read_quote_lines(db: Session, data: dict) -> dict:
     Payload: {"quote_id": int} OPPURE {"quote_number": str} (es. "Q-2026-008-v4").
     """
     from app.services.cost_line_sync import line_is_deliverable
-    CURRENT_TENANT = 1
     qid = data.get("quote_id")
     qnum = (data.get("quote_number") or "").strip()
     q = None
     if qid:
         q = db.query(Quote).filter(
-            Quote.id == int(qid), Quote.tenant_id == CURRENT_TENANT
+            Quote.id == int(qid), Quote.tenant_id == current_tenant_id()
         ).first()
     elif qnum:
         q = db.query(Quote).filter(
-            Quote.number == qnum, Quote.tenant_id == CURRENT_TENANT
+            Quote.number == qnum, Quote.tenant_id == current_tenant_id()
         ).first()
     else:
         raise ValueError("Fornisci quote_id o quote_number")
@@ -4321,10 +4318,9 @@ def _h_read_job_deliverables(db: Session, data: dict) -> dict:
     propose_rename_deliverables (es. aggiungere suffissi episodio).
     Payload: {"job_id": int} OPPURE {"project_code": str} OPPURE {"quote_number": str}.
     """
-    CURRENT_TENANT = 1
     job = None
     if data.get("job_id"):
-        job = db.query(Job).filter(Job.id == int(data["job_id"]), Job.tenant_id == CURRENT_TENANT).first()
+        job = db.query(Job).filter(Job.id == int(data["job_id"]), Job.tenant_id == current_tenant_id()).first()
     elif data.get("project_code"):
         proj = db.query(Project).filter(Project.code == str(data["project_code"]).strip()).first()
         if proj:
@@ -4357,7 +4353,6 @@ def _h_propose_rename_deliverables(db: Session, data: dict) -> dict:
     Scope tenant; salta id non trovati (conteggio in 'skipped'). Usato per
     sequenze episodi: prima read_job_deliverables, poi calcola i new_name.
     """
-    CURRENT_TENANT = 1
     renames = data.get("renames") or []
     if not renames:
         raise ValueError("renames vuoto")
@@ -4368,7 +4363,7 @@ def _h_propose_rename_deliverables(db: Session, data: dict) -> dict:
         new_name = (r.get("new_name") or "").strip()
         if not did or not new_name:
             skipped += 1; continue
-        d = db.query(_JD).filter(_JD.id == int(did), _JD.tenant_id == CURRENT_TENANT,
+        d = db.query(_JD).filter(_JD.id == int(did), _JD.tenant_id == current_tenant_id(),
                                  _JD.deleted_at.is_(None)).first()
         if not d:
             skipped += 1; continue
@@ -4397,7 +4392,7 @@ def _h_propose_cinema_server(db: Session, data: dict) -> dict:
     raw_kind = (data.get("kind") or "cinema").strip()
     kind = raw_kind if raw_kind in FACILITY_KINDS else "cinema"
     fac = CinemaFacility(
-        tenant_id=CURRENT_TENANT,
+        tenant_id=current_tenant_id(),
         name=facility_name,
         city=(data.get("city") or "").strip() or None,
         kind=kind,
@@ -4405,7 +4400,7 @@ def _h_propose_cinema_server(db: Session, data: dict) -> dict:
     db.add(fac)
     db.flush()
     srv = CinemaServer(
-        tenant_id=CURRENT_TENANT,
+        tenant_id=current_tenant_id(),
         facility_id=fac.id,
         manufacturer=(data.get("manufacturer") or "other").strip(),
         serial=(data.get("serial") or "").strip() or None,
@@ -4424,7 +4419,7 @@ def _h_propose_kdm_request(db: Session, data: dict) -> dict:
     from app.models import KdmRequest
     from app.services.kdm_match import match_request, AUTO_LINK_THRESHOLD
     r = KdmRequest(
-        tenant_id=CURRENT_TENANT,
+        tenant_id=current_tenant_id(),
         request_type=(data.get("request_type") or "kdm").strip(),
         client_id=data.get("client_id"),
         requested_title=(data.get("requested_title") or "").strip() or None,
@@ -4619,10 +4614,12 @@ def review_quote(db: Session, quote_id: int, user_id: Optional[int] = None) -> O
     provider = get_provider_for_user(user_id, db)
     if not provider:
         return None
-    q = db.query(Quote).filter(Quote.id == quote_id).first()
+    q = db.query(Quote).filter(Quote.id == quote_id, Quote.tenant_id == current_tenant_id()).first()
     if not q:
         return None
-    context = build_context(db, project_id=q.project_id, quote_id=q.id)
+    from app.models import User as _User
+    _u = db.query(_User).filter(_User.id == user_id).first() if user_id else None
+    context = build_context(db, project_id=q.project_id, quote_id=q.id, user=_u)
     user_prompt = f"Ecco la quotazione da analizzare:\n\n{context}\n\nFornisci la tua review."
     try:
         return provider.complete(REVIEW_SYSTEM_PROMPT, user_prompt,

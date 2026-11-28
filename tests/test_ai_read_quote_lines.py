@@ -66,7 +66,6 @@ def test_build_context_quote_overview_has_nature_counts(db, monkeypatch):
     """Il contesto deve esporre il conteggio consegne per ogni quote, così
     anche i provider legacy (no tool) possono rispondere a "quante consegne?"."""
     from app.services import ai_context
-    monkeypatch.setattr(ai_context, "CURRENT_TENANT", 1)
     _seed(db, number="Q-2026-008-v4")  # 2 lavorazioni + 3 consegne
     ctx = ai_context.build_context(db)
     assert "QUOTE ESISTENTI" in ctx

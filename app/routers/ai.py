@@ -243,7 +243,7 @@ async def _chat_impl(request: Request, access_token, db: Session):
     # ── Path 1: provider con tool_use nativo ──────────────────
     if conv and provider.supports_tools():
         system = build_system_prompt(db, use_tools=True, project_id=project_id,
-                                     quote_id=quote_id, job_id=job_id, page=page)
+                                     quote_id=quote_id, job_id=job_id, page=page, user=user)
         # Per ora ignoriamo `messages` storici dal client: la storia è quella
         # nel tool_state della conversazione (autoritativa). Il client manda
         # solo l'ultimo messaggio utente.
@@ -472,9 +472,11 @@ def _maybe_resume_loop(db: Session, act: AIAction, *,
     if not provider or not provider.supports_tools():
         return None
 
+    from app.models import User as _User
     system = build_system_prompt(
         db, use_tools=True,
         project_id=conv.project_id, quote_id=conv.quote_id, job_id=conv.job_id,
+        user=db.query(_User).filter(_User.id == act.user_id).first() if act.user_id else None,
     )
     # Se l'apply è fallito, segnaliamo l'errore al modello come tool_result error
     # così che possa proporre un'alternativa.

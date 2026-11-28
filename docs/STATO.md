@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.329** — 29 novembre 2026 — Programma AI, fase 0: permessi e tenant dell'assistente
+
+### α.172.329 ✅ (29 nov, main NON pushato)
+
+Ogni capability AI richiede i permessi della pagina equivalente (`app/services/ai_permissions.py`), controllati su strumenti offerti, letture nel loop e applicazione; contesto senza importi/prezzi per chi non può vederli; tenant della richiesta al posto della costante 1; corretti `propose_price_item` e `propose_transmit_to_billing`. Suite completa 1965/1965. Dettagli in CHANGELOG.
+
+**Prossimo step**: decisione di Matteo su API vs connettore MCP per Claude Team (proposta: via mista). Poi aggiornamento modelli (Claude 5: Opus 5.5 / Sonnet 5.5 / Haiku 5.5; niente `temperature`, thinking adattivo) e fase 1 (motore unico, contesto a richiesta).
+
 **v3.5.0-alpha.172.328** — 28 novembre 2026 — Post Monitor v2, F5 + F6: viste Sale/Personale/Audio, export, link in sola lettura
 
 ### α.172.328 ✅ (28 nov, main NON pushato)

@@ -14,9 +14,8 @@ ma importa ASSISTANT_SYSTEM_PROMPT + build_context da qui.
 Le funzioni esposte sono identiche per signature al blocco originale,
 nessun call site va aggiornato (re-export in ai_assistant.py).
 
-NB: CURRENT_TENANT resta una costante locale (= 1 per single-tenant
-attuale). Quando R1 sara' completato sara' rimpiazzata da
-current_tenant_id() di app.context.
+NB (α.172.329): tenant da current_tenant_id() della richiesta (prima costante 1);
+importi e prezzi nel contesto solo con i permessi (vedi build_context).
 """
 from __future__ import annotations
 from app.services.clock import now_utc
@@ -26,6 +25,8 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from app.context import current_tenant_id
+
 from app.models import (
     Project, Quote, Job, JobStatus, PriceItem, PriceCategory, Client, Resource,
     Asset, Department,
@@ -34,7 +35,7 @@ from app.models import (
 )
 
 
-CURRENT_TENANT = 1
+# α.172.329: tenant della richiesta (era la costante 1)
 
 
 # ── System prompt ────────────────────────────────────────────
@@ -151,7 +152,28 @@ Per OGNI voce richiesta dall'utente, segui questa cascata:
 
 # ── Context builder ──────────────────────────────────────────
 
+import contextvars as _cv
+
+# α.172.329 — cifre nel contesto solo a chi può vederle. Impostato da
+# build_context per la durata della costruzione; di default nascoste.
+_SHOW_MONEY: _cv.ContextVar[bool] = _cv.ContextVar("ai_ctx_show_money", default=False)
+_SHOW_PRICES: _cv.ContextVar[bool] = _cv.ContextVar("ai_ctx_show_prices", default=False)
+HIDDEN = "€[riservato]"
+
+
+def money_flags(user) -> tuple[bool, bool]:
+    """(importi preventivi/job, prezzi di listino) visibili per l'utente."""
+    from app.services.rbac import has_permission
+    if user is None:
+        return False, False
+    money = has_permission(user, "view_quotes") or has_permission(user, "view_finance")
+    prices = has_permission(user, "view_pricelist") or has_permission(user, "edit_quotes")
+    return money, prices
+
+
 def _short_money(v) -> str:
+    if not _SHOW_MONEY.get():
+        return HIDDEN
     try: return f"€{float(v):,.0f}"
     except Exception: return "€0"
 
@@ -160,17 +182,30 @@ def build_context(db: Session,
                   project_id: Optional[int] = None,
                   quote_id: Optional[int] = None,
                   job_id: Optional[int] = None,
-                  page: Optional[str] = None) -> str:
+                  page: Optional[str] = None,
+                  *, user=None) -> str:
     """
     Costruisce il blocco di contesto da iniettare nel system prompt.
     Se è specificato project/quote/job, mostra il dettaglio dell'entità.
     Altrimenti (o in aggiunta) restituisce una vista d'insieme breve.
+
+    α.172.329: `user` decide se mostrare importi e prezzi (senza utente: nascosti).
     """
+    money, prices = money_flags(user)
+    t1, t2 = _SHOW_MONEY.set(money), _SHOW_PRICES.set(prices)
+    try:
+        return _build_context(db, project_id, quote_id, job_id, page)
+    finally:
+        _SHOW_MONEY.reset(t1)
+        _SHOW_PRICES.reset(t2)
+
+
+def _build_context(db: Session, project_id, quote_id, job_id, page) -> str:
     parts = []
 
     # Entità in canvas (priorità alta, dettaglio alto)
     if project_id:
-        p = db.query(Project).filter(Project.id == project_id).first()
+        p = db.query(Project).filter(Project.id == project_id, Project.tenant_id == current_tenant_id()).first()
         if p:
             _ep_label = f", {p.episodes_count} episodi" if p.episodes_count else ""
             parts.append(f"""PROGETTO ATTIVO (id={p.id}):
@@ -181,7 +216,7 @@ def build_context(db: Session,
 - Regista: {p.director or 'n/d'} | Deadline: {p.delivery_deadline or 'n/d'} | Stato: {p.status}""")
 
     if quote_id:
-        q = db.query(Quote).filter(Quote.id == quote_id).first()
+        q = db.query(Quote).filter(Quote.id == quote_id, Quote.tenant_id == current_tenant_id()).first()
         if q:
             parts.append(f"""QUOTAZIONE ATTIVA (id={q.id}, numero {q.number}):
 - Titolo: {q.title}
@@ -212,7 +247,7 @@ def build_context(db: Session,
                 parts.append(f"Righe (Lavorazioni: {n_lav} · Consegne/deliverable: {n_cons}):\n" + "\n".join(lines))
 
     if job_id:
-        j = db.query(Job).filter(Job.id == job_id).first()
+        j = db.query(Job).filter(Job.id == job_id, Job.tenant_id == current_tenant_id()).first()
         if j:
             cost_lines = j.cost_lines
             total_expected = sum(l.total_expected for l in cost_lines)
@@ -238,30 +273,30 @@ def build_context(db: Session,
     # v3.5.0-alpha.66.14.3 — tenant scope esplicito su tutte le entità con
     # colonna tenant_id. Modelli senza tenant_id (Project/Quote/Job/JobCostLine/
     # Asset) restano cross-tenant finché non saranno migrati in R1.
-    n_clients = db.query(Client).filter(Client.tenant_id == CURRENT_TENANT).count()
-    n_projects = db.query(Project).count()  # TODO R1: project.tenant_id
+    n_clients = db.query(Client).filter(Client.tenant_id == current_tenant_id()).count()
+    n_projects = db.query(Project).filter(Project.tenant_id == current_tenant_id()).count()
     n_items = db.query(PriceItem).filter(
         PriceItem.is_active == True,
-        PriceItem.tenant_id == CURRENT_TENANT,
+        PriceItem.tenant_id == current_tenant_id(),
     ).count()
-    n_quotes = db.query(Quote).count()  # TODO R1: quote.tenant_id
+    n_quotes = db.query(Quote).filter(Quote.tenant_id == current_tenant_id()).count()
     n_resources = db.query(Resource).filter(
         Resource.is_active == True,
-        Resource.tenant_id == CURRENT_TENANT,
+        Resource.tenant_id == current_tenant_id(),
     ).count()
-    n_assets = db.query(Asset).count()  # TODO R1: asset.tenant_id
+    n_assets = db.query(Asset).filter(Asset.tenant_id == current_tenant_id()).count()
     overview.append(f"DB: {n_clients} clienti, {n_projects} progetti, {n_items} voci listino attive, "
                     f"{n_quotes} quote, {n_resources} risorse, {n_assets} asset.")
 
     cats = [c.name for c in db.query(PriceCategory).filter(
-        PriceCategory.tenant_id == CURRENT_TENANT,
+        PriceCategory.tenant_id == current_tenant_id(),
     ).order_by(PriceCategory.sort_order).limit(20).all()]
     if cats:
         overview.append("Categorie listino: " + ", ".join(cats[:20]))
 
     depts = [d.name for d in db.query(Department).filter(
         Department.is_active == True,
-        Department.tenant_id == CURRENT_TENANT,
+        Department.tenant_id == current_tenant_id(),
     ).all()]
     if depts:
         overview.append("Reparti: " + ", ".join(depts))
@@ -272,7 +307,7 @@ def build_context(db: Session,
     items = (db.query(PriceItem)
              .filter(
                  PriceItem.is_active == True,
-                 PriceItem.tenant_id == CURRENT_TENANT,
+                 PriceItem.tenant_id == current_tenant_id(),
              )
              .order_by(PriceItem.id)
              .limit(PRICELIST_LIMIT)
@@ -286,7 +321,7 @@ def build_context(db: Session,
             # price_list può essere None per voci deliverable/bucket (prezzate
             # per bucket/quote, non a listino): NON formattare None con :.0f
             # (TypeError) e NON mostrare €0 (l'AI proporrebbe righe a prezzo zero).
-            price_str = f"€{it.price_list:.0f}" if it.price_list is not None else "€n/d"
+            price_str = (HIDDEN if not _SHOW_PRICES.get() else (f"€{it.price_list:.0f}" if it.price_list is not None else "€n/d"))
             overview.append(f"  {it.id} | {it.name} | {cat_name} | {it.unit} | {price_str}{kws_part}")
         if n_items > PRICELIST_LIMIT:
             overview.append(f"  …(altre {n_items - PRICELIST_LIMIT} voci omesse — chiedi all'utente se serve cercare oltre)")
@@ -296,7 +331,7 @@ def build_context(db: Session,
     # Pre-fix l'AI vedeva solo `name` + count → allucinava ruoli (colorist su
     # online editor, scambio reparti).
     res_rows = (db.query(Resource).filter(
-        Resource.tenant_id == CURRENT_TENANT,
+        Resource.tenant_id == current_tenant_id(),
         Resource.is_active == True,
     ).order_by(Resource.id).limit(60).all())
     if res_rows:
@@ -311,7 +346,7 @@ def build_context(db: Session,
     # quote_id↔job_id nei propose_recurring_bookings). AI ricava Job.id da
     # Quote.id senza guess.
     job_rows = (db.query(Job)
-        .filter(Job.tenant_id == CURRENT_TENANT,
+        .filter(Job.tenant_id == current_tenant_id(),
                 Job.status.in_([JobStatus.approved, JobStatus.active]))
         .order_by(Job.id.desc()).limit(30).all())
     if job_rows:
@@ -342,7 +377,7 @@ def build_context(db: Session,
 
     # Lista clienti esistenti (per evitare allucinazioni di nomi)
     clients_rows = db.query(Client).filter(
-        Client.tenant_id == CURRENT_TENANT,
+        Client.tenant_id == current_tenant_id(),
     ).order_by(Client.name).limit(40).all()
     if clients_rows:
         overview.append("CLIENTI ESISTENTI (id | name):")
@@ -350,7 +385,7 @@ def build_context(db: Session,
             overview.append(f"  {cl.id} | {cl.name}")
 
     # Lista progetti esistenti (per evitare allucinazioni di code)
-    proj_rows = db.query(Project).order_by(Project.id.desc()).limit(40).all()
+    proj_rows = db.query(Project).filter(Project.tenant_id == current_tenant_id()).order_by(Project.id.desc()).limit(40).all()
     if proj_rows:
         overview.append("PROGETTI ESISTENTI (id | code | title | client):")
         for p in proj_rows:
@@ -359,7 +394,7 @@ def build_context(db: Session,
             overview.append(f"  {p.id} | {p.code} | {p.title}{ep_suffix} | {client_name}")
 
     # Quote attive (per riferimento veloce su quote_id)
-    quote_rows = db.query(Quote).order_by(Quote.id.desc()).limit(15).all()
+    quote_rows = db.query(Quote).filter(Quote.tenant_id == current_tenant_id()).order_by(Quote.id.desc()).limit(15).all()
     if quote_rows:
         # v3.5.0-alpha.172.190 — conteggio righe per natura (lavorazioni vs
         # consegne/deliverable) per ogni quote, così l'AI può rispondere a
@@ -392,7 +427,7 @@ def build_context(db: Session,
         open_kdm = (
             db.query(KdmRequest)
             .filter(
-                KdmRequest.tenant_id == CURRENT_TENANT,
+                KdmRequest.tenant_id == current_tenant_id(),
                 KdmRequest.deleted_at.is_(None),
                 KdmRequest.status.notin_(["confirmed", "rejected", "expired"]),
             )
@@ -401,7 +436,7 @@ def build_context(db: Session,
         cpl_count = (
             db.query(DcpCpl)
             .filter(
-                DcpCpl.tenant_id == CURRENT_TENANT,
+                DcpCpl.tenant_id == current_tenant_id(),
                 DcpCpl.is_active == True,  # noqa: E712
             )
             .count()
@@ -420,7 +455,7 @@ def build_context(db: Session,
         open_acqs = (
             db.query(Acquisition)
             .filter(
-                Acquisition.tenant_id == CURRENT_TENANT,
+                Acquisition.tenant_id == current_tenant_id(),
                 Acquisition.is_active == True,  # noqa: E712
                 Acquisition.stage.notin_([AcquisitionStage.won, AcquisitionStage.lost]),
             )
@@ -486,7 +521,7 @@ def _build_planning_context(db: Session,
         _jl(Booking.assignments).joinedload(BookingAssignment.resource),
         _jl(Booking.job),
     ).filter(
-        Booking.tenant_id == CURRENT_TENANT,
+        Booking.tenant_id == current_tenant_id(),
         Booking.status != BookingStatus.cancelled,
         Booking.start_datetime < horizon_14,
         Booking.end_datetime >= today,
@@ -519,7 +554,7 @@ def _build_planning_context(db: Session,
     # Query semplice: tutti gli assignment del periodo, group by resource_id, check overlap.
     conflicts = []
     ass_q = db.query(BookingAssignment).join(Booking).filter(
-        Booking.tenant_id == CURRENT_TENANT,
+        Booking.tenant_id == current_tenant_id(),
         Booking.status != BookingStatus.cancelled,
         BookingAssignment.start_datetime < horizon_14,
         BookingAssignment.end_datetime >= today,
@@ -550,7 +585,7 @@ def _build_planning_context(db: Session,
     if conflicts:
         parts.append(f"\nCONFLITTI orari attivi prossimi 14gg ({len(conflicts)} mostrati):")
         for rid, a1, a2 in conflicts[:10]:
-            res = db.query(Resource).filter(Resource.id == rid).first()
+            res = db.query(Resource).filter(Resource.id == rid, Resource.tenant_id == current_tenant_id()).first()
             res_name = res.name if res else f"#{rid}"
             parts.append(
                 f"  ⚠ {res_name}: assignment #{a1.id} ({a1.start_datetime.strftime('%d/%m %H:%M')}→{a1.end_datetime.strftime('%H:%M')}) "
@@ -560,7 +595,7 @@ def _build_planning_context(db: Session,
     # ── Carico per risorsa prossimi 7 giorni ──────────────────
     week_load: dict[int, float] = {}
     week_q = db.query(BookingAssignment).join(Booking).filter(
-        Booking.tenant_id == CURRENT_TENANT,
+        Booking.tenant_id == current_tenant_id(),
         Booking.status != BookingStatus.cancelled,
         BookingAssignment.start_datetime < horizon_7,
         BookingAssignment.end_datetime >= today,
@@ -581,7 +616,7 @@ def _build_planning_context(db: Session,
     if week_load:
         parts.append(f"\nCARICO settimana corrente per risorsa (ore prenotate, cap riferimento 40h):")
         for rid, hrs in sorted(week_load.items(), key=lambda kv: -kv[1])[:20]:
-            res = db.query(Resource).filter(Resource.id == rid).first()
+            res = db.query(Resource).filter(Resource.id == rid, Resource.tenant_id == current_tenant_id()).first()
             name = res.name if res else f"#{rid}"
             ratio = hrs / 40
             badge = "🟢" if ratio < 0.8 else ("🟡" if ratio < 1.05 else "🔴")
@@ -593,7 +628,7 @@ def _build_planning_context(db: Session,
         _jl(ResourceUnavailability.resource),
     ).filter(
         # Resource.tenant_id check via outerjoin (holiday rows hanno resource_id NULL → restano)
-        ((Resource.tenant_id == CURRENT_TENANT) | (Resource.id.is_(None))),
+        ((Resource.tenant_id == current_tenant_id()) | (Resource.id.is_(None))),
         ResourceUnavailability.status == UnavailabilityStatus.approved,
         ResourceUnavailability.start_date <= horizon_14.date(),
         ResourceUnavailability.end_date >= today.date(),
@@ -614,7 +649,7 @@ def _build_planning_context(db: Session,
             parts.append(f"  {kl} | {u.start_date}→{u.end_date} | {who}")
 
     # ── Job critici (deadline ≤ 30gg) ─────────────────────────
-    crit_q = db.query(Job).filter(
+    crit_q = db.query(Job).filter(Job.tenant_id == current_tenant_id(),
         Job.status.in_([JobStatus.active, JobStatus.approved, JobStatus.draft]),
         Job.end_date.isnot(None),
         Job.end_date <= deadline_horizon,
