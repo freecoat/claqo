@@ -71,12 +71,41 @@ def _start_session(db: Session, request: Request, user: User, target: str, *, me
     return resp
 
 
+# v3.5.0-alpha.172.320 — esiti dell'accesso con Google (?gerr=…), tradotti
+# lato client con la chiave auth.gerr.<codice>
+_GERR_MSG = {
+    "disabled": "L'accesso con Google non è attivo.",
+    "cancelled": "Accesso con Google annullato.",
+    "state": "Richiesta non valida: riprova dalla pagina di accesso.",
+    "expired": "Richiesta scaduta: riprova.",
+    "exchange": "Google non ha risposto: riprova fra poco.",
+    "token": "Risposta di Google non valida: riprova.",
+    "unverified": "L'email dell'account Google non è verificata.",
+    "domain": "Usa l'account Google aziendale.",
+    "no_user": "Nessun utente Claqo con questa email: chiedi all'amministratore.",
+    "disabled_account": "Account disattivato.",
+    "other_account": "Questo utente è collegato a un altro account Google.",
+    "already_linked": "Questo account Google è già collegato a un altro utente.",
+}
+
+
+def login_context(db: Session, request: Request) -> dict:
+    from app.context import current_tenant_id
+    from app.services import google_login as gl
+    tid = getattr(request.state, "tenant_id", None) or current_tenant_id()
+    sso = sec.get_sso(db, tid)
+    google = bool(sso["google_enabled"] and gl.is_configured())
+    return {"google_login": google, "password_admin_only": google and sso["password_login"] == "admins"}
+
+
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request, next_url: str = Query("/dashboard", alias="next"),
-                     reason: str = Query("")):
+                     reason: str = Query(""), gerr: str = Query(""), db: Session = Depends(get_db)):
     from app.main import templates
-    return templates.TemplateResponse("pages/login.html", {
-        "request": request, "next": next_url, "info": _REASON_MSG.get(reason)})
+    ctx = {"request": request, "next": next_url, "info": _REASON_MSG.get(reason), **login_context(db, request)}
+    if gerr in _GERR_MSG:
+        ctx.update(error=_GERR_MSG[gerr], error_key=f"auth.gerr.{gerr}")
+    return templates.TemplateResponse("pages/login.html", ctx)
 
 
 @router.post("/login")
@@ -97,10 +126,11 @@ async def login(
     log_tid = request_tid or current_tenant_id()
     em = (email or "").strip().lower()
 
-    def fail(msg: str, code: int = 401):
+    def fail(msg: str, code: int = 401, key: str = ""):
         return templates.TemplateResponse(
             "pages/login.html",
-            {"request": request, "error": msg, "next": next_url, "email": email}, status_code=code)
+            {"request": request, "error": msg, "error_key": key, "next": next_url, "email": email,
+             **login_context(db, request)}, status_code=code)
 
     # v3.5.0-alpha.172.318 — troppi tentativi falliti: blocco temporaneo
     if sec.password_locked(db, log_tid, em):
@@ -115,6 +145,12 @@ async def login(
                       method="password", detail="account disattivato" if user else None)
         db.commit()
         return fail("Email o password non corretti")
+    # v3.5.0-alpha.172.320 — "solo Google": password riservata agli amministratori
+    if not sec.password_login_allowed(db, user):
+        sec.log_event(db, "login_failed", tenant_id=log_tid, user=user, email=em, request=request,
+                      method="password", detail="password disattivata: accesso solo con Google")
+        db.commit()
+        return fail("Accedi con il tuo account Google aziendale.", 403, "auth.google_only")
     target = _safe_next(next_url)
     # v3.5.0-alpha.70.4 — MFA TOTP gate: password OK → step intermedio con
     # cookie "mfa_pending" (short-lived). Niente access_token finché OTP OK.
@@ -197,7 +233,11 @@ async def mfa_verify(
         db.commit()
         return again("Codice non valido o già usato")
     sec.log_event(db, "mfa_ok", tenant_id=user.tenant_id, user=user, request=request, method="2fa")
-    return _start_session(db, request, user, _safe_next(next_url), method="password+2fa", mfa=True)
+    # v3.5.0-alpha.172.320 — primo passaggio fatto con Google o con password
+    from app.services.auth import decode_token
+    first = (decode_token(request.cookies.get(MFA_PENDING_COOKIE) or "") or {}).get("m")
+    method = "google+2fa" if first == "google" else "password+2fa"
+    return _start_session(db, request, user, _safe_next(next_url), method=method, mfa=True)
 
 
 @router.get("/mfa-required", response_class=HTMLResponse)

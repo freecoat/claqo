@@ -605,6 +605,13 @@ class User(SyncIdentityMixin, UpdatedAtMixin, Base):
     mfa_enabled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     # v3.5.0-alpha.172.318 — ultimo intervallo TOTP usato: un codice non vale due volte
     mfa_last_step: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # v3.5.0-alpha.172.320 — accesso con Google (Workspace aziendale).
+    # google_sub = identificativo stabile dell'account Google (claim `sub`):
+    # l'email può cambiare, il sub no. Collegato al primo accesso con Google
+    # (per email) o dal profilo ("Collega account Google").
+    google_sub: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    google_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    google_linked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     # v3.5.0-alpha.104 — Super-admin platform: vede TUTTI i tenant.
     # Solo user di tenant=1 (Default) con questo flag → accesso /platform/*.
     # Bypass tenant filter su endpoint cross-tenant management.

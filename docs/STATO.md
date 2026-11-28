@@ -8,6 +8,16 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.320** — 28 novembre 2026 — Accesso con Google Workspace
+
+### α.172.320 ✅ (28 nov, main NON pushato)
+
+Richiesta CIO: accessi centralizzati + unica fonte di verità per dato. Deciso: Claqo resta app unica collegata a PAWS via API (no split in app separate); si fa il login Google. "Accedi con Google" (solo utenti Claqo esistenti, collegati per email, domini Workspace ammessi), password eventualmente solo per admin, 2FA delegata a Google o codice Claqo dopo Google. Admin in Sicurezza, Collega/Scollega nel profilo. Schema per il CIO pubblicato come pagina "Mappa di Claqo".
+
+**Al deploy**: in Google Cloud Console aggiungere l'URI `{OAUTH_REDIRECT_BASE_URL}/auth/google/callback` al client OAuth esistente; poi Amministrazione → Sicurezza → Accesso con Google: attiva + dominio aziendale. Imporre la verifica in due passaggi nella console Google Workspace se la 2FA resta delegata a Google. Provare con un account vero prima di passare a "password solo amministratori".
+
+**Prossimo step proposto**: sincronizzazione utenti con Google Directory (account disattivato in Google → disattivato in Claqo), ruoli da gruppi Google. Pendenti precedenti: Post Monitor (da definire), notifica push vera su iPad in https.
+
 **v3.5.0-alpha.172.319** — 24 novembre 2026 — Postazione firma su tablet (porting Frame MAM, fase 8) + fix backfill assegnazioni
 
 ### α.172.319 ✅ (24 nov, main NON pushato)

@@ -603,6 +603,12 @@
           </div>
         </div>
       </div>
+      {# v3.5.0-alpha.172.320 — accesso con Google #}
+      <div id="gacc-card" class="card mt-3" style="display:none;">
+        <div class="card-title mb-2" data-i18n="gacc.title">Account Google per l'accesso</div>
+        <p class="text-sm text-muted" style="margin:0 0 10px;" data-i18n="gacc.lead">Collegato al tuo utente, ti permette di entrare in Claqo con "Accedi con Google".</p>
+        <div id="gacc-body" class="text-sm"></div>
+      </div>
     </div>
 
     <!-- ── Pannello Azienda (v3.5.0-alpha.52) ──────────────────── -->
@@ -2410,10 +2416,56 @@ async function mfaDisable() {
   } catch(e) { toast(e.message || 'Errore', 'error'); }
 }
 
+// ── v3.5.0-alpha.172.320 — account Google per l'accesso ─────
+async function gaccLoad() {
+  const card = document.getElementById('gacc-card');
+  const body = document.getElementById('gacc-body');
+  let d;
+  try { d = await api('GET', '/auth/google/api/status'); } catch (e) { card.style.display = 'none'; return; }
+  if (!d.enabled && !d.linked) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  body.textContent = '';
+  const line = document.createElement('div');
+  line.style.marginBottom = '10px';
+  if (d.linked) {
+    line.textContent = mfT('gacc.linked') + ' ';
+    const b = document.createElement('b'); b.textContent = d.google_email || ''; line.appendChild(b);
+  } else {
+    line.textContent = mfT('gacc.not_linked');
+  }
+  body.appendChild(line);
+  if (!d.password_allowed) {
+    const n = document.createElement('div'); n.className = 'text-xs text-muted'; n.style.marginBottom = '10px';
+    n.textContent = mfT('gacc.google_only'); body.appendChild(n);
+  }
+  if (d.enabled && !d.linked) {
+    const a = document.createElement('a'); a.className = 'btn btn-primary btn-sm'; a.href = '/auth/google/link';
+    a.textContent = mfT('gacc.link'); body.appendChild(a);
+  } else if (d.linked) {
+    const btn = document.createElement('button'); btn.className = 'btn btn-secondary btn-sm';
+    btn.textContent = mfT('gacc.unlink');
+    btn.onclick = async () => {
+      try { await api('POST', '/auth/google/api/unlink'); toast(mfT('gacc.unlinked'), 'success'); gaccLoad(); }
+      catch (e) { toast(e.message, 'error'); }
+    };
+    body.appendChild(btn);
+  }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const qs = new URLSearchParams(location.search);
+  if (!qs.has('google') && !qs.has('gerr')) return;
+  setTimeout(() => {
+    showPane('mfa');
+    if (qs.get('google') === 'linked') toast(mfT('gacc.linked_ok'), 'success');
+    else toast(mfT('auth.gerr.' + qs.get('gerr')), 'error');
+    history.replaceState(null, '', '/settings#mfa');
+  }, 150);
+});
+
 const _origShowPane = window.showPane;
 window.showPane = function(name) {
   if (typeof _origShowPane === 'function') _origShowPane(name);
-  if (name === 'mfa') mfaLoadStatus();
+  if (name === 'mfa') { mfaLoadStatus(); gaccLoad(); }
   if (name === 'techsheet') tsoInit();
   if (name === 'security') lockdownLoad();
   if (name === 'account' && typeof loadAccountSettings === 'function') loadAccountSettings();

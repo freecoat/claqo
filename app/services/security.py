@@ -40,7 +40,9 @@ EVENT_KINDS = ("login_ok", "login_failed", "login_locked", "mfa_ok", "mfa_failed
                "session_expired", "session_idle", "account_disabled", "account_inactive",
                "password_reset", "account_review_export", "policy_changed",
                # v3.5.0-alpha.172.319 — postazione firma (tablet)
-               "sign_station_paired", "sign_station_pair_failed", "sign_station_disabled")
+               "sign_station_paired", "sign_station_pair_failed", "sign_station_disabled",
+               # v3.5.0-alpha.172.320 — accesso con Google
+               "google_linked", "google_unlinked", "login_google_denied")
 
 
 def _naive(dt: datetime) -> datetime:
@@ -82,6 +84,82 @@ def set_policy(db: Session, tid: int, values: dict) -> dict:
     t.security_policy = cur
     db.flush()
     return get_policy(db, tid)
+
+
+# ── Accesso con Google (v3.5.0-alpha.172.320) ────────────────
+#
+# Salvato in Tenant.security_policy["sso"]:
+# - google_enabled: pulsante "Accedi con Google" attivo
+# - google_domains: domini Google Workspace ammessi (obbligatori se attivo)
+# - password_login: "all" = password per tutti; "admins" = solo gli
+#   amministratori (accesso di emergenza), gli altri entrano con Google
+# - google_counts_as_2fa: la verifica in due passaggi la fa Google
+#   (da imporre in Google Workspace); se False chi ha la 2FA Claqo la
+#   inserisce anche dopo Google
+
+DEFAULT_SSO = {"google_enabled": False, "google_domains": [], "password_login": "all",
+               "google_counts_as_2fa": True}
+
+
+def _clean_domain(d: str) -> str:
+    d = (d or "").strip().lower().lstrip("@")
+    return d if d and "." in d and all(c.isalnum() or c in ".-" for c in d) else ""
+
+
+def get_sso(db: Session, tid: int) -> dict:
+    t = db.get(Tenant, tid)
+    stored = ((t.security_policy or {}) if t else {}).get("sso") or {}
+    out = dict(DEFAULT_SSO)
+    if isinstance(stored.get("google_enabled"), bool):
+        out["google_enabled"] = stored["google_enabled"]
+    if isinstance(stored.get("google_domains"), list):
+        out["google_domains"] = [d for d in (_clean_domain(x) for x in stored["google_domains"]) if d]
+    if stored.get("password_login") in ("all", "admins"):
+        out["password_login"] = stored["password_login"]
+    if isinstance(stored.get("google_counts_as_2fa"), bool):
+        out["google_counts_as_2fa"] = stored["google_counts_as_2fa"]
+    return out
+
+
+def set_sso(db: Session, tid: int, values: dict) -> dict:
+    cur = get_sso(db, tid)
+    if "google_domains" in values:
+        raw = values["google_domains"]
+        items = raw if isinstance(raw, list) else str(raw or "").replace(";", ",").replace(" ", ",").split(",")
+        doms = []
+        for x in items:
+            if not str(x).strip():
+                continue
+            d = _clean_domain(str(x))
+            if not d:
+                raise ValueError(f"Dominio non valido: {x}")
+            if d not in doms:
+                doms.append(d)
+        cur["google_domains"] = doms
+    for k in ("google_enabled", "google_counts_as_2fa"):
+        if k in values:
+            cur[k] = bool(values[k])
+    if "password_login" in values:
+        if values["password_login"] not in ("all", "admins"):
+            raise ValueError("password_login: 'all' oppure 'admins'")
+        cur["password_login"] = values["password_login"]
+    if cur["google_enabled"] and not cur["google_domains"]:
+        raise ValueError("Indica almeno un dominio Google Workspace ammesso")
+    if not cur["google_enabled"]:
+        cur["password_login"] = "all"  # senza Google nessuno deve restare chiuso fuori
+    t = db.get(Tenant, tid)
+    t.security_policy = {**(t.security_policy or {}), "sso": cur}
+    db.flush()
+    return cur
+
+
+def password_login_allowed(db: Session, user: User) -> bool:
+    """Con "solo Google" la password resta solo agli amministratori
+    (accesso di emergenza se Google non risponde o è configurato male)."""
+    sso = get_sso(db, user.tenant_id)
+    if not sso["google_enabled"] or sso["password_login"] == "all":
+        return True
+    return _is_admin_user(user)
 
 
 def role_requires_mfa(user: User) -> bool:
@@ -351,6 +429,7 @@ def account_review(db: Session, tid: int) -> list[dict]:
             "id": u.id, "name": u.full_name, "email": u.email, "active": bool(u.is_active),
             "role": r.name if r else (u.role.value if u.role else ""),
             "mfa_required": bool(r and r.mfa_required), "mfa_enabled": bool(u.mfa_enabled),
+            "google_email": u.google_email if u.google_sub else None,
             "last_access": la.isoformat() + "Z" if la else None,
             "inactive_days": (_now() - la).days if la else None,
             "permissions": sorted(_user_permissions(u)),
@@ -368,7 +447,7 @@ def account_review_csv(rows: list[dict], tenant_name: str) -> str:
     w = csv.writer(buf, delimiter=";")
     w.writerow([f"Revisione account — {tenant_name} — {_now():%d/%m/%Y %H:%M} UTC"])
     w.writerow(["Nome", "Email", "Attivo", "Ruolo", "2FA obbligatoria", "2FA attiva", "Ultimo accesso",
-                "Giorni senza accesso", "Sessioni aperte", "Permessi extra", "Permessi effettivi", "Creato il"])
+                "Giorni senza accesso", "Sessioni aperte", "Permessi extra", "Permessi effettivi", "Creato il", "Account Google"])
 
     def safe(v):  # niente formule in Excel
         s = "" if v is None else str(v)
@@ -379,7 +458,7 @@ def account_review_csv(rows: list[dict], tenant_name: str) -> str:
             "sì" if r["mfa_required"] else "no", "sì" if r["mfa_enabled"] else "no",
             (r["last_access"] or "")[:16].replace("T", " "), r["inactive_days"] if r["inactive_days"] is not None else "",
             r["open_sessions"], ", ".join(r["extra_permissions"]), ", ".join(r["permissions"]),
-            (r["created_at"] or "")[:10])])
+            (r["created_at"] or "")[:10], r.get("google_email") or "")])
     w.writerow([])
     w.writerow(["Verificato da (nome, firma, data):", "", "", ""])
     return "﻿" + buf.getvalue()

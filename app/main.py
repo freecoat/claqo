@@ -673,7 +673,11 @@ def _auto_migrate_columns():
                     "ALTER TABLE tenants ADD COLUMN asset_numbering_config TEXT NULL"
                 ))
     # v3.5.0-alpha.172.318 — sicurezza TPN (porting Frame MAM, fase 6)
-    for _tbl, _cols in (("users", (("mfa_last_step", "INTEGER NULL"),)),
+    for _tbl, _cols in (("users", (("mfa_last_step", "INTEGER NULL"),
+                                   # v3.5.0-alpha.172.320 — accesso con Google
+                                   ("google_sub", "VARCHAR(64) NULL"),
+                                   ("google_email", "VARCHAR(255) NULL"),
+                                   ("google_linked_at", "DATETIME NULL"))),
                         ("roles", (("mfa_required", "BOOLEAN NOT NULL DEFAULT 0"),)),
                         ("tenants", (("security_policy", "JSON NULL"),))):
         if _tbl in insp.get_table_names():
@@ -2607,7 +2611,7 @@ async def lifespan(app: FastAPI):
         _digest_task.cancel()
 
 
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.319", lifespan=lifespan)
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.320", lifespan=lifespan)
 
 # v3.5.0-alpha.172.294 — Compressione HTTP. Prima nessuna risposta era
 # compressa: planning_page.js (480 KB) + vis-timeline (556 KB) viaggiavano in
@@ -3266,6 +3270,8 @@ app.include_router(overhead.router)  # v3.5.0-alpha.87 — Pozzo costi / Spese a
 app.include_router(anomalies.router)  # v3.5.0-alpha.89 — Workflow anomalie (sprint S4)
 from app.routers import oauth as oauth_router  # v3.5.0-alpha.152 — OAuth Gmail/Outlook
 app.include_router(oauth_router.router)
+from app.routers import auth_google as auth_google_router  # v3.5.0-alpha.172.320 — accesso con Google
+app.include_router(auth_google_router.router)
 app.include_router(portal.router)  # v3.5.0-alpha.97 — Portale cliente (#10 fase A)
 app.include_router(platform.router)  # v3.5.0-alpha.104 — Super-admin platform
 app.include_router(billing.router)

@@ -29,6 +29,37 @@
       <button class="btn btn-primary btn-sm" id="sc-save" data-i18n="sec.save">Salva</button>
     </div>
   </div>
+
+  {# v3.5.0-alpha.172.320 — accesso con Google Workspace #}
+  <div class="card" style="padding:14px 16px;max-width:760px;margin-top:14px;">
+    <h3 style="font-size:14px;margin:0 0 6px;" data-i18n="sec.g.title">Accesso con Google</h3>
+    <p class="text-xs text-muted" style="margin:0 0 10px;" data-i18n="sec.g.lead">Gli utenti entrano con l'account Google aziendale. Si collegano agli utenti Claqo esistenti tramite l'email: nessun account viene creato in automatico.</p>
+    <div id="sc-g-warn" class="text-xs" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:6px;background:rgba(251,146,60,.1);color:#fb923c;" data-i18n="sec.g.not_configured">Client Google non configurato: servono GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET nel file .env.</div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px;">
+      <input type="checkbox" id="sc-g-enabled"> <span data-i18n="sec.g.enabled">Attiva il pulsante "Accedi con Google"</span>
+    </label>
+    <div class="form-group">
+      <label class="form-label" data-i18n="sec.g.domains">Domini Google Workspace ammessi (separati da virgola)</label>
+      <input class="form-input" id="sc-g-domains" placeholder="azienda.it">
+    </div>
+    <div class="form-group">
+      <label class="form-label" data-i18n="sec.g.password">Accesso con password</label>
+      <select class="form-select" id="sc-g-password" data-no-search="true">
+        <option value="all" data-i18n="sec.g.pwd_all">Consentito a tutti</option>
+        <option value="admins" data-i18n="sec.g.pwd_admins">Solo amministratori (accesso di emergenza): gli altri entrano con Google</option>
+      </select>
+    </div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-bottom:6px;">
+      <input type="checkbox" id="sc-g-2fa" style="margin-top:3px;">
+      <span><span data-i18n="sec.g.counts_2fa">La verifica in due passaggi la fa Google</span>
+        <span class="text-xs text-muted" style="display:block;" data-i18n="sec.g.counts_2fa_hint">Da imporre nella console di Google Workspace. Se disattivato, chi ha la 2FA Claqo inserisce il codice anche dopo Google.</span></span>
+    </label>
+    <p class="text-xs text-muted" style="margin:10px 0 4px;"><span data-i18n="sec.g.redirect">URI di reindirizzamento da autorizzare in Google Cloud Console:</span> <code id="sc-g-redirect" class="mono"></code></p>
+    <p class="text-xs text-muted" style="margin:0 0 12px;" id="sc-g-count"></p>
+    <div style="display:flex;justify-content:flex-end;">
+      <button class="btn btn-primary btn-sm" id="sc-g-save" data-i18n="sec.save">Salva</button>
+    </div>
+  </div>
 </div>
 
 <!-- Sessioni -->
@@ -50,7 +81,7 @@
   </div>
   <div class="card"><div class="table-wrap"><table>
     <thead><tr>
-      <th data-i18n="sec.col.user">Utente</th><th data-i18n="sec.col.role">Ruolo</th><th>2FA</th>
+      <th data-i18n="sec.col.user">Utente</th><th data-i18n="sec.col.role">Ruolo</th><th>2FA</th><th>Google</th>
       <th data-i18n="sec.col.last_access">Ultimo accesso</th><th data-i18n="sec.col.sessions">Sessioni</th><th data-i18n="sec.col.status">Stato</th><th></th>
     </tr></thead>
     <tbody id="sc-review"></tbody>
@@ -80,8 +111,10 @@
 <script>
 const SC_KINDS = ['login_ok', 'login_failed', 'login_locked', 'mfa_ok', 'mfa_failed', 'mfa_locked', 'mfa_enabled',
   'mfa_disabled', 'mfa_reset', 'logout', 'session_revoked', 'session_expired', 'session_idle', 'account_disabled',
-  'account_inactive', 'password_reset', 'account_review_export', 'policy_changed'];
-const SC_BAD = new Set(['login_failed', 'login_locked', 'mfa_failed', 'mfa_locked', 'account_inactive', 'account_disabled']);
+  'account_inactive', 'password_reset', 'account_review_export', 'policy_changed',
+  'google_linked', 'google_unlinked', 'login_google_denied'];
+const SC_BAD = new Set(['login_failed', 'login_locked', 'mfa_failed', 'mfa_locked', 'account_inactive', 'account_disabled',
+  'login_google_denied']);
 let SC_POL = null;
 const scDt = iso => iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
@@ -108,6 +141,27 @@ async function scSavePolicy() {
   fd.append('inactive_days', document.getElementById('sc-days').value);
   fd.append('mfa_roles_json', JSON.stringify([...document.querySelectorAll('#sc-roles [data-role]:checked')].map(c => Number(c.dataset.role))));
   try { await api('PUT', '/admin/security/api/policy', fd); toast(mfT('sec.saved'), 'success'); scLoadPolicy(); }
+  catch (e) { toast(e.message, 'error'); }
+}
+
+// v3.5.0-alpha.172.320 — accesso con Google
+function scRenderSso(d) {
+  document.getElementById('sc-g-warn').style.display = d.configured ? 'none' : '';
+  document.getElementById('sc-g-enabled').checked = d.sso.google_enabled;
+  document.getElementById('sc-g-domains').value = d.sso.google_domains.join(', ');
+  document.getElementById('sc-g-password').value = d.sso.password_login;
+  document.getElementById('sc-g-2fa').checked = d.sso.google_counts_as_2fa;
+  document.getElementById('sc-g-redirect').textContent = d.redirect_uri;
+  document.getElementById('sc-g-count').textContent = `${mfT('sec.g.linked_count')}: ${d.users_linked} / ${d.users_active}`;
+}
+async function scLoadSso() { scRenderSso(await api('GET', '/admin/security/api/sso')); }
+async function scSaveSso() {
+  const fd = new FormData();
+  fd.append('google_enabled', document.getElementById('sc-g-enabled').checked);
+  fd.append('google_domains', document.getElementById('sc-g-domains').value);
+  fd.append('password_login', document.getElementById('sc-g-password').value);
+  fd.append('google_counts_as_2fa', document.getElementById('sc-g-2fa').checked);
+  try { scRenderSso(await api('PUT', '/admin/security/api/sso', fd)); toast(mfT('sec.saved'), 'success'); }
   catch (e) { toast(e.message, 'error'); }
 }
 
@@ -147,6 +201,7 @@ async function scLoadReview() {
       <td><b style="font-weight:500;">${escapeHtml(r.name || '')}</b><div class="text-xs text-muted">${escapeHtml(r.email)}</div></td>
       <td class="text-sm">${escapeHtml(r.role)}</td>
       <td class="text-sm">${r.mfa_enabled ? '✓' : (r.mfa_required ? `<span style="color:var(--rose);">${escapeHtml(mfT('sec.missing'))}</span>` : '—')}</td>
+      <td class="text-xs">${r.google_email ? `${escapeHtml(r.google_email)} <button class="btn btn-ghost btn-sm" data-gunlink="${r.id}" title="${escapeHtml(mfT('sec.g.unlink'))}">✕</button>` : '—'}</td>
       <td class="text-sm">${r.last_access ? scDt(r.last_access) + (r.inactive_days ? ` <span class="text-xs text-muted">(${r.inactive_days} gg)</span>` : '') : '—'}</td>
       <td class="text-sm">${r.open_sessions}</td>
       <td class="text-sm">${escapeHtml(mfT(r.active ? 'sec.active' : 'sec.disabled'))}</td>
@@ -156,6 +211,10 @@ async function scLoadReview() {
       </td></tr>`).join('');
   body.querySelectorAll('[data-close]').forEach(b => b.onclick = () => scArm(b, async () => {
     try { const r = await api('POST', `/admin/security/api/users/${b.dataset.close}/revoke-sessions`); toast(`${r.revoked} ${mfT('sec.revoked_n')}`, 'success'); scLoadReview(); }
+    catch (e) { toast(e.message, 'error'); }
+  }));
+  body.querySelectorAll('[data-gunlink]').forEach(b => b.onclick = () => scArm(b, async () => {
+    try { await api('POST', `/admin/security/api/users/${b.dataset.gunlink}/unlink-google`); toast(mfT('sec.g.unlinked'), 'success'); scLoadReview(); }
     catch (e) { toast(e.message, 'error'); }
   }));
   body.querySelectorAll('[data-mfa]').forEach(b => b.onclick = () => scArm(b, async () => {
@@ -186,7 +245,7 @@ async function scLoadLog() {
 document.getElementById('sc-log-kind').innerHTML = `<option value="">${escapeHtml(mfT('sec.all_events'))}</option>` +
   `<option value="login_failed,login_locked,mfa_failed,mfa_locked">${escapeHtml(mfT('sec.only_failures'))}</option>` +
   SC_KINDS.map(k => `<option value="${k}">${escapeHtml(mfT('sec.ev.' + k))}</option>`).join('');
-const SC_LOADERS = { policy: scLoadPolicy, sessions: scLoadSessions, review: scLoadReview, log: scLoadLog };
+const SC_LOADERS = { policy: () => Promise.all([scLoadPolicy(), scLoadSso()]), sessions: scLoadSessions, review: scLoadReview, log: scLoadLog };
 document.querySelectorAll('#sc-tabs [data-tab]').forEach(b => b.onclick = () => {
   document.querySelectorAll('#sc-tabs [data-tab]').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('[data-pane]').forEach(p => { p.style.display = p.dataset.pane === b.dataset.tab ? '' : 'none'; });
@@ -200,6 +259,8 @@ document.getElementById('sc-run-inactive').onclick = async () => {
 ['sc-log-kind', 'sc-log-days'].forEach(id => document.getElementById(id).onchange = scLoadLog);
 let _scT = null;
 document.getElementById('sc-log-q').addEventListener('input', () => { clearTimeout(_scT); _scT = setTimeout(scLoadLog, 250); });
+document.getElementById('sc-g-save').onclick = scSaveSso;
 scLoadPolicy().catch(e => toast(e.message, 'error'));
+scLoadSso().catch(e => toast(e.message, 'error'));
 </script>
 {% endblock %}

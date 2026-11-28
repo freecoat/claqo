@@ -1,5 +1,20 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.320 — Accesso con Google Workspace (28 nov 2026)
+
+Richiesta del CIO: accessi centralizzati, unica fonte di verità per ogni dato. Decisione di Matteo: si procede con l'autenticazione Google; Claqo resta un'app unica collegata a PAWS via API (nessuna separazione in app distinte).
+
+- **"Accedi con Google"** sulla pagina di login (OpenID Connect, scope `openid email profile`: nessun accesso a posta/Drive/calendario). Stesso client OAuth di calendario/Gmail (`GOOGLE_OAUTH_CLIENT_ID/SECRET`), redirect dedicato `{OAUTH_REDIRECT_BASE_URL}/auth/google/callback` **da autorizzare in Google Cloud Console**.
+- **Solo utenti esistenti**: al primo accesso l'account Google si collega all'utente Claqo con la stessa email (poi conta l'identificativo Google `sub`, l'email può cambiare). Nessuna creazione automatica; utente disattivato o inesistente → rifiutato e registrato. Un utente collegato a un account Google non può entrare con un altro.
+- **Domini ammessi** obbligatori: controllati claim `hd` (organizzazione Workspace) e dominio dell'email; Gmail personali esclusi. Controlli su `iss`, `aud`, `exp`, `email_verified`.
+- **State legato al browser** (cookie httponly `g_login_bind` + hash nello state firmato HMAC, 10 min): un link di login preparato da altri non funziona.
+- **Amministrazione → Sicurezza → Accesso con Google**: attivazione, domini, accesso con password "per tutti" o "solo amministratori" (accesso di emergenza; gli altri ricevono 403 "Accedi con Google"), 2FA delegata a Google (default) oppure codice Claqo anche dopo Google (metodo sessione `google+2fa`). Mostra l'URI da autorizzare e quanti utenti sono collegati. Spegnendo Google la password torna per tutti.
+- **Profilo** (Impostazioni → MFA): card "Account Google per l'accesso" con Collega / Scollega. **Revisione account**: colonna Google (anche nel CSV) e scollegamento da parte dell'admin.
+- **Registro accessi**: nuovi eventi `google_linked`, `google_unlinked`, `login_google_denied` (con motivo); modifiche alla politica in `policy_changed`.
+- Colonne `users.google_sub/google_email/google_linked_at` (auto-migrazione all'avvio). Politica in `tenants.security_policy["sso"]`. Stringhe in 5 lingue.
+
+**Verifica**: +22 test (`test_google_login.py`); suite sicurezza/OAuth 73/73. Avvio su copia del DB (migrazione colonne ok), card admin e pagina di login controllate nel browser, redirect verso Google con `hd`, scope minimi e cookie di binding verificato. **Il giro completo con un account Google vero va provato dopo aver autorizzato l'URI in Google Cloud Console.**
+
 ## v3.5.0-alpha.172.319 — Postazione firma su tablet (porting Frame MAM, fase 8) + fix backfill assegnazioni (24 nov 2026)
 
 Decisioni di Matteo: il tablet è multifunzione (ci girano altre app) → niente account fisso né eccezioni alla sessione di 30 min; la bolla arriva come **notifica**, un tocco apre la firma. Solo la firma del **cliente** passa dal tablet.

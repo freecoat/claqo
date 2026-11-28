@@ -99,6 +99,66 @@ async def put_policy(
     return await get_policy(db, me)
 
 
+# ── Accesso con Google (v3.5.0-alpha.172.320) ────────────────
+
+def _sso_payload(db: Session, tid: int) -> dict:
+    from app.services import google_login as gl
+    linked = db.query(func.count(User.id)).filter(User.tenant_id == tid, User.is_active == True,  # noqa: E712
+                                                  User.google_sub.isnot(None)).scalar() or 0
+    active = db.query(func.count(User.id)).filter(User.tenant_id == tid, User.is_active == True).scalar() or 0  # noqa: E712
+    return {"sso": sec.get_sso(db, tid), "configured": gl.is_configured(), "redirect_uri": gl.redirect_uri(),
+            "users_linked": linked, "users_active": active}
+
+
+@router.get("/api/sso")
+async def get_sso(db: Session = Depends(get_db), _: User = Depends(requires_permission("manage_users"))):
+    return _sso_payload(db, current_tenant_id())
+
+
+@router.put("/api/sso")
+async def put_sso(
+    request: Request,
+    google_enabled: Optional[bool] = Form(None),
+    google_domains: Optional[str] = Form(None),      # separati da virgola
+    password_login: Optional[str] = Form(None),      # all | admins
+    google_counts_as_2fa: Optional[bool] = Form(None),
+    db: Session = Depends(get_db),
+    me: User = Depends(requires_permission("manage_settings_global")),
+):
+    from app.services import google_login as gl
+    tid = current_tenant_id()
+    vals = {k: v for k, v in (("google_enabled", google_enabled), ("google_domains", google_domains),
+                              ("password_login", password_login),
+                              ("google_counts_as_2fa", google_counts_as_2fa)) if v is not None}
+    if vals.get("google_enabled") and not gl.is_configured():
+        raise HTTPException(400, "Client Google non configurato: GOOGLE_OAUTH_CLIENT_ID/SECRET nel .env")
+    before = sec.get_sso(db, tid)
+    try:
+        after = sec.set_sso(db, tid, vals)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    changes = [f"{k}: {before[k]} → {after[k]}" for k in after if before.get(k) != after[k]]
+    if changes:
+        sec.log_event(db, "policy_changed", tenant_id=tid, user=me, request=request, actor=me,
+                      detail=("Accesso con Google — " + "; ".join(changes))[:2000])
+    db.commit()
+    return _sso_payload(db, tid)
+
+
+@router.post("/api/users/{user_id}/unlink-google")
+async def unlink_google(user_id: int, request: Request, db: Session = Depends(get_db),
+                        me: User = Depends(requires_permission("manage_users"))):
+    """Scollega l'account Google (es. account sbagliato). Al prossimo accesso
+    con Google si ricollega solo se l'email coincide."""
+    u = _user_or_404(db, user_id)
+    if u.google_sub:
+        sec.log_event(db, "google_unlinked", tenant_id=u.tenant_id, user=u, email=u.google_email,
+                      request=request, actor=me, method="google", detail="scollegato dall'amministratore")
+    u.google_sub = u.google_email = u.google_linked_at = None
+    db.commit()
+    return {"ok": True}
+
+
 # ── Sessioni ─────────────────────────────────────────────────
 
 @router.get("/api/sessions")
