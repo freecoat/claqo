@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     ai_provider: str = "disabled"
 
     anthropic_api_key: Optional[str] = None
-    anthropic_model: str = "claude-sonnet-4-6"
+    anthropic_model: str = "claude-sonnet-5-5"
 
     openai_api_key: Optional[str] = None
     openai_model: str = "gpt-4o"

@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.329** — 29 novembre 2026 — Programma AI, fase 0: permessi e tenant dell'assistente
+**v3.5.0-alpha.172.330** — 29 novembre 2026 — Programma AI: modelli Claude 5.5
+
+### α.172.330 ✅ (29 nov, main NON pushato)
+
+Modelli Claude Opus 5.5 / Sonnet 5.5 (default) / Haiku 5.5 in `ai_provider.py`, prezzi aggiornati; i 4.x restano selezionabili. Famiglia 5: niente `temperature`, blocchi thinking conservati nel loop strumenti, `drop_block` (beta `thinking-binding-controls-2026-08-01`) perché il system prompt cambia a ogni richiesta, recupero una tantum dal 400 sui blocchi thinking, testo letto per tipo di blocco (prima `content[0].text` falliva col thinking), messaggio per `refusal`, web search `20260209`. `.env` e default config → `claude-sonnet-5-5`. +9 test. Non provato contro l'API vera (nessuna chiave in locale).
+
+**Decisione Matteo (29 nov)**: via mista — connettore MCP per l'app Claude dei posti Team + API per gli automatismi in Claqo.
+
+**Prossimo step**: connettore MCP (serve indirizzo HTTPS stabile) e fase 1 (motore unico, contesto a richiesta).
 
 ### α.172.329 ✅ (29 nov, main NON pushato)
 

@@ -67,9 +67,14 @@ def _translate_blocks_to_openai(content):
 
 PROVIDER_MODELS: dict[str, list[dict]] = {
     "claude": [
-        {"id": "claude-opus-4-7",      "label": "Opus 4.7 (top)"},
-        {"id": "claude-sonnet-4-6",    "label": "Sonnet 4.6 (default)"},
-        {"id": "claude-haiku-4-5",     "label": "Haiku 4.5 (rapido)"},
+        {"id": "claude-opus-5-5",      "label": "Opus 5.5 (top)"},
+        {"id": "claude-sonnet-5-5",    "label": "Sonnet 5.5 (default)"},
+        {"id": "claude-haiku-5-5",     "label": "Haiku 5.5 (rapido, economico)"},
+        # Generazione precedente: ancora servita, resta selezionabile per chi
+        # l'ha già salvata nelle impostazioni.
+        {"id": "claude-opus-4-7",      "label": "Opus 4.7 (precedente)"},
+        {"id": "claude-sonnet-4-6",    "label": "Sonnet 4.6 (precedente)"},
+        {"id": "claude-haiku-4-5",     "label": "Haiku 4.5 (precedente)"},
     ],
     "openai": [
         {"id": "gpt-4o",        "label": "GPT-4o (default)"},
@@ -192,8 +197,13 @@ def list_parse_models(user_id, db):
 # 0.1× input cold; cache_create = 1.25× input cold (write-through).
 # Ollama: locale = 0 USD (compute on-prem).
 MODEL_PRICING_USD_PER_M_TOKENS: dict[str, dict[str, float]] = {
+    # Claude (Anthropic) — famiglia 5.5, pricing novembre 2026. Haiku 5.5:
+    # tariffa fino a 100K token di prompt (sopra costa 5×, non modellato).
+    "claude-opus-5-5":      {"input": 4.0,   "output": 20.0,  "cache_read": 0.20,   "cache_create": 5.0},
+    "claude-sonnet-5-5":    {"input": 2.0,   "output": 10.0,  "cache_read": 0.10,   "cache_create": 2.5},
+    "claude-haiku-5-5":     {"input": 0.10,  "output": 0.50,  "cache_read": 0.01,   "cache_create": 0.125},
     # Claude (Anthropic) — pricing maggio 2026
-    "claude-opus-4-7":      {"input": 15.0,  "output": 75.0,  "cache_read": 1.5,    "cache_create": 18.75},
+    "claude-opus-4-7":     {"input": 15.0,  "output": 75.0,  "cache_read": 1.5,    "cache_create": 18.75},
     "claude-sonnet-4-6":    {"input": 3.0,   "output": 15.0,  "cache_read": 0.30,   "cache_create": 3.75},
     "claude-haiku-4-5":     {"input": 1.0,   "output": 5.0,   "cache_read": 0.10,   "cache_create": 1.25},
     # OpenAI
@@ -472,6 +482,64 @@ class OpenAICompatToolsMixin:
 
 # ── Provider concreti ─────────────────────────────────────────
 
+# α.172.330 — Regole per famiglia di modello Claude.
+# - Opus 4.7+ e tutta la famiglia 5 rifiutano temperature/top_p/top_k (400).
+# - Famiglia 5 (Opus/Sonnet/Haiku 5.x, Fable, Mythos): thinking sempre o di
+#   default attivo; i blocchi thinking vanno rimandati invariati nel loop e
+#   sono legati alla conversazione ("preserved thinking"). Il nostro system
+#   prompt cambia a ogni richiesta (contesto della pagina), quindi chiediamo
+#   all'API di scartare i blocchi non più validi invece di dare errore.
+_CLAUDE_GEN5_PREFIXES = ("claude-opus-5", "claude-sonnet-5", "claude-haiku-5",
+                         "claude-fable", "claude-mythos")
+_CLAUDE_NO_SAMPLING = _CLAUDE_GEN5_PREFIXES + ("claude-opus-4-7", "claude-opus-4-8")
+_CLAUDE_NEW_WEB_SEARCH = _CLAUDE_NO_SAMPLING + ("claude-opus-4-6", "claude-sonnet-4-6")
+THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+
+
+def _model_id(model: Optional[str]) -> str:
+    m = (model or "").strip().lower()
+    return m[len("anthropic."):] if m.startswith("anthropic.") else m
+
+
+def claude_is_gen5(model: Optional[str]) -> bool:
+    return _model_id(model).startswith(_CLAUDE_GEN5_PREFIXES)
+
+
+def claude_accepts_sampling(model: Optional[str]) -> bool:
+    return not _model_id(model).startswith(_CLAUDE_NO_SAMPLING)
+
+
+def _strip_thinking(messages: list[Any]) -> list[Any]:
+    """Copia della storia senza blocchi thinking/redacted_thinking (recupero
+    una tantum quando l'API rifiuta un blocco legato a un'altra conversazione)."""
+    out = []
+    for m in messages:
+        if isinstance(m, dict) and isinstance(m.get("content"), list):
+            blocks = [b for b in m["content"]
+                      if not (isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))]
+            if not blocks:
+                blocks = [{"type": "text", "text": "…"}]
+            out.append({**m, "content": blocks})
+        else:
+            out.append(m)
+    return out
+
+
+def _response_text(resp) -> str:
+    """Testo della risposta letto per tipo di blocco: con il thinking attivo il
+    primo blocco può essere `thinking`, non `text`."""
+    parts = [getattr(b, "text", "") or "" for b in (getattr(resp, "content", None) or [])
+             if getattr(b, "type", "") == "text"]
+    text = "\n".join(p for p in parts if p).strip()
+    if not text and getattr(resp, "stop_reason", "") == "refusal":
+        return REFUSAL_TEXT
+    return text
+
+
+REFUSAL_TEXT = ("Il modello ha rifiutato la richiesta per i suoi filtri di sicurezza. "
+                "Riformula la domanda o prova un altro modello.")
+
+
 class ClaudeProvider(AIProvider):
     def __init__(self, cfg: ProviderConfig):
         try:
@@ -490,34 +558,54 @@ class ClaudeProvider(AIProvider):
         # v3.5.0-alpha.172.118 — auto-streaming quando max_tokens > 16K perché
         # SDK Anthropic richiede streaming per request che possono superare
         # 10 minuti (vedi delivery_items_parser pass2 con PIPERFILM-DELIVERY).
-        kwargs = dict(
-            model=self.model, max_tokens=max_tokens, temperature=temperature,
-            system=system, messages=[{"role": "user", "content": user}],
-        )
-        if max_tokens > 16000:
-            chunks: list[str] = []
-            with self.client.messages.stream(**kwargs) as stream:
-                for text in stream.text_stream:
-                    chunks.append(text)
-            return "".join(chunks)
-        resp = self.client.messages.create(**kwargs)
-        return resp.content[0].text
+        kwargs = self._base_kwargs(max_tokens, temperature)
+        kwargs.update(system=system, messages=[{"role": "user", "content": user}])
+        return self._run_text(kwargs)
 
     def chat(self, messages, system=None, max_tokens=2000, temperature=0.5):
-        kwargs = {"model": self.model, "max_tokens": max_tokens,
-                  "temperature": temperature, "messages": messages}
+        kwargs = self._base_kwargs(max_tokens, temperature)
+        kwargs["messages"] = messages
         if system: kwargs["system"] = system
         # v3.5.0-alpha.172.128 — auto-streaming >16K (come complete()): il SDK
         # Anthropic richiede streaming per output grandi (es. estrazione
         # head-specs vision su capitolati a molte pagine). Senza streaming
         # l'output viene troncato → JSON non parsabile.
-        if max_tokens > 16000:
-            chunks: list[str] = []
+        return self._run_text(kwargs)
+
+    # ── helper comuni (α.172.330) ──
+    def _max_tokens(self, max_tokens: int) -> int:
+        # Famiglia 5: il thinking consuma max_tokens prima della risposta;
+        # un limite tarato sui 4.x tronca le risposte. Margine minimo 16K.
+        return max(max_tokens, 16000) if claude_is_gen5(self.model) else max_tokens
+
+    def _base_kwargs(self, max_tokens: int, temperature: Optional[float]) -> dict:
+        kw: dict = {"model": self.model, "max_tokens": self._max_tokens(max_tokens)}
+        if temperature is not None and claude_accepts_sampling(self.model):
+            kw["temperature"] = temperature
+        return kw
+
+    def _run_text(self, kwargs: dict) -> str:
+        if kwargs["max_tokens"] > 16000:
             with self.client.messages.stream(**kwargs) as stream:
-                for text in stream.text_stream:
-                    chunks.append(text)
-            return "".join(chunks)
-        return self.client.messages.create(**kwargs).content[0].text
+                return _response_text(stream.get_final_message())
+        return _response_text(self.client.messages.create(**kwargs))
+
+    def _create_with_recovery(self, kwargs: dict):
+        """messages.create con un solo recupero: se l'API rifiuta il beta o un
+        blocco thinking non più valido, riprova senza beta e senza blocchi
+        thinking nella storia (il turno riparte senza quel ragionamento)."""
+        try:
+            return self.client.messages.create(**kwargs)
+        except Exception as e:
+            msg = str(e)
+            status = getattr(e, "status_code", None)
+            if not (status == 400 and ("signature" in msg or "block_binding" in msg
+                                       or THINKING_BINDING_BETA in msg or "anthropic-beta" in msg)):
+                raise
+            logger.warning(f"Claude: recupero thinking dopo 400 ({msg[:160]})")
+            retry = {k: v for k, v in kwargs.items() if k not in ("extra_headers", "extra_body")}
+            retry["messages"] = _strip_thinking(kwargs.get("messages") or [])
+            return self.client.messages.create(**retry)
 
     def supports_web_search(self) -> bool:
         return True
@@ -548,12 +636,17 @@ class ClaudeProvider(AIProvider):
         """
         import time as _t
         _t0 = _t.time()
-        kwargs: dict = {
-            "model":       self.model,
-            "max_tokens":  max_tokens,
-            "temperature": temperature,
-            "messages":    messages,
-        }
+        kwargs: dict = self._base_kwargs(max_tokens, temperature)
+        kwargs["messages"] = messages
+        if claude_is_gen5(self.model):
+            # Il system prompt si ricostruisce a ogni richiesta: i blocchi
+            # thinking dei turni precedenti vengono scartati dall'API invece
+            # di far fallire la richiesta (400 "bound to a different conversation").
+            kwargs["extra_headers"] = {"anthropic-beta": THINKING_BINDING_BETA}
+            kwargs["extra_body"] = {"thinking": {
+                "type": "adaptive",
+                "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+            }}
         # System prompt: cache_control ephemeral. Accettiamo sia stringa (compat
         # con call site esistenti) che list di blocks già pronta.
         if system:
@@ -575,7 +668,7 @@ class ClaudeProvider(AIProvider):
                 cached_tools[-1] = last
             kwargs["tools"] = cached_tools
 
-        resp = self.client.messages.create(**kwargs)
+        resp = self._create_with_recovery(kwargs)
 
         # v3.5.0-alpha.66.14.7 — Log cache stats + (R10) persistenza AIUsageLog.
         cc_in, cr_in, tot_in, tot_out = 0, 0, 0, 0
@@ -638,12 +731,20 @@ class ClaudeProvider(AIProvider):
                     "name":  tu.name,
                     "input": tu.input,
                 })
+            elif btype in ("thinking", "redacted_thinking"):
+                # α.172.330 — va rimandato identico (firma inclusa) al turno dopo.
+                raw_blocks.append(block.model_dump(mode="json", exclude_none=True))
             else:
                 # Future-proof: ignora blocks sconosciuti ma logga.
                 logger.warning(f"Anthropic content block sconosciuto: type={btype!r}")
 
+        text = "\n".join(p for p in text_parts if p).strip()
+        if not text and not tool_uses and getattr(resp, "stop_reason", "") == "refusal":
+            text = REFUSAL_TEXT
+        if not raw_blocks:
+            raw_blocks.append({"type": "text", "text": text or "…"})
         return ToolUseResponse(
-            text="\n".join(p for p in text_parts if p).strip(),
+            text=text,
             tool_uses=tool_uses,
             stop_reason=getattr(resp, "stop_reason", "end_turn") or "end_turn",
             raw_assistant_message={"role": "assistant", "content": raw_blocks},
@@ -663,22 +764,21 @@ class ClaudeProvider(AIProvider):
             "valido secondo lo schema, senza testo prima o dopo, senza markdown, senza backtick."
         )
         try:
+            # α.172.330 — versione con filtro dinamico sui modelli recenti.
+            ws_type = ("web_search_20260209" if _model_id(self.model).startswith(_CLAUDE_NEW_WEB_SEARCH)
+                       else "web_search_20250305")
             resp = self.client.messages.create(
                 model=self.model,
-                max_tokens=max_tokens,
+                max_tokens=self._max_tokens(max_tokens),
                 system=system_with_json,
                 tools=[{
-                    "type": "web_search_20250305",
+                    "type": ws_type,
                     "name": "web_search",
                     "max_uses": max_searches,
                 }],
                 messages=[{"role": "user", "content": user}],
             )
-            text_parts = []
-            for block in resp.content:
-                if getattr(block, "type", "") == "text":
-                    text_parts.append(getattr(block, "text", "") or "")
-            full_text = "\n".join(p for p in text_parts if p).strip()
+            full_text = _response_text(resp)
             if not full_text:
                 logger.warning("Anthropic web_search: nessun blocco text in risposta")
                 return None

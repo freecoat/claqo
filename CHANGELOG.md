@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.330 — Programma AI: modelli Claude 5.5 (29 nov 2026)
+
+Aggiornamento del motore Claude alla famiglia 5.5, primo passo dopo la fase 0. Matteo ha scelto la via mista (connettore MCP per i posti Claude Team + API per gli automatismi).
+
+- **Modelli**: Opus 5.5 (`claude-opus-5-5`), Sonnet 5.5 (`claude-sonnet-5-5`, nuovo default), Haiku 5.5 (`claude-haiku-5-5`), con prezzi per il registro costi. Opus 4.7 / Sonnet 4.6 / Haiku 4.5 restano selezionabili per chi li ha salvati.
+- **Parametri**: sulla famiglia 5 e su Opus 4.7+ `temperature` non viene più inviata (l'API risponde 400). `max_tokens` minimo 16K sulla famiglia 5, perché il ragionamento interno consuma lo stesso limite.
+- **Ragionamento (thinking)**: i blocchi thinking restano nella storia della conversazione e tornano identici al modello nel loop strumenti. Il system prompt di Claqo cambia a ogni richiesta (contesto della pagina), quindi l'API viene istruita a scartare i blocchi non più validi invece di rifiutare la richiesta; se rifiuta comunque, un solo nuovo tentativo senza quei blocchi.
+- **Bug**: `complete()`/`chat()` leggevano il primo blocco della risposta come testo; col thinking attivo il primo blocco è il ragionamento e la risposta andava persa. Ora si legge per tipo di blocco.
+- **Rifiuti**: se il modello rifiuta per i filtri di sicurezza, l'utente vede un messaggio chiaro invece di una risposta vuota.
+- **Ricerca web** (arricchimento clienti): versione `web_search_20260209` sui modelli recenti.
+
+**Verifica**: +9 test (`test_ai_provider_claude5.py`, client finto); test AI esistenti 97/97. Non ancora provato contro l'API reale.
+
 ## v3.5.0-alpha.172.329 — Programma AI, fase 0: permessi e tenant dell'assistente (28 nov 2026)
 
 Primo passo del programma AI concordato con Matteo (revisione delle funzioni AI). Prima di tutto la sicurezza: l'assistente non guardava i permessi di chi lo usava.
