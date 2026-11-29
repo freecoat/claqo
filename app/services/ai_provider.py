@@ -501,12 +501,38 @@ def _model_id(model: Optional[str]) -> str:
     return m[len("anthropic."):] if m.startswith("anthropic.") else m
 
 
+def _catalog_info(model: Optional[str]) -> dict:
+    try:
+        from app.services.ai_models_catalog import model_info
+        return model_info("claude", _model_id(model))
+    except Exception:
+        return {"capabilities": {}, "quirks": {}}
+
+
 def claude_is_gen5(model: Optional[str]) -> bool:
-    return _model_id(model).startswith(_CLAUDE_GEN5_PREFIXES)
+    """Famiglia 5 per nome, oppure — per i modelli usciti dopo questo codice —
+    per capacità lette dal catalogo: thinking adattivo sì, budget manuale no."""
+    if _model_id(model).startswith(_CLAUDE_GEN5_PREFIXES):
+        return True
+    th = ((_catalog_info(model)["capabilities"] or {}).get("thinking") or {}).get("types") or {}
+    try:
+        return bool(th["adaptive"]["supported"]) and not th["enabled"]["supported"]
+    except (KeyError, TypeError):
+        return False
 
 
 def claude_accepts_sampling(model: Optional[str]) -> bool:
-    return not _model_id(model).startswith(_CLAUDE_NO_SAMPLING)
+    if _model_id(model).startswith(_CLAUDE_NO_SAMPLING) or claude_is_gen5(model):
+        return False
+    return not _catalog_info(model)["quirks"].get("no_sampling")
+
+
+_SAMPLING_PARAMS = ("temperature", "top_p", "top_k")
+
+
+def _rejects_sampling(e: Exception) -> bool:
+    msg = str(e).lower()
+    return getattr(e, "status_code", None) == 400 and any(p in msg for p in _SAMPLING_PARAMS)
 
 
 def _strip_thinking(messages: list[Any]) -> list[Any]:
@@ -586,9 +612,25 @@ class ClaudeProvider(AIProvider):
 
     def _run_text(self, kwargs: dict) -> str:
         if kwargs["max_tokens"] > 16000:
-            with self.client.messages.stream(**kwargs) as stream:
-                return _response_text(stream.get_final_message())
-        return _response_text(self.client.messages.create(**kwargs))
+            try:
+                with self.client.messages.stream(**kwargs) as stream:
+                    return _response_text(stream.get_final_message())
+            except Exception as e:
+                if not ("temperature" in kwargs and _rejects_sampling(e)):
+                    raise
+                self._learn_no_sampling(e)
+                kwargs = {k: v for k, v in kwargs.items() if k not in _SAMPLING_PARAMS}
+                with self.client.messages.stream(**kwargs) as stream:
+                    return _response_text(stream.get_final_message())
+        return _response_text(self._create_with_recovery(kwargs))
+
+    def _learn_no_sampling(self, e: Exception) -> None:
+        logger.warning(f"Claude {self.model}: temperature rifiutata, riprovo senza ({str(e)[:120]})")
+        try:
+            from app.services.ai_models_catalog import record_quirk
+            record_quirk("claude", _model_id(self.model), "no_sampling")
+        except Exception:
+            pass
 
     def _create_with_recovery(self, kwargs: dict):
         """messages.create con un solo recupero: se l'API rifiuta il beta o un
@@ -599,6 +641,11 @@ class ClaudeProvider(AIProvider):
         except Exception as e:
             msg = str(e)
             status = getattr(e, "status_code", None)
+            if "temperature" in kwargs and _rejects_sampling(e):
+                # α.172.330 — paracadute: modello nuovo che rifiuta temperature.
+                self._learn_no_sampling(e)
+                return self._create_with_recovery(
+                    {k: v for k, v in kwargs.items() if k not in _SAMPLING_PARAMS})
             if not (status == 400 and ("signature" in msg or "block_binding" in msg
                                        or THINKING_BINDING_BETA in msg or "anthropic-beta" in msg)):
                 raise
@@ -802,8 +849,35 @@ class OpenAIProvider(OpenAICompatToolsMixin, AIProvider):
     @property
     def name(self) -> str: return f"OpenAI ({self.model})"
 
+    def _create(self, **kw):
+        """α.172.330 — chat.completions con i parametri adattati al modello.
+        I modelli recenti (serie o, GPT-5) rifiutano `max_tokens` (vogliono
+        `max_completion_tokens`) e una temperature diversa dal default: se il
+        fornitore rifiuta, riprova adattato e se lo ricorda per quel modello."""
+        from app.services.ai_models_catalog import has_quirk, record_quirk
+        if has_quirk("openai", self.model, "max_completion_tokens") and "max_tokens" in kw:
+            kw["max_completion_tokens"] = kw.pop("max_tokens")
+        if has_quirk("openai", self.model, "no_sampling"):
+            kw.pop("temperature", None)
+        for _ in range(3):
+            try:
+                return self.client.chat.completions.create(**kw)
+            except Exception as e:
+                msg = str(e).lower()
+                if getattr(e, "status_code", None) != 400:
+                    raise
+                if "max_tokens" in msg and "max_completion_tokens" in msg and "max_tokens" in kw:
+                    record_quirk("openai", self.model, "max_completion_tokens")
+                    kw["max_completion_tokens"] = kw.pop("max_tokens")
+                elif "temperature" in msg and "temperature" in kw:
+                    record_quirk("openai", self.model, "no_sampling")
+                    kw.pop("temperature")
+                else:
+                    raise
+        return self.client.chat.completions.create(**kw)
+
     def complete(self, system, user, max_tokens=2000, temperature=0.3):
-        resp = self.client.chat.completions.create(
+        resp = self._create(
             model=self.model, max_tokens=max_tokens, temperature=temperature,
             messages=[{"role": "system", "content": system},
                       {"role": "user", "content": user}])
@@ -817,7 +891,7 @@ class OpenAIProvider(OpenAICompatToolsMixin, AIProvider):
                 "role": m.get("role", "user"),
                 "content": _translate_blocks_to_openai(m.get("content", "")),
             })
-        resp = self.client.chat.completions.create(
+        resp = self._create(
             model=self.model, max_tokens=max_tokens, temperature=temperature, messages=msgs)
         return resp.choices[0].message.content or ""
 
@@ -828,7 +902,7 @@ class OpenAIProvider(OpenAICompatToolsMixin, AIProvider):
         return any(k in model for k in ("4o", "vision", "o1", "gpt-4-turbo"))
 
     def _post_chat(self, payload: dict) -> dict:
-        resp = self.client.chat.completions.create(**payload)
+        resp = self._create(**payload)
         try:
             return resp.model_dump()
         except AttributeError:

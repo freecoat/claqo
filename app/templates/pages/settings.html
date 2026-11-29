@@ -1125,6 +1125,12 @@ function showPane(id) {
   }
 }
 
+// α.172.330 — /settings#ai (link delle notifiche AI) apre direttamente la scheda.
+document.addEventListener('DOMContentLoaded', () => {
+  const h = (window.location.hash || '').slice(1);
+  if (h === 'ai' && document.querySelector('.settings-tab[data-pane="ai"]')) showPane('ai');
+});
+
 // ── α.172.182 — Naming convention asset (default azienda) ─────────────
 // Editor per disciplina video/audio: pattern/separator/case/extension/max_length
 // + anteprima live + elenco token. Carica da GET, salva con PUT (Form).
@@ -2063,9 +2069,25 @@ function renderAISettings() {
     const st = statusFor(p);
     const cfg = p.config || {};
     const isActive = p.id === active;
-    const modelOpts = (p.models || []).map(m =>
-      `<option value="${m.id}" ${cfg.model === m.id ? 'selected' : ''}>${m.label}</option>`
-    ).join('');
+    // α.172.330 — modelli dal catalogo del fornitore: nuovi segnalati,
+    // modello salvato dismesso marcato con il sostituto proposto.
+    const modelOpts = (p.models || []).map(m => {
+      const tag = m.retired ? ' — ' + mfT('aic.retired') : (m.is_new ? ' ✨ ' + mfT('aic.new') : '');
+      return `<option value="${escapeHtml(m.id)}" ${cfg.model === m.id ? 'selected' : ''}>${escapeHtml(m.label)}${tag}</option>`;
+    }).join('');
+    const retiredSaved = (p.models || []).find(m => m.retired && m.id === cfg.model);
+    const catInfo = p.can_refresh ? `
+          <div class="ai-card-meta" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span>${p.catalog
+              ? mfT('aic.refreshed') + ': ' + new Date(p.catalog_refreshed_at + 'Z').toLocaleString()
+              : mfT('aic.static')}</span>
+            ${cfg.has_key || p.id === 'ollama'
+              ? `<button class="btn btn-ghost btn-sm" onclick="aiRefreshModels('${p.id}')">↻ ${mfT('aic.refresh')}</button>` : ''}
+          </div>` : '';
+    const retiredWarn = retiredSaved ? `
+          <div class="ai-card-error">⚠ ${mfT('aic.retired_warn')}
+            ${retiredSaved.suggested ? ` <button class="btn btn-secondary btn-sm" onclick="aiUseModel('${p.id}','${escapeHtml(retiredSaved.suggested)}')">${mfT('aic.use')} ${escapeHtml(retiredSaved.suggested)}</button>` : ''}
+          </div>` : '';
     const placeholder = cfg.has_key ? '••••••••  (lascia vuoto per non modificare)' : 'incolla API key';
     return `
       <div class="ai-card ${isActive ? 'active-provider' : ''}" data-provider="${p.id}">
@@ -2102,6 +2124,8 @@ function renderAISettings() {
           ${cfg.has_key || cfg.model || cfg.base_url
             ? `<button class="btn btn-ghost btn-sm" onclick="aiDelete('${p.id}')">Rimuovi</button>` : ''}
         </div>
+        ${retiredWarn}
+        ${catInfo}
         ${cfg.verified_at ? `<div class="ai-card-meta">Ultimo test ok: ${new Date(cfg.verified_at).toLocaleString('it-IT')}</div>` : ''}
         ${cfg.last_error ? `<div class="ai-card-error">⚠ ${cfg.last_error}</div>` : ''}
       </div>`;
@@ -2117,6 +2141,30 @@ async function aiSave(provider) {
   if (model) fd.append('model', model);
   const baseUrl = document.getElementById('ai-baseurl-' + provider);
   if (baseUrl && baseUrl.value) fd.append('base_url', baseUrl.value);
+  try {
+    await api('POST', '/settings/api/ai/save', fd);
+    toast('Configurazione salvata', 'success');
+    await loadAISettings();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function aiRefreshModels(provider) {
+  const fd = new FormData();
+  fd.append('provider', provider);
+  try {
+    const r = await api('POST', '/settings/api/ai/models/refresh', fd);
+    const extra = [];
+    if ((r.new || []).length) extra.push(r.new.length + ' ' + mfT('aic.found_new'));
+    if ((r.retired || []).length) extra.push(r.retired.length + ' ' + mfT('aic.found_retired'));
+    toast(mfT('aic.refresh_ok') + (extra.length ? ' — ' + extra.join(', ') : ''), 'success');
+    await loadAISettings();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function aiUseModel(provider, model) {
+  const fd = new FormData();
+  fd.append('provider', provider);
+  fd.append('model', model);
   try {
     await api('POST', '/settings/api/ai/save', fd);
     toast('Configurazione salvata', 'success');

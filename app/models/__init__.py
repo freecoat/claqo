@@ -50,7 +50,7 @@ from app.models.models import (
     PricelistSnapshot, PricelistSnapshotKind,
     Quote, QuoteLine, QuoteStatus, PhantomStatus,
     AIConversation, AIMessage,
-    UserAISettings, AIAction, AIUsageLog,
+    UserAISettings, AIAction, AIUsageLog, AIModelCatalog,
     ClientPortalAccess,
     Notification, NotificationKind, NotificationSeverity,
     ProjectTechSheet, TechSheetEditLog, TechSheetFieldOption,

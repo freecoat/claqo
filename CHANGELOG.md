@@ -1,5 +1,17 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.331 — Programma AI: elenco modelli letto dai fornitori (29 nov 2026)
+
+Richiesta di Matteo: i modelli nuovi devono arrivare in Claqo senza aggiornare il codice.
+
+- **Catalogo modelli** (`app/services/ai_models_catalog.py`, tabella `ai_model_catalog`): Claqo legge l'elenco dei modelli dalle API di Claude, OpenAI, Gemini, DeepSeek e Ollama (Perplexity non pubblica un elenco e resta fisso). Solo la chiave viaggia, nessun contenuto; rispettato il Content Lockdown. Lettura 2 minuti dopo l'avvio e poi ogni 24 ore, più il pulsante "Aggiorna elenco modelli" nelle Impostazioni AI. Un errore o un elenco vuoto non toccano il catalogo.
+- **Menu Impostazioni AI**: prima i modelli dell'elenco curato ancora attivi, poi gli altri del fornitore dal più recente; i nuovi (30 giorni) con ✨, gli snapshot con la data nel nome nascosti (valgono come alias: `claude-haiku-4-5` = `claude-haiku-4-5-20251001`). Se il modello salvato non è più in elenco: avviso e pulsante "Usa …" con il sostituto della stessa famiglia.
+- **Avvisi** (notifiche `ai_model_new`, `ai_model_retired`): a chi usa un fornitore quando esce un modello più recente della stessa famiglia (es. Sonnet 4.6 → Sonnet 5.5) o quando il suo modello sparisce. Nessun cambio automatico: decide l'utente. Il link apre direttamente `/settings#ai`.
+- **Capacità dal catalogo**: un modello Claude uscito dopo questo codice viene trattato come famiglia 5 se il catalogo dice "thinking adattivo sì, budget manuale no".
+- **Paracadute parametri**: se un modello rifiuta `temperature` (Claude, OpenAI) o vuole `max_completion_tokens` al posto di `max_tokens` (OpenAI serie o / GPT-5), Claqo riprova adattato e se lo ricorda per quel modello.
+
+**Verifica**: +12 test (`test_ai_models_catalog.py`), test AI/impostazioni/notifiche 134/134. Prova reale su copia del DB con le chiavi salvate: 15 modelli Claude letti con capacità e date, menu e pulsante funzionanti, job giornaliero partito da solo. Emerso: DeepSeek non elenca più `deepseek-v4-flash` (modello salvato), propone `deepseek-flash`.
+
 ## v3.5.0-alpha.172.330 — Programma AI: modelli Claude 5.5 (29 nov 2026)
 
 Aggiornamento del motore Claude alla famiglia 5.5, primo passo dopo la fase 0. Matteo ha scelto la via mista (connettore MCP per i posti Claude Team + API per gli automatismi).

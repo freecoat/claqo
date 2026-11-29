@@ -515,6 +515,9 @@ class NotificationKind(str, enum.Enum):
     archive_to_return = "archive_to_return"         # supporto segnato da riconsegnare
     archive_move = "archive_move"                   # supporto seguito cambia location
     archive_copy_error = "archive_copy_error"       # copia con errore di verifica
+    # v3.5.0-alpha.172.330 — catalogo modelli AI (app/services/ai_models_catalog.py)
+    ai_model_new = "ai_model_new"           # → utente: nuovo modello della famiglia che usa
+    ai_model_retired = "ai_model_retired"   # → utente: il suo modello non è più offerto
     custom = "custom"
 
 
@@ -4547,6 +4550,29 @@ class UserAISettings(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc,
                                                  onupdate=now_utc)
     user: Mapped["User"] = relationship(back_populates="ai_settings")
+
+
+class AIModelCatalog(Base):
+    """α.172.330 — Modelli offerti dai fornitori AI, letti dalle loro API
+    (`app/services/ai_models_catalog.py`). Dato pubblico del fornitore, non
+    dell'azienda: nessun tenant. `scope` distingue i server Ollama (base_url);
+    vuoto per i fornitori cloud. `quirks` = parametri che il modello ha
+    rifiutato in produzione (es. {"no_sampling": true})."""
+    __tablename__ = "ai_model_catalog"
+    __table_args__ = (UniqueConstraint("provider", "scope", "model_id", name="uq_ai_model_catalog"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), index=True)
+    scope: Mapped[str] = mapped_column(String(255), default="")
+    model_id: Mapped[str] = mapped_column(String(128))
+    display_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    released_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    max_input_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    max_output_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    capabilities: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    quirks: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    retired_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 # ── AI ACTION (pattern AI propone, utente dispone) ───────────

@@ -2659,7 +2659,35 @@ async def lifespan(app: FastAPI):
     _security_task = _asyncio.create_task(_security_loop()) if settings.session_enforcement else None
     _directory_task = _asyncio.create_task(_directory_loop()) if settings.session_enforcement else None
 
+    # v3.5.0-alpha.172.330 — catalogo modelli AI: elenco letto dai fornitori
+    # 2 minuti dopo l'avvio e poi ogni 24 ore (app/services/ai_models_catalog.py).
+    def _ai_catalog_run():
+        from app.database import SessionLocal
+        from app.services.ai_models_catalog import refresh_all
+        _db = SessionLocal()
+        try:
+            return refresh_all(_db)
+        finally:
+            _db.close()
+
+    async def _ai_catalog_loop():
+        await _asyncio.sleep(120)
+        while True:
+            try:
+                res = await _asyncio.to_thread(_ai_catalog_run)
+                changes = {k: {"nuovi": v.get("new"), "dismessi": v.get("retired")}
+                           for k, v in res.items() if v.get("new") or v.get("retired")}
+                print(f"[ai-catalog] aggiornato {sorted(res)}" + (f" — {changes}" if changes else ""))
+            except Exception as e:
+                print(f"[ai-catalog] aggiornamento fallito: {e}")
+            await _asyncio.sleep(24 * 3600)
+
+    _ai_catalog_task = _asyncio.create_task(_ai_catalog_loop()) if settings.session_enforcement else None
+
     yield
+
+    if _ai_catalog_task:
+        _ai_catalog_task.cancel()
 
     if _security_task:
         _security_task.cancel()
@@ -2671,7 +2699,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.330", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.331", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

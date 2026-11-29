@@ -132,13 +132,22 @@ async def ai_settings_get(
         raise HTTPException(404, "Utente non trovato")
     rows = {r.provider: r for r in
             db.query(UserAISettings).filter(UserAISettings.user_id == u.id).all()}
+    from app.services.ai_models_catalog import SUPPORTED as _CAT_SUPPORTED, models_for
     providers = []
     for pid, label in PROVIDER_LABELS.items():
+        row = rows.get(pid)
+        # α.172.330 — modelli letti dal fornitore (catalogo), con fallback
+        # all'elenco fisso finché il catalogo non è stato letto.
+        cat = models_for(db, pid, base_url=row.base_url if row else None,
+                         keep=row.model if row else None)
         providers.append({
             "id": pid,
             "label": label,
-            "models": PROVIDER_MODELS.get(pid, []),
-            "config": _ai_row_dict(rows.get(pid)),
+            "models": cat["models"],
+            "catalog": cat["catalog"],
+            "catalog_refreshed_at": cat["refreshed_at"],
+            "can_refresh": pid in _CAT_SUPPORTED,
+            "config": _ai_row_dict(row),
             "needs_api_key": pid != "ollama",
         })
     # α.172.234 — motore di parsing capitolati: lista modelli idonei + scelta.
@@ -242,6 +251,41 @@ async def ai_settings_test(
         row.last_error = str(e)[:500]
         db.commit()
         raise HTTPException(400, f"Test fallito: {e}")
+
+
+@router.post("/api/ai/models/refresh")
+async def ai_models_refresh(
+    provider: str = Form(...),
+    access_token: Optional[str] = Cookie(None),
+    db: Session = Depends(get_db),
+):
+    """α.172.330 — Rilegge subito l'elenco modelli del fornitore con la chiave
+    dell'utente. Il catalogo è condiviso: serve a tutti gli utenti."""
+    from app.services.ai_models_catalog import SUPPORTED as _CAT_SUPPORTED, refresh
+    from app.services import egress_guard
+    from app.models import Tenant
+    u = _resolve_current_user(db, access_token)
+    if not u:
+        raise HTTPException(404, "Utente non trovato")
+    if provider not in _CAT_SUPPORTED:
+        raise HTTPException(400, "Questo fornitore non pubblica l'elenco dei modelli")
+    row = db.query(UserAISettings).filter(
+        UserAISettings.user_id == u.id, UserAISettings.provider == provider).first()
+    if not row:
+        raise HTTPException(400, "Configura il provider prima di aggiornare l'elenco")
+    api_key = None
+    if provider != "ollama":
+        tenant = db.query(Tenant).filter(Tenant.id == (u.tenant_id or 1)).first()
+        if not egress_guard.cloud_ai_allowed(tenant):
+            raise HTTPException(403, "AI cloud bloccata dal Content Lockdown")
+        api_key = decrypt_secret(row.api_key_encrypted) if row.api_key_encrypted else None
+        if not api_key:
+            raise HTTPException(400, "API key mancante o non leggibile")
+    res = refresh(db, provider, api_key=api_key, base_url=row.base_url)
+    db.commit()
+    if not res.get("ok"):
+        raise HTTPException(400, f"Elenco non letto: {res.get('error')}")
+    return res
 
 
 @router.post("/api/ai/activate")

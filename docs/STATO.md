@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.330** — 29 novembre 2026 — Programma AI: modelli Claude 5.5
+**v3.5.0-alpha.172.331** — 29 novembre 2026 — Programma AI: elenco modelli letto dai fornitori
+
+### α.172.331 ✅ (29 nov, main NON pushato)
+
+Catalogo modelli (`ai_models_catalog.py`, tabella `ai_model_catalog`) letto dalle API dei fornitori ogni 24h + pulsante; menu Impostazioni AI dal catalogo; notifiche su modelli nuovi della stessa famiglia e su modelli spariti, con sostituto proposto (nessun cambio automatico); paracadute su `temperature`/`max_completion_tokens`. Provato con le chiavi vere su copia DB. DeepSeek non elenca più `deepseek-v4-flash` (salvato da Matteo).
+
+**Prossimo step**: connettore MCP (serve indirizzo HTTPS stabile, chiesto a Matteo) e fase 1 (motore unico, contesto a richiesta).
 
 ### α.172.330 ✅ (29 nov, main NON pushato)
 
