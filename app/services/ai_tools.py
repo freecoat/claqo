@@ -1152,21 +1152,30 @@ TOOLS: list[dict] = [
         "name": "query_physical_assets",
         "category": "readonly",
         "description": (
-            "Cerca asset fisici (LTO/HDD/CRU/Blu-Ray/case) con filtri: "
-            "kind, owner_type (internal/client/supplier), client_id, "
-            "logistics_status (in_storage/transit_out/delivered_external), "
-            "q (label/serial/barcode). USA per 'trovami l\\'HDD X', "
-            "'quali asset del cliente Y abbiamo in deposito?', 'LTO disponibili'."
+            "Cerca supporti dell'archivio (MAM: LTO, HDD, SSD, RAID, CRU, schede, Blu-ray…). "
+            "Filtri: q (testo libero su etichetta, nome volume, seriale, barcode, descrizione, note, "
+            "master, libreria/scaffale/scatola), kind, project/project_id, client/client_id "
+            "(proprietario), archive_status (in_archive, to_return, in_use, out=fuori sede), "
+            "location/location_id (location interna, nome o codice), unassigned=true (senza location). "
+            "Ritorna dove si trova ogni supporto e il totale per stato. USA per 'dov'è il disco X?', "
+            "'cosa c'è in archivio del progetto Y?', 'supporti da restituire', 'cosa c'è in sala 3?'."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "kind":             {"type": "string", "enum": ["lto","hdd","cru","bluray","dvd","case","other"]},
-                "owner_type":       {"type": "string", "enum": ["internal","client","supplier","third_party"]},
-                "client_id":        {"type": "integer"},
-                "logistics_status": {"type": "string"},
                 "q":                {"type": "string"},
-                "limit":            {"type": "integer"},
+                "kind":             {"type": "string", "enum": ["lto","hdd","cru","bluray","dvd","case","other","raid","ssd","card","equipment"]},
+                "project":          {"type": "string", "description": "Codice o titolo del progetto."},
+                "project_id":       {"type": "integer"},
+                "client":           {"type": "string", "description": "Cliente proprietario del supporto."},
+                "client_id":        {"type": "integer"},
+                "owner_type":       {"type": "string", "enum": ["internal","client","supplier","third_party"]},
+                "archive_status":   {"type": "string", "enum": ["in_archive","to_return","in_use","out"]},
+                "location":         {"type": "string", "description": "Nome o codice della location interna."},
+                "location_id":      {"type": "integer"},
+                "unassigned":       {"type": "boolean", "description": "Solo supporti in sede senza location."},
+                "logistics_status": {"type": "string"},
+                "limit":            {"type": "integer", "description": "Default 30, max 100."},
             },
         },
         "handler": "query_physical_assets",
@@ -1190,6 +1199,102 @@ TOOLS: list[dict] = [
             "required": [],
         },
         "handler": "query_asset_contents",
+    },
+    {
+        "name": "query_physical_asset_detail",
+        "category": "readonly",
+        "description": (
+            "Scheda completa di un supporto dell'archivio: dati, location e posizione, proprietario, "
+            "depositato/ritirato da, numero di contenuti, ultimi spostamenti interni (chi e quando), "
+            "spedizioni con DDT, cambi di progetto. Il supporto si indica con physical_asset_id oppure "
+            "asset (etichetta, nome volume, barcode o seriale). USA per 'chi ha spostato il disco X?', "
+            "'storia dell'LTO 042', 'quando è uscito l'HDD del cliente?'."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "physical_asset_id": {"type": "integer"},
+                "asset":             {"type": "string", "description": "Etichetta, volume, barcode o seriale."},
+            },
+        },
+        "handler": "query_physical_asset_detail",
+    },
+    {
+        "name": "query_physical_locations",
+        "category": "readonly",
+        "description": (
+            "Elenco delle location interne dell'archivio (accoglienza, sale, archivi, CED) con il numero "
+            "di supporti in ciascuna, più quanti sono da assegnare e quanti fuori sede. Usalo per sapere "
+            "quali location esistono prima di spostare o creare un supporto."
+        ),
+        "input_schema": {"type": "object", "properties": {}},
+        "handler": "query_physical_locations",
+    },
+    {
+        "name": "propose_physical_asset",
+        "category": "mutation",
+        "description": (
+            "Inserisce un nuovo supporto nell'archivio (come 'Nuovo supporto'). Obbligatorio kind. "
+            "label vuota = numerazione automatica se configurata per il tipo. Collega progetto, cliente "
+            "proprietario (owner_type diventa 'client'), location interna, nome volume, posizione "
+            "(library/shelf/box), master, chi l'ha depositato e quando. Prima cerca che il supporto non "
+            "esista già con query_physical_assets. L'utente conferma prima della creazione."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "kind":           {"type": "string", "enum": ["lto","hdd","cru","bluray","dvd","case","other","raid","ssd","card","equipment"]},
+                "label":          {"type": "string"},
+                "volume":         {"type": "string", "description": "Nome del volume del disco."},
+                "description":    {"type": "string"},
+                "project":        {"type": "string"},
+                "project_id":     {"type": "integer"},
+                "client":         {"type": "string", "description": "Cliente proprietario (supporto del cliente in custodia)."},
+                "client_id":      {"type": "integer"},
+                "owner_type":     {"type": "string", "enum": ["internal","client","supplier","third_party"]},
+                "owner_label":    {"type": "string"},
+                "location":       {"type": "string", "description": "Nome o codice della location interna."},
+                "location_id":    {"type": "integer"},
+                "archive_status": {"type": "string", "enum": ["in_archive","to_return","in_use","out"]},
+                "serial_number":  {"type": "string"},
+                "barcode":        {"type": "string"},
+                "manufacturer":   {"type": "string"},
+                "capacity_gb":    {"type": "number"},
+                "library":        {"type": "string"},
+                "shelf":          {"type": "string"},
+                "box":            {"type": "string"},
+                "master":         {"type": "string", "description": "Master o 'copia di'."},
+                "color":          {"type": "string"},
+                "deposited_by":   {"type": "string"},
+                "deposited_at":   {"type": "string", "description": "AAAA-MM-GG"},
+                "custodian_name": {"type": "string"},
+                "notes":          {"type": "string"},
+            },
+            "required": ["kind"],
+        },
+        "handler": "propose_physical_asset",
+    },
+    {
+        "name": "propose_asset_location_move",
+        "category": "mutation",
+        "description": (
+            "Sposta uno o più supporti in una location interna (sala, archivio, accoglienza…) e lo "
+            "registra nello storico, avvisando chi li segue. unassigned=true li rimette 'da assegnare'. "
+            "I supporti fuori sede non si spostano (prima vanno fatti rientrare). Per spedizioni e "
+            "uscite con DDT usa invece propose_asset_movement. L'utente conferma prima dello spostamento."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "physical_asset_ids": {"type": "array", "items": {"type": "integer"}},
+                "assets":             {"type": "array", "items": {"type": "string"}, "description": "Etichette, volumi o barcode."},
+                "location":           {"type": "string"},
+                "location_id":        {"type": "integer"},
+                "unassigned":         {"type": "boolean"},
+                "note":               {"type": "string"},
+            },
+        },
+        "handler": "propose_asset_location_move",
     },
     # ────────── EMAIL SEND (v3.5.0-alpha.130) ──────────
     {
@@ -1555,6 +1660,7 @@ Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - persone, sale, macchine → `list_resources`; job e loro lavorazioni → `list_jobs`;
 - booking, conflitti, carichi, assenze, scadenze → `planning_overview`; trattative → `search_acquisitions`;
 - costi, ricavi e margini di un progetto (numeri del Cost Report, job per job) → `project_economics`; fatturato, incassi e scaduto per cliente/mese/progetto → `revenue_report`; richieste di ferie e permessi → `leave_requests`; richieste KDM → `kdm_requests`.
+- archivio supporti (MAM): ricerca → `query_physical_assets`, scheda e storico di un supporto → `query_physical_asset_detail`, contenuti → `query_asset_contents`, location → `query_physical_locations`.
 Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).
 Il messaggio dell'utente può iniziare con un blocco <contesto_pagina> che descrive cosa ha aperto a video (progetto, preventivo o job): parti da lì. Per tutto il resto cerca, anche più volte e in parallelo quando servono più dati; non rispondere a memoria su dati aziendali. Se una ricerca non trova nulla, prova parole diverse prima di concludere che il dato non esiste.
 

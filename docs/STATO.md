@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.340** — 29 novembre 2026 — Programma AI, fase 3 passo 1: numeri, ferie, KDM
+**v3.5.0-alpha.172.341** — 29 novembre 2026 — Programma AI, fase 3 passo 2: archivio supporti (MAM)
+
+### α.172.341 ✅ (29 nov, main NON pushato)
+
+ai_mam.py: ricerca supporti riscritta (testo prima del limite, filtri archivio), scheda supporto, location, creazione supporto e spostamento fra location (con conferma). Test 5 nuovi, prova dal vivo ok.
+
+**Prossimo step**: piani di post del cliente (PDF/Excel/Google Sheet → fasi e date), poi riepilogo del mattino, commento report costi, milestone in calendario, preventivo da capitolato/email.
+
+**v3.5.0-alpha.172.340** — Programma AI, fase 3 passo 1: numeri, ferie, KDM
 
 ### α.172.340 ✅ (29 nov, main NON pushato)
 

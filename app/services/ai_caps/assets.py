@@ -44,48 +44,8 @@ logger = logging.getLogger("app.services.ai_assistant")
 
 # ── Asset inventory AI (v3.5.0-alpha.76) ──────────────────────
 
-@ai_capability("query_physical_assets")
-def _h_query_physical_assets(db: Session, data: dict) -> dict:
-    from app.models import PhysicalAsset, PhysicalAssetKind, AssetOwnerType
-    q = db.query(PhysicalAsset).filter(
-        PhysicalAsset.tenant_id == current_tenant_id(),
-        PhysicalAsset.deleted_at.is_(None),
-    )
-    if data.get("kind"):
-        try: q = q.filter(PhysicalAsset.kind == PhysicalAssetKind(data["kind"]))
-        except ValueError: pass
-    if data.get("owner_type"):
-        try: q = q.filter(PhysicalAsset.owner_type == AssetOwnerType(data["owner_type"]))
-        except ValueError: pass
-    if data.get("client_id"):
-        q = q.filter(PhysicalAsset.owner_client_id == int(data["client_id"]))
-    if data.get("logistics_status"):
-        q = q.filter(PhysicalAsset.logistics_status == data["logistics_status"])
-    qq = (data.get("q") or "").strip().lower()
-    rows = q.order_by(PhysicalAsset.created_at.desc()).limit(int(data.get("limit") or 50)).all()
-    if qq:
-        rows = [
-            r for r in rows
-            if qq in (r.label or "").lower()
-            or qq in (r.serial_number or "").lower()
-            or qq in (r.barcode or "").lower()
-            or qq in (r.location or "").lower()
-        ]
-    return {
-        "count": len(rows),
-        "assets": [
-            {
-                "id": r.id, "label": r.label,
-                "kind": r.kind.value if r.kind else None,
-                "owner_type": r.owner_type.value if r.owner_type else None,
-                "owner_client_id": r.owner_client_id,
-                "serial_number": r.serial_number, "barcode": r.barcode,
-                "capacity_gb": r.capacity_gb, "location": r.location,
-                "logistics_status": r.logistics_status,
-            }
-            for r in rows
-        ],
-    }
+# α.172.341: ricerca supporti riscritta in ai_mam (filtri d'archivio, testo prima del limite).
+from app.services.ai_mam import query_physical_assets as _h_query_physical_assets  # noqa: E402,F401
 
 
 @ai_capability("query_asset_contents")

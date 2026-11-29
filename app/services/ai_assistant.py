@@ -340,5 +340,6 @@ def review_quote(db: Session, quote_id: int, user_id: Optional[int] = None) -> O
 # sincronizzato con il set completo per il path markdown (Ollama/Perplexity).
 from app.services import ai_lookup as _ai_lookup  # noqa: E402,F401 — α.172.333: registra gli strumenti di ricerca
 from app.services import ai_insights as _ai_insights  # noqa: E402,F401 — α.172.340: letture fase 3
+from app.services import ai_mam as _ai_mam  # noqa: E402,F401 — α.172.341: archivio supporti (MAM)
 _ACTION_HANDLERS = _registry_get_handlers()
 _sync_legacy_parser_action_types()

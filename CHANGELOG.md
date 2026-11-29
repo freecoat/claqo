@@ -1,5 +1,35 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.341 — Programma AI, fase 3 passo 2: archivio supporti (MAM) (29 nov 2026)
+
+L'assistente e il connettore Claude leggono e scrivono nell'archivio supporti (`app/services/ai_mam.py`, permesso `manage_assets`, filtrati per azienda).
+
+- **`query_physical_assets` riscritto**:
+  - prima filtrava il testo *dopo* il limite di 50 righe e perdeva i supporti più vecchi;
+  - ora cerca su etichetta, nome volume, seriale, barcode, descrizione, note, master e posizione;
+  - filtri nuovi: progetto, cliente proprietario, stato d'archivio, location interna (nome o codice), "senza location";
+  - nuovi tipi del MAM (RAID, SSD, schede, dotazioni);
+  - ogni riga dice dove si trova il supporto (location o "da assegnare"/"fuori sede") e la posizione libreria/scaffale/scatola.
+- **`query_physical_asset_detail`** (nuovo): scheda del supporto con proprietario, depositato/ritirato da, numero di contenuti, ultimi spostamenti (chi e quando), spedizioni con DDT, cambi di progetto.
+- **`query_physical_locations`** (nuovo): location con il numero di supporti, più quanti sono da assegnare e quanti fuori sede.
+- **`propose_physical_asset`** (nuovo, con conferma): crea un supporto come "Nuovo supporto". Usa la numerazione automatica, il token QR e la prima posizione nello storico.
+- **`propose_asset_location_move`** (nuovo, con conferma): sposta uno o più supporti in una location o li rimette da assegnare. Registra lo storico e notifica chi li segue. Salta i supporti fuori sede.
+- Prompt: indicata la mappa degli strumenti dell'archivio.
+
+**Verifica**:
+- **Test**: +5 test (`test_ai_mam.py`):
+  - ricerca oltre il limite;
+  - filtri;
+  - scheda e storico;
+  - creazione;
+  - spostamento che salta i fuori sede, l'altra azienda e le location disattivate.
+
+  Test mirati AI + archivio: 78/78.
+- **Prova dal vivo** con Sonnet 5.5 sulla copia DB:
+  - "Dov'è il disco del grading di Dove non mi hai portata?" → HDD in Sala Grading 1, scatola B4, più gli altri supporti del progetto;
+  - "Supporti da restituire o senza location?" → risposta corretta;
+  - "Registra l'SSD lasciato in accoglienza… e sposta l'LTO 0042 nel CED" → due proposte. Applicate: supporto creato e spostamento nello storico con l'utente.
+
 ## v3.5.0-alpha.172.340 — Programma AI, fase 3 passo 1: domande sui numeri, ferie e KDM (29 nov 2026)
 
 Nuovi strumenti di sola lettura per l'assistente e il connettore Claude (`app/services/ai_insights.py`), filtrati per azienda e permessi:
