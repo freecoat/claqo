@@ -1,5 +1,37 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.347 — Programma AI, fase 3 passo 8: booking dalle email del cliente (29 nov 2026)
+
+- **`check_booking_requests`** (`app/services/ai_mail_booking.py`) verifica a ore le richieste del cliente, per esempio "martedì 10-13 con Claudio in sala Tv 9". Per ogni richiesta controlla:
+  - se il giorno è chiuso (weekend o festivo);
+  - le sovrapposizioni con altri booking e con le assenze, anche parziali;
+  - le fasce libere della risorsa in quel giorno;
+  - le alternative dello stesso ruolo o reparto libere in quella fascia;
+  - la lavorazione del progetto adatta;
+  - i booking del progetto già presenti quel giorno, utili per gli spostamenti.
+- **`propose_booking_requests`** crea in una sola conferma i booking provvisori richiesti:
+  - persona e sala sullo stesso booking, con gli orari esatti;
+  - tutto o niente: ricontrolla i conflitti, anche tra le richieste della stessa proposta;
+  - i giorni chiusi richiedono una conferma esplicita;
+  - nelle note finisce "da email del cliente: <oggetto>".
+
+  I piani di più settimane a giornate intere restano su `check_post_plan` / `propose_post_plan`.
+- **Prompt**: con la richiesta del cliente, l'assistente verifica, presenta l'esito con alternative e una bozza di risposta al cliente, e dopo l'ok crea i booking. Usa la lettura della posta del passo 7 solo se il testo della mail non è già nel messaggio.
+- **Ctrl+K**: in Pianificazione c'è la richiesta pronta "Pianifica le sessioni chieste nella mail di…". Traduzioni in 5 lingue.
+
+**Verifica**:
+- **Test**: +3 test (`test_ai_mail_booking.py`):
+  - verifica: fascia libera, sovrapposizione parziale con fasce libere e alternativa dello stesso ruolo, giorno chiuso, booking del progetto quel giorno, altra azienda esclusa;
+  - creazione: persona e sala, note, conflitto a ore, conflitto tra richieste, sabato, risorsa di altra azienda;
+  - registrazione.
+
+  Test vicini (piano di post, assistente): 41/41.
+- **Prova dal vivo** con Sonnet 5.5 sulla copia DB, con la mail "regista martedì 10-13 con Claudio in Tv 9, giovedì 14:30-18:30":
+  - conflitti con i booking di un altro film, con il numero del booking;
+  - 4 opzioni: altra sala, altro colorist libero, spostare l'altro film, altre fasce;
+  - bozza di risposta alla produzione;
+  - nessun booking creato senza ok.
+
 ## v3.5.0-alpha.172.346 — Programma AI, fase 3 passo 7: preventivo da capitolato o email (29 nov 2026)
 
 - **Posta per l'assistente** (`app/services/ai_mail.py`), in sola lettura e solo sulla casella Gmail dell'utente collegato:

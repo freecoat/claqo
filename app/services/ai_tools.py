@@ -1297,6 +1297,55 @@ TOOLS: list[dict] = [
         "handler": "propose_asset_location_move",
     },
     {
+        "name": "check_booking_requests",
+        "category": "readonly",
+        "description": (
+            "Verifica A ORE le richieste di booking arrivate dal cliente (email o messaggio): per ognuna "
+            "giorno chiuso (weekend/festivo), sovrapposizioni delle risorse con altri booking e assenze, fasce "
+            "libere della risorsa in quel giorno, alternative dello stesso ruolo/reparto libere in quella fascia, "
+            "lavorazione del progetto adatta, booking del progetto già presenti quel giorno (per spostamenti). "
+            "Per piani di più settimane a giornate intere usa check_post_plan."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "project_id": {"type": "integer"}, "project": {"type": "string"},
+            "requests": {"type": "array", "items": {"type": "object", "properties": {
+                "date": {"type": "string", "description": "AAAA-MM-GG"},
+                "start_time": {"type": "string", "description": "HH:MM, default 10:00"},
+                "end_time": {"type": "string", "description": "HH:MM, default 18:45"},
+                "what": {"type": "string", "description": "Cosa si fa, es. COLOR con regista, MIX 5.1"},
+                "resources": {"type": "array", "items": {"type": "string"}, "description": "Persone e sale (nomi o id)"},
+                "job_cost_line_id": {"type": "integer"}, "job_code": {"type": "string"},
+                "notes": {"type": "string"}
+            }, "required": ["date", "what"]}},
+        }, "required": ["requests"]},
+        "handler": "check_booking_requests",
+    },
+    {
+        "name": "propose_booking_requests",
+        "category": "mutation",
+        "description": (
+            "Crea in UNA conferma i booking provvisori richiesti dal cliente, GIÀ verificati con "
+            "check_booking_requests e accettati dall'utente: un booking per richiesta con persona e sala insieme, "
+            "orari esatti. Tutto o niente: ricontrolla i conflitti (anche tra le richieste stesse). source = "
+            "oggetto/mittente della mail, finisce nelle note."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "project_id": {"type": "integer"}, "project": {"type": "string"},
+            "source": {"type": "string"},
+            "bookings": {"type": "array", "items": {"type": "object", "properties": {
+                "date": {"type": "string", "description": "AAAA-MM-GG"},
+                "start_time": {"type": "string", "description": "HH:MM, default 10:00"},
+                "end_time": {"type": "string", "description": "HH:MM, default 18:45"},
+                "what": {"type": "string", "description": "Cosa si fa, es. COLOR con regista, MIX 5.1"},
+                "resources": {"type": "array", "items": {"type": "string"}, "description": "Persone e sale (nomi o id)"},
+                "job_cost_line_id": {"type": "integer"}, "job_code": {"type": "string"},
+                "notes": {"type": "string"},
+                "allow_closed_day": {"type": "boolean"}
+            }, "required": ["date", "what"]}},
+        }, "required": ["bookings"]},
+        "handler": "propose_booking_requests",
+    },
+    {
         "name": "search_mail",
         "category": "readonly",
         "description": (
@@ -1907,6 +1956,7 @@ Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - commento al report costi di un job, sforamenti, previsione a finire → `cost_report_review` (poi commenta seguendo `how_to_present`).
 - milestone dei progetti (scadenze, consegne): elenco → `query_milestones`; crea/sposta/completa → `propose_milestone`. Compaiono nel calendario.
 - posta dell'utente: `search_mail` → `read_mail_thread` (con `attachment` per leggere un allegato). Se manca il collegamento Google, dillo e indica il link.
+- richieste di booking del cliente (email o messaggio, orari precisi; se il testo della mail è già nel messaggio non cercarla con search_mail): estrai giorno, orario, cosa, persone/sale (date relative rispetto alla data della mail); `check_booking_requests`; presenta esito, fasce libere e alternative e una bozza breve di risposta al cliente; dopo l'ok `propose_booking_requests` (source = oggetto della mail). Spostamenti/annullamenti di booking esistenti → `propose_move_booking` / `propose_delete_booking`.
 - preventivo da capitolato o email: leggi il documento (allegato, `read_mail_thread`, testo incollato); estrai lavorazioni e consegne con quantità (durata, versioni, lingue, formati); chiama `match_quote_needs` una volta con tutto l'elenco e il cliente; presenta la bozza (abbinate, da scegliere, senza voce, quantità assunte, requisiti non quotabili) e chiedi l'ok; solo dopo `propose_quote` con le righe sul progetto (se manca, prima `propose_project`).
 - piano di post del cliente (PDF/Excel/CSV allegato o link Google Sheet → `read_google_sheet`): estrai fasi e date, verifica con `check_post_plan`, presenta la proposta con conflitti e alternative e chiedi l'ok; solo dopo l'ok usa `propose_post_plan` (booking, lavagna per le fasi del cliente, milestone per scadenze e consegne).
 Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).

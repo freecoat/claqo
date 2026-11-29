@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.346** — 29 novembre 2026 — Programma AI, fase 3 passo 7: preventivo da capitolato o email
+**v3.5.0-alpha.172.347** — 29 novembre 2026 — Programma AI, fase 3 passo 8: booking dalle email del cliente
+
+### α.172.347 ✅ (29 nov, main NON pushato)
+
+ai_mail_booking.py check_booking_requests (verifica a ore, fasce libere, alternative) / propose_booking_requests (booking in blocco, tutto o niente).
+
+**Prossimo step**: prenotazione KDM, poi chiusura fase 3 (valutazione costi/ricavi già coperta da project_economics).
+
+**v3.5.0-alpha.172.346** — Programma AI, fase 3 passo 7: preventivo da capitolato o email
 
 ### α.172.346 ✅ (29 nov, main NON pushato)
 

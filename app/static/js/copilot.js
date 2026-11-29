@@ -100,6 +100,7 @@
         { txt: "Sposta il booking #N di +1 giorno", icon: "📅" },
         { txt: "Cambia risorsa del booking #N da Luca a Marco", icon: "🔄" },
         { txt: "Allunga il booking #N di 2 ore", icon: "⏱" },
+        { txt: mfT("cpk.p.booking_from_mail"), icon: "✉", fill: true },
       ];
     } else if (path.indexOf("/cost-report") === 0) {
       prompts = [

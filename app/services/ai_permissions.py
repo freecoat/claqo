@@ -116,6 +116,8 @@ CAPABILITY_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "search_mail": (),
     "read_mail_thread": (),
     "match_quote_needs": ("view_pricelist",),
+    "check_booking_requests": ("view_planning",),   # α.172.347
+    "propose_booking_requests": _PLANNING_EDIT,
     "leave_requests": ("approve_unavailability",),
     "kdm_requests": ("manage_kdm",),
     # ricerca web: nessun dato aziendale
