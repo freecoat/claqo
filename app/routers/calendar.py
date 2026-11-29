@@ -16,9 +16,9 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.context import current_tenant_id
 from app.models.models import (
-    CalendarEvent, CalendarEventStatus, Activity, Acquisition,
+    CalendarEvent, CalendarEventStatus, Activity, Acquisition, Project, ProjectMilestone,
 )
-from app.services.rbac import requires_permission, current_user_optional
+from app.services.rbac import requires_permission, current_user_optional, has_permission
 from app.services.calendar_sync import maybe_autosync_event, sync_user_pending
 from app.services import google_calendar
 
@@ -136,7 +136,55 @@ async def list_events(
         markers.append({"kind": "activity_next", "date": d.isoformat(),
                         "title": act.subject, "activity_id": act.id,
                         "acquisition_id": act.acquisition_id})
+    # α.172.345 — milestone dei progetti (chi vede i progetti)
+    u = current_user_optional(request)
+    if has_permission(u, "view_projects"):
+        markers.extend(_milestone_markers(db, tid, start_dt, end_dt, can_edit=has_permission(u, "edit_projects")))
     return {"events": events, "markers": markers}
+
+
+def _milestone_markers(db: Session, tid: int, start_dt, end_dt, *, can_edit: bool) -> list:
+    from datetime import date as _date
+    q = (db.query(ProjectMilestone, Project).join(Project, Project.id == ProjectMilestone.project_id)
+         .filter(Project.tenant_id == tid))
+    if start_dt:
+        q = q.filter(ProjectMilestone.target_date >= start_dt.date())
+    if end_dt:
+        q = q.filter(ProjectMilestone.target_date <= end_dt.date())
+    today = _date.today()
+    out = []
+    for m, p in q.order_by(ProjectMilestone.target_date).all():
+        status = ("done" if m.is_completed else "missed" if m.target_date < today else "pending")
+        out.append({"kind": "milestone", "date": m.target_date.isoformat(), "title": m.title,
+                    "milestone_id": m.id, "project_id": p.id, "project_code": p.code,
+                    "project_title": p.title, "color": ("#" + m.color.lstrip("#")) if m.color else None,
+                    "description": m.description, "status": status, "editable": can_edit})
+    return out
+
+
+@router.put("/calendar/api/milestones/{milestone_id}", dependencies=[RequireView])
+async def move_milestone(milestone_id: int, request: Request, target_date: Optional[str] = Form(None),
+                         is_completed: Optional[str] = Form(None), db: Session = Depends(get_db)):
+    """Sposta (trascinamento nel calendario) o completa una milestone di progetto."""
+    from datetime import date as _date
+    from app.services.clock import now_utc
+    if not has_permission(current_user_optional(request), "edit_projects"):
+        raise HTTPException(403, "Serve il permesso di modifica progetti")
+    m = (db.query(ProjectMilestone).join(Project, Project.id == ProjectMilestone.project_id)
+         .filter(ProjectMilestone.id == milestone_id, Project.tenant_id == current_tenant_id()).first())
+    if not m:
+        raise HTTPException(404, "Milestone non trovata")
+    if target_date:
+        try:
+            m.target_date = _date.fromisoformat(target_date[:10])
+        except ValueError:
+            raise HTTPException(400, f"Data non valida: {target_date}")
+    if is_completed is not None:
+        done = str(is_completed).lower() in ("1", "true", "on", "yes")
+        m.is_completed = done
+        m.completed_at = now_utc() if done else None
+    db.commit()
+    return {"id": m.id, "target_date": m.target_date.isoformat(), "is_completed": bool(m.is_completed)}
 
 
 def _apply_fields(ev: CalendarEvent, *, title, start_at, end_at, all_day, location,

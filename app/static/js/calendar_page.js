@@ -26,6 +26,10 @@ async function calLoadCalendars() {
     (hidden.has('claqo') ? '' : ' checked') + '>' +
     '<span class="cal-dot" style="background:' + accent.trim() + '"></span>' +
     '<span class="cal-item-name">' + mfT('cal.claqoCalendar') + '</span></label>';
+  rows += '<label class="cal-item"><input type="checkbox" data-cal-id="milestones"' +
+    (hidden.has('milestones') ? '' : ' checked') + '>' +
+    '<span class="cal-dot" style="background:#e0a63a; border-radius:2px; transform:rotate(45deg)"></span>' +
+    '<span class="cal-item-name">' + mfT('cal.milestones') + '</span></label>';
   try {
     const d = await (await fetch('/calendar/api/google-calendars')).json();
     const cals = d.calendars || [];
@@ -59,7 +63,22 @@ async function calFetchEvents(info, success, failure) {
         acquisition_id: e.acquisition_id, client_id: e.client_id, project_id: e.project_id
       }
     }));
-    (data.markers || []).forEach(m => evs.push({
+    // α.172.345 — milestone dei progetti: eventi giornalieri ben visibili,
+    // clic → progetto, trascinamento → nuova data (con permesso).
+    (data.markers || []).filter(m => m.kind === 'milestone').forEach(m => {
+      if (hidden.has('milestones')) return;
+      const cls = ['cal-milestone', 'cal-ms-' + m.status];
+      evs.push({
+        id: 'ms:' + m.milestone_id,
+        title: '◆ ' + (m.project_code ? m.project_code + ' · ' : '') + m.title,
+        start: m.date, allDay: true, editable: !!m.editable, durationEditable: false,
+        classNames: cls,
+        backgroundColor: m.status === 'missed' ? '#c0392b' : (m.color || '#e0a63a'),
+        borderColor: m.status === 'missed' ? '#c0392b' : (m.color || '#e0a63a'),
+        extendedProps: { milestone: m }
+      });
+    });
+    (data.markers || []).filter(m => m.kind !== 'milestone').forEach(m => evs.push({
       title: '• ' + m.title, start: m.date, allDay: true, display: 'background',
       classNames: ['cal-marker'], editable: false, extendedProps: { marker: m.kind }
     }));
@@ -141,9 +160,21 @@ async function calSyncNow() {
   if (_cal) _cal.refetchEvents();
 }
 
+function _calMoveMilestone(info) {
+  const m = info.event.extendedProps.milestone;
+  const fd = new FormData();
+  fd.append('target_date', info.event.startStr.slice(0, 10));
+  fetch('/calendar/api/milestones/' + m.milestone_id, { method: 'PUT', body: fd }).then(r => {
+    if (r.ok) { if (window.toast) toast(mfT('cal.milestone.moved'), 'success'); _cal.refetchEvents(); return; }
+    info.revert();
+    if (window.toast) toast(mfT(r.status === 403 ? 'cal.milestone.noPerm' : 'common.error'), 'error');
+  });
+}
+
 function _calPutTimes(info) {
   const p = info.event.extendedProps;
   if (p.marker) { info.revert(); return; }
+  if (p.milestone) { _calMoveMilestone(info); return; }
   const fd = new FormData();
   fd.append('start_at', info.event.start.toISOString());
   if (info.event.end) fd.append('end_at', info.event.end.toISOString());
@@ -197,6 +228,11 @@ document.addEventListener('DOMContentLoaded', function () {
     eventClick: function (info) {
       const p = info.event.extendedProps;
       if (p.marker) return;
+      if (p.milestone) {
+        info.jsEvent.preventDefault();
+        window.location.href = '/projects/' + p.milestone.project_id;
+        return;
+      }
       // Read-only: dirlo, invece di non fare nulla in silenzio.
       if (p.google && !p.editable) {
         if (window.toast) toast(mfT('cal.google.readonly'), 'error');
@@ -229,6 +265,14 @@ document.addEventListener('DOMContentLoaded', function () {
         },
         onSaved: () => _cal.refetchEvents()
       });
+    },
+    // α.172.345 — tooltip delle milestone (progetto, data, stato, descrizione)
+    eventDidMount: function (arg) {
+      const m = arg.event.extendedProps.milestone;
+      if (!m) return;
+      arg.el.title = m.project_code + ' — ' + (m.project_title || '') + '\n' + m.title + ' · ' + m.date +
+        (m.status === 'missed' ? ' (' + mfT('cal.milestone.late') + ')' : '') +
+        (m.status === 'done' ? ' ✓' : '') + (m.description ? '\n' + m.description : '');
     },
     eventDrop: _calPutTimes,
     eventResize: _calPutTimes,

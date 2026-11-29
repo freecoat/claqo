@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.344** — 29 novembre 2026 — Programma AI, fase 3 passo 5: commento al report costi
+**v3.5.0-alpha.172.345** — 29 novembre 2026 — Programma AI, fase 3 passo 6: milestone nel calendario
+
+### α.172.345 ✅ (29 nov, main NON pushato)
+
+Milestone nel calendario (◆, clic → progetto, trascina = nuova data), ai_milestones.py query_milestones / propose_milestone, fix azienda su PUT/DELETE milestone dei progetti.
+
+**Prossimo step**: preventivo da capitolato/email, booking da email del cliente, prenotazione KDM.
+
+**v3.5.0-alpha.172.344** — Programma AI, fase 3 passo 5: commento al report costi
 
 ### α.172.344 ✅ (29 nov, main NON pushato)
 

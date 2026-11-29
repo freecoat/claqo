@@ -1,5 +1,39 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.345 — Programma AI, fase 3 passo 6: milestone nel calendario (29 nov 2026)
+
+- **Calendario**: le milestone dei progetti compaiono come eventi di giornata "◆ CODICE · titolo":
+  - colore della milestone, rosse se in ritardo, barrate se completate;
+  - un tooltip mostra progetto, data, stato e descrizione;
+  - il clic apre il progetto;
+  - il trascinamento cambia la data, con il permesso `edit_projects`;
+  - la voce "Milestone progetti" nella colonna dei calendari le nasconde o le mostra.
+
+  Le milestone sono visibili a chi ha `view_projects`. Endpoint `/calendar/api/events`, nei `markers` di tipo `milestone`; nuovo `PUT /calendar/api/milestones/{id}`.
+- **Assistente** (`app/services/ai_milestones.py`):
+  - `query_milestones` elenca le milestone per progetto e periodo; stato da completare, in ritardo, completate;
+  - `propose_milestone` crea, sposta, completa, riapre o elimina una milestone, sempre con conferma;
+  - la creazione non duplica una milestone uguale.
+- **Sicurezza**: la modifica e l'eliminazione di una milestone da `/projects/api/{id}/milestones/{mid}` controllano anche l'azienda del progetto.
+- Traduzioni in 5 lingue.
+
+**Verifica**:
+- **Test**: +4 test (`test_milestones_calendar.py`):
+  - marcatori e spostamento;
+  - altra azienda invisibile e non modificabile, anche dalle API dei progetti;
+  - permessi: senza `view_projects` niente milestone, senza `edit_projects` niente spostamento;
+  - strumenti AI;
+  - registrazione.
+
+  Test del calendario e delle milestone esistenti: 146/146.
+- **Browser**:
+  - vista mese di febbraio 2027 con le due milestone di DOVE26;
+  - tooltip con la descrizione;
+  - spostamento salvato e poi ripristinato.
+- **Prova dal vivo** con Sonnet 5.5:
+  - "milestone dei prossimi tre mesi": una chiamata;
+  - "sposta la consegna DCP al 17 e aggiungi Mix finale approvato il 10": due proposte corrette, in attesa di conferma.
+
 ## v3.5.0-alpha.172.344 — Programma AI, fase 3 passo 5: commento al report costi (29 nov 2026)
 
 - **`cost_report_review`** (`app/services/ai_cost_review.py`): legge il Cost Report di un job con la stessa funzione della pagina, quindi con gli stessi numeri, e lo riduce ai fatti utili per il commento:

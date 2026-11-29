@@ -110,6 +110,8 @@ CAPABILITY_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "project_economics": _FIN_READ,
     "revenue_report": _FIN_READ,
     "cost_report_review": _FIN_READ,  # α.172.344
+    "query_milestones": ("view_projects",),          # α.172.345
+    "propose_milestone": ("view_projects", "edit_projects"),
     "leave_requests": ("approve_unavailability",),
     "kdm_requests": ("manage_kdm",),
     # ricerca web: nessun dato aziendale

@@ -1297,6 +1297,42 @@ TOOLS: list[dict] = [
         "handler": "propose_asset_location_move",
     },
     {
+        "name": "query_milestones",
+        "category": "readonly",
+        "description": (
+            "Milestone dei progetti (scadenze, consegne, review): data, titolo, progetto, stato "
+            "(pending, late, done). Filtri: project_id o project, date_from/date_to, status "
+            "(open = da completare, default; late = in ritardo; done; all). Sono anche nel calendario."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "project_id": {"type": "integer"}, "project": {"type": "string"},
+            "date_from": {"type": "string", "description": "AAAA-MM-GG"},
+            "date_to": {"type": "string", "description": "AAAA-MM-GG"},
+            "status": {"type": "string", "enum": ["open", "late", "done", "all"]},
+            "limit": {"type": "integer"},
+        }},
+        "handler": "query_milestones",
+    },
+    {
+        "name": "propose_milestone",
+        "category": "mutation",
+        "description": (
+            "Propone di creare, spostare, completare, riaprire o eliminare una milestone di progetto "
+            "(compare nel calendario e nella pianificazione). op=create: project/project_id, title, date, "
+            "description opzionale. Altre op: milestone_id (da query_milestones) oppure project + title; "
+            "op=move richiede la nuova date. Per più milestone di un piano di post usa propose_post_plan."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "op": {"type": "string", "enum": ["create", "move", "complete", "reopen", "delete"]},
+            "milestone_id": {"type": "integer"},
+            "project_id": {"type": "integer"}, "project": {"type": "string"},
+            "title": {"type": "string"},
+            "date": {"type": "string", "description": "AAAA-MM-GG"},
+            "description": {"type": "string"},
+        }, "required": ["op"]},
+        "handler": "propose_milestone",
+    },
+    {
         "name": "cost_report_review",
         "category": "readonly",
         "description": (
@@ -1819,6 +1855,7 @@ Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - archivio supporti (MAM): ricerca → `query_physical_assets`, scheda e storico di un supporto → `query_physical_asset_detail`, contenuti → `query_asset_contents`, location → `query_physical_locations`.
 - riepilogo del mattino / com'è la giornata → `morning_brief` (una sola chiamata).
 - commento al report costi di un job, sforamenti, previsione a finire → `cost_report_review` (poi commenta seguendo `how_to_present`).
+- milestone dei progetti (scadenze, consegne): elenco → `query_milestones`; crea/sposta/completa → `propose_milestone`. Compaiono nel calendario.
 - piano di post del cliente (PDF/Excel/CSV allegato o link Google Sheet → `read_google_sheet`): estrai fasi e date, verifica con `check_post_plan`, presenta la proposta con conflitti e alternative e chiedi l'ok; solo dopo l'ok usa `propose_post_plan` (booking, lavagna per le fasi del cliente, milestone per scadenze e consegne).
 Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).
 Il messaggio dell'utente può iniziare con un blocco <contesto_pagina> che descrive cosa ha aperto a video (progetto, preventivo o job): parti da lì. Per tutto il resto cerca, anche più volte e in parallelo quando servono più dati; non rispondere a memoria su dati aziendali. Se una ricerca non trova nulla, prova parole diverse prima di concludere che il dato non esiste.

@@ -16,6 +16,11 @@
   .cal-empty { font-size: 12px; color: var(--text3, #888); padding: 6px; }
   .cal-toolbar { display:flex; gap:12px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
   .cal-marker { border:1px dashed var(--accent, #6272f5); opacity:.7; }
+  .cal-milestone { font-weight:600; color:#1b1b1b !important; cursor:pointer; }
+  .cal-milestone .fc-event-title, .cal-milestone .fc-list-event-title { color:inherit; white-space:normal; overflow:visible; }
+  .fc-daygrid-event.cal-milestone { white-space:normal; }
+  .cal-ms-done { opacity:.55; text-decoration:line-through; }
+  .cal-ms-missed { color:#fff !important; }
   /* Google read-only: tratteggiato e smorzato. Editabile: solido e pieno, come
      gli eventi Claqo — la differenza visiva dice cosa si può toccare. */
   .cal-google { opacity:.55; border:1px dashed var(--text3, #888) !important; cursor:default; }

@@ -637,9 +637,10 @@ async def update_milestone(
     is_completed: Optional[bool] = Form(None),
     db: Session = Depends(get_db),
 ):
-    m = db.query(ProjectMilestone).filter(
+    m = db.query(ProjectMilestone).join(Project, Project.id == ProjectMilestone.project_id).filter(
         ProjectMilestone.id == milestone_id,
         ProjectMilestone.project_id == project_id,
+        Project.tenant_id == current_tenant_id(),
     ).first()
     if not m:
         raise HTTPException(404, "Milestone non trovata")
@@ -657,9 +658,10 @@ async def update_milestone(
 
 @router.delete("/api/{project_id}/milestones/{milestone_id}")
 async def delete_milestone(project_id: int, milestone_id: int, db: Session = Depends(get_db)):
-    m = db.query(ProjectMilestone).filter(
+    m = db.query(ProjectMilestone).join(Project, Project.id == ProjectMilestone.project_id).filter(
         ProjectMilestone.id == milestone_id,
         ProjectMilestone.project_id == project_id,
+        Project.tenant_id == current_tenant_id(),
     ).first()
     if not m:
         raise HTTPException(404)
