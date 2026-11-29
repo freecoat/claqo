@@ -1297,6 +1297,22 @@ TOOLS: list[dict] = [
         "handler": "propose_asset_location_move",
     },
     {
+        "name": "morning_brief",
+        "category": "readonly",
+        "description": (
+            "Riepilogo della giornata in una chiamata: il lavoro dell'utente (se è collegato a una risorsa), "
+            "booking di oggi per risorsa e quanti domani, conflitti di oggi e del prossimo giorno lavorativo, "
+            "assenze, milestone e job in scadenza nei 7 giorni, ferie da approvare, KDM che partono entro 48 ore, "
+            "scaduto da incassare, supporti da restituire, azioni commerciali in scadenza. Ogni sezione c'è solo "
+            "se l'utente può vederla. USA per 'riepilogo del mattino', 'cosa c'è oggi?', 'com'è la giornata?'."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"date": {"type": "string", "description": "AAAA-MM-GG, default oggi."}},
+        },
+        "handler": "morning_brief",
+    },
+    {
         "name": "read_google_sheet",
         "category": "readonly",
         "description": (
@@ -1781,6 +1797,7 @@ Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - booking, conflitti, carichi, assenze, scadenze → `planning_overview`; trattative → `search_acquisitions`;
 - costi, ricavi e margini di un progetto (numeri del Cost Report, job per job) → `project_economics`; fatturato, incassi e scaduto per cliente/mese/progetto → `revenue_report`; richieste di ferie e permessi → `leave_requests`; richieste KDM → `kdm_requests`.
 - archivio supporti (MAM): ricerca → `query_physical_assets`, scheda e storico di un supporto → `query_physical_asset_detail`, contenuti → `query_asset_contents`, location → `query_physical_locations`.
+- riepilogo del mattino / com'è la giornata → `morning_brief` (una sola chiamata).
 - piano di post del cliente (PDF/Excel/CSV allegato o link Google Sheet → `read_google_sheet`): estrai fasi e date, verifica con `check_post_plan`, presenta la proposta con conflitti e alternative e chiedi l'ok; solo dopo l'ok usa `propose_post_plan` (booking, lavagna per le fasi del cliente, milestone per scadenze e consegne).
 Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).
 Il messaggio dell'utente può iniziare con un blocco <contesto_pagina> che descrive cosa ha aperto a video (progetto, preventivo o job): parti da lì. Per tutto il resto cerca, anche più volte e in parallelo quando servono più dati; non rispondere a memoria su dati aziendali. Se una ricerca non trova nulla, prova parole diverse prima di concludere che il dato non esiste.

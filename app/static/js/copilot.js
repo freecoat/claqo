@@ -132,7 +132,13 @@
         { txt: "Cerca specifiche di consegna Netflix 2026", icon: "🔍" },
       ];
     }
-    return _entityPrompts(ctx).concat(prompts);
+    // α.172.343 — sempre disponibili: riepilogo del mattino, piano di post del cliente
+    const daily = [
+      { sec: mfT("cpk.sec.daily") },
+      { txt: mfT("cpk.p.morning"), icon: "☀" },
+      { txt: mfT("cpk.p.post_plan"), icon: "🗓", fill: true },
+    ];
+    return _entityPrompts(ctx).concat(daily, prompts);
   }
   window.copilotPromptsFor = _promptsFor;
 

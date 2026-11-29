@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.342** — 29 novembre 2026 — Programma AI, fase 3 passo 3: piano di post del cliente
+**v3.5.0-alpha.172.343** — 29 novembre 2026 — Programma AI, fase 3 passo 4: riepilogo del mattino
+
+### α.172.343 ✅ (29 nov, main NON pushato)
+
+ai_brief.py morning_brief (sezioni filtrate per permesso), pulsante ☀ Riepilogo in dashboard, sezione "Ogni giorno" nel Ctrl+K. Decisione Matteo 29/11: per ora solo desktop.
+
+**Prossimo step**: commento report costi, milestone nel calendario, preventivo da capitolato/email, booking da email del cliente, prenotazione KDM.
+
+**v3.5.0-alpha.172.342** — Programma AI, fase 3 passo 3: piano di post del cliente
 
 ### α.172.342 ✅ (29 nov, main NON pushato)
 

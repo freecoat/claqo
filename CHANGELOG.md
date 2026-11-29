@@ -1,5 +1,35 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.343 — Programma AI, fase 3 passo 4: riepilogo del mattino (29 nov 2026)
+
+- **`morning_brief`** (`app/services/ai_brief.py`): raccoglie la giornata con una sola chiamata. Ogni sezione compare solo se l'utente ha il permesso relativo, che è lo stesso degli strumenti dedicati:
+  - **il mio lavoro**: booking di oggi e del prossimo giorno lavorativo, se l'utente è collegato a una risorsa;
+  - **pianificazione** (`view_planning`):
+    - booking di oggi per risorsa, quanti domani;
+    - conflitti di oggi e domani, provvisori di oggi;
+    - assenze;
+    - milestone nei 7 giorni (anche in ritardo), job che finiscono nei 7 giorni;
+  - **ferie da approvare** (`approve_unavailability`);
+  - **KDM** aperte e quelle che partono entro 48 ore (`manage_kdm`);
+  - **scaduto e da incassare** (`view_finance`);
+  - **supporti** da restituire o senza location (`manage_assets`);
+  - **azioni commerciali** scadute (`view_acquisitions`).
+
+  Lo strumento non richiede un permesso proprio: un tecnico vede il suo lavoro, l'amministrazione vede anche ferie e scaduto.
+- **Pulsante "☀ Riepilogo"** in alto nella dashboard: apre il Copilot e chiede il riepilogo.
+- **Ctrl+K**: nuova sezione "Ogni giorno" su tutte le pagine, con il riepilogo e la richiesta pronta per il piano di post del cliente. Traduzioni in 5 lingue.
+
+**Verifica**:
+- **Test**: +3 test (`test_ai_brief.py`):
+  - contenuti: conflitti, assenze, milestone in ritardo, job in chiusura, prossimo giorno lavorativo;
+  - altra azienda invisibile;
+  - il mio lavoro e sezioni nascoste senza permesso.
+- **Prova dal vivo** con Sonnet 5.5 sulla copia DB: una sola chiamata, riepilogo con prima le cose da sistemare (azioni CRM vecchie di mesi, HDD da restituire), poi oggi e domani.
+- **Browser**:
+  - il pulsante della dashboard apre il Copilot e risponde;
+  - il Ctrl+K mostra la sezione "Ogni giorno";
+  - il pulsante è sempre visibile, perché il vecchio controllo guardava solo la chiave AI globale e non quella dell'utente.
+
 ## v3.5.0-alpha.172.342 — Programma AI, fase 3 passo 3: piano di post del cliente → pianificazione (29 nov 2026)
 
 Flusso deciso da Matteo:

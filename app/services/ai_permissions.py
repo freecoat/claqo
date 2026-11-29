@@ -89,6 +89,7 @@ CAPABILITY_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "read_google_sheet": ("view_planning",),
     "check_post_plan": ("view_planning",),
     "propose_post_plan": _PLANNING_EDIT,
+    "morning_brief": (),          # sezioni filtrate per permesso dentro lo strumento
     "query_filesystem": ("manage_assets",),
     # impostazioni
     "list_settings_schemas": ("view_settings_global",),

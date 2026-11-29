@@ -5,6 +5,8 @@
 {% block topbar_title %}Dashboard{% endblock %}
 
 {% block topbar_actions %}
+  <button class="btn btn-primary btn-sm" onclick="copilotAsk(mfT('cpk.p.morning'), {send: true, fresh: true})"
+          data-i18n="ai.btn.morning" title="Riepilogo AI della giornata: lavoro, conflitti, scadenze, cose da approvare">☀ Riepilogo</button>
   <span class="text-xs" id="clock"></span>
 {% endblock %}
 
