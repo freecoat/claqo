@@ -1,5 +1,13 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.336 — Programma AI, fase 1: Gemini sugli strumenti, indirizzo server AI solo admin (29 nov 2026)
+
+- **Gemini con gli strumenti** (`GeminiProvider`): via la libreria `google-generativeai` (dismessa da Google, tolta da `requirements.txt`); ora chiamate dirette all'endpoint compatibile OpenAI di Google, stesso loop strumenti degli altri provider, immagini supportate, token nel registro costi. Le "thought signature" dei modelli Gemini 3 vengono conservate e rimandate; se la conversazione passa a Claude o OpenAI non vengono inviate. Schemi degli strumenti ripuliti dalle clausole che Gemini rifiuta. Modelli proposti: 2.5 Flash (default), 2.5 Pro, 3 Pro anteprima (il catalogo letto dal fornitore resta la fonte vera), con prezzi.
+- **Tolto il vecchio percorso della chat** a blocchi ```action``` (`chat_with_assistant`, ramo legacy di `build_system_prompt`): tutti i provider usano gli strumenti.
+- **Indirizzo dei server AI solo dall'amministratore** (`can_set_base_url`, `row_base_url`): il server Claqo chiama quell'indirizzo dalla sua rete. Le impostazioni AI erano già riservate agli admin; ora anche un indirizzo salvato da un utente poi declassato viene ignorato (chat, parser capitolati, test, catalogo e aggiornamento giornaliero dei modelli usano l'indirizzo predefinito). Campo nascosto a chi non può usarlo.
+
+**Verifica**: 211/211 nei 26 file di test AI (+5 `test_ai_gemini_ollama.py`: andata e ritorno strumenti Gemini con firma e schema ripulito, firma non inviata ad altri, niente percorso legacy, indirizzo ignorato per non admin, salvataggio via API). Prova dal vivo Sonnet 5.5: loop strumenti corretto anche con un blocco Gemini nella storia. Gemini non provato dal vivo (manca la chiave).
+
 ## v3.5.0-alpha.172.335 — Programma AI, fase 1: motore unico (registro costi ed errori uniformi) (29 nov 2026)
 
 Prima nel registro costi AI finiva solo la chat dell'assistente con Claude: mail, arricchimento clienti, capitolati, voci di consegna, fatture passive, filmografia, verifiche web, revisione preventivo e la chat con DeepSeek/OpenAI/Ollama erano invisibili. Gli errori dei fornitori arrivavano all'utente come testo tecnico.

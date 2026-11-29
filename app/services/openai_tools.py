@@ -36,7 +36,24 @@ def _content_to_text(content: Any) -> str:
     return str(content or "")
 
 
-def to_openai_messages(messages: list[dict], system: Optional[str]) -> list[dict]:
+def _tool_call(i: int, tu: dict, keep_extra_content: bool) -> dict:
+    call = {
+        "id": tu.get("id") or f"call_{i}",
+        "type": "function",
+        "function": {
+            "name": tu.get("name", ""),
+            "arguments": json.dumps(tu.get("input") or {}, ensure_ascii=False),
+        },
+    }
+    # Gemini 3: la "thought signature" della chiamata va rimandata invariata.
+    # Agli altri fornitori non la mandiamo (campo sconosciuto).
+    if keep_extra_content and tu.get("extra_content"):
+        call["extra_content"] = tu["extra_content"]
+    return call
+
+
+def to_openai_messages(messages: list[dict], system: Optional[str],
+                       keep_extra_content: bool = False) -> list[dict]:
     out: list[dict] = []
     if system:
         out.append({"role": "system", "content": system})
@@ -51,14 +68,8 @@ def to_openai_messages(messages: list[dict], system: Optional[str]) -> list[dict
                 out.append({
                     "role": "assistant",
                     "content": text or None,
-                    "tool_calls": [{
-                        "id": tu.get("id") or f"call_{i}",
-                        "type": "function",
-                        "function": {
-                            "name": tu.get("name", ""),
-                            "arguments": json.dumps(tu.get("input") or {}, ensure_ascii=False),
-                        },
-                    } for i, tu in enumerate(tool_uses)],
+                    "tool_calls": [_tool_call(i, tu, keep_extra_content)
+                                   for i, tu in enumerate(tool_uses)],
                 })
                 continue
             if tool_results:
@@ -98,7 +109,10 @@ def from_openai_message(msg: dict) -> ToolUseResponse:
         call_id = tc.get("id") or f"call_{i}"
         name = fn.get("name", "")
         tool_uses.append(ToolUse(id=call_id, name=name, input=args))
-        raw_blocks.append({"type": "tool_use", "id": call_id, "name": name, "input": args})
+        block = {"type": "tool_use", "id": call_id, "name": name, "input": args}
+        if tc.get("extra_content"):
+            block["extra_content"] = tc["extra_content"]
+        raw_blocks.append(block)
     return ToolUseResponse(
         text=text.strip() if isinstance(text, str) else "",
         tool_uses=tool_uses,

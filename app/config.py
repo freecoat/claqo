@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.1:70b"
 
     google_api_key: Optional[str] = None
-    google_model: str = "gemini-2.0-flash"
+    google_model: str = "gemini-2.5-flash"
 
     perplexity_api_key: Optional[str] = None
     perplexity_model: str = "sonar-pro"

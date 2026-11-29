@@ -1465,21 +1465,6 @@ def to_openai_tools() -> list[dict]:
     ]
 
 
-def to_gemini_tools() -> list[dict]:
-    """Formato Google Gemini function-calling (google-generativeai SDK legacy):
-    [{"function_declarations": [{"name", "description", "parameters": {...}}]}]
-    """
-    declarations = [
-        {
-            "name":        t["name"],
-            "description": t["description"],
-            "parameters":  _gemini_clean_schema(t["input_schema"]),
-        }
-        for t in TOOLS
-    ]
-    return [{"function_declarations": declarations}]
-
-
 def _gemini_clean_schema(schema: Any) -> Any:
     """Gemini function-calling non accetta tutte le clausole JSON Schema standard.
     Rimuoviamo quelle non supportate (default, additionalProperties, ecc.) e

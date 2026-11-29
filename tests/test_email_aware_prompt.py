@@ -8,6 +8,3 @@ def test_prompt_contains_email_guidance_tools_mode():
     assert "update_client" in p
 
 
-def test_prompt_contains_email_guidance_legacy_mode():
-    p = build_system_prompt(None, use_tools=False)
-    assert "email" in p.lower()

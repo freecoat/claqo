@@ -2240,7 +2240,7 @@ function renderAISettings() {
               ${modelOpts}
             </select>
           </div>
-          ${p.id === 'ollama' ? `
+          ${p.id === 'ollama' && p.can_set_base_url ? `
           <div>
             <label class="form-label">Base URL</label>
             <input class="form-input" id="ai-baseurl-${p.id}" value="${cfg.base_url || ''}" placeholder="http://localhost:11434">

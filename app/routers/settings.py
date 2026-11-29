@@ -16,7 +16,7 @@ from datetime import time
 from app.services.auth import get_current_user_from_token, hash_password, verify_password
 from app.services.ai_provider import (
     PROVIDER_LABELS, PROVIDER_MODELS, ProviderConfig, build_provider,
-    list_parse_models,
+    list_parse_models, can_set_base_url, row_base_url,
 )
 from app.services.crypto import encrypt_secret, decrypt_secret
 from app.context import current_tenant_id
@@ -139,7 +139,7 @@ async def ai_settings_get(
         row = rows.get(pid)
         # α.172.330 — modelli letti dal fornitore (catalogo), con fallback
         # all'elenco fisso finché il catalogo non è stato letto.
-        cat = models_for(db, pid, base_url=row.base_url if row else None,
+        cat = models_for(db, pid, base_url=row_base_url(row, u),
                          keep=row.model if row else None)
         providers.append({
             "id": pid,
@@ -150,6 +150,7 @@ async def ai_settings_get(
             "can_refresh": pid in _CAT_SUPPORTED,
             "config": _ai_row_dict(row),
             "needs_api_key": pid != "ollama",
+            "can_set_base_url": can_set_base_url(u),   # α.172.336 — solo admin
         })
     # α.172.234 — motore di parsing capitolati: lista modelli idonei + scelta.
     parse_models = list_parse_models(u.id, db)
@@ -206,6 +207,10 @@ async def ai_settings_save(
     if model is not None:
         row.model = model.strip() or None
     if base_url is not None:
+        # α.172.336 — l'indirizzo del server AI lo sceglie solo l'admin
+        # (il server Claqo lo chiama dalla sua rete). Svuotarlo è sempre ok.
+        if base_url.strip() and not can_set_base_url(u):
+            raise HTTPException(403, "Solo l'amministratore può impostare l'indirizzo del server AI")
         row.base_url = base_url.strip() or None
 
     db.commit()
@@ -235,7 +240,7 @@ async def ai_settings_test(
         raise HTTPException(400, "API key mancante o non leggibile")
 
     cfg = ProviderConfig(provider=provider, api_key=api_key,
-                         model=row.model, base_url=row.base_url)
+                         model=row.model, base_url=row_base_url(row, u))
     try:
         prov = build_provider(cfg)
         prov._usage_user_id = u.id   # α.172.335 — registro costi
@@ -285,7 +290,7 @@ async def ai_models_refresh(
         api_key = decrypt_secret(row.api_key_encrypted) if row.api_key_encrypted else None
         if not api_key:
             raise HTTPException(400, "API key mancante o non leggibile")
-    res = refresh(db, provider, api_key=api_key, base_url=row.base_url)
+    res = refresh(db, provider, api_key=api_key, base_url=row_base_url(row, u))
     db.commit()
     if not res.get("ok"):
         # Niente dettaglio tecnico al browser (eviterebbe di usare il pulsante

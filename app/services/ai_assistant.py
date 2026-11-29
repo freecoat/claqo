@@ -114,80 +114,24 @@ def with_page_context(content, page_context: str):
     return [block, {"type": "text", "text": str(content or "")}]
 
 
-def build_system_prompt(db: Session, *, use_tools: bool,
+def build_system_prompt(db: Session, *, use_tools: bool = True,
                         project_id: Optional[int] = None,
                         quote_id: Optional[int] = None,
                         job_id: Optional[int] = None,
                         page: Optional[str] = None,
                         user=None) -> str:
-    """Costruisce il system prompt + sezione contesto.
+    """System prompt dell'assistente (loop strumenti).
 
-    α.172.329: `user` decide importi/prezzi visibili nel contesto.
-
-    Quando `use_tools=True` (provider con tool_use nativo) usa la versione slim
-    `ASSISTANT_SYSTEM_PROMPT_TOOLS` di `ai_tools` (niente schema action inline).
-    Altrimenti usa `ASSISTANT_SYSTEM_PROMPT` legacy con tutto lo schema.
+    α.172.333 — prompt stabile per tutta la conversazione: nessun dato
+    aziendale (lo leggono gli strumenti di ricerca), il contesto della pagina
+    va nel messaggio utente (`with_page_context`). Così cache e blocchi di
+    ragionamento restano validi tra i turni.
+    α.172.336 — tolto il ramo legacy (`use_tools=False`, schema ```action```
+    nel prompt): tutti i provider usano gli strumenti. Parametri di pagina
+    mantenuti per compatibilità dei chiamanti.
     """
-    if use_tools:
-        # α.172.333 — prompt stabile per tutta la conversazione: nessun dato
-        # aziendale (lo leggono gli strumenti di ricerca), il contesto della
-        # pagina va nel messaggio utente (`with_page_context`). Così cache e
-        # blocchi di ragionamento restano validi tra i turni.
-        from app.services.ai_tools import ASSISTANT_SYSTEM_PROMPT_TOOLS as base
-        return base + "\n\n" + EMAIL_EXTRACTION_GUIDANCE + "\n\n" + _session_footer(user)
-    else:
-        base = ASSISTANT_SYSTEM_PROMPT
-    context = build_context(db, project_id, quote_id, job_id, page=page, user=user) if db is not None else ""
-    if context:
-        result = base + f"\n\n━━━ CONTESTO ATTUALE ━━━\n{context}"
-    else:
-        result = base
-    return result + "\n\n" + EMAIL_EXTRACTION_GUIDANCE
-
-
-@ai_task("copilot_legacy")  # α.172.335 — registro costi AI
-def chat_with_assistant(db: Session,
-                        messages: list[dict],
-                        user_id: Optional[int] = None,
-                        project_id: Optional[int] = None,
-                        quote_id: Optional[int] = None,
-                        job_id: Optional[int] = None,
-                        page: Optional[str] = None) -> dict:
-    """
-    Chat multi-turn con l'assistente — path LEGACY (markdown ```action```).
-    Usato per provider che non supportano tool_use nativo (Ollama/Perplexity)
-    o come fallback.
-
-    Ritorna dict {reply, actions, error}.
-    Le azioni proposte NON sono ancora salvate nel DB: lo fa il router.
-    """
-    provider = get_provider_for_user(user_id, db)
-    if not provider:
-        return {
-            "reply": "AI non configurata. Vai in Impostazioni → tab AI per scegliere e attivare un provider.",
-            "actions": [],
-            "error": "provider_disabled",
-        }
-
-    from app.models import User as _User
-    _u = db.query(_User).filter(_User.id == user_id).first() if user_id else None
-    system = build_system_prompt(db, use_tools=False, project_id=project_id,
-                                 quote_id=quote_id, job_id=job_id, page=page, user=_u)
-
-    try:
-        # α.172.146 — era 2000: i blocchi ```action (propose_quote multi-riga)
-        # venivano troncati a metà JSON ("mi sono bloccato a metà del blocco").
-        raw_reply = provider.chat(messages, system=system, max_tokens=8000, temperature=0.5) or ""
-    except Exception as e:
-        logger.error(f"Assistant chat failed: {e}")
-        return {
-            "reply": f"Errore comunicazione con l'AI: {str(e)[:200]}",
-            "actions": [],
-            "error": "provider_error",
-        }
-
-    cleaned, actions = extract_proposed_actions(raw_reply)
-    return {"reply": cleaned or raw_reply, "actions": actions, "error": None}
+    from app.services.ai_tools import ASSISTANT_SYSTEM_PROMPT_TOOLS as base
+    return base + "\n\n" + EMAIL_EXTRACTION_GUIDANCE + "\n\n" + _session_footer(user)
 
 
 # ── Applicazione delle azioni proposte ───────────────────────

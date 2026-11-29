@@ -82,9 +82,10 @@ PROVIDER_MODELS: dict[str, list[dict]] = {
         {"id": "o3-mini",       "label": "o3-mini (rapido/ragionamento)"},
     ],
     "gemini": [
-        {"id": "gemini-2.0-flash",        "label": "Gemini 2.0 Flash (default)"},
-        {"id": "gemini-2.0-flash-thinking", "label": "Gemini 2.0 Flash Thinking"},
-        {"id": "gemini-1.5-pro",          "label": "Gemini 1.5 Pro"},
+        {"id": "gemini-2.5-flash",       "label": "Gemini 2.5 Flash (default)"},
+        {"id": "gemini-2.5-pro",         "label": "Gemini 2.5 Pro"},
+        {"id": "gemini-3-pro-preview",   "label": "Gemini 3 Pro (anteprima)"},
+        {"id": "gemini-2.0-flash",       "label": "Gemini 2.0 Flash (legacy)"},
     ],
     "perplexity": [
         {"id": "sonar-pro",     "label": "Sonar Pro (default, con citazioni)"},
@@ -214,6 +215,9 @@ MODEL_PRICING_USD_PER_M_TOKENS: dict[str, dict[str, float]] = {
     "gemini-2.0-flash":          {"input": 0.10,  "output": 0.40,  "cache_read": 0.025,  "cache_create": 0.0},
     "gemini-2.0-flash-thinking": {"input": 0.15,  "output": 0.60,  "cache_read": 0.0375, "cache_create": 0.0},
     "gemini-1.5-pro":            {"input": 1.25,  "output": 5.0,   "cache_read": 0.3125, "cache_create": 0.0},
+    "gemini-2.5-flash":          {"input": 0.30,  "output": 2.50,  "cache_read": 0.075,  "cache_create": 0.0},
+    "gemini-2.5-pro":            {"input": 1.25,  "output": 10.0,  "cache_read": 0.3125, "cache_create": 0.0},
+    "gemini-3-pro-preview":      {"input": 2.00,  "output": 12.0,  "cache_read": 0.20,   "cache_create": 0.0},
     # Perplexity
     "sonar-pro":            {"input": 3.0,   "output": 15.0,  "cache_read": 0.0, "cache_create": 0.0},
     "sonar":                {"input": 1.0,   "output": 1.0,   "cache_read": 0.0, "cache_create": 0.0},
@@ -656,7 +660,9 @@ class OpenAICompatToolsMixin:
         )
         payload = {
             "model": self.model,
-            "messages": to_openai_messages(messages, system),
+            "messages": to_openai_messages(
+                messages, system,
+                keep_extra_content=getattr(self, "_KEEPS_EXTRA_CONTENT", False)),
             "tools": to_openai_tools(tools),
             "tool_choice": "auto",
             "max_tokens": max_tokens,
@@ -783,20 +789,30 @@ def _response_text(resp) -> str:
     return text
 
 
+def _without_foreign_fields(messages: list) -> list:
+    """α.172.336 — toglie dai blocchi tool_use i campi di altri fornitori
+    (`extra_content` di Gemini) se la conversazione passa a Claude, che
+    rifiuterebbe la richiesta."""
+    out = []
+    for m in messages or []:
+        content = m.get("content") if isinstance(m, dict) else None
+        if isinstance(content, list) and any(
+                isinstance(b, dict) and b.get("type") == "tool_use" and "extra_content" in b
+                for b in content):
+            m = {**m, "content": [
+                {k: v for k, v in b.items() if k != "extra_content"}
+                if isinstance(b, dict) and b.get("type") == "tool_use" else b
+                for b in content]}
+        out.append(m)
+    return out
+
+
 def _openai_noted(resp):
     """α.172.335 — annota i token di una risposta OpenAI SDK."""
     _note_usage(*_usage_from_openai(getattr(resp, "usage", None)))
     return resp
 
 
-def _gemini_noted(resp):
-    """α.172.335 — annota i token di una risposta Gemini."""
-    m = getattr(resp, "usage_metadata", None)
-    if m is not None:
-        cached = getattr(m, "cached_content_token_count", 0) or 0
-        _note_usage(max((getattr(m, "prompt_token_count", 0) or 0) - cached, 0),
-                    getattr(m, "candidates_token_count", 0), cached)
-    return resp
 
 
 def _claude_noted(resp):
@@ -933,7 +949,7 @@ class ClaudeProvider(AIProvider):
         import time as _t
         _t0 = _t.time()
         kwargs: dict = self._base_kwargs(max_tokens, temperature)
-        kwargs["messages"] = messages
+        kwargs["messages"] = _without_foreign_fields(messages)
         if claude_is_gen5(self.model):
             # Il system prompt si ricostruisce a ogni richiesta: i blocchi
             # thinking dei turni precedenti vengono scartati dall'API invece
@@ -1166,48 +1182,78 @@ class OpenAIProvider(OpenAICompatToolsMixin, AIProvider):
             }}]}
 
 
-class GeminiProvider(AIProvider):
+class GeminiProvider(OpenAICompatToolsMixin, AIProvider):
     """
-    Google Gemini via google-generativeai SDK.
-    Mapping: usiamo il system prompt come `system_instruction`, e i messaggi
-    come content list (user/model roles).
+    Google Gemini tramite l'endpoint compatibile OpenAI
+    (https://generativelanguage.googleapis.com/v1beta/openai/).
+
+    α.172.336 — prima usava `google-generativeai`, SDK dismesso da Google e
+    senza tool-use nel nostro codice: con Gemini l'assistente girava sul
+    vecchio percorso a blocchi ```action```. Ora stesso loop strumenti degli
+    altri provider. I modelli Gemini 3 legano le chiamate a strumenti a una
+    "thought signature" (`extra_content.google`) che va rimandata invariata:
+    la conserviamo nel blocco tool_use (`_KEEPS_EXTRA_CONTENT`).
     """
+    BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+    _KEEPS_EXTRA_CONTENT = True
+    # I modelli 2.5/3 ragionano di default e il ragionamento consuma
+    # max_tokens: sotto questa soglia la risposta può arrivare vuota.
+    _MIN_TOKENS = 4096
+
     def __init__(self, cfg: ProviderConfig):
-        try:
-            import google.generativeai as genai
-        except ImportError:
-            raise RuntimeError("google-generativeai package not installed")
         if not cfg.api_key:
             raise RuntimeError("GOOGLE_API_KEY mancante")
-        genai.configure(api_key=cfg.api_key)
-        self._genai = genai
-        self.model_name = cfg.model or settings.google_model
+        self.api_key = cfg.api_key
+        self.model = cfg.model or settings.google_model
+        self.base_url = (cfg.base_url or self.BASE_URL).rstrip("/")
 
     @property
-    def name(self) -> str: return f"Gemini ({self.model_name})"
+    def model_name(self) -> str:      # compat con chi leggeva il vecchio attributo
+        return self.model
 
-    def _model(self, system: Optional[str] = None):
-        return self._genai.GenerativeModel(
-            model_name=self.model_name,
-            system_instruction=system,
-        )
+    @property
+    def name(self) -> str: return f"Gemini ({self.model})"
+
+    def supports_vision(self) -> bool:
+        return True
+
+    def _post_chat(self, payload: dict) -> dict:
+        payload = dict(payload)
+        payload["max_tokens"] = max(int(payload.get("max_tokens") or 0), self._MIN_TOKENS)
+        if payload.get("tools"):
+            # Gemini rifiuta alcune clausole JSON Schema (default, additionalProperties…)
+            from app.services.ai_tools import _gemini_clean_schema
+            payload["tools"] = [
+                {**t, "function": {**t["function"],
+                                   "parameters": _gemini_clean_schema(t["function"].get("parameters") or {})}}
+                for t in payload["tools"]]
+        headers = {"Authorization": f"Bearer {self.api_key}",
+                   "Content-Type": "application/json"}
+        with httpx.Client(timeout=180) as client:
+            r = client.post(f"{self.base_url}/chat/completions",
+                            headers=headers, json=payload)
+            r.raise_for_status()
+            data = r.json()
+        _note_usage(*_usage_from_openai(data.get("usage")))
+        return data
+
+    def _post(self, payload: dict) -> str:
+        data = self._post_chat(payload)
+        return (data.get("choices") or [{}])[0].get("message", {}).get("content", "") or ""
 
     def complete(self, system, user, max_tokens=2000, temperature=0.3):
-        cfg = self._genai.types.GenerationConfig(
-            max_output_tokens=max_tokens, temperature=temperature)
-        resp = _gemini_noted(self._model(system).generate_content(user, generation_config=cfg))
-        return resp.text or ""
+        return self._post({
+            "model": self.model, "max_tokens": max_tokens, "temperature": temperature,
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": user}]})
 
     def chat(self, messages, system=None, max_tokens=2000, temperature=0.5):
-        cfg = self._genai.types.GenerationConfig(
-            max_output_tokens=max_tokens, temperature=temperature)
-        # Mapping: openai-style messages → gemini "contents"
-        contents = []
+        msgs = [{"role": "system", "content": system}] if system else []
         for m in messages:
-            role = "model" if m.get("role") == "assistant" else "user"
-            contents.append({"role": role, "parts": [m.get("content", "")]})
-        resp = _gemini_noted(self._model(system).generate_content(contents, generation_config=cfg))
-        return resp.text or ""
+            msgs.append({"role": m.get("role", "user"),
+                         "content": _translate_blocks_to_openai(m.get("content", ""))})
+        return self._post({"model": self.model, "max_tokens": max_tokens,
+                           "temperature": temperature, "messages": msgs})
 
 
 class PerplexityProvider(OpenAICompatToolsMixin, AIProvider):
@@ -1397,6 +1443,30 @@ def _global_config() -> Optional[ProviderConfig]:
     return None
 
 
+BASE_URL_PERMISSION = "manage_roles"   # = rbac.is_admin, come il blocco su /settings/api/ai
+
+
+def can_set_base_url(user) -> bool:
+    """α.172.336 — solo l'amministratore sceglie l'indirizzo dei server AI
+    (Ollama, endpoint alternativi): il server di Claqo li chiama dalla sua
+    rete, quindi un utente qualsiasi potrebbe altrimenti puntarlo verso
+    macchine interne."""
+    if user is None:
+        return False
+    try:
+        from app.services.rbac import has_permission
+        return bool(has_permission(user, BASE_URL_PERMISSION))
+    except Exception:
+        return False
+
+
+def row_base_url(row, user) -> Optional[str]:
+    """Indirizzo salvato sulla riga, usato solo se il proprietario è admin;
+    altrimenti None → indirizzo predefinito del fornitore / del .env."""
+    url = getattr(row, "base_url", None) if row is not None else None
+    return url if url and can_set_base_url(user) else None
+
+
 def _user_config(user_id: int, db) -> Optional[ProviderConfig]:
     """Legge la config attiva per l'utente dal DB. Decifra la api_key."""
     from app.models.models import User, UserAISettings
@@ -1416,7 +1486,7 @@ def _user_config(user_id: int, db) -> Optional[ProviderConfig]:
         provider=row.provider,
         api_key=api_key,
         model=row.model,
-        base_url=row.base_url,
+        base_url=row_base_url(row, user),
     )
 
 
@@ -1507,8 +1577,10 @@ def pick_parse_provider(user_id, db, override_provider=None):
         chosen_row = ranked[0]
 
     api_key = decrypt_secret(chosen_row.api_key_encrypted) if chosen_row.api_key_encrypted else None
+    from app.models.models import User as _U
+    _owner = db.query(_U).filter(_U.id == user_id).first() if user_id else None
     cfg = ProviderConfig(provider=chosen_row.provider, api_key=api_key,
-                         model=chosen_row.model, base_url=chosen_row.base_url)
+                         model=chosen_row.model, base_url=row_base_url(chosen_row, _owner))
     cfg = _apply_content_lockdown(cfg, user_id, db)
     try:
         prov = build_provider(cfg)

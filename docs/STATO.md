@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.335** — 29 novembre 2026 — Programma AI, fase 1: motore unico (registro costi ed errori uniformi)
+**v3.5.0-alpha.172.336** — 29 novembre 2026 — Programma AI, fase 1: Gemini sugli strumenti, indirizzo server AI solo admin
+
+### α.172.336 ✅ (29 nov, main NON pushato)
+
+Gemini via endpoint compatibile OpenAI (SDK `google-generativeai` tolto), loop strumenti con thought signature; tolto il percorso legacy ```action``` della chat; `base_url` dei provider usato solo se il proprietario è admin. Gemini non provato dal vivo (nessuna chiave Gemini configurata).
+
+**Prossimo step**: split ai_assistant.py senza cambi di comportamento (ultimo punto fase 1).
 
 ### α.172.335 ✅ (29 nov, main NON pushato)
 

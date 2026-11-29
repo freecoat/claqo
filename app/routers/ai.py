@@ -24,8 +24,7 @@ from app.models import (
 )
 from app.models.models import AIAction
 from app.services.ai_assistant import (
-    chat_with_assistant, review_quote, apply_action, VALID_ACTION_TYPES,
-    build_system_prompt,
+    review_quote, apply_action, build_system_prompt,
 )
 from app.services.ai_loop import advance_loop, resume_after_action
 from app.services.ai_provider import get_provider_for_user
@@ -140,11 +139,8 @@ async def _chat_impl(request: Request, access_token, db: Session):
     Risposta: {reply, actions: [{id, action_type, title, data}], conversation_id}
 
     Dispatch:
-    - Se provider supporta tool_use nativo (Claude/OpenAI/Gemini) → path nuovo
-      basato su `ai_loop.advance_loop` (loop tool_use, mutation gated da Apply,
-      readonly auto-eseguite con tool_result re-injected nel modello).
-    - Altrimenti (Ollama/Perplexity) → path LEGACY `chat_with_assistant`
-      (blocchi markdown ```action``` estratti via regex).
+    - Tutti i provider usano `ai_loop.advance_loop` (loop tool_use, mutation
+      gated da Apply, readonly auto-eseguite con tool_result re-injected).
     """
     data = await request.json()
     messages = data.get("messages", [])
@@ -269,42 +265,13 @@ async def _chat_impl(request: Request, access_token, db: Session):
             "error":           result.get("error"),
         }
 
-    # ── Path 2: legacy markdown ```action``` ────────────────────
-    result = chat_with_assistant(
-        db, messages,
-        user_id=user_id,
-        project_id=project_id, quote_id=quote_id, job_id=job_id, page=page,
-    )
-
-    if conv:
-        db.add(AIMessage(conversation_id=conv.id, role="user", content=_flatten_content(last_user_content)))
-        db.add(AIMessage(conversation_id=conv.id, role="assistant", content=result["reply"] or ""))
-
-    saved_actions = []
-    for a in (result.get("actions") or []):
-        if a.get("type") not in VALID_ACTION_TYPES:
-            continue
-        act = AIAction(
-            conversation_id=conv.id if conv else None,
-            user_id=user_id or 0,
-            action_type=a["type"],
-            payload=json.dumps(a.get("data") or {}, ensure_ascii=False),
-            status="proposed",
-        )
-        db.add(act); db.flush()
-        saved_actions.append({
-            "id": act.id, "action_type": act.action_type,
-            "title": a.get("title") or act.action_type,
-            "data": a.get("data") or {}, "status": act.status,
-        })
-
-    db.commit()
-
+    # α.172.336 — tutti i provider hanno il loop strumenti: il vecchio
+    # percorso a blocchi ```action``` (chat_with_assistant) è stato tolto.
     return {
-        "reply":           result["reply"],
-        "actions":         saved_actions,
-        "conversation_id": conv.id if conv else None,
-        "error":           result.get("error"),
+        "reply": "Accedi di nuovo per usare l'assistente." if not conv
+                 else f"{provider.name} non supporta gli strumenti dell'assistente.",
+        "actions": [], "conversation_id": conv.id if conv else None,
+        "error": "no_conversation" if not conv else "provider_no_tools",
     }
 
 

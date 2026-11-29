@@ -264,9 +264,11 @@ def _notify_changes(db, provider: str, scope: str, new_rows, retired_rows) -> No
     retired_ids = {r.model_id for r in retired_rows}
     q = db.query(UserAISettings).filter(UserAISettings.provider == provider)
     for s in q.all():
-        if provider == "ollama" and _scope("ollama", s.base_url) != scope:
-            continue
         user = db.query(User).filter(User.id == s.user_id).first()
+        if provider == "ollama":
+            from app.services.ai_provider import row_base_url
+            if _scope("ollama", row_base_url(s, user)) != scope:
+                continue
         if user is None or not getattr(user, "is_active", True):
             continue
         current = s.model or _default_model(provider)
@@ -320,7 +322,12 @@ def refresh_all(db) -> dict:
     for provider in SUPPORTED:
         mine = [r for r in rows if r.provider == provider]
         if provider == "ollama":
-            for base in sorted({_scope("ollama", r.base_url) for r in mine}):
+            # α.172.336 — indirizzi scelti solo dagli admin (gli altri: default)
+            from app.services.ai_provider import row_base_url
+            owners = {u.id: u for u in db.query(User).filter(
+                User.id.in_({r.user_id for r in mine} or {0})).all()}
+            for base in sorted({_scope("ollama", row_base_url(r, owners.get(r.user_id)))
+                                for r in mine}):
                 results[f"ollama@{base}"] = refresh(db, "ollama", api_key=None, base_url=base)
             continue
         mine.sort(key=lambda r: (r.verified_at is not None, r.verified_at or datetime.min), reverse=True)

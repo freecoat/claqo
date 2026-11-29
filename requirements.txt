@@ -62,7 +62,7 @@ pytest-asyncio>=0.24.0
 # ── AI providers (Fase 2) ──────────────────────────────────────────
 anthropic>=0.39.0
 openai>=1.54.0
-google-generativeai>=0.8.3
+# Gemini: chiamato via httpx (endpoint compatibile OpenAI), no SDK (α.172.336)
 # Perplexity: chiamato via httpx, no SDK ufficiale
 # Cifratura api_key salvate in DB (per-utente)
 cryptography>=43.0.0
