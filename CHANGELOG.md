@@ -1,5 +1,11 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.337 — Programma AI, fase 1 chiusa: assistente diviso per area (29 nov 2026)
+
+Solo riordino, nessun cambio di comportamento. `ai_assistant.py` passa da 4.600 a ~340 righe: restano prompt, `apply_action`, revisione preventivo e snapshot del registro. I 65 handler delle capability vanno in `app/services/ai_caps/` divisi per area (commerciale, documenti, impostazioni e risorse, pianificazione singola / analisi / in blocco, finanza, magazzino, fornitori, file, fatturazione, HR e consegne, KDM, CRM). `ai_assistant` li importa nello stesso ordine e ne ri-esporta i nomi: nessun chiamante cambia. Spostamento fatto con uno script (`tools/_split_ai_assistant.py`) che copia i blocchi di righe invariati.
+
+**Verifica**: confronto prima/dopo del modulo caricato. Stessi nomi esportati, stesso sorgente per ogni funzione, stessi nomi globali risolti, stesso ordine dei 65 handler e stessi tipi di azione. Mirati 246/246 su 30 file (capability, loop, connettore MCP, provider).
+
 ## v3.5.0-alpha.172.336 — Programma AI, fase 1: Gemini sugli strumenti, indirizzo server AI solo admin (29 nov 2026)
 
 - **Gemini con gli strumenti** (`GeminiProvider`): via la libreria `google-generativeai` (dismessa da Google, tolta da `requirements.txt`); ora chiamate dirette all'endpoint compatibile OpenAI di Google, stesso loop strumenti degli altri provider, immagini supportate, token nel registro costi. Le "thought signature" dei modelli Gemini 3 vengono conservate e rimandate; se la conversazione passa a Claude o OpenAI non vengono inviate. Schemi degli strumenti ripuliti dalle clausole che Gemini rifiuta. Modelli proposti: 2.5 Flash (default), 2.5 Pro, 3 Pro anteprima (il catalogo letto dal fornitore resta la fonte vera), con prezzi.

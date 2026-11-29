@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.336** — 29 novembre 2026 — Programma AI, fase 1: Gemini sugli strumenti, indirizzo server AI solo admin
+**v3.5.0-alpha.172.337** — 29 novembre 2026 — Programma AI, fase 1 chiusa: assistente diviso per area
+
+### α.172.337 ✅ (29 nov, main NON pushato)
+
+`ai_assistant.py` 4.600 → ~340 righe; handler in `app/services/ai_caps/` (14 moduli), re-esportati da `ai_assistant`. Nessun cambio di comportamento (impronta prima/dopo identica). **Fase 1 del programma AI completata.**
+
+**Prossimo step**: fase 2 (accesso immediato) e fase 3 (nuove funzioni) da concordare con Matteo; connettore remoto quando c'è il dominio; prova Gemini quando c'è una chiave.
 
 ### α.172.336 ✅ (29 nov, main NON pushato)
 
