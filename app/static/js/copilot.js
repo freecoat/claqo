@@ -44,10 +44,35 @@
   // v3.5.0-alpha.50: renderWelcome popola il box con quick prompts cliccabili,
   // selezionati in base alla pagina corrente. Quando si clicca un prompt, il
   // testo viene messo nell'input e inviato automaticamente.
-  function _renderWelcome() {
-    const host = document.getElementById("cp-welcome");
-    if (!host || state.messages.length) return;
-    const ctx = detectContext();
+  // α.172.338 — domande pronte per l'entità aperta (progetto, preventivo,
+  // job, mail): usate dalla casella Ctrl+K e in cima ai suggerimenti.
+  function _entityPrompts(ctx) {
+    const path = ctx.page || "";
+    if (ctx.project_id) return [
+      { sec: mfT("cpk.sec.this_project") },
+      { txt: mfT("cpk.p.project_summary"), icon: "📋" },
+      { txt: mfT("cpk.p.project_deadlines"), icon: "📅" },
+      { txt: mfT("cpk.p.project_costs"), icon: "💶" },
+    ];
+    if (ctx.quote_id) return [
+      { sec: mfT("cpk.sec.this_quote") },
+      { txt: mfT("cpk.p.quote_review"), icon: "🔎" },
+      { txt: mfT("cpk.p.quote_plan"), icon: "🗓" },
+    ];
+    if (ctx.job_id) return [
+      { sec: mfT("cpk.sec.this_job") },
+      { txt: mfT("cpk.p.job_status"), icon: "📋" },
+      { txt: mfT("cpk.p.job_deliverables"), icon: "📦" },
+    ];
+    if (path.indexOf("/mail") === 0) return [
+      { sec: "Mail" },
+      { txt: mfT("cpk.p.mail_quote"), icon: "📝", fill: true },
+      { txt: mfT("cpk.p.mail_booking"), icon: "🗓", fill: true },
+    ];
+    return [];
+  }
+
+  function _promptsFor(ctx) {
     const path = ctx.page || "";
     let prompts;
     if (path.indexOf("/planning") === 0) {
@@ -57,7 +82,7 @@
         { txt: "Quali risorse sono sotto-utilizzate questa settimana?", icon: "📊" },
         { txt: "Riepilogo job critici (deadline ≤ 14 giorni)", icon: "🔴" },
         { sec: "Pianificazione" },
-        { txt: mfT("copilot.placeholder_booking"), icon: "+" },
+        { txt: mfT("copilot.placeholder_booking"), icon: "+", fill: true },
         { txt: "Sposta il booking #N di +1 giorno", icon: "📅" },
         { txt: "Cambia risorsa del booking #N da Luca a Marco", icon: "🔄" },
         { txt: "Allunga il booking #N di 2 ore", icon: "⏱" },
@@ -73,26 +98,35 @@
       prompts = [
         { sec: "Quote" },
         { txt: "Crea una quote per il progetto …", icon: "📝" },
-        { txt: "Aggiungi voce listino: descrizione, unità, prezzo", icon: "+" },
+        { txt: "Aggiungi voce listino: descrizione, unità, prezzo", icon: "+", fill: true },
         { txt: "Cerca specifiche di consegna Netflix 2026", icon: "🔍" },
       ];
     } else if (path.indexOf("/clients") === 0 || path.indexOf("/projects") === 0) {
       prompts = [
         { sec: "Anagrafica" },
-        { txt: "Crea cliente RAI con sede a Roma", icon: "🏢" },
+        { txt: "Crea cliente RAI con sede a Roma", icon: "🏢", fill: true },
         { txt: "Cerca P.IVA e contatti di …", icon: "🔍" },
-        { txt: "Crea progetto: titolo, cliente, durata, deadline", icon: "🎬" },
+        { txt: "Crea progetto: titolo, cliente, durata, deadline", icon: "🎬", fill: true },
       ];
     } else {
       // Default
       prompts = [
         { sec: "Esempi" },
-        { txt: "Crea cliente RAI con sede a Roma", icon: "🏢" },
-        { txt: mfT("copilot.placeholder_pricelist"), icon: "+" },
-        { txt: "Aggiorna durata di questo progetto a 90 minuti", icon: "✎" },
+        { txt: "Crea cliente RAI con sede a Roma", icon: "🏢", fill: true },
+        { txt: mfT("copilot.placeholder_pricelist"), icon: "+", fill: true },
+        { txt: "Aggiorna durata di questo progetto a 90 minuti", icon: "✎", fill: true },
         { txt: "Cerca specifiche di consegna Netflix 2026", icon: "🔍" },
       ];
     }
+    return _entityPrompts(ctx).concat(prompts);
+  }
+  window.copilotPromptsFor = _promptsFor;
+
+  function _renderWelcome() {
+    const host = document.getElementById("cp-welcome");
+    if (!host || state.messages.length) return;
+    const ctx = detectContext();
+    const prompts = _promptsFor(ctx);
     const html = ['<div class="cp-quick-prompts">'];
     html.push('<div style="font-size:11px; color:var(--text3); margin-bottom:8px;">Suggerimenti per <b>' + escapeHtml(ctxTag()) + '</b>:</div>');
     for (const p of prompts) {
@@ -967,6 +1001,117 @@
       }
     });
   }
+  // ── α.172.338 — Chiedi a Claqo: API per pulsanti ✨ e casella Ctrl+K ──
+  // copilotAsk(testo, {send, fresh}): apre il drawer con la richiesta già
+  // scritta; send=true la invia subito, fresh=true apre una conversazione nuova.
+  window.copilotAsk = async function (text, opts) {
+    opts = opts || {};
+    if (opts.fresh && !state.typing) copilotNewConv();
+    await copilotOpen();
+    const ta = document.getElementById("cp-input");
+    ta.value = text || "";
+    copilotResizeInput(ta);
+    if (opts.send && ta.value.trim()) copilotSend();
+    else ta.focus();
+  };
+
+  // Un suggerimento con "…" o "#N" è un modello da completare: va nella casella.
+  function _isTemplate(p) { return !!p.fill || /…|#N\b/.test(p.txt || ""); }
+
+  let _pal = null, _palSel = -1;
+  function _palItems() { return _pal ? Array.from(_pal.querySelectorAll(".cpk-item")) : []; }
+  function _palHighlight(i) {
+    const items = _palItems();
+    _palSel = items.length ? (i + items.length) % items.length : -1;
+    items.forEach((el, k) => el.classList.toggle("active", k === _palSel));
+    if (_palSel >= 0) items[_palSel].scrollIntoView({ block: "nearest" });
+  }
+  function _palBuild() {
+    _pal = document.createElement("div");
+    _pal.id = "cp-palette";
+    _pal.setAttribute("role", "dialog");
+    _pal.setAttribute("aria-label", mfT("cpk.title"));
+    _pal.innerHTML =
+      '<div class="cpk-box">' +
+      '<div class="cpk-head"><img src="/static/img/claqo-mascot.svg" alt="" width="22" height="22">' +
+      '<input id="cpk-input" type="text" autocomplete="off" spellcheck="false"></div>' +
+      '<div class="cpk-ctx" id="cpk-ctx"></div>' +
+      '<div class="cpk-list" id="cpk-list"></div>' +
+      '<div class="cpk-foot" id="cpk-foot"></div></div>';
+    _pal.addEventListener("mousedown", (e) => { if (e.target === _pal) copilotPaletteClose(); });
+    document.body.appendChild(_pal);
+    const inp = _pal.querySelector("#cpk-input");
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); copilotPaletteClose(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); _palHighlight(_palSel + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); _palHighlight(_palSel - 1); }
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        const items = _palItems();
+        if (_palSel >= 0 && items[_palSel] && !inp.value.trim()) items[_palSel].click();
+        else if (inp.value.trim()) _palSubmit(inp.value.trim());
+      }
+    });
+    inp.addEventListener("input", () => _palRender(inp.value));
+  }
+  function _palSubmit(text) {
+    copilotPaletteClose();
+    copilotAsk(text, { send: true, fresh: true });
+  }
+  function _palRender(filter) {
+    const ctx = detectContext();
+    const q = (filter || "").trim().toLowerCase();
+    const list = _pal.querySelector("#cpk-list");
+    const all = _promptsFor(ctx);
+    const html = [];
+    let section = null, shown = 0;
+    all.forEach((p) => {
+      if (p.sec) { section = p.sec; return; }
+      if (q && (p.txt || "").toLowerCase().indexOf(q) < 0) return;
+      if (section) { html.push(`<div class="cpk-sec">${escapeHtml(section)}</div>`); section = null; }
+      const tpl = _isTemplate(p);
+      html.push(`<button type="button" class="cpk-item" data-txt="${escapeHtml(p.txt)}" data-tpl="${tpl ? 1 : 0}">` +
+        `<span class="cpk-icon">${p.icon || "💬"}</span><span class="cpk-txt">${escapeHtml(p.txt)}</span>` +
+        `<span class="cpk-kind">${tpl ? mfT("cpk.complete") : mfT("cpk.ask")}</span></button>`);
+      shown++;
+    });
+    list.innerHTML = html.join("");
+    list.querySelectorAll(".cpk-item").forEach((b) => b.addEventListener("click", () => {
+      const txt = b.getAttribute("data-txt");
+      if (b.getAttribute("data-tpl") === "1") {
+        const inp = _pal.querySelector("#cpk-input");
+        inp.value = txt; inp.focus();
+        const at = txt.search(/…|#N\b/);
+        if (at >= 0) inp.setSelectionRange(at, at + (txt[at] === "…" ? 1 : 2));
+        _palRender(""); _palSel = -1;
+      } else {
+        _palSubmit(txt);
+      }
+    }));
+    _palSel = -1;
+    _pal.querySelector("#cpk-foot").textContent = shown || !q ? mfT("cpk.hint") : mfT("cpk.hint_free");
+  }
+  window.copilotPaletteOpen = function () {
+    if (!_pal) _palBuild();
+    const inp = _pal.querySelector("#cpk-input");
+    inp.placeholder = mfT("cpk.placeholder");
+    _pal.querySelector("#cpk-ctx").textContent = mfT("cpk.context") + " " + ctxTag();
+    inp.value = "";
+    _palRender("");
+    document.body.classList.add("cpk-open");
+    inp.focus();
+  };
+  window.copilotPaletteClose = function () {
+    document.body.classList.remove("cpk-open");
+  };
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "k") {
+      e.preventDefault();
+      if (document.body.classList.contains("cpk-open")) copilotPaletteClose();
+      else copilotPaletteOpen();
+    }
+  });
+
   // Bind DnD al primo open del drawer
   const _originalOpen = window.copilotOpen;
   window.copilotOpen = async function () {

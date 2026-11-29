@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.337** — 29 novembre 2026 — Programma AI, fase 1 chiusa: assistente diviso per area
+**v3.5.0-alpha.172.338** — 29 novembre 2026 — Programma AI, fase 2: Chiedi a Claqo (Ctrl+K)
+
+### α.172.338 ✅ (29 nov, main NON pushato)
+
+Ctrl+K da ogni pagina con suggerimenti per entità, copilotAsk() per i pulsanti ✨. Decisioni Matteo fasi 2-3 nella memoria ai-program (fase 3: numeri, riepilogo mattino, commento costi, preventivo da capitolato/email, booking da email cliente, piani di post, milestone in calendario, MAM, KDM, ferie, costi/ricavi progetto).
+
+**Prossimo step**: pulsanti ✨ (riassumi progetto, pianifica da preventivo, preventivo da email) e Chiedi a Claqo su mobile Oggi.
+
+**v3.5.0-alpha.172.337** — Programma AI, fase 1 chiusa: assistente diviso per area
 
 ### α.172.337 ✅ (29 nov, main NON pushato)
 

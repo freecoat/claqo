@@ -1,5 +1,14 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.338 — Programma AI, fase 2: "Chiedi a Claqo" con Ctrl+K (29 nov 2026)
+
+- **Ctrl+K / ⌘K da ogni pagina**: casella al centro con il contesto della pagina (progetto, preventivo, job…) e domande pronte. Invio = chiede in una conversazione nuova e apre il Copilot con la risposta; ↑↓ sceglie un suggerimento; Esc chiude. I suggerimenti-modello ("Crea cliente…", "#N", "…") vanno nella casella da completare invece di partire subito.
+- **Domande pronte sull'entità aperta**: progetto (riassunto, scadenze, costi/ricavi), preventivo (revisione, pianificazione), job (stato, consegne), Mail (preventivo o booking dall'email). Anche nel benvenuto del Copilot.
+- `copilotAsk(testo, {send, fresh})`: apre il Copilot con una richiesta già scritta (base per i pulsanti ✨).
+- 5 lingue.
+
+**Verifica**: provato nel browser sulla copia DB. Su un progetto reale Ctrl+K mostra i suggerimenti del progetto; "Riassumi questo progetto" con Sonnet 5.5 ha dato stato, lavorazioni quotate, economia, pianificazione vuota e passi consigliati, tutto dai dati veri.
+
 ## v3.5.0-alpha.172.337 — Programma AI, fase 1 chiusa: assistente diviso per area (29 nov 2026)
 
 Solo riordino, nessun cambio di comportamento. `ai_assistant.py` passa da 4.600 a ~340 righe: restano prompt, `apply_action`, revisione preventivo e snapshot del registro. I 65 handler delle capability vanno in `app/services/ai_caps/` divisi per area (commerciale, documenti, impostazioni e risorse, pianificazione singola / analisi / in blocco, finanza, magazzino, fornitori, file, fatturazione, HR e consegne, KDM, CRM). `ai_assistant` li importa nello stesso ordine e ne ri-esporta i nomi: nessun chiamante cambia. Spostamento fatto con uno script (`tools/_split_ai_assistant.py`) che copia i blocchi di righe invariati.
