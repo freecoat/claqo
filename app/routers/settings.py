@@ -284,7 +284,9 @@ async def ai_models_refresh(
     res = refresh(db, provider, api_key=api_key, base_url=row.base_url)
     db.commit()
     if not res.get("ok"):
-        raise HTTPException(400, f"Elenco non letto: {res.get('error')}")
+        # Niente dettaglio tecnico al browser (eviterebbe di usare il pulsante
+        # per sondare la rete interna via base_url Ollama); il dettaglio è nei log.
+        raise HTTPException(400, "Elenco non letto: controlla chiave o indirizzo del server e riprova.")
     return res
 
 

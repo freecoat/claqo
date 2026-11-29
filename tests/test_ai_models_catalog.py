@@ -116,6 +116,17 @@ def test_ollama_scoped_by_server(db):
     assert a == ["llama3.1:8b"]
 
 
+def test_ollama_rejects_non_http_and_credentials(db):
+    for bad in ("file:///etc/passwd", "gopher://x", "http://user:pw@host:11434", "ftp://h"):
+        assert cat.refresh(db, "ollama", api_key=None, base_url=bad)["ok"] is False
+
+    def handler(request):
+        return httpx.Response(302, headers={"location": "http://169.254.169.254/"})
+    with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+        with pytest.raises(httpx.HTTPStatusError):
+            cat.fetch_ollama(c, None, "http://localhost:11434")
+
+
 def test_fetch_claude_parses_models_api():
     def handler(request):
         assert request.headers["x-api-key"] == "k"

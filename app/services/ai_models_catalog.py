@@ -124,7 +124,14 @@ def fetch_deepseek(client: httpx.Client, api_key: str, base_url: Optional[str] =
 def fetch_ollama(client: httpx.Client, api_key: Optional[str], base_url: Optional[str] = None) -> list[Fetched]:
     from app.config import settings
     base = (base_url or settings.ollama_base_url or "http://localhost:11434").rstrip("/")
-    data = _get(client, f"{base}/api/tags")
+    # Ollama gira di norma su localhost o in rete interna: indirizzi privati
+    # ammessi per natura (come già per la chat Ollama). Si limitano lo schema
+    # e i reindirizzamenti; l'errore non torna al browser (vedi refresh()).
+    from urllib.parse import urlparse
+    u = urlparse(base)
+    if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
+        raise ValueError("base_url Ollama non valido")
+    data = _get(client, f"{base}/api/tags", follow_redirects=False)
     return [{"model_id": m.get("name"), "released_at": _iso(m.get("modified_at"))}
             for m in data.get("models") or [] if m.get("name")]
 
@@ -188,7 +195,7 @@ def refresh(db, provider: str, *, api_key: Optional[str], base_url: Optional[str
         return {"ok": False, "error": "unsupported"}
     fn = fetch or FETCHERS[provider]
     own = http is None
-    client = http or httpx.Client(timeout=TIMEOUT)
+    client = http or httpx.Client(timeout=TIMEOUT, follow_redirects=False)
     try:
         fetched = [f for f in fn(client, api_key, base_url) if f.get("model_id")]
     except Exception as e:
