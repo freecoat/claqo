@@ -22,6 +22,10 @@
       const qid = parseInt(location.hash.slice(1));
       if (!isNaN(qid)) ctx.quote_id = qid;
     }
+    // α.172.338 — preventivo aperto nell'editor dalla lista (senza #id nell'URL)
+    if (path.startsWith("/quotes") && !ctx.quote_id) {
+      try { if (typeof currentQuoteId !== "undefined" && currentQuoteId) ctx.quote_id = currentQuoteId; } catch (e) {}
+    }
     return ctx;
   }
 
@@ -64,11 +68,21 @@
       { txt: mfT("cpk.p.job_status"), icon: "📋" },
       { txt: mfT("cpk.p.job_deliverables"), icon: "📦" },
     ];
-    if (path.indexOf("/mail") === 0) return [
-      { sec: "Mail" },
-      { txt: mfT("cpk.p.mail_quote"), icon: "📝", fill: true },
-      { txt: mfT("cpk.p.mail_booking"), icon: "🗓", fill: true },
-    ];
+    if (path.indexOf("/mail") === 0) {
+      // Con un'email aperta i suggerimenti la usano direttamente.
+      const tid = typeof window.mfMailOpenThreadId === "function" ? window.mfMailOpenThreadId() : null;
+      if (tid && typeof window.mfMailAskAI === "function") return [
+        { sec: mfT("cpk.sec.this_mail") },
+        { txt: mfT("ai.btn.quote_from_mail"), icon: "📝", run: () => window.mfMailAskAI(tid, "quote") },
+        { txt: mfT("ai.btn.booking_from_mail"), icon: "🗓", run: () => window.mfMailAskAI(tid, "booking") },
+        { txt: mfT("ai.btn.extract_from_mail"), icon: "📥", run: () => window.mfMailAskAI(tid, "extract") },
+      ];
+      return [
+        { sec: "Mail" },
+        { txt: mfT("cpk.p.mail_quote"), icon: "📝", fill: true },
+        { txt: mfT("cpk.p.mail_booking"), icon: "🗓", fill: true },
+      ];
+    }
     return [];
   }
 
@@ -126,7 +140,9 @@
     const host = document.getElementById("cp-welcome");
     if (!host || state.messages.length) return;
     const ctx = detectContext();
-    const prompts = _promptsFor(ctx);
+    // Le scorciatoie che eseguono un'azione (p.run) stanno solo in Ctrl+K.
+    const prompts = _promptsFor(ctx).filter((p, i, a) =>
+      p.sec ? (a[i + 1] && !a[i + 1].sec && !a[i + 1].run) : !p.run);
     const html = ['<div class="cp-quick-prompts">'];
     html.push('<div style="font-size:11px; color:var(--text3); margin-bottom:8px;">Suggerimenti per <b>' + escapeHtml(ctxTag()) + '</b>:</div>');
     for (const p of prompts) {
@@ -1065,12 +1081,14 @@
     const all = _promptsFor(ctx);
     const html = [];
     let section = null, shown = 0;
+    const runs = [];
     all.forEach((p) => {
       if (p.sec) { section = p.sec; return; }
       if (q && (p.txt || "").toLowerCase().indexOf(q) < 0) return;
       if (section) { html.push(`<div class="cpk-sec">${escapeHtml(section)}</div>`); section = null; }
-      const tpl = _isTemplate(p);
-      html.push(`<button type="button" class="cpk-item" data-txt="${escapeHtml(p.txt)}" data-tpl="${tpl ? 1 : 0}">` +
+      const tpl = !p.run && _isTemplate(p);
+      const runAttr = p.run ? ` data-run="${runs.push(p.run) - 1}"` : "";
+      html.push(`<button type="button" class="cpk-item" data-txt="${escapeHtml(p.txt)}" data-tpl="${tpl ? 1 : 0}"${runAttr}>` +
         `<span class="cpk-icon">${p.icon || "💬"}</span><span class="cpk-txt">${escapeHtml(p.txt)}</span>` +
         `<span class="cpk-kind">${tpl ? mfT("cpk.complete") : mfT("cpk.ask")}</span></button>`);
       shown++;
@@ -1078,7 +1096,10 @@
     list.innerHTML = html.join("");
     list.querySelectorAll(".cpk-item").forEach((b) => b.addEventListener("click", () => {
       const txt = b.getAttribute("data-txt");
-      if (b.getAttribute("data-tpl") === "1") {
+      if (b.hasAttribute("data-run")) {
+        copilotPaletteClose();
+        runs[parseInt(b.getAttribute("data-run"), 10)]();
+      } else if (b.getAttribute("data-tpl") === "1") {
         const inp = _pal.querySelector("#cpk-input");
         inp.value = txt; inp.focus();
         const at = txt.search(/…|#N\b/);

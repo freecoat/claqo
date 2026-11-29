@@ -6,6 +6,9 @@
 
 {% block topbar_actions %}
   <button class="btn btn-secondary btn-sm" id="follow-project-btn" data-follow-project="{{ project_id }}">☆</button>
+  {# α.172.338 — riassunto AI del progetto nel Copilot #}
+  <button class="btn btn-secondary btn-sm" onclick="copilotAsk(mfT('cpk.p.project_summary'), {send: true, fresh: true})"
+          data-i18n="ai.btn.summary" title="Riassunto AI: stato, lavorazioni, scadenze, costi">✨ Riassunto</button>
   {% if can_edit_projects(request.state.current_user) %}
   <button class="btn btn-secondary btn-sm" onclick="openModal('modal-edit-project')">✎ Modifica</button>
   <button class="btn btn-secondary btn-sm" onclick="projectCrossCheck(this)" title="Verifica info progetto vs IMDB/BoxOffice/Variety">🔍 Cross-check</button>

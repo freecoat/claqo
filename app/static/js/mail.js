@@ -455,6 +455,8 @@ async function mfMailOpenThread(threadId) {
       '<button class="btn btn-sm" data-mail-quick="trash" data-thread="' + escapeHtml(threadId) + '">' + mfMailIcon('trash') + ' ' + mfT('mail.trash') + '</button> ' +
       '<button class="btn btn-sm mail-ai-btn" data-mail-aireply="' + escapeHtml(threadId) + '">✨ ' + mfT('mail.aiReply') + '</button> ' +
       '<button class="btn btn-sm mail-ai-btn" data-mail-extract="' + escapeHtml(threadId) + '">📥 ' + mfT('mail.aiExtract') + '</button> ' +
+      '<button class="btn btn-sm mail-ai-btn" data-mail-askai="quote" data-thread="' + escapeHtml(threadId) + '">✨ ' + mfT('ai.btn.quote_from_mail') + '</button> ' +
+      '<button class="btn btn-sm mail-ai-btn" data-mail-askai="booking" data-thread="' + escapeHtml(threadId) + '">✨ ' + mfT('ai.btn.booking_from_mail') + '</button> ' +
       '<button class="btn btn-sm" data-mail-assign="' + escapeHtml(threadId) + '">' + mfT('email.assign') + '</button> ' +
       '<button class="btn btn-sm" data-mail-extract-contact="' + escapeHtml(threadId) + '">' + mfT('email.extractContact') + '</button>' +
       '</div><div class="mail-contact-cands" id="mail-cands-' + escapeHtml(threadId) + '"></div>'
@@ -1001,6 +1003,8 @@ document.addEventListener('click', function (ev) {
     mfContactExtractOpen(tid, 'mail-cands-' + tid);
     return;
   }
+  const ask = t.closest && t.closest('[data-mail-askai]');
+  if (ask) { mfMailAskAI(ask.getAttribute('data-thread'), ask.getAttribute('data-mail-askai')); return; }
   const air = t.closest && t.closest('[data-mail-aireply]');
   if (air) { mfMailAiReply(air.getAttribute('data-mail-aireply')); return; }
   const aex = t.closest && t.closest('[data-mail-extract]');
@@ -1025,17 +1029,27 @@ async function mfMailAiReply(threadId) {
 }
 
 async function mfMailAiExtract(threadId) {
-  // riusa il copilot globale (registry propose_*): inietta il corpo come Acquisizioni F2.
+  return mfMailAskAI(threadId, 'extract');
+}
+
+// α.172.338 — passa l'email aperta al Copilot con un'istruzione: estrai dati
+// (attività/contatto/cliente), prepara un preventivo o proponi i booking.
+// Il Copilot propone, l'utente conferma ogni azione.
+const _MAIL_AI_INSTR = {extract: 'copilot.email.instruction', quote: 'ai.instr.quote_from_mail',
+                        booking: 'ai.instr.booking_from_mail'};
+async function mfMailAskAI(threadId, kind) {
+  if (!window.copilotAsk) { if (window.toast) toast(mfT('mail.aiNoCopilot'), 'error'); return; }
   try {
     const t = await (await fetch('/mail/api/thread/' + encodeURIComponent(threadId))).json();
-    const body = (t.messages || []).map(function (m) { return m.body_text || ''; }).join('\n\n');
-    const ta = document.getElementById('cp-input');
-    if (ta && window.copilotSend) {
-      ta.value = mfT('copilot.email.instruction') + '\n\n' + body;
-      copilotSend();
-    } else if (window.toast) toast(mfT('mail.aiNoCopilot'), 'error');
+    const body = (t.messages || []).map(function (m) {
+      return 'Da: ' + (m.from || '') + '\nData: ' + (m.date || '') + '\nOggetto: ' + (m.subject || '') +
+        '\n\n' + (m.body_text || '');
+    }).join('\n\n---\n\n').slice(0, 30000);
+    copilotAsk(mfT(_MAIL_AI_INSTR[kind] || _MAIL_AI_INSTR.extract) + '\n\n' + body, {send: true, fresh: true});
   } catch (e) { if (window.toast) toast(mfT('mail.aiError'), 'error'); }
 }
+window.mfMailAskAI = mfMailAskAI;
+window.mfMailOpenThreadId = function () { return _mailOpenId || null; };
 
 async function mfMailAiSearch() {
   const nl = prompt(mfT('mail.aiSearchPrompt'), '');

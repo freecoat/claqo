@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.338** — 29 novembre 2026 — Programma AI, fase 2: Chiedi a Claqo (Ctrl+K)
+**v3.5.0-alpha.172.339** — 29 novembre 2026 — Programma AI, fase 2 chiusa: pulsanti ✨ e Chiedi a Claqo su telefono
+
+### α.172.339 ✅ (29 nov, main NON pushato)
+
+Pulsanti ✨ su progetto (riassunto), preventivo (rivedi, pianifica), mail (preventivo/booking da email); Chiedi a Claqo su /m Oggi con 3 domande pronte. **Fase 2 completata.**
+
+**Prossimo step**: fase 3 — prima le funzioni di lettura (numeri: fatturato/margini/costi-ricavi progetto, ferie, KDM, MAM, piani di post), poi riepilogo del mattino, commento report costi, milestone in calendario, preventivo da capitolato/email.
+
+**v3.5.0-alpha.172.338** — Programma AI, fase 2: Chiedi a Claqo (Ctrl+K)
 
 ### α.172.338 ✅ (29 nov, main NON pushato)
 

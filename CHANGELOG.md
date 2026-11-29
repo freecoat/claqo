@@ -1,5 +1,17 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.339 — Programma AI, fase 2 chiusa: pulsanti ✨ e "Chiedi a Claqo" sul telefono (29 nov 2026)
+
+Ogni pulsante apre il Copilot con la richiesta già scritta e la invia; il Copilot usa gli strumenti esistenti e propone, l'utente conferma ogni azione. Nessuna funzione AI nuova da mantenere.
+
+- **Progetto**: "✨ Riassunto" in testata (stato, lavorazioni, scadenze, costi).
+- **Preventivo**: menu "✨ AI" nell'editor → "Rivedi il preventivo", "Pianifica i lavori". Il Copilot ora riconosce il preventivo aperto dalla lista anche senza `#id` nell'indirizzo.
+- **Mail**: sull'email aperta "✨ Preventivo da email" e "✨ Booking da email" (mittente, data, oggetto e testo passati al Copilot); "Estrai" ora apre anche il Copilot (prima inviava senza mostrarlo). Con un'email aperta, Ctrl+K propone le stesse tre azioni.
+- **Telefono, pagina Oggi**: casella "Chiedi a Claqo" e tre domande pronte (cosa ho oggi, chi è libero domani, scadenze della settimana); la domanda parte subito nel Copilot mobile (`/m/copilot?q=`) e viene tolta dall'indirizzo.
+- 5 lingue sul desktop (il mobile è solo in italiano, come il resto delle pagine mobile).
+
+**Verifica** nel browser sulla copia DB con Sonnet 5.5: "Pianifica i lavori" su un preventivo reale → bozza con risorse libere, sequenza conforming→color, festività segnalata e domande prima di proporre i booking; da telefono "Chi è libero domani?" → occupati e liberi per reparto dai booking veri. Flusso Mail controllato con un'email simulata (la copia DB non ha Gmail collegato). Nessun errore in console.
+
 ## v3.5.0-alpha.172.338 — Programma AI, fase 2: "Chiedi a Claqo" con Ctrl+K (29 nov 2026)
 
 - **Ctrl+K / ⌘K da ogni pagina**: casella al centro con il contesto della pagina (progetto, preventivo, job…) e domande pronte. Invio = chiede in una conversazione nuova e apre il Copilot con la risposta; ↑↓ sceglie un suggerimento; Esc chiude. I suggerimenti-modello ("Crea cliente…", "#N", "…") vanno nella casella da completare invece di partire subito.

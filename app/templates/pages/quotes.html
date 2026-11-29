@@ -259,6 +259,14 @@
           </div>
         </div>
         <button class="btn btn-secondary btn-sm" id="btn-toggle-side-pricelist" onclick="toggleSidePricelist()">📋 Listino</button>
+        <!-- α.172.338 — azioni AI sul preventivo aperto (Copilot: propone, l'utente conferma) -->
+        <div class="dropdown" style="position:relative;display:inline-block;">
+          <button class="btn btn-secondary btn-sm" onclick="this.nextElementSibling.classList.toggle('open')"><span data-i18n="ai.btn.ai_menu">✨ AI</span> ▾</button>
+          <div class="dropdown-menu" style="position:absolute;right:0;top:100%;margin-top:4px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;display:none;flex-direction:column;min-width:220px;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,0.2);">
+            <a class="dropdown-item" href="#" onclick="event.preventDefault();this.parentElement.classList.remove('open');copilotAsk(mfT('cpk.p.quote_review'),{send:true,fresh:true})" style="padding:8px 12px;font-size:13px;text-decoration:none;color:var(--text);" data-i18n="ai.btn.quote_review">🔎 Rivedi il preventivo</a>
+            <a class="dropdown-item" href="#" onclick="event.preventDefault();this.parentElement.classList.remove('open');copilotAsk(mfT('cpk.p.quote_plan'),{send:true,fresh:true})" style="padding:8px 12px;font-size:13px;text-decoration:none;color:var(--text);" data-i18n="ai.btn.quote_plan">🗓 Pianifica i lavori</a>
+          </div>
+        </div>
       </div>
     </div>
     <!-- v3.4.34: Critical Assumptions compatto inline tra titolo e body -->

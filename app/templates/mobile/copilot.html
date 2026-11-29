@@ -100,6 +100,15 @@
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); send(); }
   });
   input.addEventListener("input", function () { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; });
+
+  // α.172.338 — domanda arrivata da "Chiedi a Claqo" (pagina Oggi): parte subito.
+  // Tolta dall'indirizzo così un ricaricamento non la rimanda.
+  var q = new URLSearchParams(location.search).get("q");
+  if (q && q.trim()) {
+    try { window.history.replaceState(null, "", location.pathname); } catch (e) {}   // NB: `history` qui è l'array dei messaggi
+    input.value = q.trim().slice(0, 2000);
+    send();
+  }
 })();
 </script>
 {% endblock %}
