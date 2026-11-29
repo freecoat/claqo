@@ -4575,6 +4575,65 @@ class AIModelCatalog(Base):
     retired_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
+# ── Connettore MCP per Claude (α.172.334) ─────────────────────
+# Vedi app/services/mcp_auth.py e app/routers/mcp.py. Claqo è un server MCP:
+# l'app Claude (web/desktop/mobile, account personali e Team) lo usa con OAuth
+# (login Claqo); l'estensione locale per Claude Desktop con un token personale.
+# Tutti i token sono salvati solo come SHA-256.
+
+class McpOAuthClient(Base):
+    """Client OAuth registrato dinamicamente (RFC 7591), es. claude.ai."""
+    __tablename__ = "mcp_oauth_clients"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    client_secret_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    client_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    redirect_uris: Mapped[list] = mapped_column(JSON, default=list)
+    auth_method: Mapped[str] = mapped_column(String(32), default="none")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class McpAuthCode(Base):
+    """Codice di autorizzazione OAuth (monouso, 10 minuti, PKCE S256)."""
+    __tablename__ = "mcp_auth_codes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    client_id: Mapped[str] = mapped_column(String(64), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1)
+    redirect_uri: Mapped[str] = mapped_column(String(500))
+    code_challenge: Mapped[str] = mapped_column(String(128))
+    resource: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    scope: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+
+
+class McpToken(Base):
+    """Token del connettore. kind: "pat" (personale, estensione locale),
+    "access" (OAuth, 1 ora), "refresh" (OAuth, 30 giorni, ruotato: il riuso
+    di un refresh già usato revoca tutta la famiglia `family_id`)."""
+    __tablename__ = "mcp_tokens"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    token_prefix: Mapped[str] = mapped_column(String(16))
+    label: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    client_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    family_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    resource: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_used_ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+
+
 # ── AI ACTION (pattern AI propone, utente dispone) ───────────
 #
 # Ogni azione che l'AI suggerisce (creare cliente, voce listino, riga quote, ecc.)

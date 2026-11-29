@@ -1,5 +1,18 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.334 — Programma AI: connettore Claude (server MCP, OAuth, estensione locale) (29 nov 2026)
+
+Decisione di Matteo: usare Claqo direttamente dall'app Claude (account personale e Team), per entrambe le strade (remota e locale), con interazione completa. Guida: `docs/CONNETTORE_CLAUDE.md`.
+
+- **Server MCP** (`POST /mcp`, `app/services/mcp_server.py`): protocollo Model Context Protocol (versioni 2024-11-05 … 2025-11-25), trasporto HTTP senza sessione. Espone gli stessi strumenti dell'assistente (60 per un admin, 22 di lettura) filtrati per i permessi dell'utente, con istruzioni d'uso per Claude. Le letture vengono eseguite subito; le modifiche anche, perché l'app Claude chiede conferma prima di ogni chiamata (annotazione `destructiveHint`), e restano tracciate come azioni AI (`ai_actions`, applied/failed). `web_search` non esposto (Claude ha la sua).
+- **OAuth 2.1** (`app/services/mcp_auth.py`, `app/routers/mcp.py`): metadati RFC 9728 / RFC 8414, registrazione dinamica dei client RFC 7591 con redirect ammessi solo verso claude.ai / claude.com (`MCP_REDIRECT_HOSTS`) e localhost, login Claqo con 2FA, pagina di consenso firmata, PKCE S256 obbligatorio, codici monouso 10 minuti, accesso 1 ora, refresh 30 giorni ruotato; riuso di codice o refresh = revoca di tutto ciò che ne è nato.
+- **Token personali** per l'estensione locale (90 giorni, max 10 per utente), prefisso `mcp_` distinto dalle chiavi API `clq_`, solo SHA-256 su DB. Nuove tabelle `mcp_oauth_clients`, `mcp_auth_codes`, `mcp_tokens`.
+- **Estensione locale** per Claude Desktop / Cowork (`tools/mcpb/claqo-local/`, manifest MCPB 0.3, ponte Node stdio→HTTP senza dipendenze), scaricabile come `claqo.mcpb` con l'indirizzo di Claqo già proposto.
+- **Impostazioni → Connettore Claude** (ogni utente): indirizzo da incollare in Claude (avviso se non è HTTPS pubblico), creazione token, download estensione, elenco accessi attivi (token e app collegate) con revoca. 5 lingue.
+- `PUBLIC_BASE_URL` nel `.env` per gli indirizzi OAuth; `tunnel_fisso.bat` per il tunnel Cloudflare con nome (`CLOUDFLARE_TUNNEL_TOKEN`). `/mcp`, `/oauth/`, `/.well-known/oauth-` fuori dal login a cookie e dal reindirizzamento mobile; consensi e token nel registro sicurezza.
+
+**Verifica**: mirati 234/234 (sicurezza, login, impostazioni, AI, connettore; suite completa interrotta dal sistema per poca memoria). +10 test (`test_mcp_connector.py`: 401 con metadati, initialize/tools/list/call, modifica applicata e tracciata, permessi, revoca, Origin, flusso OAuth completo con PKCE e rotazione, riuso codice, token e pacchetto .mcpb). Prova reale sulla copia del DB: estensione Node avviata come da Claude Desktop → initialize, 60 strumenti, ricerca progetti e pianificazione corrette, token errato con messaggio chiaro; scheda Impostazioni e pagina di consenso controllate nel browser. Il collegamento da claude.ai si potrà provare quando c'è il dominio.
+
 ## v3.5.0-alpha.172.333 — Programma AI, fase 1 passo 1: dati a richiesta, prompt stabile (29 nov 2026)
 
 Prima ogni messaggio all'assistente portava nel system prompt ~38 mila caratteri di dati (200 voci di listino, 60 risorse, 30 job con lavorazioni, 40 clienti, 40 progetti, 15 preventivi, trattative, pianificazione), ricostruiti a ogni richiesta.

@@ -1,0 +1,43 @@
+{
+  "manifest_version": "0.3",
+  "name": "claqo",
+  "display_name": "Claqo",
+  "version": "3.5.0",
+  "description": "Collega Claude Desktop e Cowork a Claqo (gestionale di postproduzione) raggiungibile da questo computer.",
+  "long_description": "Estensione locale: inoltra le richieste di Claude al server MCP di Claqo (indirizzo/mcp) con il tuo token personale. Vedi e fai solo ciò che i tuoi permessi Claqo consentono. Il token si crea in Claqo → Impostazioni → Connettore Claude.",
+  "author": { "name": "Claqo" },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"],
+      "env": {
+        "CLAQO_URL": "${user_config.claqo_url}",
+        "CLAQO_TOKEN": "${user_config.token}"
+      }
+    }
+  },
+  "user_config": {
+    "claqo_url": {
+      "type": "string",
+      "title": "Indirizzo di Claqo",
+      "description": "Es. http://localhost:8000 o l'indirizzo HTTPS della tua azienda.",
+      "required": true,
+      "default": "http://localhost:8000"
+    },
+    "token": {
+      "type": "string",
+      "title": "Token personale",
+      "description": "Creato in Claqo → Impostazioni → Connettore Claude (inizia con mcp_).",
+      "required": true,
+      "sensitive": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["win32", "darwin"],
+    "runtimes": { "node": ">=18.0.0" }
+  },
+  "keywords": ["claqo", "postproduzione", "gestionale"],
+  "license": "Proprietary"
+}

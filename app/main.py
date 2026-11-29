@@ -2699,7 +2699,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.333", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.334", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -2856,6 +2856,7 @@ _MOBILE_REDIR_EXEMPT = (
     "/favicon", "/docs", "/openapi", "/redoc", "/public",
     "/prefer-desktop", "/prefer-mobile", "/sw.js", "/manifest",
     "/mail", "/acquisitions",  # v.246 — isole desktop-responsive raggiungibili da telefono
+    "/oauth", "/.well-known", "/mcp",  # α.172.334 — connettore Claude (consenso OAuth da telefono)
 )
 
 
@@ -2904,7 +2905,9 @@ async def prefer_mobile():
 # v3.5.0-alpha.172.210 (F1): /agent-api/ ha auth propria (header X-Agent-Token →
 # AgentNode sha256, 401 se invalido). Bypassa il middleware admin: l'agent
 # facility non è un utente, non ha cookie JWT. Vedi app/routers/agent_api.py.
-PUBLIC_PATHS = ("/auth/", "/static/", "/health", "/docs", "/openapi.json", "/favicon.ico", "/redoc", "/public/", "/agent-api/")
+PUBLIC_PATHS = ("/auth/", "/static/", "/health", "/docs", "/openapi.json", "/favicon.ico", "/redoc", "/public/", "/agent-api/",
+                # α.172.334 — connettore MCP: auth propria (Bearer mcp_…, OAuth)
+                "/mcp", "/oauth/", "/.well-known/oauth-")
 # v3.5.0-alpha.97: portale cliente — auth proprio (cookie portal_token).
 # Path UI portale bypassano il middleware admin. Endpoint /portal/api/access*
 # restano protetti dal middleware admin (servono a creare/revocare accessi).
@@ -3308,6 +3311,10 @@ app.include_router(delivery_templates.router)
 app.include_router(finance.router)
 app.include_router(post_monitor.router)
 app.include_router(post_monitor.public_router)
+# v3.5.0-alpha.172.334 — connettore MCP per Claude (server /mcp, OAuth, token)
+from app.routers import mcp as _mcp_router  # noqa: E402
+app.include_router(_mcp_router.router)
+app.include_router(_mcp_router.settings_router)
 app.include_router(dam.router)
 app.include_router(agent_api.router)  # v3.5.0-alpha.172.210 (F1) — API facility-side per Claqo Agent
 app.include_router(storage_admin.router)  # v3.5.0-alpha.172.211 (F1) — Admin storage: volumi/agent/job/proposte

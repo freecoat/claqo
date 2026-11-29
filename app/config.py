@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     # (tests/conftest.py), dove i token si creano direttamente.
     session_enforcement: bool = True
 
+    # v3.5.0-alpha.172.334 — connettore MCP per Claude. public_base_url =
+    # indirizzo HTTPS pubblico di Claqo (es. https://claqo.frame.it), usato
+    # negli indirizzi OAuth; vuoto = ricavato dalla richiesta. Gli host
+    # ammessi come redirect OAuth (oltre a localhost) evitano che un client
+    # registrato da chiunque riceva i codici su un sito suo.
+    public_base_url: Optional[str] = None
+    mcp_redirect_hosts: str = "claude.ai,claude.com"
+
     database_url: str = "sqlite:///./mediaflow.db"
 
     upload_dir: Path = Path("./uploads")

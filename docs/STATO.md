@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.333** — 29 novembre 2026 — Programma AI, fase 1 passo 1: dati a richiesta, prompt stabile
+**v3.5.0-alpha.172.334** — 29 novembre 2026 — Programma AI: connettore Claude (server MCP, OAuth, estensione locale)
+
+### α.172.334 ✅ (29 nov, main NON pushato)
+
+Claqo è server MCP (`/mcp`) con OAuth 2.1 (login Claqo + consenso) e token personali; estensione `.mcpb` per Claude Desktop/Cowork; Impostazioni → Connettore Claude. Guida `docs/CONNETTORE_CLAUDE.md`, `tunnel_fisso.bat`. Estensione provata end-to-end sulla copia DB; il collegamento da claude.ai richiede il dominio.
+
+**Per attivare il remoto (Matteo)**: DNS di frame.it o frameworks.it su Cloudflare → tunnel con nome `claqo.<dominio>` → `PUBLIC_BASE_URL` e `CLOUDFLARE_TUNNEL_TOKEN` nel `.env` → `tunnel_fisso.bat` → in Claude: Aggiungi connettore personalizzato.
+
+**Prossimo step**: motore unico per le funzioni one-shot (mail, clienti, capitolati, fatture passive) con registro costi e output strutturato; Gemini su tools; Ollama base_url solo admin; split ai_assistant.py.
 
 ### α.172.333 ✅ (29 nov, main NON pushato)
 
