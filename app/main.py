@@ -2699,7 +2699,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.341", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.342", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

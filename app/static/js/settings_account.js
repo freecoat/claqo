@@ -62,6 +62,14 @@ async function loadAccountSettings() {
             'data-i18n="settings.account.mailFullActive">Gestione avanzata mail ✓</span>'
           : ' <a class="btn btn-secondary btn-sm" href="/auth/oauth/google/start?scopes=mail_full" ' +
             'data-i18n="settings.account.mailFull">Attiva gestione avanzata mail</a>';
+        // α.172.342 — Opt-in lettura Drive: l'assistente legge i Google Sheet
+        // (piani di post dei clienti) dal link incollato nel Copilot.
+        const hasDrive = sc.indexOf('drive.readonly') !== -1 || sc.split(/\s+/).some(s => s.endsWith('/auth/drive'));
+        actions += hasDrive
+          ? ' <span class="badge badge-active" style="font-size:11px;" ' +
+            'data-i18n="settings.account.driveReadActive">Lettura Drive ✓</span>'
+          : ' <a class="btn btn-secondary btn-sm" href="/auth/oauth/google/start?scopes=drive_read" ' +
+            'data-i18n="settings.account.driveRead">Attiva lettura Drive</a>';
       }
     } else {
       const notCfgTitle = window.mfT ? mfT('settings.account.notConfigured') : 'client_id non configurato';

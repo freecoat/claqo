@@ -45,7 +45,7 @@ MAX_TEXT_CHARS = 50_000           # tronca text estratto a 50k chars (≈ ~12k t
 RETENTION_DAYS = 7
 
 # Estensioni supportate
-TEXT_EXTS = {".pdf", ".docx", ".txt", ".md"}
+TEXT_EXTS = {".pdf", ".docx", ".txt", ".md", ".xlsx", ".csv"}  # α.172.342: fogli (piani di post)
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 SUPPORTED_EXTS = TEXT_EXTS | IMAGE_EXTS
 
@@ -56,6 +56,7 @@ SUPPORTED_EXTS = TEXT_EXTS | IMAGE_EXTS
 MAGIC_BYTES: dict[str, list[bytes]] = {
     ".pdf": [b"%PDF-"],
     ".docx": [b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"],  # ZIP container
+    ".xlsx": [b"PK\x03\x04"],
     ".png": [b"\x89PNG\r\n\x1a\n"],
     ".jpg": [b"\xff\xd8\xff"],
     ".jpeg": [b"\xff\xd8\xff"],
@@ -67,7 +68,7 @@ MAGIC_BYTES: dict[str, list[bytes]] = {
 def _validate_magic_bytes(ext: str, content: bytes) -> None:
     """Solleva ValueError se i primi byte di `content` non corrispondono
     all'estensione dichiarata. Per .webp richiede check su byte 8-12."""
-    if ext in (".txt", ".md"):
+    if ext in (".txt", ".md", ".csv"):
         return  # plain text: niente magic
     if ext == ".webp":
         if not (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP"):
@@ -176,6 +177,12 @@ def _extract_text(path: Path, ext: str) -> str:
                 if cells:
                     parts.append(" | ".join(cells))
         return "\n".join(parts)
+    elif ext == ".xlsx":
+        from app.services.sheet_text import xlsx_to_text
+        return xlsx_to_text(path.read_bytes())
+    elif ext == ".csv":
+        from app.services.sheet_text import csv_to_text
+        return csv_to_text(path.read_bytes())
     elif ext in (".txt", ".md"):
         return path.read_text(encoding="utf-8", errors="replace")
     else:

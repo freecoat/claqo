@@ -86,6 +86,9 @@ CAPABILITY_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "query_physical_locations": ("manage_assets",),
     "propose_physical_asset": ("manage_assets",),
     "propose_asset_location_move": ("manage_assets",),
+    "read_google_sheet": ("view_planning",),
+    "check_post_plan": ("view_planning",),
+    "propose_post_plan": _PLANNING_EDIT,
     "query_filesystem": ("manage_assets",),
     # impostazioni
     "list_settings_schemas": ("view_settings_global",),

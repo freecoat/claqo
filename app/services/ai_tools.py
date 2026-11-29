@@ -1296,6 +1296,126 @@ TOOLS: list[dict] = [
         },
         "handler": "propose_asset_location_move",
     },
+    {
+        "name": "read_google_sheet",
+        "category": "readonly",
+        "description": (
+            "Legge un Google Sheet (o un Excel, CSV o PDF su Google Drive) dal link incollato dall'utente, "
+            "con il suo account Google. Ritorna il contenuto riga per riga con le lettere di colonna; "
+            "le celle colorate vuote sono '■colore' (barre di un diagramma), le celle unite ripetono il "
+            "valore. Se manca il permesso Drive ritorna needs_connection: spiega all'utente come attivarlo. "
+            "USA per i piani di post dei clienti su Google Sheet."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"url": {"type": "string"}},
+            "required": ["url"],
+        },
+        "handler": "read_google_sheet",
+    },
+    {
+        "name": "check_post_plan",
+        "category": "readonly",
+        "description": (
+            "Verifica un piano di post del cliente PRIMA di proporlo. Per ogni fase (nome, inizio, fine, "
+            "risorse indicate, ours=false se è una fase del cliente come riprese o consegne del cliente) "
+            "calcola giorni lavorativi e festività, trova le lavorazioni del progetto adatte "
+            "(job_cost_line_id), i booking già presenti, i conflitti giorno per giorno delle risorse "
+            "(altri booking, ferie, assenze) e le risorse alternative libere dello stesso ruolo/reparto. "
+            "Poi presenta all'utente la proposta con conflitti e alternative e chiedi l'ok."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "integer"},
+                "project":    {"type": "string", "description": "Codice o titolo del progetto."},
+                "phases": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name":      {"type": "string", "description": "Nome della fase come nel piano (es. COLOR, MIX, CONFORM)."},
+                            "start":     {"type": "string", "description": "AAAA-MM-GG"},
+                            "end":       {"type": "string", "description": "AAAA-MM-GG"},
+                            "ours":      {"type": "boolean", "description": "false = fase del cliente, niente booking. Default true."},
+                            "resources": {"type": "array", "items": {"type": "string"}, "description": "Persone o sale indicate (nomi o id)."},
+                        },
+                        "required": ["name", "start"],
+                    },
+                },
+            },
+            "required": ["phases"],
+        },
+        "handler": "check_post_plan",
+    },
+    {
+        "name": "propose_post_plan",
+        "category": "mutation",
+        "description": (
+            "Applica un piano di post GIÀ VERIFICATO con check_post_plan e ACCETTATO dall'utente. In una "
+            "sola conferma crea: booking provvisori giorno per giorno, con persona e sala insieme se indicate (salta weekend e festivi; si ferma "
+            "se una risorsa è occupata, salvo skip_busy_days), celle della lavagna Post Monitor per le "
+            "fasi senza booking (board_phases: fasi del cliente o non pianificate da noi; le fasi con "
+            "booking compaiono in lavagna da sole), milestone del progetto (scadenze, consegne, "
+            "proiezioni), e segna il piano di post come ricevuto. plan_source = link o nome del file."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "project_id":  {"type": "integer"},
+                "project":     {"type": "string"},
+                "plan_source": {"type": "string"},
+                "bookings": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "phase":            {"type": "string", "description": "Etichetta del booking (es. COLOR)."},
+                            "job_cost_line_id": {"type": "integer"},
+                            "job_id":           {"type": "integer"},
+                            "job_code":         {"type": "string"},
+                            "resource_id":      {"type": "integer"},
+                            "resource":         {"type": "string"},
+                            "resources":        {"type": "array", "items": {"type": "string"}, "description": "Più risorse sullo stesso booking (es. colorist + sala): nomi o id."},
+                            "start":            {"type": "string", "description": "AAAA-MM-GG"},
+                            "end":              {"type": "string", "description": "AAAA-MM-GG"},
+                            "start_time":       {"type": "string", "description": "HH:MM, default 10:00"},
+                            "end_time":         {"type": "string", "description": "HH:MM, default 18:45"},
+                            "skip_busy_days":   {"type": "boolean"},
+                            "notes":            {"type": "string"},
+                        },
+                        "required": ["phase", "start"],
+                    },
+                },
+                "board_phases": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "phase":    {"type": "string"},
+                            "start":    {"type": "string"},
+                            "end":      {"type": "string"},
+                            "forecast": {"type": "boolean", "description": "Data non confermata (mostrata con ?)."},
+                        },
+                        "required": ["phase", "start"],
+                    },
+                },
+                "milestones": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title":       {"type": "string"},
+                            "date":        {"type": "string"},
+                            "description": {"type": "string"},
+                        },
+                        "required": ["title", "date"],
+                    },
+                },
+            },
+        },
+        "handler": "propose_post_plan",
+    },
     # ────────── EMAIL SEND (v3.5.0-alpha.130) ──────────
     {
         "name": "propose_send_invoice_email",
@@ -1661,6 +1781,7 @@ Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - booking, conflitti, carichi, assenze, scadenze → `planning_overview`; trattative → `search_acquisitions`;
 - costi, ricavi e margini di un progetto (numeri del Cost Report, job per job) → `project_economics`; fatturato, incassi e scaduto per cliente/mese/progetto → `revenue_report`; richieste di ferie e permessi → `leave_requests`; richieste KDM → `kdm_requests`.
 - archivio supporti (MAM): ricerca → `query_physical_assets`, scheda e storico di un supporto → `query_physical_asset_detail`, contenuti → `query_asset_contents`, location → `query_physical_locations`.
+- piano di post del cliente (PDF/Excel/CSV allegato o link Google Sheet → `read_google_sheet`): estrai fasi e date, verifica con `check_post_plan`, presenta la proposta con conflitti e alternative e chiedi l'ok; solo dopo l'ok usa `propose_post_plan` (booking, lavagna per le fasi del cliente, milestone per scadenze e consegne).
 Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).
 Il messaggio dell'utente può iniziare con un blocco <contesto_pagina> che descrive cosa ha aperto a video (progetto, preventivo o job): parti da lì. Per tutto il resto cerca, anche più volte e in parallelo quando servono più dati; non rispondere a memoria su dati aziendali. Se una ricerca non trova nulla, prova parole diverse prima di concludere che il dato non esiste.
 

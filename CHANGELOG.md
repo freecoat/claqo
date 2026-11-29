@@ -1,5 +1,55 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.342 — Programma AI, fase 3 passo 3: piano di post del cliente → pianificazione (29 nov 2026)
+
+Flusso deciso da Matteo:
+1. l'assistente legge il piano;
+2. verifica conflitti e risorse e propone alternative;
+3. solo dopo l'ok crea tutto con una conferma.
+
+Il codice è in `app/services/ai_post_plan.py`.
+
+- **Lettura dei piani**:
+  - il Copilot accetta allegati **Excel (.xlsx) e CSV**;
+  - nuovo `app/services/sheet_text.py`: i fogli diventano righe con le lettere di colonna. Le barre colorate dei diagrammi diventano `■colore`, le celle unite ripetono il valore, le date sono in formato AAAA-MM-GG;
+  - **`read_google_sheet`**: legge un Google Sheet, o un Excel/CSV/PDF su Drive, dal link incollato, con l'account Google dell'utente;
+  - nuovo permesso facoltativo **"Attiva lettura Drive"** (`drive.readonly`) in Impostazioni → Account, come per Gmail. Si chiede con `/auth/oauth/google/start?scopes=drive_read`;
+  - senza il permesso, l'assistente spiega come attivarlo o suggerisce di allegare il file scaricato.
+- **`check_post_plan`** (lettura), per ogni fase calcola:
+  - giorni lavorativi e festività;
+  - fase della lavagna corrispondente;
+  - lavorazioni del progetto adatte;
+  - booking già presenti, per evitare doppioni;
+  - conflitti giorno per giorno delle risorse indicate (altri booking, ferie, assenze);
+  - fino a 5 risorse alternative dello stesso ruolo o reparto, ordinate per giorni liberi.
+
+  Le fasi del cliente (`ours=false`) vanno solo in lavagna.
+- **`propose_post_plan`** (con conferma, tutto o niente):
+  - **booking** provvisori, uno per giorno come in pianificazione, con persona e sala sullo stesso booking. Salta weekend e festivi; se c'è un conflitto si ferma, salvo `skip_busy_days`;
+  - **celle della lavagna Post Monitor** solo per le fasi senza booking, con START/END e `?` per le date da confermare. Le fasi con booking compaiono da sole. Una cella scritta ricopia anche le fasi automatiche della settimana, per non nasconderle;
+  - **milestone** del progetto per scadenze, consegne e proiezioni;
+  - piano segnato come ricevuto nella scheda lavorazione, con il link del foglio.
+- Prompt: indicato il flusso lettura → verifica → proposta → ok → applicazione.
+
+**Verifica**:
+- **Test**: +7 test (`test_ai_post_plan.py`):
+  - foglio a barre con celle unite e colorate;
+  - allegato .xlsx e controllo del contenuto del file;
+  - Google Sheet con Drive simulato e senza permesso;
+  - conflitti con booking e ferie, alternative, fase del cliente;
+  - progetto di un'altra azienda invisibile;
+  - applicazione con weekend saltati, lavagna START/END/?, milestone, scheda, conflitto tutto-o-niente, `skip_busy_days`, cella che conserva la fase automatica, persona più sala;
+  - job da indicare quando il progetto ne ha più di uno.
+
+  Test mirati assistente/allegati/OAuth/lavagna: 213/213.
+- **Prova dal vivo** con Sonnet 5.5 sulla copia DB, con un piano Excel a barre finto per DOVE26. Primo turno:
+  - fasi lette correttamente dal diagramma;
+  - risorse libere e alternative per il conform;
+  - lavorazioni del preventivo coperte senza margine;
+  - criticità segnalate: DCP dopo la scadenza, grading che parte prima della fine dei VFX, mix e DCP non a preventivo.
+
+  Dopo "ok, procedi" una sola conferma ha creato 15 booking (colorist + sala), 6 settimane in lavagna e 2 milestone.
+
 ## v3.5.0-alpha.172.341 — Programma AI, fase 3 passo 2: archivio supporti (MAM) (29 nov 2026)
 
 L'assistente e il connettore Claude leggono e scrivono nell'archivio supporti (`app/services/ai_mam.py`, permesso `manage_assets`, filtrati per azienda).

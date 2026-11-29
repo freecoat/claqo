@@ -100,6 +100,11 @@ GMAIL_SCOPES = (
 # owner/writer, senza concedere la gestione dei calendari stessi.
 CALENDAR_WRITE_SCOPES = "https://www.googleapis.com/auth/calendar.events"
 
+# α.172.342 — Lettura file Drive (piani di post dei clienti su Google Sheet).
+# drive.readonly e non spreadsheets.readonly: i piani arrivano anche come .xlsx
+# caricati su Drive, che l'API Sheets non apre. Opt-in, mai nel bundle base.
+DRIVE_READ_SCOPES = "https://www.googleapis.com/auth/drive.readonly"
+
 # Scope pieno Gmail (α.172.263): SOLO per elimina-definitivo/svuota-cestino.
 # gmail.modify (opt-in "email") non permette DELETE fisico su messaggi/thread —
 # richiede questo scope ampio, quindi mai nel bundle base, sempre opt-in esplicito.

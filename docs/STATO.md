@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.341** — 29 novembre 2026 — Programma AI, fase 3 passo 2: archivio supporti (MAM)
+**v3.5.0-alpha.172.342** — 29 novembre 2026 — Programma AI, fase 3 passo 3: piano di post del cliente
+
+### α.172.342 ✅ (29 nov, main NON pushato)
+
+ai_post_plan.py: read_google_sheet (Drive readonly opt-in), check_post_plan (conflitti, ferie, alternative), propose_post_plan (booking giorno per giorno + lavagna per fasi cliente + milestone). Allegati .xlsx/.csv nel Copilot (sheet_text.py). DA FARE da Matteo: aggiungere lo scope drive.readonly alla schermata di consenso OAuth in Google Cloud.
+
+**Prossimo step**: riepilogo del mattino, commento report costi, milestone nel calendario, preventivo da capitolato/email, booking da email del cliente, prenotazione KDM.
+
+**v3.5.0-alpha.172.341** — Programma AI, fase 3 passo 2: archivio supporti (MAM)
 
 ### α.172.341 ✅ (29 nov, main NON pushato)
 
