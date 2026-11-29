@@ -1297,6 +1297,26 @@ TOOLS: list[dict] = [
         "handler": "propose_asset_location_move",
     },
     {
+        "name": "cost_report_review",
+        "category": "readonly",
+        "description": (
+            "Analisi del Cost Report di UN job (o di tutti i job di un progetto) per commentarlo: avanzamento "
+            "e previsione a finire rispetto al quotato, margini, righe che sforano o sforeranno, righe quotate "
+            "non ancora pianificate, extra, voci non fatturabili con lavoro, maturato pronto da trasmettere, "
+            "incongruenze di fatturazione, lavorazioni esterne senza fattura passiva, consegne in ritardo, "
+            "risorse con più ore. Passa job_id oppure job (codice o titolo), oppure project_id / project. "
+            "USA per 'commenta il report costi', 'come sta andando il job X?', 'dove stiamo sforando?'."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "integer"}, "job": {"type": "string"},
+                "project_id": {"type": "integer"}, "project": {"type": "string"},
+            },
+        },
+        "handler": "cost_report_review",
+    },
+    {
         "name": "morning_brief",
         "category": "readonly",
         "description": (
@@ -1798,6 +1818,7 @@ Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - costi, ricavi e margini di un progetto (numeri del Cost Report, job per job) → `project_economics`; fatturato, incassi e scaduto per cliente/mese/progetto → `revenue_report`; richieste di ferie e permessi → `leave_requests`; richieste KDM → `kdm_requests`.
 - archivio supporti (MAM): ricerca → `query_physical_assets`, scheda e storico di un supporto → `query_physical_asset_detail`, contenuti → `query_asset_contents`, location → `query_physical_locations`.
 - riepilogo del mattino / com'è la giornata → `morning_brief` (una sola chiamata).
+- commento al report costi di un job, sforamenti, previsione a finire → `cost_report_review` (poi commenta seguendo `how_to_present`).
 - piano di post del cliente (PDF/Excel/CSV allegato o link Google Sheet → `read_google_sheet`): estrai fasi e date, verifica con `check_post_plan`, presenta la proposta con conflitti e alternative e chiedi l'ok; solo dopo l'ok usa `propose_post_plan` (booking, lavagna per le fasi del cliente, milestone per scadenze e consegne).
 Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).
 Il messaggio dell'utente può iniziare con un blocco <contesto_pagina> che descrive cosa ha aperto a video (progetto, preventivo o job): parti da lì. Per tutto il resto cerca, anche più volte e in parallelo quando servono più dati; non rispondere a memoria su dati aziendali. Se una ricerca non trova nulla, prova parole diverse prima di concludere che il dato non esiste.

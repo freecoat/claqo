@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.343** — 29 novembre 2026 — Programma AI, fase 3 passo 4: riepilogo del mattino
+**v3.5.0-alpha.172.344** — 29 novembre 2026 — Programma AI, fase 3 passo 5: commento al report costi
+
+### α.172.344 ✅ (29 nov, main NON pushato)
+
+ai_cost_review.py cost_report_review (job o progetto, view_finance), pulsante ✨ Commento AI nel report costi.
+
+**Prossimo step**: milestone nel calendario, preventivo da capitolato/email, booking da email del cliente, prenotazione KDM.
+
+**v3.5.0-alpha.172.343** — Programma AI, fase 3 passo 4: riepilogo del mattino
 
 ### α.172.343 ✅ (29 nov, main NON pushato)
 

@@ -1,5 +1,34 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.344 — Programma AI, fase 3 passo 5: commento al report costi (29 nov 2026)
+
+- **`cost_report_review`** (`app/services/ai_cost_review.py`): legge il Cost Report di un job con la stessa funzione della pagina, quindi con gli stessi numeri, e lo riduce ai fatti utili per il commento:
+  - avanzamento e previsione a finire rispetto al quotato;
+  - budget del job e consegne;
+  - margini: sul quotato, reale, al netto delle fatture passive;
+  - righe che sforano già o sforeranno, righe sotto, righe quotate ma non pianificate;
+  - extra e voci non fatturabili con lavoro;
+  - maturato pronto da trasmettere e incongruenze di fatturazione;
+  - lavorazioni esterne senza fattura passiva, costo fornitore oltre la stima, consegne in ritardo;
+  - risorse con più ore e straordinari;
+  - avvisi: costi orari mancanti, job senza quotato, data di fine passata con lavoro ancora previsto.
+
+  Si chiede per un job (id o codice/titolo) o per un progetto (tutti i suoi job, fino a 10). Permesso: `view_finance`.
+- **Pulsante "✨ Commento AI"** nella barra del report costi aperto: chiede il commento al Copilot con un clic.
+- **Ctrl+K**: nella sezione Cost Report c'è la richiesta pronta. Traduzioni in 5 lingue.
+
+**Verifica**:
+- **Test**: +4 test (`test_ai_cost_review.py`):
+  - analisi del job: sforamenti, sotto, non pianificate, extra esclusi dagli sforamenti, esterne senza fattura, data di fine passata;
+  - progetto e ricerca job (il codice esatto vince);
+  - altra azienda invisibile;
+  - registrazione e permesso.
+- **Prova dal vivo** con Sonnet 5.5 sulla copia DB, su ARTF e Scherzetto: una sola chiamata. Il commento riporta:
+  - prima l'avviso sui costi orari mancanti;
+  - lo sforamento per riga e per risorsa;
+  - le cose da fare: extra da far approvare, maturato da trasmettere, righe non pianificate.
+- **Browser**: il pulsante del report costi apre il Copilot e risponde. Il commento spiega la differenza tra il budget del job (che comprende le consegne) e il quotato delle lavorazioni.
+
 ## v3.5.0-alpha.172.343 — Programma AI, fase 3 passo 4: riepilogo del mattino (29 nov 2026)
 
 - **`morning_brief`** (`app/services/ai_brief.py`): raccoglie la giornata con una sola chiamata. Ogni sezione compare solo se l'utente ha il permesso relativo, che è lo stesso degli strumenti dedicati:

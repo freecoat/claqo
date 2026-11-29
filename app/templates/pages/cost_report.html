@@ -74,6 +74,8 @@
   <span id="cr-detail-title" style="font-size:14px; font-weight:500;"></span>
   <div style="margin-left:auto; display:flex; gap:6px; align-items:center;">
     <!-- v3.5.0-alpha.169 — Refresh dettaglio CR (Matteo: "altrimenti devo uscire e rientrare") -->
+    <button class="btn btn-primary btn-sm" onclick="crAiComment()" id="btn-cr-ai" data-i18n="ai.btn.cost_comment"
+            title="Commento AI: avanzamento, previsione a finire, sforamenti, cose da fare">✨ Commento AI</button>
     <button class="btn btn-ghost btn-sm" onclick="reloadCurrentReport()" id="btn-cr-refresh" title="Ricarica i dati di questo report (reconcile + refetch)">🔄 Aggiorna</button>
     <button class="btn btn-secondary btn-sm" onclick="openModal('modal-assign-resource')" id="btn-assign" disabled>
       + Assegna risorsa
@@ -556,6 +558,12 @@
 {% block scripts %}
 <script>
 let currentJobId = null;
+// α.172.344 — commento AI del report aperto (Copilot)
+function crAiComment() {
+  if (!currentJobId || typeof copilotAsk !== "function") return;
+  const code = (currentReport && currentReport.job && currentReport.job.code) || "";
+  copilotAsk(mfT("cpk.p.cost_comment").replace("{job}", `${code} (job_id ${currentJobId})`), {send: true, fresh: true});
+}
 let currentReport = null;
 let allResources = [];
 // v3.5.0-alpha.16: lista cost report filtrabile (sostituisce il dropdown).

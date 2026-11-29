@@ -109,6 +109,7 @@ CAPABILITY_PERMISSIONS: dict[str, tuple[str, ...]] = {
     # letture fase 3 (α.172.340, app/services/ai_insights.py)
     "project_economics": _FIN_READ,
     "revenue_report": _FIN_READ,
+    "cost_report_review": _FIN_READ,  # α.172.344
     "leave_requests": ("approve_unavailability",),
     "kdm_requests": ("manage_kdm",),
     # ricerca web: nessun dato aziendale

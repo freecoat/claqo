@@ -343,5 +343,6 @@ from app.services import ai_insights as _ai_insights  # noqa: E402,F401 — α.1
 from app.services import ai_mam as _ai_mam  # noqa: E402,F401 — α.172.341: archivio supporti (MAM)
 from app.services import ai_post_plan as _ai_post_plan  # noqa: E402,F401 — α.172.342: piani di post
 from app.services import ai_brief as _ai_brief  # noqa: E402,F401 — α.172.343: riepilogo del mattino
+from app.services import ai_cost_review as _ai_cost_review  # noqa: E402,F401 — α.172.344: commento report costi
 _ACTION_HANDLERS = _registry_get_handlers()
 _sync_legacy_parser_action_types()

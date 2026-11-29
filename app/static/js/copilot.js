@@ -104,6 +104,7 @@
     } else if (path.indexOf("/cost-report") === 0) {
       prompts = [
         { sec: "Cost Report" },
+        { txt: mfT("cpk.p.cost_comment_any"), icon: "✨", fill: true },
         { txt: "Quale job ha il margine più stretto?", icon: "📉" },
         { txt: "Mostra i job con sforamento ore", icon: "⚠" },
         { txt: "Riepilogo perso del progetto attivo", icon: "💸" },
