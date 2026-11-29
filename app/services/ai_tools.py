@@ -1297,6 +1297,56 @@ TOOLS: list[dict] = [
         "handler": "propose_asset_location_move",
     },
     {
+        "name": "search_mail",
+        "category": "readonly",
+        "description": (
+            "Cerca conversazioni nella casella Gmail dell'utente (solo lettura). query con sintassi Gmail: "
+            "from:, to:, subject:, has:attachment, filename:pdf, newer_than:30d, parole libere. Restituisce "
+            "thread_id, oggetto, mittente, data, anteprima. USA per 'la mail di X', 'il capitolato che ci ha "
+            "mandato Y', 'le richieste del cliente'."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"}, "limit": {"type": "integer", "description": "max 25, default 10"},
+        }},
+        "handler": "search_mail",
+    },
+    {
+        "name": "read_mail_thread",
+        "category": "readonly",
+        "description": (
+            "Legge una conversazione Gmail dell'utente: testo dei messaggi (senza le citazioni) ed elenco "
+            "allegati. Con attachment (nome o parte del nome del file) estrae il testo di un allegato PDF, "
+            "Word, Excel, CSV o testo, es. un capitolato o un piano di post. Passa thread_id (da search_mail) "
+            "o url (link Gmail)."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "thread_id": {"type": "string"}, "url": {"type": "string"},
+            "attachment": {"type": "string", "description": "Nome del file allegato da leggere"},
+        }},
+        "handler": "read_mail_thread",
+    },
+    {
+        "name": "match_quote_needs",
+        "category": "readonly",
+        "description": (
+            "Abbina al listino, in UNA chiamata, tutte le lavorazioni e consegne richieste da un capitolato o "
+            "da una email: per ognuna 3 voci candidate con prezzo, stato (match / ambiguous / none) e, se passi "
+            "il cliente o il progetto, il prezzo già usato per quella voce nei preventivi del cliente. "
+            "needs: elenco di {text, quantity, unit, note} estratti dal documento (testo breve e specifico, "
+            "es. 'color grading HDR Dolby Vision', 'DCP 2K interop', 'sottotitoli inglese'). Prima di "
+            "propose_quote quando le righe sono più di 2-3."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "needs": {"type": "array", "items": {"type": "object", "properties": {
+                "text": {"type": "string"}, "quantity": {"type": "number"},
+                "unit": {"type": "string"}, "note": {"type": "string"},
+            }, "required": ["text"]}},
+            "client": {"type": "string"}, "client_id": {"type": "integer"},
+            "project": {"type": "string"}, "project_id": {"type": "integer"},
+        }, "required": ["needs"]},
+        "handler": "match_quote_needs",
+    },
+    {
         "name": "query_milestones",
         "category": "readonly",
         "description": (
@@ -1856,6 +1906,8 @@ Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - riepilogo del mattino / com'è la giornata → `morning_brief` (una sola chiamata).
 - commento al report costi di un job, sforamenti, previsione a finire → `cost_report_review` (poi commenta seguendo `how_to_present`).
 - milestone dei progetti (scadenze, consegne): elenco → `query_milestones`; crea/sposta/completa → `propose_milestone`. Compaiono nel calendario.
+- posta dell'utente: `search_mail` → `read_mail_thread` (con `attachment` per leggere un allegato). Se manca il collegamento Google, dillo e indica il link.
+- preventivo da capitolato o email: leggi il documento (allegato, `read_mail_thread`, testo incollato); estrai lavorazioni e consegne con quantità (durata, versioni, lingue, formati); chiama `match_quote_needs` una volta con tutto l'elenco e il cliente; presenta la bozza (abbinate, da scegliere, senza voce, quantità assunte, requisiti non quotabili) e chiedi l'ok; solo dopo `propose_quote` con le righe sul progetto (se manca, prima `propose_project`).
 - piano di post del cliente (PDF/Excel/CSV allegato o link Google Sheet → `read_google_sheet`): estrai fasi e date, verifica con `check_post_plan`, presenta la proposta con conflitti e alternative e chiedi l'ok; solo dopo l'ok usa `propose_post_plan` (booking, lavagna per le fasi del cliente, milestone per scadenze e consegne).
 Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).
 Il messaggio dell'utente può iniziare con un blocco <contesto_pagina> che descrive cosa ha aperto a video (progetto, preventivo o job): parti da lì. Per tutto il resto cerca, anche più volte e in parallelo quando servono più dati; non rispondere a memoria su dati aziendali. Se una ricerca non trova nulla, prova parole diverse prima di concludere che il dato non esiste.

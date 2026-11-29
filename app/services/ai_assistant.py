@@ -345,5 +345,7 @@ from app.services import ai_post_plan as _ai_post_plan  # noqa: E402,F401 — α
 from app.services import ai_brief as _ai_brief  # noqa: E402,F401 — α.172.343: riepilogo del mattino
 from app.services import ai_cost_review as _ai_cost_review  # noqa: E402,F401 — α.172.344: commento report costi
 from app.services import ai_milestones as _ai_milestones  # noqa: E402,F401 — α.172.345: milestone nel calendario
+from app.services import ai_mail as _ai_mail  # noqa: E402,F401 — α.172.346: lettura posta
+from app.services import ai_quote_draft as _ai_quote_draft  # noqa: E402,F401 — α.172.346: preventivo da capitolato
 _ACTION_HANDLERS = _registry_get_handlers()
 _sync_legacy_parser_action_types()

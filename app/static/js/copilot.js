@@ -112,6 +112,8 @@
     } else if (path.indexOf("/quotes") === 0) {
       prompts = [
         { sec: "Quote" },
+        { txt: mfT("cpk.p.quote_from_mail"), icon: "✉", fill: true },
+        { txt: mfT("cpk.p.quote_from_spec"), icon: "📄", fill: true },
         { txt: "Crea una quote per il progetto …", icon: "📝" },
         { txt: "Aggiungi voce listino: descrizione, unità, prezzo", icon: "+", fill: true },
         { txt: "Cerca specifiche di consegna Netflix 2026", icon: "🔍" },

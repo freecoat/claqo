@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.345** — 29 novembre 2026 — Programma AI, fase 3 passo 6: milestone nel calendario
+**v3.5.0-alpha.172.346** — 29 novembre 2026 — Programma AI, fase 3 passo 7: preventivo da capitolato o email
+
+### α.172.346 ✅ (29 nov, main NON pushato)
+
+ai_mail.py search_mail / read_mail_thread (solo casella dell'utente, allegati in testo), ai_quote_draft.py match_quote_needs (abbinamento in blocco al listino + prezzi già fatti al cliente). Da provare sulla posta vera di Matteo.
+
+**Prossimo step**: booking da email del cliente, prenotazione KDM.
+
+**v3.5.0-alpha.172.345** — Programma AI, fase 3 passo 6: milestone nel calendario
 
 ### α.172.345 ✅ (29 nov, main NON pushato)
 

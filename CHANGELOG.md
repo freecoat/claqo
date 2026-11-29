@@ -1,5 +1,40 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.346 — Programma AI, fase 3 passo 7: preventivo da capitolato o email (29 nov 2026)
+
+- **Posta per l'assistente** (`app/services/ai_mail.py`), in sola lettura e solo sulla casella Gmail dell'utente collegato:
+  - `search_mail` cerca con la sintassi di Gmail;
+  - `read_mail_thread` legge i messaggi in testo, senza HTML e senza le citazioni delle risposte, ed elenca gli allegati; con `attachment` estrae il testo di un allegato (PDF, Word, Excel, CSV, testo), per esempio un capitolato o un piano di post;
+  - se l'account Google non è collegato, l'assistente lo dice e indica dove collegarlo;
+  - nessun invio e nessuna modifica alla casella.
+- **`match_quote_needs`** (`app/services/ai_quote_draft.py`) abbina al listino tutte le richieste del capitolato in una chiamata:
+  - 3 voci candidate per richiesta, con i sinonimi del settore (grading→color, subtitles→sottotitoli, mix/missaggio…);
+  - stato: abbinata, ambigua o senza voce;
+  - con il cliente noto, il prezzo già fatto a quel cliente per la voce e i suoi ultimi preventivi.
+
+  Permesso: `view_pricelist`; i prezzi seguono i permessi di chi chiede.
+- **Flusso nel prompt**:
+  1. leggere il documento;
+  2. estrarre lavorazioni e consegne con le quantità;
+  3. abbinarle al listino;
+  4. presentare la bozza: abbinate, da scegliere, senza voce, quantità assunte;
+  5. con l'ok, `propose_quote`.
+- **Ctrl+K**: in Quotazioni ci sono le richieste pronte "preventivo dalla mail di…" e "dal capitolato". Traduzioni in 5 lingue.
+
+**Verifica**:
+- **Test**: +4 test (`test_ai_quote_mail.py`):
+  - abbinamento: sinonimo, ambiguo DCP 2K/4K, nessuna voce, prezzo già fatto al cliente, altra azienda invisibile;
+  - posta: serve un utente, account non collegato, ricerca sulla casella dell'utente, testo da HTML, citazione tolta, allegato CSV, allegato o conversazione inesistenti;
+  - registrazione.
+
+  Test dell'assistente e della posta: 204/204.
+- **Prova dal vivo** con Sonnet 5.5 sulla copia DB, con la richiesta via mail per DOVE26:
+  - ha trovato il preventivo già approvato e chiesto come procedere;
+  - righe abbinate con quantità e prezzi, DCP ambigui con la proposta più probabile;
+  - IMF Netflix e restauro 16mm senza voce, segnalati;
+  - nessuna azione senza conferma.
+- La lettura della casella reale non è provata dal vivo: la copia DB non ha l'account Google collegato.
+
 ## v3.5.0-alpha.172.345 — Programma AI, fase 3 passo 6: milestone nel calendario (29 nov 2026)
 
 - **Calendario**: le milestone dei progetti compaiono come eventi di giornata "◆ CODICE · titolo":
