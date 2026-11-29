@@ -7,7 +7,7 @@ Ogni pulsante apre il Copilot con la richiesta già scritta e la invia; il Copil
 - **Progetto**: "✨ Riassunto" in testata (stato, lavorazioni, scadenze, costi).
 - **Preventivo**: menu "✨ AI" nell'editor → "Rivedi il preventivo", "Pianifica i lavori". Il Copilot ora riconosce il preventivo aperto dalla lista anche senza `#id` nell'indirizzo.
 - **Mail**: sull'email aperta "✨ Preventivo da email" e "✨ Booking da email" (mittente, data, oggetto e testo passati al Copilot); "Estrai" ora apre anche il Copilot (prima inviava senza mostrarlo). Con un'email aperta, Ctrl+K propone le stesse tre azioni.
-- **Telefono, pagina Oggi**: casella "Chiedi a Claqo" e tre domande pronte (cosa ho oggi, chi è libero domani, scadenze della settimana); la domanda parte subito nel Copilot mobile (`/m/copilot?q=`) e viene tolta dall'indirizzo.
+- **Telefono, pagina Oggi**: casella "Chiedi a Claqo" e tre domande pronte (cosa ho oggi, chi è libero domani, scadenze della settimana); la domanda passa al Copilot mobile in `sessionStorage` (solo stessa origine) e parte subito. Un `?q=` nell'indirizzo invece riempie soltanto la casella: un link esterno non può far partire richieste a nome dell'utente (segnalazione della revisione di sicurezza).
 - 5 lingue sul desktop (il mobile è solo in italiano, come il resto delle pagine mobile).
 
 **Verifica** nel browser sulla copia DB con Sonnet 5.5: "Pianifica i lavori" su un preventivo reale → bozza con risorse libere, sequenza conforming→color, festività segnalata e domande prima di proporre i booking; da telefono "Chi è libero domani?" → occupati e liberi per reparto dai booking veri. Flusso Mail controllato con un'email simulata (la copia DB non ha Gmail collegato). Nessun errore in console.

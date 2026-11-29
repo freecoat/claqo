@@ -3,15 +3,32 @@
 {% block topbar %}Oggi{% endblock %}
 {% block content %}
   {# α.172.338 — Chiedi a Claqo: la domanda apre il Copilot e parte subito #}
-  <form class="m-ask" action="/m/copilot" method="get" style="display:flex;gap:8px;margin-bottom:8px;">
+  <form id="m-ask" class="m-ask" action="/m/copilot" method="get" style="display:flex;gap:8px;margin-bottom:8px;">
     <input name="q" class="m-chat-input" style="flex:1;min-width:0;" placeholder="Chiedi a Claqo…" autocomplete="off" enterkeyhint="send">
     <button class="m-btn m-btn-primary" aria-label="Chiedi"><i data-lucide="sparkles"></i></button>
   </form>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
-    <a class="m-btn" style="text-decoration:none;font-size:12.5px;padding:6px 10px;" href="/m/copilot?q=Cosa%20ho%20in%20programma%20oggi%3F">Cosa ho oggi?</a>
-    <a class="m-btn" style="text-decoration:none;font-size:12.5px;padding:6px 10px;" href="/m/copilot?q=Chi%20%C3%A8%20libero%20domani%3F">Chi è libero domani?</a>
-    <a class="m-btn" style="text-decoration:none;font-size:12.5px;padding:6px 10px;" href="/m/copilot?q=Quali%20scadenze%20ci%20sono%20questa%20settimana%3F">Scadenze della settimana</a>
+    <a class="m-btn" data-ask="Cosa ho in programma oggi?" style="text-decoration:none;font-size:12.5px;padding:6px 10px;" href="/m/copilot">Cosa ho oggi?</a>
+    <a class="m-btn" data-ask="Chi è libero domani?" style="text-decoration:none;font-size:12.5px;padding:6px 10px;" href="/m/copilot">Chi è libero domani?</a>
+    <a class="m-btn" data-ask="Quali scadenze ci sono questa settimana?" style="text-decoration:none;font-size:12.5px;padding:6px 10px;" href="/m/copilot">Scadenze della settimana</a>
   </div>
+  <script>
+  // La domanda passa al Copilot in sessionStorage (solo stessa origine): lì parte subito.
+  (function () {
+    function go(text) {
+      if (!text || !text.trim()) return false;
+      try { sessionStorage.setItem("claqo_ask", text.trim()); } catch (e) { return false; }
+      location.href = "/m/copilot";
+      return true;
+    }
+    document.getElementById("m-ask").addEventListener("submit", function (e) {
+      if (go(this.q.value)) e.preventDefault();
+    });
+    document.querySelectorAll("[data-ask]").forEach(function (a) {
+      a.addEventListener("click", function (e) { if (go(a.getAttribute("data-ask"))) e.preventDefault(); });
+    });
+  })();
+  </script>
   <div id="m-quick-punch" style="margin-bottom:10px;"></div>
   <a href="/m/booking/new" class="m-btn m-btn-primary m-btn-block" style="margin-bottom:14px;text-decoration:none;align-items:center;justify-content:center;gap:6px;"><i data-lucide="calendar-plus"></i> Nuovo booking</a>
   <div id="m-oggi-root" class="m-section">
