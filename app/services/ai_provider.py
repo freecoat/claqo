@@ -530,6 +530,37 @@ def claude_accepts_sampling(model: Optional[str]) -> bool:
 _SAMPLING_PARAMS = ("temperature", "top_p", "top_k")
 
 
+def _sdk_has_temperature() -> bool:
+    """α.172.331 — l'SDK anthropic 1.x ha tolto `temperature` dalla firma di
+    messages.create (TypeError), mentre l'API 2023-06-01 la accetta ancora
+    sui modelli 4.x: in quel caso va passata nel corpo (`extra_body`)."""
+    try:
+        import inspect
+        from anthropic.resources.messages import Messages
+        return "temperature" in inspect.signature(Messages.create).parameters
+    except Exception:
+        return True
+
+
+_SDK_HAS_TEMPERATURE = _sdk_has_temperature()
+
+
+def _has_sampling(kw: dict) -> bool:
+    return any(p in kw for p in _SAMPLING_PARAMS) or any(
+        p in (kw.get("extra_body") or {}) for p in _SAMPLING_PARAMS)
+
+
+def _without_sampling(kw: dict) -> dict:
+    out = {k: v for k, v in kw.items() if k not in _SAMPLING_PARAMS}
+    if "extra_body" in out:
+        body = {k: v for k, v in out["extra_body"].items() if k not in _SAMPLING_PARAMS}
+        if body:
+            out["extra_body"] = body
+        else:
+            out.pop("extra_body")
+    return out
+
+
 def _rejects_sampling(e: Exception) -> bool:
     msg = str(e).lower()
     return getattr(e, "status_code", None) == 400 and any(p in msg for p in _SAMPLING_PARAMS)
@@ -607,7 +638,10 @@ class ClaudeProvider(AIProvider):
     def _base_kwargs(self, max_tokens: int, temperature: Optional[float]) -> dict:
         kw: dict = {"model": self.model, "max_tokens": self._max_tokens(max_tokens)}
         if temperature is not None and claude_accepts_sampling(self.model):
-            kw["temperature"] = temperature
+            if _SDK_HAS_TEMPERATURE:
+                kw["temperature"] = temperature
+            else:
+                kw["extra_body"] = {"temperature": temperature}
         return kw
 
     def _run_text(self, kwargs: dict) -> str:
@@ -616,10 +650,10 @@ class ClaudeProvider(AIProvider):
                 with self.client.messages.stream(**kwargs) as stream:
                     return _response_text(stream.get_final_message())
             except Exception as e:
-                if not ("temperature" in kwargs and _rejects_sampling(e)):
+                if not (_has_sampling(kwargs) and _rejects_sampling(e)):
                     raise
                 self._learn_no_sampling(e)
-                kwargs = {k: v for k, v in kwargs.items() if k not in _SAMPLING_PARAMS}
+                kwargs = _without_sampling(kwargs)
                 with self.client.messages.stream(**kwargs) as stream:
                     return _response_text(stream.get_final_message())
         return _response_text(self._create_with_recovery(kwargs))
@@ -641,11 +675,10 @@ class ClaudeProvider(AIProvider):
         except Exception as e:
             msg = str(e)
             status = getattr(e, "status_code", None)
-            if "temperature" in kwargs and _rejects_sampling(e):
+            if _has_sampling(kwargs) and _rejects_sampling(e):
                 # α.172.330 — paracadute: modello nuovo che rifiuta temperature.
                 self._learn_no_sampling(e)
-                return self._create_with_recovery(
-                    {k: v for k, v in kwargs.items() if k not in _SAMPLING_PARAMS})
+                return self._create_with_recovery(_without_sampling(kwargs))
             if not (status == 400 and ("signature" in msg or "block_binding" in msg
                                        or THINKING_BINDING_BETA in msg or "anthropic-beta" in msg)):
                 raise

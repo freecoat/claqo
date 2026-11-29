@@ -173,14 +173,14 @@ def test_claude_learns_no_sampling(monkeypatch):
 
     def create(**kw):
         calls.append(kw)
-        if "temperature" in kw:
+        if "temperature" in kw or "temperature" in (kw.get("extra_body") or {}):
             raise E("temperature: not supported for this model")
         return NS(content=[NS(type="text", text="ok")], stop_reason="end_turn")
     p = ap.ClaudeProvider.__new__(ap.ClaudeProvider)
     p.model = "claude-sonnet-4-6"
     p.client = NS(messages=NS(create=create))
     assert p.complete("s", "u", max_tokens=100, temperature=0.2) == "ok"
-    assert "temperature" not in calls[-1]
+    assert "temperature" not in calls[-1] and "extra_body" not in calls[-1]
     assert learned == [("claude", "claude-sonnet-4-6", "no_sampling")]
 
 

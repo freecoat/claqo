@@ -66,11 +66,26 @@ def test_complete_gen5_no_temperature_reads_text_after_thinking():
     assert kw["max_tokens"] == 16000
 
 
-def test_complete_legacy_keeps_temperature():
+def _temp(kw):
+    return kw.get("temperature", (kw.get("extra_body") or {}).get("temperature"))
+
+
+@pytest.mark.parametrize("sdk_has_temp", [True, False])
+def test_complete_legacy_keeps_temperature(monkeypatch, sdk_has_temp):
+    # SDK 0.x: parametro della firma; SDK 1.x: firma senza temperature → corpo.
+    monkeypatch.setattr(ap, "_SDK_HAS_TEMPERATURE", sdk_has_temp)
     p = _provider("claude-sonnet-4-6", [_resp(NS(type="text", text="ok"))])
     assert p.complete("sys", "u", max_tokens=500, temperature=0.2) == "ok"
     kw = p.client.messages.calls[0]
-    assert kw["temperature"] == 0.2 and kw["max_tokens"] == 500
+    assert _temp(kw) == 0.2 and kw["max_tokens"] == 500
+    assert ("temperature" in kw) is sdk_has_temp
+
+
+def test_installed_sdk_signature_respected():
+    """Con l'SDK installato, il kwarg top-level esiste solo se la firma lo prevede."""
+    import inspect
+    from anthropic.resources.messages import Messages
+    assert ap._SDK_HAS_TEMPERATURE == ("temperature" in inspect.signature(Messages.create).parameters)
 
 
 def test_tools_keep_thinking_blocks_and_binding():
@@ -91,7 +106,7 @@ def test_tools_legacy_has_no_beta():
     p = _provider("claude-sonnet-4-6", [_resp(NS(type="text", text="ok"))])
     p.chat_with_tools([{"role": "user", "content": "ciao"}], "sys", [])
     kw = p.client.messages.calls[0]
-    assert "extra_headers" not in kw and kw["temperature"] == 0.3
+    assert "extra_headers" not in kw and _temp(kw) == 0.3
 
 
 def test_recovery_strips_thinking_and_retries_once():

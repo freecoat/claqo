@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.331** — 29 novembre 2026 — Programma AI: elenco modelli letto dai fornitori
+**v3.5.0-alpha.172.332** — 29 novembre 2026 — Programma AI: prova dal vivo 5.5, fix temperature SDK 1.x
+
+### α.172.332 ✅ (29 nov, main NON pushato)
+
+Prova dal vivo autorizzata (copia DB): chat Sonnet 5.5 a due turni ok (strumenti, thinking, cache), Opus/Haiku 5.5 ok. Bug: SDK anthropic 1.x senza `temperature` nella firma → ogni chiamata ai 4.x falliva (TypeError); ora va in `extra_body`. Matteo: nessun indirizzo HTTPS fisso → connettore MCP rimandato. Prossimo: fase 1.
 
 ### α.172.331 ✅ (29 nov, main NON pushato)
 

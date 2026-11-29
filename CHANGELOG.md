@@ -1,5 +1,15 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.332 — Programma AI: prova dal vivo dei modelli 5.5 e fix temperature su SDK 1.x (29 nov 2026)
+
+Prova autorizzata da Matteo, su copia del DB con la sua chiave Claude.
+
+- **Prova 5.5**: due turni di chat con Sonnet 5.5 sul percorso reale del copilot (contesto, strumenti, ragionamento). Risposte corrette sui dati (progetti attivi, preventivi letti con `read_quote_lines`), blocchi thinking conservati tra i turni senza errori, cache del prompt attiva al secondo turno (39,6K token letti dalla cache). Costo dei due turni ≈ 0,14 $. Opus 5.5 e Haiku 5.5 rispondono in circa 1,5 s.
+- **Bug trovato**: l'SDK `anthropic` 1.x installato ha tolto `temperature` dalla firma di `messages.create`, quindi ogni chiamata ai modelli 4.x (incluso Sonnet 4.6, il modello salvato da Matteo) falliva con `TypeError` già prima di questo programma. Ora, se l'SDK non prevede il parametro, `temperature` viaggia nel corpo della richiesta (l'API 2023-06-01 la accetta sui 4.x); con l'SDK 0.x resta il parametro normale.
+- Emerso per la fase 1: il system prompt chiama ancora il prodotto "MediaFlow" (il modello ha risposto "qui lavoro con i dati di MediaFlow") e il contesto non ha uno stato "in lavorazione" esplicito per i progetti.
+
+**Verifica**: test AI e impostazioni 117/117 (+2 test sulle due versioni dell'SDK); ping dal vivo Opus 5.5, Haiku 5.5, Sonnet 4.6 ok.
+
 ## v3.5.0-alpha.172.331 — Programma AI: elenco modelli letto dai fornitori (29 nov 2026)
 
 Richiesta di Matteo: i modelli nuovi devono arrivare in Claqo senza aggiornare il codice.
