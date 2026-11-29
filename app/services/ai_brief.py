@@ -26,8 +26,8 @@ from app.services.clock import now_utc
 
 
 def _can(user, perm: str) -> bool:
-    if user is None:          # chiamate interne/test: tutto visibile
-        return True
+    if user is None:          # fail-closed: senza utente nessuna sezione
+        return False
     from app.services.rbac import has_permission
     return has_permission(user, perm)
 
@@ -71,6 +71,8 @@ def _conflicts(rows: list) -> list:
 def morning_brief(db: Session, data: dict, *, user=None) -> dict:
     """La giornata in un colpo: il mio lavoro, la pianificazione di oggi e
     domani, conflitti, assenze, scadenze, cose da approvare o da sistemare."""
+    if user is None:
+        raise ValueError("Il riepilogo richiede un utente collegato")
     tid = current_tenant_id()
     today = now_utc().date()
     if data.get("date"):

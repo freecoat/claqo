@@ -43,7 +43,10 @@ def _setup(db, tid=1, user_id=None):
     return p, j, r1, r2
 
 
-def test_brief_contents(db, t1):
+def test_brief_contents(db, t1, monkeypatch):
+    from app.services import rbac
+    monkeypatch.setattr(rbac, "has_permission", lambda user, perm: True)
+    admin = type("U", (), {"id": 999999})()
     p, j, r1, r2 = _setup(db, user_id=None)
     _book(db, j, r1, DAY, 10, 13, "COLOR")
     _book(db, j, r1, DAY, 12, 15, "CONFORM")            # conflitto con COLOR
@@ -56,7 +59,9 @@ def test_brief_contents(db, t1):
     _book(db, jo, ro, DAY, 9, 18, "SEGRETO", tid=2)
     db.commit()
 
-    out = ai_brief.morning_brief(db, {"date": DAY.isoformat()})
+    with pytest.raises(ValueError):
+        ai_brief.morning_brief(db, {"date": DAY.isoformat()})          # senza utente: niente
+    out = ai_brief.morning_brief(db, {"date": DAY.isoformat()}, user=admin)
     assert out["weekday"] == "mercoledì" and out["next_working_day"] == "2027-03-04"
     assert out["planning_today"]["bookings"] == 2 and set(out["planning_today"]["by_resource"]) == {"Marco1"}
     assert len(out["conflicts"]["today"]) == 1 and out["conflicts"]["today"][0]["resource"] == "Marco1"
