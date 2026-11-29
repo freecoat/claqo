@@ -24,6 +24,7 @@ legacy 8 blocchi JSON): le due strategie convivono. parse_delivery_template
 resta per il visualizer 8 blocchi; questo è il nuovo path strutturato.
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 import json
 import logging
 from typing import Optional
@@ -192,6 +193,7 @@ REGOLE FONDAMENTALI:
 """
 
 
+@ai_task("delivery_items_parse")  # α.172.335 — registro costi AI
 def parse_delivery_items_v2(text: str, db: Session, tenant_id: int = 1,
                             provider=None) -> Optional[dict]:
     """Esegue il flow 2-pass e ritorna il dict structured pronto per insert.

@@ -14,6 +14,7 @@ Output: lista `differences` con `{field, current, suggested, source_url}`.
 NO DB write — la UI mostra preview, l'utente decide cosa applicare.
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 import json, logging
 from typing import Optional
 from app.config import settings
@@ -127,6 +128,7 @@ def _try_tavily(provider, schema: str, base_query: str, user_prompt: str) -> Opt
     return provider.extract_json(schema, enriched_prompt, max_tokens=3500)
 
 
+@ai_task("crosscheck_project")  # α.172.335 — registro costi AI
 def check_project(project_data: dict, provider=None) -> Optional[dict]:
     """Verifica progetto vs web. project_data: dict con `id, code, title,
     length_minutes, director, producer, dop, fps, shoot_start,
@@ -173,6 +175,7 @@ def check_project(project_data: dict, provider=None) -> Optional[dict]:
     return None
 
 
+@ai_task("crosscheck_client")  # α.172.335 — registro costi AI
 def check_client(client_data: dict, provider=None) -> Optional[dict]:
     """Verifica cliente vs web. Analoga a `check_project`."""
     if provider is None:

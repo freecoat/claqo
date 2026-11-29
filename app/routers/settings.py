@@ -2,6 +2,7 @@
 Router impostazioni — pagina /settings con tema, ordinamento sidebar, account utente,
 e configurazione AI per-utente (provider, api_key cifrata, modello).
 """
+from app.services.ai_provider import ai_task
 from app.services.clock import now_utc
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, Cookie
@@ -213,6 +214,7 @@ async def ai_settings_save(
 
 
 @router.post("/api/ai/test")
+@ai_task("settings_test")  # α.172.335 — registro costi AI
 async def ai_settings_test(
     provider: str = Form(...),
     access_token: Optional[str] = Cookie(None),
@@ -236,6 +238,7 @@ async def ai_settings_test(
                          model=row.model, base_url=row.base_url)
     try:
         prov = build_provider(cfg)
+        prov._usage_user_id = u.id   # α.172.335 — registro costi
         # Ping minimale: 1 token max basta per validare auth
         out = prov.complete(
             system="Rispondi solo OK.",
@@ -250,7 +253,8 @@ async def ai_settings_test(
     except Exception as e:
         row.last_error = str(e)[:500]
         db.commit()
-        raise HTTPException(400, f"Test fallito: {e}")
+        from app.services.ai_errors import friendly
+        raise HTTPException(400, f"Test fallito: {friendly(e)}")  # α.172.335
 
 
 @router.post("/api/ai/models/refresh")

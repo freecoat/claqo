@@ -250,6 +250,11 @@ def _build_tool_result_user_block(results: list[dict]) -> dict:
 
 # ── Funzione principale: avanza il loop fino al prossimo "stop point" ──
 
+def _friendly_ai_error(e, fallback):
+    from app.services.ai_errors import friendly
+    return friendly(e, fallback)
+
+
 def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
                  system: str, *, initial_messages: Optional[list[Any]] = None,
                  user_message: Optional[str] = None) -> dict:
@@ -344,7 +349,7 @@ def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
             _save_state(conv, {"messages": messages, "pending_results": []})
             return {
                 "done":    True,
-                "text":    f"Errore comunicazione con l'AI: {str(e)[:200]}",
+                "text":    _friendly_ai_error(e, "Errore comunicazione con l'AI"),  # α.172.335
                 "actions": [],
                 "error":   "provider_error",
             }

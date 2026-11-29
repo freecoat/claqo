@@ -248,6 +248,19 @@
         </div>
         <div id="parse-engine-effective" class="text-sm" style="margin-top:10px;"></div>
       </div>
+
+      <!-- α.172.335 — costi AI per funzione (registro di tutte le chiamate) -->
+      <div class="card mb-4">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;">
+          <div class="card-title" data-i18n="aiu.title">Costi AI</div>
+          <select id="aiu-period" class="form-select" style="width:auto;" onchange="aiUsageLoad()">
+            <option value="7" data-i18n="aiu.d7">Ultimi 7 giorni</option>
+            <option value="30" selected data-i18n="aiu.d30">Ultimi 30 giorni</option>
+            <option value="90" data-i18n="aiu.d90">Ultimi 90 giorni</option>
+          </select>
+        </div>
+        <div id="aiu-body" class="text-sm" style="margin-top:10px;overflow-x:auto;"></div>
+      </div>
     </div>
 
     <!-- ── Pannello Orari lavorativi ──────────────────────────── -->
@@ -1166,6 +1179,35 @@ document.addEventListener('DOMContentLoaded', () => {
   const h = (window.location.hash || '').slice(1);
   if ((h === 'ai' || h === 'claude') && document.querySelector(`.settings-tab[data-pane="${h}"]`)) showPane(h);
 });
+
+// ── α.172.335 — Costi AI per funzione ───────────────────────────────
+function aiuKindLabel(k) {
+  const key = 'aiu.k.' + k;
+  const t = mfT(key);
+  return t === key ? k : t;
+}
+
+async function aiUsageLoad() {
+  const box = document.getElementById('aiu-body');
+  if (!box) return;
+  const days = document.getElementById('aiu-period').value || 30;
+  let d;
+  try { d = await api('GET', `/ai/api/usage?by=kind&period_days=${days}`); } catch (e) { box.textContent = e.message; return; }
+  if (!d.breakdown.length) { box.innerHTML = `<p class="text-muted">${mfT('aiu.none')}</p>`; return; }
+  const usd = v => '$ ' + Number(v || 0).toFixed(v < 1 ? 4 : 2);
+  box.innerHTML = '<table class="table" style="width:100%;"><thead><tr>'
+    + `<th>${mfT('aiu.col_kind')}</th><th style="text-align:right">${mfT('aiu.col_calls')}</th>`
+    + `<th style="text-align:right">${mfT('aiu.col_errors')}</th><th style="text-align:right">${mfT('aiu.col_avg')}</th>`
+    + `<th style="text-align:right">${mfT('aiu.col_cost')}</th></tr></thead><tbody>`
+    + d.breakdown.map(r => `<tr><td>${escapeHtml(aiuKindLabel(r.kind))}</td>
+        <td style="text-align:right">${r.calls}</td>
+        <td style="text-align:right">${r.errors || ''}</td>
+        <td style="text-align:right">${(r.avg_ms / 1000).toFixed(1)} s</td>
+        <td style="text-align:right">${usd(r.cost_usd)}</td></tr>`).join('')
+    + `</tbody><tfoot><tr><td><b>${mfT('aiu.total')}</b></td><td style="text-align:right"><b>${d.totals.calls}</b></td>`
+    + `<td></td><td></td><td style="text-align:right"><b>${usd(d.totals.cost_usd)}</b></td></tr></tfoot></table>`;
+}
+aiUsageLoad();
 
 // ── α.172.334 — Connettore Claude (MCP) ─────────────────────────────
 function mcpFmtDate(s) { return s ? new Date(s + (String(s).endsWith('Z') ? '' : 'Z')).toLocaleDateString() : '—'; }

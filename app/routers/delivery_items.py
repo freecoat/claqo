@@ -13,6 +13,7 @@ Endpoint:
 - GET    /delivery-taxonomy                       — vocabolario completo per dropdown UI
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 from app.services.clock import now_utc
 import json
 import logging
@@ -510,6 +511,7 @@ async def validate_item_endpoint(iid: int, db: Session = Depends(get_db)):
 
 
 @router.post("/delivery-items/api/{iid}/revalidate-ai", dependencies=[RequireEdit])
+@ai_task("delivery_item_revalidate")  # α.172.335 — registro costi AI
 async def revalidate_item_ai(iid: int, request: Request, db: Session = Depends(get_db)):
     """Re-esegue pass2 mapping FK via AI sul singolo item, usando la
     taxonomy correntemente attiva. Utile dopo aggiunta nuovi preset.

@@ -12,6 +12,7 @@ Strategia:
 - Fallback no-AI: ranking heuristic per overlap keyword.
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 import json
 import logging
 from typing import Optional
@@ -90,6 +91,7 @@ def _serialize_price_items(db: Session, tenant_id: int, max_n: int = 120) -> lis
     return out
 
 
+@ai_task("delivery_item_match")  # α.172.335 — registro costi AI
 def match_pricelist_for_item(
     db: Session, item: DeliveryItem, tenant_id: int, provider,
     max_candidates: int = 120,

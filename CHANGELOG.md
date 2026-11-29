@@ -1,5 +1,16 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.335 — Programma AI, fase 1: motore unico (registro costi ed errori uniformi) (29 nov 2026)
+
+Prima nel registro costi AI finiva solo la chat dell'assistente con Claude: mail, arricchimento clienti, capitolati, voci di consegna, fatture passive, filmografia, verifiche web, revisione preventivo e la chat con DeepSeek/OpenAI/Ollama erano invisibili. Gli errori dei fornitori arrivavano all'utente come testo tecnico.
+
+- **Ogni chiamata misurata** (`ai_provider._meter_provider`, applicato da `build_provider` a tutti i provider): complete, chat, extract_json, ricerca web e loop strumenti dei provider diversi da Claude scrivono una riga `AIUsageLog` con token (anche cache), costo, durata, esito (`error:<Tipo>` se fallisce), utente e azienda. Le chiamate annidate contano una volta sola. Scrittura in un thread a parte con nuovi tentativi, per non bloccare SQLite durante la richiesta. Token letti dalle risposte di Claude, OpenAI, DeepSeek/Perplexity, Ollama e Gemini.
+- **Funzione di Claqo su ogni costo** (`@ai_task`): 18 funzioni etichettate (mail_reply, mail_search, client_enrichment, contact_extract, capitolato_parse/head/taxonomy, deliverables_match, delivery_items_parse, delivery_item_match/revalidate, supplier_invoice, filmography, crosscheck_project/client, quote_review, deliverable_specs, qc_summary, settings_test).
+- **Impostazioni → AI → Costi AI**: tabella per funzione (chiamate, errori, tempo medio, costo) su 7/30/90 giorni; API `/ai/api/usage?by=kind`.
+- **Errori chiari** (`app/services/ai_errors.py`): chiave non valida, credito esaurito, troppe richieste, fornitore sovraccarico, tempo scaduto, testo troppo lungo, modello inesistente, rete, Content Lockdown, rifiuto del modello → frase in italiano con cosa fare. Usati in chat dell'assistente, estrazioni JSON (capitolati, fatture, clienti…), Mail e test di connessione.
+
+**Verifica**: 1390/1390 test nei 153 file che toccano le funzioni AI (+15 `test_ai_engine.py`: riga per chiamata con funzione/utente/costo, estrazione contata una volta, errori registrati e rilanciati, loop strumenti Claude non doppio, DeepSeek con cache e conversazione, 8 classi d'errore, scrittura nel thread). Prova dal vivo con Sonnet 5.5 sulla copia DB: `mail_reply` 29/5 token 0,00011 $ e `supplier_invoice` 98/46 token 0,00066 $ registrati con l'utente; estrazione fattura corretta. Credito esaurito durante le prove → messaggio "credito esaurito" mostrato come previsto.
+
 ## v3.5.0-alpha.172.334 — Programma AI: connettore Claude (server MCP, OAuth, estensione locale) (29 nov 2026)
 
 Decisione di Matteo: usare Claqo direttamente dall'app Claude (account personale e Team), per entrambe le strade (remota e locale), con interazione completa. Guida: `docs/CONNETTORE_CLAUDE.md`.

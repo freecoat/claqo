@@ -8,6 +8,7 @@ Limite noto: solo testo. Per fatture scansionate (immagini) serve OCR
 (tesseract o cloud). Scope futuro.
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 import logging
 from typing import Optional
 
@@ -54,6 +55,7 @@ REGOLE:
 """
 
 
+@ai_task("supplier_invoice")  # α.172.335 — registro costi AI
 def parse_supplier_invoice(text: str, user_id: Optional[int] = None,
                            db=None) -> Optional[dict]:
     """Analizza testo fattura. Ritorna dict con campi estratti."""

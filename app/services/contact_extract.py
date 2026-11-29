@@ -5,6 +5,7 @@ dipendenza AI, regex su header From/To/Cc + euristiche sul blocco firma)
 + arricchimento AI opzionale (enrich_with_ai), chiamato solo su richiesta
 esplicita utente. Best-effort, mai eccezione al chiamante."""
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 
 import json
 import re
@@ -114,6 +115,7 @@ def extract_from_thread(thread: dict) -> list[dict]:
     return candidates
 
 
+@ai_task("contact_extract")  # α.172.335 — registro costi AI
 def enrich_with_ai(candidate: dict, signature_text: str, provider) -> dict:
     """Arricchisce role/company_text dalla firma via LLM. Best-effort:
     provider assente/errore -> candidato invariato. Non alza mai eccezioni."""

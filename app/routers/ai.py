@@ -1001,8 +1001,23 @@ async def ai_usage_stats(
             "date": str(r.k), "cost_usd": round(float(r.cost or 0.0), 4),
             "calls": int(r.calls),
         } for r in rows]
+    elif by == "kind":
+        # α.172.335 — per funzione di Claqo (chat, mail_reply, capitolato_parse, …)
+        from sqlalchemy import case
+        errors = func.sum(case((AIUsageLog.stop_reason.like("error:%"), 1), else_=0))
+        rows = (base_q.with_entities(
+            AIUsageLog.call_kind.label("k"),
+            func.sum(AIUsageLog.cost_usd).label("cost"),
+            func.count(AIUsageLog.id).label("calls"),
+            errors.label("errors"),
+            func.avg(AIUsageLog.duration_ms).label("avg_ms"),
+        ).group_by(AIUsageLog.call_kind).order_by(func.sum(AIUsageLog.cost_usd).desc()).all())
+        breakdown = [{
+            "kind": r.k, "cost_usd": round(float(r.cost or 0.0), 4), "calls": int(r.calls),
+            "errors": int(r.errors or 0), "avg_ms": int(r.avg_ms or 0),
+        } for r in rows]
     else:
-        raise HTTPException(400, "by deve essere user|model|day")
+        raise HTTPException(400, "by deve essere user|model|day|kind")
 
     return {
         "period_days": period_days,

@@ -9,6 +9,7 @@ PoC RAI Spec 1.4: PyMuPDF4LLM = 28/28 audio config con tracce, ~100-300x più
 economico della vision. Vision resta l'eccezione (es. BETA FILM scansione).
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 import base64
 import logging
 from typing import Optional
@@ -154,6 +155,7 @@ def _user_prompt(broadcaster: str, vocab: dict, text: Optional[str] = None) -> s
     return "\n".join(parts)
 
 
+@ai_task("capitolato_head")  # α.172.335 — registro costi AI
 def extract_head_specs(provider, rendered: dict, broadcaster: str,
                        db: Session, tenant_id: int, max_tokens: int = 32000) -> dict:
     """Chiama l'LLM (vision o testo) e ritorna il dict del contratto. No write."""
@@ -318,6 +320,7 @@ def _apply_alias_mapping(parsed: dict, mapping: dict) -> dict:
     return {"mapped": mapped, "new": new}
 
 
+@ai_task("capitolato_taxonomy")  # α.172.335 — registro costi AI
 def reconcile_taxonomy_aliases(provider, parsed: dict, db, tenant_id: int) -> dict:
     """Cross-reference LLM: per ogni voce suggested_taxonomy decide se è sinonimo
     di una canonica esistente (es. 'IT mix' -> 'M&E') o genuinamente nuova. Applica

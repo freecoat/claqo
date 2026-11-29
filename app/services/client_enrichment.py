@@ -7,6 +7,7 @@ Arricchisce dati cliente via AI con tre strategie in cascata:
 3. Fallback "AI knowledge only" — solo training del modello, nessuna ricerca
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 from app.services.clock import now_utc
 import json, logging
 from datetime import datetime
@@ -215,6 +216,7 @@ def _try_noweb(provider, name: str, known_info: Optional[dict]) -> Optional[dict
     return _normalize_result(result, web_used=False)
 
 
+@ai_task("client_enrichment")  # α.172.335 — registro costi AI
 def enrich_client(name: str, known_info: Optional[dict] = None, provider=None) -> Optional[dict]:
     """
     Arricchisce i dati di un cliente partendo dal nome.

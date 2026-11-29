@@ -1020,7 +1020,7 @@ async function mfMailAiReply(threadId) {
       mfMailCompose({to: r.to, subject: r.subject, thread_id: r.thread_id, bodyHtml: r.html});
     } else if (r.error === 'no_provider') {
       if (window.toast) toast(mfT('mail.aiNoProvider'), 'error');
-    } else if (window.toast) toast(mfT('mail.aiError'), 'error');
+    } else if (window.toast) toast(r.message || mfT('mail.aiError'), 'error');
   } catch (e) { if (window.toast) toast(mfT('mail.aiError'), 'error'); }
 }
 
@@ -1051,7 +1051,7 @@ async function mfMailAiSearch() {
       mfMailLoadThreads(true);
     } else if (r.error === 'no_provider') {
       if (window.toast) toast(mfT('mail.aiNoProvider'), 'error');
-    } else if (window.toast) toast(mfT('mail.aiError'), 'error');
+    } else if (window.toast) toast(r.message || mfT('mail.aiError'), 'error');
   } catch (e) { if (window.toast) toast(mfT('mail.aiError'), 'error'); }
 }
 

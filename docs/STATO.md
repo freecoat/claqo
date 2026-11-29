@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.334** — 29 novembre 2026 — Programma AI: connettore Claude (server MCP, OAuth, estensione locale)
+**v3.5.0-alpha.172.335** — 29 novembre 2026 — Programma AI, fase 1: motore unico (registro costi ed errori uniformi)
+
+### α.172.335 ✅ (29 nov, main NON pushato)
+
+Ogni chiamata AI (tutti i provider, tutte le funzioni one-shot) scrive `AIUsageLog` con funzione (`@ai_task`), utente, token, costo, durata, esito; scrittura in thread a parte. Impostazioni → AI → Costi AI (per funzione, 7/30/90 gg). Errori dei fornitori tradotti (`ai_errors.py`). Verificato dal vivo con Sonnet 5.5.
+
+**Prossimo step**: Gemini su tools (via il percorso markdown legacy), Ollama base_url solo admin, split ai_assistant.py.
 
 ### α.172.334 ✅ (29 nov, main NON pushato)
 

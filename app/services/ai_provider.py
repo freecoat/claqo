@@ -317,6 +317,195 @@ def log_ai_usage(
         logger.warning(f"log_ai_usage failed: {e}")
 
 
+# ── α.172.335 — Motore unico: misura di ogni chiamata AI ─────────────
+# Ogni provider costruito da `build_provider` viene "misurato": complete,
+# chat, extract_json, extract_json_with_web_search (e chat_with_tools dei
+# provider diversi da Claude, che registra già da sé) scrivono una riga
+# AIUsageLog con token, costo, durata, esito e la funzione di Claqo che ha
+# chiamato (`ai_task`). Prima finiva nel registro solo la chat dell'assistente.
+#
+# I provider annotano i token con `_note_usage`; l'involucro più esterno li
+# somma (extract_json → complete = una sola riga). La scrittura avviene in un
+# thread a parte con nuovi tentativi: la richiesta che chiama l'AI può avere
+# una transazione SQLite aperta e non va bloccata.
+import contextvars as _ctxv
+import functools as _ft
+import queue as _queue
+import threading as _threading
+import time as _time
+
+_TASK: _ctxv.ContextVar[Optional[str]] = _ctxv.ContextVar("ai_task", default=None)
+_ACC: _ctxv.ContextVar[Optional[list]] = _ctxv.ContextVar("ai_usage_acc", default=None)
+_METERED = ("complete", "chat", "extract_json", "extract_json_with_web_search", "chat_with_tools")
+
+
+class ai_task:
+    """Etichetta le chiamate AI con la funzione di Claqo che le fa.
+    Uso: `with ai_task("mail_reply"): ...` oppure `@ai_task("mail_reply")`
+    sopra una funzione (anche async)."""
+
+    def __init__(self, name: str):
+        self.name = (name or "")[:32]
+        self._tok = None
+
+    def __enter__(self):
+        self._tok = _TASK.set(self.name)
+        return self
+
+    def __exit__(self, *exc):
+        _TASK.reset(self._tok)
+        return False
+
+    def __call__(self, fn):
+        import inspect as _insp
+        if _insp.iscoroutinefunction(fn):
+            @_ft.wraps(fn)
+            async def _aw(*a, **kw):
+                with ai_task(self.name):
+                    return await fn(*a, **kw)
+            return _aw
+
+        @_ft.wraps(fn)
+        def _w(*a, **kw):
+            with ai_task(self.name):
+                return fn(*a, **kw)
+        return _w
+
+
+def current_ai_task() -> Optional[str]:
+    return _TASK.get()
+
+
+def _note_usage(input_tokens=0, output_tokens=0, cache_read=0, cache_write=0, stop=None) -> None:
+    """Chiamato dai provider dopo ogni risposta dell'API."""
+    acc = _ACC.get()
+    if acc is not None:
+        acc.append((int(input_tokens or 0), int(output_tokens or 0), int(cache_read or 0),
+                    int(cache_write or 0), stop))
+
+
+_USAGE_Q: "_queue.Queue[dict]" = _queue.Queue()
+_USAGE_WORKER: Optional[_threading.Thread] = None
+_USAGE_LOCK = _threading.Lock()
+
+
+def _write_usage_row(row: dict, attempts: int = 6) -> bool:
+    for i in range(attempts):
+        try:
+            from app.database import SessionLocal
+            from app.models.models import AIUsageLog
+            s = SessionLocal()
+            try:
+                s.add(AIUsageLog(**row))
+                s.commit()
+                return True
+            finally:
+                s.close()
+        except Exception as e:
+            if "locked" not in str(e).lower() or i == attempts - 1:
+                logger.warning(f"registro costi AI non scritto: {e}")
+                return False
+            _time.sleep(0.5 * (i + 1))
+    return False
+
+
+def _usage_worker() -> None:
+    while True:
+        row = _USAGE_Q.get()
+        try:
+            _write_usage_row(row)
+        finally:
+            _USAGE_Q.task_done()
+
+
+def _enqueue_usage(row: dict) -> None:
+    global _USAGE_WORKER
+    with _USAGE_LOCK:
+        if _USAGE_WORKER is None or not _USAGE_WORKER.is_alive():
+            _USAGE_WORKER = _threading.Thread(target=_usage_worker, name="ai-usage-log", daemon=True)
+            _USAGE_WORKER.start()
+    _USAGE_Q.put(row)
+
+
+def flush_usage_log(timeout: float = 10.0) -> None:
+    """Attende che le righe in coda siano scritte (test, chiusura)."""
+    end = _time.time() + timeout
+    while _USAGE_Q.unfinished_tasks and _time.time() < end:
+        _time.sleep(0.02)
+
+
+def _meter_provider(prov: "AIProvider", provider_id: str) -> "AIProvider":
+    for meth in _METERED:
+        if meth == "chat_with_tools" and isinstance(prov, ClaudeProvider):
+            continue   # registra già da sé (ai_loop passa usage_db)
+        orig = getattr(prov, meth, None)
+        if orig is None:
+            continue
+
+        def _wrapped(*a, __orig=orig, __meth=meth, **kw):
+            if _ACC.get() is not None:          # chiamata interna: conta l'esterna
+                return __orig(*a, **kw)
+            acc: list = []
+            tok = _ACC.set(acc)
+            t0 = _time.time()
+            err = None
+            try:
+                return __orig(*a, **kw)
+            except Exception as e:
+                err = e
+                raise
+            finally:
+                _ACC.reset(tok)
+                try:
+                    _record_call(prov, provider_id, __meth, acc, err, int((_time.time() - t0) * 1000), kw)
+                except Exception as e:  # il registro non deve mai rompere la chiamata
+                    logger.debug(f"misura AI fallita: {e}")
+        setattr(prov, meth, _wrapped)
+    return prov
+
+
+def _record_call(prov, provider_id: str, meth: str, acc: list, err, duration_ms: int, kw: dict) -> None:
+    model = getattr(prov, "model", None) or getattr(prov, "model_name", None) or "?"
+    inp = sum(x[0] for x in acc)
+    out = sum(x[1] for x in acc)
+    cr = sum(x[2] for x in acc)
+    cw = sum(x[3] for x in acc)
+    stop = (f"error:{type(err).__name__}" if err is not None
+            else next((x[4] for x in reversed(acc) if x[4]), None))
+    try:
+        from app.context import current_tenant_id
+        tid = getattr(prov, "_usage_tenant_id", None) or current_tenant_id()
+    except Exception:
+        tid = getattr(prov, "_usage_tenant_id", None) or 1
+    kind = (_TASK.get() or meth) if meth != "chat_with_tools" else "chat_with_tools"
+    _enqueue_usage({
+        "tenant_id": tid,
+        "user_id": kw.get("usage_user_id") or getattr(prov, "_usage_user_id", None),
+        "conversation_id": kw.get("usage_conversation_id"),
+        "provider": provider_id, "model": str(model)[:64],
+        "input_tokens": inp, "output_tokens": out,
+        "cache_read_tokens": cr, "cache_create_tokens": cw,
+        "cost_usd": compute_cost_usd(str(model), input_tokens=inp, output_tokens=out,
+                                     cache_read_tokens=cr, cache_create_tokens=cw),
+        "call_kind": kind[:32], "stop_reason": (str(stop)[:64] if stop else None),
+        "duration_ms": duration_ms,
+    })
+
+
+def _usage_from_openai(u) -> tuple:
+    """(input non in cache, output, letti da cache) da usage OpenAI-compatibile
+    (oggetto SDK o dict). DeepSeek riporta prompt_cache_hit_tokens."""
+    if u is None:
+        return 0, 0, 0
+    g = (lambda k, d=0: (u.get(k, d) if isinstance(u, dict) else getattr(u, k, d)) or 0)
+    prompt, completion = g("prompt_tokens"), g("completion_tokens")
+    details = g("prompt_tokens_details", None)
+    cached = g("prompt_cache_hit_tokens") or (
+        (details.get("cached_tokens", 0) if isinstance(details, dict) else getattr(details, "cached_tokens", 0))
+        if details else 0) or 0
+    return max(prompt - cached, 0), completion, cached
+
+
 # ── Config dataclass ──────────────────────────────────────────
 
 @dataclass
@@ -389,7 +578,8 @@ class AIProvider(ABC):
         except Exception as e:
             err_msg = f"{type(e).__name__}: {e}"
             logger.error(f"AI extract_json complete() failed: {err_msg}")
-            self.last_extract_diag = {"stage": "complete", "error": err_msg, "raw_preview": ""}
+            from app.services.ai_errors import friendly as _friendly
+            self.last_extract_diag = {"stage": "complete", "error": _friendly(e), "raw_preview": ""}
             return None
         parsed = safe_json_parse(response)
         if parsed is None:
@@ -593,6 +783,32 @@ def _response_text(resp) -> str:
     return text
 
 
+def _openai_noted(resp):
+    """α.172.335 — annota i token di una risposta OpenAI SDK."""
+    _note_usage(*_usage_from_openai(getattr(resp, "usage", None)))
+    return resp
+
+
+def _gemini_noted(resp):
+    """α.172.335 — annota i token di una risposta Gemini."""
+    m = getattr(resp, "usage_metadata", None)
+    if m is not None:
+        cached = getattr(m, "cached_content_token_count", 0) or 0
+        _note_usage(max((getattr(m, "prompt_token_count", 0) or 0) - cached, 0),
+                    getattr(m, "candidates_token_count", 0), cached)
+    return resp
+
+
+def _claude_noted(resp):
+    """α.172.335 — annota i token di una risposta Claude per il registro costi."""
+    u = getattr(resp, "usage", None)
+    if u is not None:
+        _note_usage(getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0),
+                    getattr(u, "cache_read_input_tokens", 0), getattr(u, "cache_creation_input_tokens", 0),
+                    getattr(resp, "stop_reason", None))
+    return resp
+
+
 REFUSAL_TEXT = ("Il modello ha rifiutato la richiesta per i suoi filtri di sicurezza. "
                 "Riformula la domanda o prova un altro modello.")
 
@@ -648,14 +864,14 @@ class ClaudeProvider(AIProvider):
         if kwargs["max_tokens"] > 16000:
             try:
                 with self.client.messages.stream(**kwargs) as stream:
-                    return _response_text(stream.get_final_message())
+                    return _response_text(_claude_noted(stream.get_final_message()))
             except Exception as e:
                 if not (_has_sampling(kwargs) and _rejects_sampling(e)):
                     raise
                 self._learn_no_sampling(e)
                 kwargs = _without_sampling(kwargs)
                 with self.client.messages.stream(**kwargs) as stream:
-                    return _response_text(stream.get_final_message())
+                    return _response_text(_claude_noted(stream.get_final_message()))
         return _response_text(self._create_with_recovery(kwargs))
 
     def _learn_no_sampling(self, e: Exception) -> None:
@@ -671,7 +887,7 @@ class ClaudeProvider(AIProvider):
         blocco thinking non più valido, riprova senza beta e senza blocchi
         thinking nella storia (il turno riparte senza quel ragionamento)."""
         try:
-            return self.client.messages.create(**kwargs)
+            return _claude_noted(self.client.messages.create(**kwargs))
         except Exception as e:
             msg = str(e)
             status = getattr(e, "status_code", None)
@@ -685,7 +901,7 @@ class ClaudeProvider(AIProvider):
             logger.warning(f"Claude: recupero thinking dopo 400 ({msg[:160]})")
             retry = {k: v for k, v in kwargs.items() if k not in ("extra_headers", "extra_body")}
             retry["messages"] = _strip_thinking(kwargs.get("messages") or [])
-            return self.client.messages.create(**retry)
+            return _claude_noted(self.client.messages.create(**retry))
 
     def supports_web_search(self) -> bool:
         return True
@@ -847,7 +1063,7 @@ class ClaudeProvider(AIProvider):
             # α.172.330 — versione con filtro dinamico sui modelli recenti.
             ws_type = ("web_search_20260209" if _model_id(self.model).startswith(_CLAUDE_NEW_WEB_SEARCH)
                        else "web_search_20250305")
-            resp = self.client.messages.create(
+            resp = _claude_noted(self.client.messages.create(
                 model=self.model,
                 max_tokens=self._max_tokens(max_tokens),
                 system=system_with_json,
@@ -857,7 +1073,7 @@ class ClaudeProvider(AIProvider):
                     "max_uses": max_searches,
                 }],
                 messages=[{"role": "user", "content": user}],
-            )
+            ))
             full_text = _response_text(resp)
             if not full_text:
                 logger.warning("Anthropic web_search: nessun blocco text in risposta")
@@ -894,7 +1110,7 @@ class OpenAIProvider(OpenAICompatToolsMixin, AIProvider):
             kw.pop("temperature", None)
         for _ in range(3):
             try:
-                return self.client.chat.completions.create(**kw)
+                return _openai_noted(self.client.chat.completions.create(**kw))
             except Exception as e:
                 msg = str(e).lower()
                 if getattr(e, "status_code", None) != 400:
@@ -907,7 +1123,7 @@ class OpenAIProvider(OpenAICompatToolsMixin, AIProvider):
                     kw.pop("temperature")
                 else:
                     raise
-        return self.client.chat.completions.create(**kw)
+        return _openai_noted(self.client.chat.completions.create(**kw))
 
     def complete(self, system, user, max_tokens=2000, temperature=0.3):
         resp = self._create(
@@ -979,7 +1195,7 @@ class GeminiProvider(AIProvider):
     def complete(self, system, user, max_tokens=2000, temperature=0.3):
         cfg = self._genai.types.GenerationConfig(
             max_output_tokens=max_tokens, temperature=temperature)
-        resp = self._model(system).generate_content(user, generation_config=cfg)
+        resp = _gemini_noted(self._model(system).generate_content(user, generation_config=cfg))
         return resp.text or ""
 
     def chat(self, messages, system=None, max_tokens=2000, temperature=0.5):
@@ -990,7 +1206,7 @@ class GeminiProvider(AIProvider):
         for m in messages:
             role = "model" if m.get("role") == "assistant" else "user"
             contents.append({"role": role, "parts": [m.get("content", "")]})
-        resp = self._model(system).generate_content(contents, generation_config=cfg)
+        resp = _gemini_noted(self._model(system).generate_content(contents, generation_config=cfg))
         return resp.text or ""
 
 
@@ -1017,7 +1233,9 @@ class PerplexityProvider(OpenAICompatToolsMixin, AIProvider):
             r = client.post(f"{self.BASE_URL}/chat/completions",
                             headers=headers, json=payload)
             r.raise_for_status()
-            return r.json()
+            data = r.json()
+        _note_usage(*_usage_from_openai(data.get("usage")))   # α.172.335
+        return data
 
     def _post(self, payload: dict) -> str:
         data = self._post_chat(payload)
@@ -1065,7 +1283,9 @@ class DeepseekProvider(OpenAICompatToolsMixin, AIProvider):
             r = client.post(f"{self.base_url}/chat/completions",
                             headers=headers, json=payload)
             r.raise_for_status()
-            return r.json()
+            data = r.json()
+        _note_usage(*_usage_from_openai(data.get("usage")))   # α.172.335
+        return data
 
     def _post(self, payload: dict) -> str:
         data = self._post_chat(payload)
@@ -1110,6 +1330,7 @@ class OllamaProvider(OpenAICompatToolsMixin, AIProvider):
             r = client.post(f"{self.base_url}/api/chat", json=body)
             r.raise_for_status()
             data = r.json()
+        _note_usage(data.get("prompt_eval_count"), data.get("eval_count"))   # α.172.335
         return {"choices": [{"message": data.get("message", {"content": ""})}]}
 
     def _call(self, payload):
@@ -1117,7 +1338,9 @@ class OllamaProvider(OpenAICompatToolsMixin, AIProvider):
             with httpx.Client(timeout=120) as client:
                 r = client.post(f"{self.base_url}/api/chat", json=payload)
                 r.raise_for_status()
-                return r.json().get("message", {}).get("content", "")
+                data = r.json()
+                _note_usage(data.get("prompt_eval_count"), data.get("eval_count"))   # α.172.335
+                return data.get("message", {}).get("content", "")
         except httpx.HTTPError as e:
             raise RuntimeError(f"Ollama non raggiungibile su {self.base_url}: {e}")
 
@@ -1153,7 +1376,7 @@ def build_provider(cfg: ProviderConfig) -> AIProvider:
     cls = PROVIDER_CLASSES.get(cfg.provider)
     if cls is None:
         raise RuntimeError(f"Provider sconosciuto: {cfg.provider}")
-    return cls(cfg)
+    return _meter_provider(cls(cfg), cfg.provider)   # α.172.335 — registro costi
 
 
 def _global_config() -> Optional[ProviderConfig]:
@@ -1292,7 +1515,23 @@ def pick_parse_provider(user_id, db, override_provider=None):
     except Exception as e:
         logger.error(f"pick_parse_provider build fallito: {e}")
         return None
+    _bind_usage_user(prov, user_id, db)
     return prov, parse_model_tier(cfg.provider, cfg.model), (cfg.model or "")
+
+
+def _bind_usage_user(prov, user_id, db):
+    """α.172.335 — utente e azienda a cui attribuire i costi delle chiamate."""
+    if prov is None:
+        return prov
+    prov._usage_user_id = user_id or None
+    if user_id and db is not None:
+        try:
+            from app.models.models import User
+            u = db.query(User).filter(User.id == user_id).first()
+            prov._usage_tenant_id = getattr(u, "tenant_id", None) if u else None
+        except Exception:
+            pass
+    return prov
 
 
 def get_provider_for_user(user_id: Optional[int], db) -> Optional[AIProvider]:
@@ -1314,7 +1553,7 @@ def get_provider_for_user(user_id: Optional[int], db) -> Optional[AIProvider]:
     # v3.5.0-alpha.172.195 — Content Lockdown (ora delegato a _apply_content_lockdown).
     cfg = _apply_content_lockdown(cfg, user_id, db)
     try:
-        return build_provider(cfg)
+        return _bind_usage_user(build_provider(cfg), user_id, db)
     except Exception as e:
         logger.error(f"Init AI provider {cfg.provider} fallito: {e}")
         return None

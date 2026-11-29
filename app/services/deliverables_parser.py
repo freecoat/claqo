@@ -4,6 +4,7 @@ Estrae voci di capitolato da PDF / Word / Excel / testo libero
 e le matcha con il listino prezzi tramite AI.
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 import io, json, logging, re
 from pathlib import Path
 from typing import Optional
@@ -236,6 +237,7 @@ Schema output:
 }"""
 
 
+@ai_task("capitolato_parse")  # α.172.335 — registro costi AI
 def parse_deliverables(text: str, hint: Optional[str] = None, provider=None) -> Optional[dict]:
     """
     Analizza un capitolato e restituisce la struttura voci + info progetto.
@@ -533,6 +535,7 @@ Schema output:
 Se una voce non ha corrispondenza chiara nel listino, imposta price_item_id: null e spiega in reasoning."""
 
 
+@ai_task("deliverables_match")  # α.172.335 — registro costi AI
 def match_deliverables_to_pricelist(deliverables: list[dict],
                                      pricelist: list[dict],
                                      provider=None) -> Optional[dict]:

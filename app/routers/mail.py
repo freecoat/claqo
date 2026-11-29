@@ -5,6 +5,7 @@ Pagina /mail = webmail standalone su Gmail. Proxy stateless (nessuno storage
 locale). Contenuto per-utente (non tenant-scoped). Best-effort: chiamate Gmail
 fallite → risposta vuota, mai 500."""
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 
 from typing import List, Optional
 
@@ -238,6 +239,7 @@ def _strip_fences(txt: str) -> str:
 
 
 @router.post("/mail/api/ai/reply")
+@ai_task("mail_reply")  # α.172.335 — registro costi AI
 async def mail_ai_reply(request: Request, db: Session = Depends(get_db),
                         thread_id: str = Form(...), instruction: str = Form("")):
     """Genera una bozza di risposta HTML per un thread (AI propone, utente invia)."""
@@ -262,7 +264,8 @@ async def mail_ai_reply(request: Request, db: Session = Depends(get_db),
     try:
         raw = _strip_fences(provider.complete(system, user_prompt, max_tokens=1500, temperature=0.5))
     except Exception as e:
-        return {"ok": False, "error": "ai_failed"}
+        from app.services.ai_errors import friendly
+        return {"ok": False, "error": "ai_failed", "message": friendly(e)}  # α.172.335
     # Output AI = non fidato (prompt injection dal corpo email): sanitizza prima
     # che finisca in innerHTML del compose e nel messaggio inviato.
     html = gmail.sanitize_html(raw)
@@ -273,6 +276,7 @@ async def mail_ai_reply(request: Request, db: Session = Depends(get_db),
 
 
 @router.post("/mail/api/ai/search")
+@ai_task("mail_search")  # α.172.335 — registro costi AI
 async def mail_ai_search(request: Request, db: Session = Depends(get_db), q: str = Form(...)):
     """Traduce una richiesta in linguaggio naturale in una query di ricerca Gmail."""
     user = current_user(request)

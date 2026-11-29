@@ -17,6 +17,7 @@ Workflow "AI propone, utente dispone": NIENTE scrittura DB qui — solo
 proposta. La write-path passa dal router con conferma esplicita.
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 import logging
 from typing import Optional
 
@@ -35,6 +36,7 @@ FILMOGRAPHY_DOMAINS = [
 ]
 
 
+@ai_task("filmography")  # α.172.335 — registro costi AI
 def search_filmography(
     client_name: str,
     provider: AIProvider,

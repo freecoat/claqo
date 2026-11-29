@@ -20,6 +20,7 @@ Capability mutation supportate (lista canonica in `_ACTION_HANDLERS`):
 - web_search               — Tavily (read-only)
 """
 from __future__ import annotations
+from app.services.ai_provider import ai_task
 from app.services.clock import now_utc
 import json
 import logging
@@ -144,6 +145,7 @@ def build_system_prompt(db: Session, *, use_tools: bool,
     return result + "\n\n" + EMAIL_EXTRACTION_GUIDANCE
 
 
+@ai_task("copilot_legacy")  # α.172.335 — registro costi AI
 def chat_with_assistant(db: Session,
                         messages: list[dict],
                         user_id: Optional[int] = None,
@@ -944,6 +946,7 @@ Regole:
 
 
 @ai_capability("propose_deliverable_specs", category="readonly")
+@ai_task("deliverable_specs")  # α.172.335 — registro costi AI
 def _h_propose_deliverable_specs(db: Session, data: dict) -> dict:
     """Propone spec_json (8 blocchi) per un JobDeliverable a partire da un
     DeliveryTemplate di riferimento.
@@ -1022,6 +1025,7 @@ def _h_propose_deliverable_specs(db: Session, data: dict) -> dict:
 
 
 @ai_capability("propose_qc_report_summary")
+@ai_task("qc_summary")  # α.172.335 — registro costi AI
 def _h_propose_qc_report_summary(db: Session, data: dict) -> dict:
     """Estrae summary AI da un QC report PDF linkato a un deliverable.
 
@@ -4639,6 +4643,7 @@ Formato output: lista di osservazioni in markdown. Una osservazione per riga, in
 Sii schietto e concreto. Meglio 3 osservazioni utili che 10 generiche."""
 
 
+@ai_task("quote_review")  # α.172.335 — registro costi AI
 def review_quote(db: Session, quote_id: int, user_id: Optional[int] = None) -> Optional[str]:
     provider = get_provider_for_user(user_id, db)
     if not provider:
