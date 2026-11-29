@@ -98,6 +98,11 @@ CAPABILITY_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "list_jobs": ("view_projects",),
     "planning_overview": ("view_planning",),
     "search_acquisitions": ("view_acquisitions",),
+    # letture fase 3 (α.172.340, app/services/ai_insights.py)
+    "project_economics": _FIN_READ,
+    "revenue_report": _FIN_READ,
+    "leave_requests": ("approve_unavailability",),
+    "kdm_requests": ("manage_kdm",),
     # ricerca web: nessun dato aziendale
     "web_search": (),
 }

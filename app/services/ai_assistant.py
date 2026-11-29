@@ -339,5 +339,6 @@ def review_quote(db: Session, quote_id: int, user_id: Optional[int] = None) -> O
 # consumato solo lazily da `apply_action`; `VALID_ACTION_TYPES` legacy viene
 # sincronizzato con il set completo per il path markdown (Ollama/Perplexity).
 from app.services import ai_lookup as _ai_lookup  # noqa: E402,F401 — α.172.333: registra gli strumenti di ricerca
+from app.services import ai_insights as _ai_insights  # noqa: E402,F401 — α.172.340: letture fase 3
 _ACTION_HANDLERS = _registry_get_handlers()
 _sync_legacy_parser_action_types()

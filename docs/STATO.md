@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.339** — 29 novembre 2026 — Programma AI, fase 2 chiusa: pulsanti ✨ e Chiedi a Claqo su telefono
+**v3.5.0-alpha.172.340** — 29 novembre 2026 — Programma AI, fase 3 passo 1: numeri, ferie, KDM
+
+### α.172.340 ✅ (29 nov, main NON pushato)
+
+Strumenti project_economics (numeri Cost Report), revenue_report, leave_requests, kdm_requests in ai_insights.py. Nel DB reale: nessuna fattura emessa, costi orari risorse non configurati, 203/292 KDM di prova.
+
+**Prossimo step**: MAM (lettura completa + inserimento supporti), piani di post del cliente (PDF/Excel/Google Sheet → fasi e date), poi riepilogo del mattino, commento report costi, milestone in calendario, preventivo da capitolato/email.
+
+**v3.5.0-alpha.172.339** — Programma AI, fase 2 chiusa: pulsanti ✨ e Chiedi a Claqo su telefono
 
 ### α.172.339 ✅ (29 nov, main NON pushato)
 

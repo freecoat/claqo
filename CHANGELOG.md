@@ -1,5 +1,29 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.340 — Programma AI, fase 3 passo 1: domande sui numeri, ferie e KDM (29 nov 2026)
+
+Nuovi strumenti di sola lettura per l'assistente e il connettore Claude (`app/services/ai_insights.py`), filtrati per azienda e permessi:
+
+- **`project_economics`** (permesso finanza): costi e ricavi di un progetto con gli **stessi numeri del Cost Report** (riusa il calcolo job per job). Restituisce:
+  - quotato, maturato, atteso;
+  - ore e costo dei booking, spese, costo interno delle ore fatte, fatture passive;
+  - margine sul quotato, margine reale e margine al netto delle fatture passive;
+  - fatturato, incassato, da incassare;
+  - job ordinati dal margine più basso.
+
+  Le fatture passive e gli acconti legati al progetto contano una volta sola. Avvisa quando le risorse non hanno un costo orario e i margini risultano quindi sovrastimati.
+- **`revenue_report`** (permesso finanza): fatturato per periodo, raggruppato per cliente, mese o progetto. Mostra imponibile, lordo, incassato, da incassare e scaduto. Segue le regole di SAL: niente bozze né annullate, note di credito sottratte.
+- **`leave_requests`** (permesso approvazione assenze): ferie, permessi e malattie. Di default mostra quelle da approvare, con filtri per periodo, persona e tipo. Le festività sono escluse e l'approvazione resta nella pagina Ferie.
+- **`kdm_requests`** (permesso KDM): di default le richieste aperte, con ricerca per titolo, sala, città, cliente o progetto. Segnala le validità che iniziano entro 48 ore.
+- Prompt: l'assistente usa questi strumenti per le domande sui numeri, riporta le cifre senza ricalcolarle e dice cosa includono.
+
+**Verifica**:
+- **Test**: +6 test (`test_ai_insights.py`: regole del fatturato, fattura passiva contata una volta, altra azienda invisibile, ferie in attesa, KDM aperte ed entro 48 ore); mirati 28/28.
+- **Prova dal vivo** con Sonnet 5.5 sulla copia DB:
+  - "Come stanno costi e margini di Fuori Menù?" → `search_projects` + `project_economics`. Cifre corrette, con l'avviso sui costi orari mancanti.
+  - "Quanto abbiamo fatturato quest'anno?" → `revenue_report`: nessuna fattura emessa nel DB, risposta coerente.
+- **Dati**: nel DB reale 203 delle 292 richieste KDM sembrano dati di prova (titoli `*_TEST_*`, mittenti `example.com`). Segnalato, non toccato.
+
 ## v3.5.0-alpha.172.339 — Programma AI, fase 2 chiusa: pulsanti ✨ e "Chiedi a Claqo" sul telefono (29 nov 2026)
 
 Ogni pulsante apre il Copilot con la richiesta già scritta e la invia; il Copilot usa gli strumenti esistenti e propone, l'utente conferma ogni azione. Nessuna funzione AI nuova da mantenere.

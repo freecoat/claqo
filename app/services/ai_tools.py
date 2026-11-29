@@ -191,6 +191,63 @@ TOOLS: list[dict] = [
         }},
         "handler": "search_acquisitions",
     },
+    # α.172.340 — letture della fase 3 (app/services/ai_insights.py)
+    {
+        "name": "project_economics",
+        "category": "readonly",
+        "description": ("Costi e ricavi di UN progetto con gli stessi numeri del Cost Report: quotato, maturato, "
+                        "stimato, ore e costo dei booking, spese, costo interno delle ore fatte, fatture passive, "
+                        "margine sul quotato, margine reale (anche al netto delle fatture passive), fatturato, "
+                        "incassato, da incassare; dettaglio per job ordinato dal margine più basso. Passa "
+                        "project_id oppure project (nome o codice)."),
+        "input_schema": {"type": "object", "properties": {
+            "project_id": {"type": "integer"}, "project": {"type": "string"},
+        }},
+        "handler": "project_economics",
+    },
+    {
+        "name": "revenue_report",
+        "category": "readonly",
+        "description": ("Fatturato emesso in un periodo (default: da inizio anno a oggi): imponibile, lordo, "
+                        "incassato, da incassare, scaduto, numero fatture; raggruppato per cliente (default), "
+                        "mese o progetto. Filtri: client (nome), project_id. Note di credito sottratte, bozze "
+                        "e annullate escluse. Per 'quanto abbiamo fatturato a X', andamento mensile, chi deve pagare."),
+        "input_schema": {"type": "object", "properties": {
+            "date_from": {"type": "string", "description": "AAAA-MM-GG"},
+            "date_to": {"type": "string", "description": "AAAA-MM-GG"},
+            "group_by": {"type": "string", "enum": ["client", "month", "project"]},
+            "client": {"type": "string"}, "project_id": {"type": "integer"}, "limit": {"type": "integer"},
+        }},
+        "handler": "revenue_report",
+    },
+    {
+        "name": "leave_requests",
+        "category": "readonly",
+        "description": ("Richieste di ferie, permessi, recuperi e malattie del personale. Default: quelle in "
+                        "attesa di approvazione. status: pending | approved | rejected | all; filtri periodo "
+                        "(date_from/date_to), resource (nome) o resource_id, kind (vacation, sick, permit_rol, "
+                        "recovery, other). Solo lettura: l'approvazione si fa dalla pagina Ferie."),
+        "input_schema": {"type": "object", "properties": {
+            "status": {"type": "string", "enum": ["pending", "approved", "rejected", "all"]},
+            "kind": {"type": "string"}, "date_from": {"type": "string"}, "date_to": {"type": "string"},
+            "resource": {"type": "string"}, "resource_id": {"type": "integer"}, "limit": {"type": "integer"},
+        }},
+        "handler": "leave_requests",
+    },
+    {
+        "name": "kdm_requests",
+        "category": "readonly",
+        "description": ("Richieste KDM/DKDM: default quelle aperte (non ancora consegnate/confermate/rifiutate/"
+                        "scadute). status: open | all | received | matched | keys_pending | generated | "
+                        "delivered | confirmed | rejected | expired. Filtri: query (titolo, sala, città, cliente, "
+                        "progetto), project_id, days (richieste negli ultimi N giorni). Segnala quelle con "
+                        "validità che inizia entro 48 ore. Per creare una richiesta usa propose_kdm_request."),
+        "input_schema": {"type": "object", "properties": {
+            "status": {"type": "string"}, "query": {"type": "string"}, "project_id": {"type": "integer"},
+            "days": {"type": "integer"}, "limit": {"type": "integer"},
+        }},
+        "handler": "kdm_requests",
+    },
 
     # ────────── MUTATION (gated da Apply utente) ──────────
     {
@@ -1496,7 +1553,9 @@ Ruolo: aiutare l'utente (produttore, project manager, coordinatore post) con quo
 Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - listino → `search_pricelist`; clienti → `search_clients`; progetti → `search_projects` (status "in_lavorazione" per quelli attivi); preventivi → `search_quotes`, righe con `read_quote_lines`;
 - persone, sale, macchine → `list_resources`; job e loro lavorazioni → `list_jobs`;
-- booking, conflitti, carichi, assenze, scadenze → `planning_overview`; trattative → `search_acquisitions`; economia di un progetto → `query_project_finance`.
+- booking, conflitti, carichi, assenze, scadenze → `planning_overview`; trattative → `search_acquisitions`;
+- costi, ricavi e margini di un progetto (numeri del Cost Report, job per job) → `project_economics`; fatturato, incassi e scaduto per cliente/mese/progetto → `revenue_report`; richieste di ferie e permessi → `leave_requests`; richieste KDM → `kdm_requests`.
+Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).
 Il messaggio dell'utente può iniziare con un blocco <contesto_pagina> che descrive cosa ha aperto a video (progetto, preventivo o job): parti da lì. Per tutto il resto cerca, anche più volte e in parallelo quando servono più dati; non rispondere a memoria su dati aziendali. Se una ricerca non trova nulla, prova parole diverse prima di concludere che il dato non esiste.
 
 Stile:
