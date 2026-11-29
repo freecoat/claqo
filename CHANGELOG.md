@@ -1,5 +1,19 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.333 — Programma AI, fase 1 passo 1: dati a richiesta, prompt stabile (29 nov 2026)
+
+Prima ogni messaggio all'assistente portava nel system prompt ~38 mila caratteri di dati (200 voci di listino, 60 risorse, 30 job con lavorazioni, 40 clienti, 40 progetti, 15 preventivi, trattative, pianificazione), ricostruiti a ogni richiesta.
+
+- **Strumenti di ricerca** (`app/services/ai_lookup.py`): `search_pricelist`, `search_clients`, `search_projects` (anche "in lavorazione"), `search_quotes`, `list_resources`, `list_jobs` (con le lavorazioni), `planning_overview` (booking, conflitti, carichi, assenze, scadenze, per N giorni e filtrabile per progetto/job/risorsa), `search_acquisitions`. Ricerca per parole senza accenti, con risultati parziali se nessuna voce le contiene tutte. Ognuno filtra per azienda, richiede il permesso di lettura della pagina equivalente (`view_pricelist`, `view_clients`, ecc.) e nasconde importi e prezzi a chi non li vede.
+- **System prompt stabile**: regole, nome Claqo (prima diceva MediaFlow), utente e data; nessun dato. Identico per tutta la conversazione e tra le pagine, quindi cache e blocchi di ragionamento restano validi.
+- **Contesto della pagina nel messaggio**: l'entità aperta (progetto, preventivo, job) e la pagina viaggiano in un blocco `<contesto_pagina>` all'inizio del messaggio utente, con un suggerimento sullo strumento giusto per quella pagina.
+- Regole del prompt riscritte per usare gli strumenti al posto delle sezioni del contesto. Il percorso legacy (Gemini) resta invariato.
+- **Batteria di misura** `tools/ai_eval.py` (14 domande tipiche, percorso reale del copilot, su copia del DB; risultati in `tools/_eval/`, fuori da git).
+
+**Misura** (Sonnet 5.5, stessa copia del DB, prima → dopo): costo 0,66 $ → 0,31 $ (−53%), tempo medio 6,4 s → 5,6 s, system prompt 38.099 → 18.061 caratteri. Qualità delle risposte uguale o migliore su tutte e 14 le domande (più precise su lavorazioni dei job, booking citati per numero, doppione cliente con P.IVA).
+
+**Verifica**: +7 test (`test_ai_lookup.py`); test AI 124/124 e tutti i test che toccano prompt/loop 101/101.
+
 ## v3.5.0-alpha.172.332 — Programma AI: prova dal vivo dei modelli 5.5 e fix temperature su SDK 1.x (29 nov 2026)
 
 Prova autorizzata da Matteo, su copia del DB con la sua chiave Claude.

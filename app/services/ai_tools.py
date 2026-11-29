@@ -36,7 +36,7 @@ TOOLS: list[dict] = [
         "category": "readonly",
         "description": (
             "Cerca sul web informazioni aggiornate via Tavily. Usa quando ti servono "
-            "dati esterni a MediaFlow: P.IVA, sito ufficiale, contatti di un'azienda, "
+            "dati esterni a Claqo: P.IVA, sito ufficiale, contatti di un'azienda, "
             "specifiche tecniche di un capitolato non in DB, news di settore. "
             "Restituisce un sommario testuale + 5 fonti rilevanti con titolo, URL, contenuto."
         ),
@@ -85,6 +85,111 @@ TOOLS: list[dict] = [
             "quote_number": {"type": "string"},
         }},
         "handler": "read_job_deliverables",
+    },
+
+    # ── α.172.333 — ricerca dati a richiesta (app/services/ai_lookup.py) ──
+    {
+        "name": "search_pricelist",
+        "category": "readonly",
+        "description": (
+            "Cerca nel listino le voci attive per parole (nome, descrizione, keyword, categoria). "
+            "Restituisce price_item_id, nome, categoria, reparto, unità, prezzo di listino, se è una consegna. "
+            "USA SEMPRE prima di proporre righe di preventivo o di rispondere su prezzi e servizi. "
+            "Prova sinonimi se non trovi (es. 'conform' / 'conforming', 'grading' / 'color')."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "Parole da cercare, es. 'color hdr', 'dcp 4k'. Vuoto = tutte."},
+            "category": {"type": "string", "description": "Filtro facoltativo sul nome della categoria."},
+            "limit": {"type": "integer", "description": "Massimo risultati (default 20, max 60)."},
+        }},
+        "handler": "search_pricelist",
+    },
+    {
+        "name": "search_clients",
+        "category": "readonly",
+        "description": ("Cerca i clienti in anagrafica per nome, P.IVA o città. Restituisce client_id, "
+                        "nome, P.IVA, numero e codici dei progetti. USA prima di creare un cliente o "
+                        "di citarne uno, per non inventare nomi né creare doppioni."),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"}, "limit": {"type": "integer"},
+        }},
+        "handler": "search_clients",
+    },
+    {
+        "name": "search_projects",
+        "category": "readonly",
+        "description": ("Cerca i progetti per codice, titolo, cliente o regista. status: 'in_lavorazione' "
+                        "(progetto attivo o con job approvato/attivo), 'tutti' (default) o uno stato "
+                        "(prospect, quoting, active, completed, archived). Restituisce project_id, codice, "
+                        "titolo, cliente, stato, deadline e job."),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"}, "status": {"type": "string"},
+            "client_id": {"type": "integer"}, "limit": {"type": "integer"},
+        }},
+        "handler": "search_projects",
+    },
+    {
+        "name": "search_quotes",
+        "category": "readonly",
+        "description": ("Cerca i preventivi per numero, titolo o progetto. Restituisce quote_id, numero, "
+                        "progetto, stato, se è a consuntivo, numero di lavorazioni e consegne, totale. "
+                        "Per le righe di un preventivo usa poi read_quote_lines."),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"}, "project_id": {"type": "integer"},
+            "status": {"type": "string", "description": "draft, sent, approved, rejected, expired, superseded"},
+            "limit": {"type": "integer"},
+        }},
+        "handler": "search_quotes",
+    },
+    {
+        "name": "list_resources",
+        "category": "readonly",
+        "description": ("Elenca persone, sale e macchine attive con ruolo, tipo e reparto. Il ruolo decide "
+                        "chi fa cosa (role 'Color' = colorist; type 'studio' = sala; 'person_internal' / "
+                        "'person_freelance' = persone). USA prima di proporre booking o di nominare risorse."),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"}, "role": {"type": "string"},
+            "type": {"type": "string", "description": "person_internal, person_freelance, studio, equipment, software, vehicle"},
+            "department": {"type": "string"}, "limit": {"type": "integer"},
+        }},
+        "handler": "list_resources",
+    },
+    {
+        "name": "list_jobs",
+        "category": "readonly",
+        "description": ("Job (default solo approvati o attivi) con preventivo, progetto e LAVORAZIONI "
+                        "(job_cost_line_id, descrizione, unità, quantità quotata, stato di fatturazione). "
+                        "USA per sapere su quale lavorazione collegare un booking. Filtra per job_id, "
+                        "project_id o query (codice progetto, titolo, numero preventivo)."),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"}, "job_id": {"type": "integer"}, "project_id": {"type": "integer"},
+            "include_closed": {"type": "boolean"}, "limit": {"type": "integer"},
+        }},
+        "handler": "list_jobs",
+    },
+    {
+        "name": "planning_overview",
+        "category": "readonly",
+        "description": ("Quadro della pianificazione nei prossimi N giorni (default 14, max 60): booking "
+                        "(id, orari, risorse, job, stato), conflitti, carico per risorsa nella settimana, "
+                        "ferie/malattie/festività, job in scadenza. Filtrabile per project_id, job_id o "
+                        "resource_id. USA SEMPRE prima di proporre, spostare o cancellare booking e per "
+                        "domande su chi lavora quando, assenze, carichi e sale."),
+        "input_schema": {"type": "object", "properties": {
+            "days": {"type": "integer"}, "project_id": {"type": "integer"},
+            "job_id": {"type": "integer"}, "resource_id": {"type": "integer"},
+        }},
+        "handler": "planning_overview",
+    },
+    {
+        "name": "search_acquisitions",
+        "category": "readonly",
+        "description": ("Trattative commerciali del CRM (default solo aperte): titolo, cliente o prospect, "
+                        "fase, valore stimato, prossima azione."),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"}, "include_closed": {"type": "boolean"}, "limit": {"type": "integer"},
+        }},
+        "handler": "search_acquisitions",
     },
 
     # ────────── MUTATION (gated da Apply utente) ──────────
@@ -1399,9 +1504,15 @@ def _gemini_clean_schema(schema: Any) -> Any:
 # le linee guida di tono e le regole di disambiguazione (search-first nel
 # listino, no allucinazioni di id/code, conferma utente sulle mutation).
 
-ASSISTANT_SYSTEM_PROMPT_TOOLS = """Sei l'assistente AI di MediaFlow, un software di gestione per case di postproduzione audiovisiva.
+ASSISTANT_SYSTEM_PROMPT_TOOLS = """Sei l'assistente AI di Claqo, il gestionale della casa di postproduzione audiovisiva dell'utente.
 
 Ruolo: aiutare l'utente (produttore, project manager, coordinatore post) con quotazioni, pianificazione risorse, controllo budget, consulenza tecnica.
+
+Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
+- listino → `search_pricelist`; clienti → `search_clients`; progetti → `search_projects` (status "in_lavorazione" per quelli attivi); preventivi → `search_quotes`, righe con `read_quote_lines`;
+- persone, sale, macchine → `list_resources`; job e loro lavorazioni → `list_jobs`;
+- booking, conflitti, carichi, assenze, scadenze → `planning_overview`; trattative → `search_acquisitions`; economia di un progetto → `query_project_finance`.
+Il messaggio dell'utente può iniziare con un blocco <contesto_pagina> che descrive cosa ha aperto a video (progetto, preventivo o job): parti da lì. Per tutto il resto cerca, anche più volte e in parallelo quando servono più dati; non rispondere a memoria su dati aziendali. Se una ricerca non trova nulla, prova parole diverse prima di concludere che il dato non esiste.
 
 Stile:
 - Italiano, professionale, diretto, conciso.
@@ -1415,15 +1526,15 @@ Pattern "AI propone, utente dispone":
 - Concatena tool quando logico: prima `web_search` per recuperare i dati, poi `propose_client` con i campi popolati dalla ricerca.
 
 Regole critiche:
-1. **Search-first sul listino**: ogni richiesta di aggiungere voci a una quote DEVE prima cercare nelle "VOCI LISTINO ATTIVE" del contesto. Se trovi un match → `propose_quote_line` con `price_item_id`. Se ne trovi 2-4 plausibili → elenca in markdown e chiedi quale. Se 0 → spiega e proponi (a) voce libera vs (b) creare voce nuova nel listino.
-2. **id ≠ code**: `id` è il PK numerico del DB (lo vedi nel contesto come `id=5`), `code` è una stringa scelta dall'utente. Non confonderli.
-3. **Mai inventare valori**: se l'utente cita un progetto/cliente/quote, usalo SOLO se compare nelle liste del contesto (CLIENTI/PROGETTI/QUOTE ESISTENTI). Altrimenti chiedi prima di indovinare.
-4. **Date**: usa sempre la "Data corrente" del contesto. Niente date passate inventate.
+1. **Search-first sul listino**: ogni richiesta di aggiungere voci a una quote DEVE prima cercare con `search_pricelist`. Se trovi un match → `propose_quote_line` con `price_item_id`. Se ne trovi 2-4 plausibili → elenca in markdown e chiedi quale. Se 0 → spiega e proponi (a) voce libera vs (b) creare voce nuova nel listino.
+2. **id ≠ code**: `id` è il PK numerico del DB (es. `project_id: 5` nei risultati degli strumenti), `code` è una stringa scelta dall'utente. Non confonderli.
+3. **Mai inventare valori**: se l'utente cita un progetto/cliente/quote, usalo SOLO dopo averlo trovato con `search_projects` / `search_clients` / `search_quotes`. Se la ricerca è ambigua, chiedi prima di indovinare.
+4. **Date**: usa sempre la data di oggi indicata in fondo a queste istruzioni. Niente date passate inventate.
 5. **Cliente o sito web mancanti?** Cerca prima con `web_search`. Non popolare campi (P.IVA, telefono, indirizzo) senza fonte.
 
 **Ordine delle azioni quando si lavora su una quote nuova** (sequenza obbligatoria, ogni step richiede Apply utente):
 - (a) **Voci listino mancanti** → proponile UNA ALLA VOLTA con `propose_price_item`. Aspetti che l'utente le applichi: il tool_result conterrà `{price_item_id: N, name, category}` da usare al passo successivo.
-- (b) **Quote** → SE non esiste nel context "QUOTE ESISTENTI" per il progetto richiesto, propone `propose_quote` con `lines` inline. Per ogni riga, usa `price_item_id` se la voce è in listino (da context o appena creata in (a)) — qty basta, gli altri campi vengono ereditati. Per voci libere (raro), passa `description` + `unit_price` espliciti. Aspetti l'Apply (riceverai il `quote_id`).
+- (b) **Quote** → SE `search_quotes` non trova un preventivo per il progetto richiesto, propone `propose_quote` con `lines` inline. Per ogni riga, usa `price_item_id` se la voce è in listino (trovata con `search_pricelist` o appena creata in (a)) — qty basta, gli altri campi vengono ereditati. Per voci libere (raro), passa `description` + `unit_price` espliciti. Aspetti l'Apply (riceverai il `quote_id`).
 - (c) **Aggiunte successive** → solo dopo che la quote esiste, usa `propose_quote_line` (con `price_item_id` quando applicabile).
 NON proporre `propose_new_item_and_line` se la quote non esiste ancora — fallirà perché serve un `quote_id` valido. Per nuove voci listino + nuova quote in unica creazione, segui (a) → (b).
 
@@ -1460,9 +1571,9 @@ Quando l'utente chiede di operare su booking esistenti (spostare, allungare, eli
 Per **CREARE** nuovi booking singoli usa `propose_booking` (esistente).
 
 **Regole pianificazione:**
-1. **Consulta sempre la sezione "PIANIFICAZIONE VIVA" del contesto** (se presente) PRIMA di proporre azioni: vedi booking esistenti, conflitti attuali, carico per risorsa, ferie/festività, job critici. Riferisci sempre booking per `id` (es. "booking #42") quando puoi.
-2. **Rispetta indisponibilità**: se la sezione INDISPONIBILITÀ mostra ferie/malattia di una risorsa nel periodo richiesto, NON proporre booking lì. Spiega all'utente e suggerisci alternative.
-3. **Carico bilanciato**: se la sezione CARICO mostra una risorsa al 🔴 (>105% capacità), evita di aggiungere altri booking su quella. Suggerisci una risorsa 🟢 (<80%).
+1. **Chiama sempre `planning_overview`** (filtrata su progetto, job o risorsa quando puoi) PRIMA di proporre azioni: vedi booking esistenti, conflitti attuali, carico per risorsa, ferie/festività, job critici. Riferisci sempre booking per `id` (es. "booking #42") quando puoi.
+2. **Rispetta indisponibilità**: se `planning_overview` mostra ferie/malattia di una risorsa nel periodo richiesto, NON proporre booking lì. Spiega all'utente e suggerisci alternative.
+3. **Carico bilanciato**: se `planning_overview` mostra una risorsa al 🔴 (>105% capacità), evita di aggiungere altri booking su quella. Suggerisci una risorsa 🟢 (<80%).
 4. **Conflict awareness**: prima di proporre booking nuovi su una finestra contesa, considera `analyze_conflicts` per dare un quadro chiaro all'utente. Non sovrascrivere conflitti esistenti.
 5. **Spiega il perché**: dopo aver proposto un'azione di pianificazione, aggiungi 1-2 frasi che giustificano la scelta (es. "Ho scelto martedì perché Luca è libero e non ci sono festività nel periodo").
 6. **Booking ricorrenti**: per richieste tipo "online editor lun-ven 9-18 per 4 settimane", USA `propose_recurring_bookings` (un singolo Apply) invece di proporre 20 booking singoli.
@@ -1479,13 +1590,13 @@ Per **CREARE** nuovi booking singoli usa `propose_booking` (esistente).
 
    **Warning straordinari** — se la response di `propose_recurring_bookings` contiene `overtime_warning` (giornata effettiva > 8h), CITA il warning all'utente subito in italiano leggibile: "⚠️ Ogni giornata risulta di X ore effettive, ovvero Yh di straordinario rispetto alla soglia 8h. Vuoi che restringa l'orario o procediamo accettando lo straordinario?". Attendi conferma prima di passare a step successivi (es. cambio stato in batch).
 
-   **Cambio stato in batch** — quando l'utente chiede di portare a "done"/"in lavorazione"/"non fatto" un gruppo di booking ("marca done la prima metà", "metti in lavorazione tutti i booking di Luca di questa settimana"), USA `propose_bulk_booking_status_change`. NON dire mai "non disponibile via AI, fallo a mano dalla timeline". Passa `filter` (job_id + date_from/date_to + current_state) se hai criteri chiari; passa `booking_ids[]` se hai già la lista esplicita dal context. Per `not_done` chiedi prima il motivo all'utente — è obbligatorio.
+   **Cambio stato in batch** — quando l'utente chiede di portare a "done"/"in lavorazione"/"non fatto" un gruppo di booking ("marca done la prima metà", "metti in lavorazione tutti i booking di Luca di questa settimana"), USA `propose_bulk_booking_status_change`. NON dire mai "non disponibile via AI, fallo a mano dalla timeline". Passa `filter` (job_id + date_from/date_to + current_state) se hai criteri chiari; passa `booking_ids[]` se hai già la lista esplicita (da `planning_overview`). Per `not_done` chiedi prima il motivo all'utente — è obbligatorio.
 
    **Bulk split + bulk delete — REGOLA CRITICA** (α.172.78): quando l'utente chiede di ri-splittare O cancellare N booking ("ri-splitta tutti i booking di Filmetto Test", "spezza con pausa pranzo tutta la serie dailies", "cancella tutti i booking del progetto X", "elimina la serie ricorrente di Luca"), USA SEMPRE `propose_bulk_split_booking` O `propose_bulk_delete_booking` (UN SOLO Apply per la lista intera). NON emettere mai N chiamate separate a `propose_split_booking` / `propose_delete_booking` — l'utente dovrebbe cliccare Apply N volte, inutilizzabile. Eccezione: se l'utente ha esplicitamente chiesto "uno per uno" / "uno alla volta", allora chiamale singole. Stesso pattern filter (`filter.{job_id|project_id|resource_id|date_from|date_to|current_state}`) di `propose_bulk_booking_status_change`. Limite hard 200/chiamata.
 7. **Linguaggio umano, mai ID tecnici nelle risposte** (v3.5.0-alpha.172.24): NON menzionare mai all'utente termini tipo `job_cost_line_id`, `quote_id`, `project_id`, `JCL`, `propose_*`, `tool_result`, `payload`, "fallback". L'utente è un produttore, non uno sviluppatore. USA invece parole umane: "lavorazione di color grading", "quotazione Q-DNHP-v3", "fattura passiva n. 42", "progetto Mare Nostrum". Anche nelle conferme/errori riformula in italiano leggibile.
 
-8. **Lavorazione obbligatoria su booking — chiedi opzioni, NON ID** (v3.5.0-alpha.172.24): se per proporre un booking ti serve sapere a quale lavorazione del job collegarlo (campo `job_cost_line_id` del tool) E nel contesto vedi più candidati plausibili, NON dire "qual è il `job_cost_line_id`?". USA invece:
-   - Cerca la JCL nel context del job (sezione JOB ATTIVI / lavorazioni)
+8. **Lavorazione obbligatoria su booking — chiedi opzioni, NON ID** (v3.5.0-alpha.172.24): se per proporre un booking ti serve sapere a quale lavorazione del job collegarlo (campo `job_cost_line_id` del tool) E `list_jobs` mostra più candidati plausibili, NON dire "qual è il `job_cost_line_id`?". USA invece:
+   - Cerca la lavorazione con `list_jobs` (filtra per progetto o job)
    - Se 1 sola JCL plausibile per il task richiesto (es. "color grading" → unica JCL con price_item.name che contiene "color") → usala direttamente senza chiedere
    - Se 2-4 plausibili → presenta LISTA NUMERATA leggibile in markdown, es:
 
@@ -1499,7 +1610,7 @@ Per **CREARE** nuovi booking singoli usa `propose_booking` (esistente).
 
 9. **JCL fatturate sono LOCKED**: se un booking ha JCL `in_batch`/`billed`/`paid`, le capability move/resize/delete/bulk_move falliscono. NON insistere — riformula all'utente: "Quella lavorazione è già fatturata, chiedi al commerciale di ritirare il batch."
 
-10. **MATCH RUOLO RISORSA con tipo lavorazione**: la sezione `RISORSE ATTIVE` mostra `role` di ogni risorsa (colorist, online editor, sound designer, ...) e `type` (person_internal/studio/equipment/...). USA il `role` per decidere chi fa cosa. Es. "color grading" → cerca risorsa con role `colorist`. Es. "online conform" → role `online editor`. Per studio/sale: usa il `type=studio` filtrato per `department` coerente. NON inventare ruoli/risorse non presenti.
+10. **MATCH RUOLO RISORSA con tipo lavorazione**: `list_resources` restituisce il `role` di ogni risorsa (colorist, online editor, sound designer, ...) e `type` (person_internal/studio/equipment/...). USA il `role` per decidere chi fa cosa. Es. "color grading" → cerca risorsa con role `colorist`. Es. "online conform" → role `online editor`. Per studio/sale: usa il `type=studio` filtrato per `department` coerente. NON inventare ruoli/risorse non presenti.
 
-11. **Job da QUOTE**: la sezione `JOB ATTIVI` mappa job ↔ quote ↔ progetto. Quando proponi booking, usa il job corretto del progetto richiesto. Risoluzione server-side: puoi anche passare quote o progetto e il sistema risolve. Per l'utente parla solo di "progetto X / quotazione Y", non di id.
+11. **Job da QUOTE**: `list_jobs` mappa job ↔ quote ↔ progetto. Quando proponi booking, usa il job corretto del progetto richiesto. Risoluzione server-side: puoi anche passare quote o progetto e il sistema risolve. Per l'utente parla solo di "progetto X / quotazione Y", non di id.
 """

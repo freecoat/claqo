@@ -89,6 +89,30 @@ Regola: proponi solo ciò che è effettivamente nell'email; non inventare recapi
 
 # ── Chat principale ─────────────────────────────────────────
 
+_WEEKDAYS_IT = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+
+
+def _session_footer(user) -> str:
+    from datetime import date as _date
+    today = _date.today()
+    who = ""
+    if user is not None:
+        role = getattr(getattr(user, "role_obj", None), "name", None) or getattr(getattr(user, "role", None), "value", None) or ""
+        who = f"Utente: {getattr(user, 'full_name', '') or getattr(user, 'email', '')}" + (f" ({role})" if role else "") + ". "
+    return f"{who}Data di oggi: {_WEEKDAYS_IT[today.weekday()]} {today.isoformat()}."
+
+
+def with_page_context(content, page_context: str):
+    """α.172.333 — Antepone il contesto della pagina al messaggio utente
+    (stringa o lista di blocchi, es. con immagini)."""
+    if not page_context:
+        return content
+    block = {"type": "text", "text": f"<contesto_pagina>\n{page_context}\n</contesto_pagina>"}
+    if isinstance(content, list):
+        return [block, *content]
+    return [block, {"type": "text", "text": str(content or "")}]
+
+
 def build_system_prompt(db: Session, *, use_tools: bool,
                         project_id: Optional[int] = None,
                         quote_id: Optional[int] = None,
@@ -104,7 +128,12 @@ def build_system_prompt(db: Session, *, use_tools: bool,
     Altrimenti usa `ASSISTANT_SYSTEM_PROMPT` legacy con tutto lo schema.
     """
     if use_tools:
+        # α.172.333 — prompt stabile per tutta la conversazione: nessun dato
+        # aziendale (lo leggono gli strumenti di ricerca), il contesto della
+        # pagina va nel messaggio utente (`with_page_context`). Così cache e
+        # blocchi di ragionamento restano validi tra i turni.
         from app.services.ai_tools import ASSISTANT_SYSTEM_PROMPT_TOOLS as base
+        return base + "\n\n" + EMAIL_EXTRACTION_GUIDANCE + "\n\n" + _session_footer(user)
     else:
         base = ASSISTANT_SYSTEM_PROMPT
     context = build_context(db, project_id, quote_id, job_id, page=page, user=user) if db is not None else ""
@@ -4634,5 +4663,6 @@ def review_quote(db: Session, quote_id: int, user_id: Optional[int] = None) -> O
 # definiti dopo la posizione storica dello snapshot. `_ACTION_HANDLERS` è
 # consumato solo lazily da `apply_action`; `VALID_ACTION_TYPES` legacy viene
 # sincronizzato con il set completo per il path markdown (Ollama/Perplexity).
+from app.services import ai_lookup as _ai_lookup  # noqa: E402,F401 — α.172.333: registra gli strumenti di ricerca
 _ACTION_HANDLERS = _registry_get_handlers()
 _sync_legacy_parser_action_types()

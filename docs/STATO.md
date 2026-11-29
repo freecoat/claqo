@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.332** — 29 novembre 2026 — Programma AI: prova dal vivo 5.5, fix temperature SDK 1.x
+**v3.5.0-alpha.172.333** — 29 novembre 2026 — Programma AI, fase 1 passo 1: dati a richiesta, prompt stabile
+
+### α.172.333 ✅ (29 nov, main NON pushato)
+
+Strumenti di ricerca `ai_lookup.py` al posto del dump nel system prompt; prompt stabile (nome Claqo); contesto pagina nel messaggio utente. Batteria `tools/ai_eval.py`: −53% costo, −0,8 s, qualità ≥ su 14/14.
+
+**Decisioni Matteo (29 nov)**: connettore MCP su entrambe le strade — remoto su sottodominio frame.it/frameworks.it (OAuth, login Claqo) + estensione locale .mcpb per Desktop/Cowork (da togliere poi); esporre tutto, anche azioni. Spesa API per prove autorizzata.
+
+**Prossimo step**: server MCP in Claqo (stesso registro strumenti e permessi), OAuth, estensione .mcpb; poi motore unico per le funzioni one-shot, Gemini su tools, Ollama solo admin, split ai_assistant.py.
 
 ### α.172.332 ✅ (29 nov, main NON pushato)
 

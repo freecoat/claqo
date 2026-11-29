@@ -58,3 +58,4 @@ docs/google_api/
 
 # Artefatti sessione Playwright MCP (screenshot/yml di test manuali, non deliverable)
 .playwright-mcp/
+tools/_eval/

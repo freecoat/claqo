@@ -89,6 +89,15 @@ CAPABILITY_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "update_setting": ("manage_settings_global",),
     "propose_ccnl_params": ("manage_settings_global",),
     "propose_holiday_set": ("manage_settings_global",),
+    # ricerca dati a richiesta (α.172.333, app/services/ai_lookup.py)
+    "search_pricelist": ("view_pricelist",),
+    "search_clients": ("view_clients",),
+    "search_projects": ("view_projects",),
+    "search_quotes": ("view_quotes",),
+    "list_resources": ("view_resources",),
+    "list_jobs": ("view_projects",),
+    "planning_overview": ("view_planning",),
+    "search_acquisitions": ("view_acquisitions",),
     # ricerca web: nessun dato aziendale
     "web_search": (),
 }

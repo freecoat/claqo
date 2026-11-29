@@ -200,7 +200,51 @@ def build_context(db: Session,
         _SHOW_PRICES.reset(t2)
 
 
+_PAGE_HINTS = {
+    "/planning": "Per booking, conflitti, carichi e assenze usa planning_overview prima di proporre azioni.",
+    "/pricelist": "Per le voci di listino usa search_pricelist.",
+    "/quotes": "Per altri preventivi usa search_quotes / read_quote_lines; per il listino search_pricelist.",
+    "/resources": "Per persone, sale e macchine usa list_resources.",
+    "/clients": "Per i clienti usa search_clients.",
+    "/projects": "Per i progetti usa search_projects (status \"in_lavorazione\" per quelli attivi).",
+    "/jobs": "Per job e lavorazioni usa list_jobs.",
+    "/acquisitions": "Per le trattative usa search_acquisitions.",
+}
+
+
+def build_page_context(db: Session,
+                       project_id: Optional[int] = None,
+                       quote_id: Optional[int] = None,
+                       job_id: Optional[int] = None,
+                       page: Optional[str] = None,
+                       *, user=None) -> str:
+    """α.172.333 — Contesto della pagina aperta, da mettere nel messaggio
+    dell'utente (non nel system prompt, che resta stabile): dettaglio
+    dell'entità a video e pagina corrente. Il resto lo chiede il modello con
+    gli strumenti di ricerca (`ai_lookup`)."""
+    money, prices = money_flags(user)
+    t1, t2 = _SHOW_MONEY.set(money), _SHOW_PRICES.set(prices)
+    try:
+        parts = _entity_context(db, project_id, quote_id, job_id)
+    finally:
+        _SHOW_MONEY.reset(t1)
+        _SHOW_PRICES.reset(t2)
+    if page:
+        parts.append(f"Pagina aperta: {page}")
+        for prefix, hint in _PAGE_HINTS.items():
+            if page.startswith(prefix):
+                parts.append(hint)
+                break
+    return "\n\n".join(parts)
+
+
 def _build_context(db: Session, project_id, quote_id, job_id, page) -> str:
+    parts = _entity_context(db, project_id, quote_id, job_id)
+    _append_overview(db, parts, project_id, job_id, page)
+    return "\n\n".join(parts)
+
+
+def _entity_context(db: Session, project_id, quote_id, job_id) -> list[str]:
     parts = []
 
     # Entità in canvas (priorità alta, dettaglio alto)
@@ -264,7 +308,11 @@ def _build_context(db: Session, project_id, quote_id, job_id, page) -> str:
                     desc = cl.description or (cl.price_item.name if cl.price_item else "?")
                     jcl_lines.append(f"  {cl.id} | {desc} | {cl.unit or '?'} | {cl.quantity_quoted or 0}")
                 parts.append("\n".join(jcl_lines))
+    return parts
 
+
+def _append_overview(db: Session, parts: list, project_id, job_id, page) -> None:
+    """Vista d'insieme del path legacy (provider senza strumenti)."""
     # Vista d'insieme (sempre, breve, per dare consapevolezza globale)
     from datetime import date as date_type
     overview = []
@@ -486,12 +534,12 @@ def _build_context(db: Session, project_id, quote_id, job_id, page) -> str:
         if planning_section:
             parts.append(planning_section)
 
-    return "\n\n".join(parts)
-
 
 def _build_planning_context(db: Session,
                             project_id: Optional[int] = None,
-                            job_id: Optional[int] = None) -> str:
+                            job_id: Optional[int] = None,
+                            days: int = 14,
+                            resource_id: Optional[int] = None) -> str:
     """v3.5.0-alpha.50: contesto pianificazione per copilot in-depth.
 
     Aggrega:
@@ -509,8 +557,9 @@ def _build_planning_context(db: Session,
     from sqlalchemy.orm import joinedload as _jl
 
     today = now_utc()
-    horizon_14 = today + timedelta(days=14)
-    horizon_7 = today + timedelta(days=7)
+    # α.172.333 — orizzonte e risorsa parametrici (strumento planning_overview)
+    horizon_14 = today + timedelta(days=days)
+    horizon_7 = today + timedelta(days=min(7, days))
     deadline_horizon = (today + timedelta(days=30)).date()
 
     parts: list[str] = []
@@ -532,10 +581,12 @@ def _build_planning_context(db: Session,
         bk_q = bk_q.join(Job, Booking.job_id == Job.id, isouter=True).filter(
             Job.project_id == project_id
         )
+    if resource_id:
+        bk_q = bk_q.filter(Booking.assignments.any(BookingAssignment.resource_id == resource_id))
     bookings = bk_q.order_by(Booking.start_datetime).limit(80).all()
 
     if bookings:
-        parts.append(f"PIANIFICAZIONE — booking prossimi 14gg ({len(bookings)} mostrati):")
+        parts.append(f"PIANIFICAZIONE — booking prossimi {days}gg ({len(bookings)} mostrati):")
         parts.append("(formato: bid | start→end | risorse | job/kind | exec_status)")
         for b in bookings[:50]:
             res_names = ", ".join((a.resource.name if a.resource else "?") for a in b.assignments[:4])
@@ -565,6 +616,8 @@ def _build_planning_context(db: Session,
         ass_q = ass_q.join(Job, Booking.job_id == Job.id, isouter=True).filter(
             Job.project_id == project_id
         )
+    if resource_id:
+        ass_q = ass_q.filter(BookingAssignment.resource_id == resource_id)
     ass_list = ass_q.order_by(BookingAssignment.resource_id, BookingAssignment.start_datetime).all()
     by_res: dict[int, list] = {}
     for a in ass_list:
@@ -606,6 +659,8 @@ def _build_planning_context(db: Session,
         week_q = week_q.join(Job, Booking.job_id == Job.id, isouter=True).filter(
             Job.project_id == project_id
         )
+    if resource_id:
+        week_q = week_q.filter(BookingAssignment.resource_id == resource_id)
     for a in week_q.all():
         # Calcola ore SOVRAPPOSTE alla finestra [today, horizon_7]
         s = max(a.start_datetime, today)
@@ -633,6 +688,8 @@ def _build_planning_context(db: Session,
         ResourceUnavailability.start_date <= horizon_14.date(),
         ResourceUnavailability.end_date >= today.date(),
     ).order_by(ResourceUnavailability.start_date).limit(30).all()
+    if resource_id:
+        unav = [u for u in unav if u.resource_id in (None, resource_id)]
     if unav:
         kind_lbl = {
             UnavailabilityKind.vacation: "Ferie",

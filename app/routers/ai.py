@@ -247,7 +247,14 @@ async def _chat_impl(request: Request, access_token, db: Session):
         # Per ora ignoriamo `messages` storici dal client: la storia è quella
         # nel tool_state della conversazione (autoritativa). Il client manda
         # solo l'ultimo messaggio utente.
-        result = advance_loop(db, conv, provider, system, user_message=last_user_content)
+        # α.172.333 — il contesto della pagina viaggia col messaggio (il system
+        # prompt resta stabile); il resto lo leggono gli strumenti di ricerca.
+        from app.services.ai_context import build_page_context
+        from app.services.ai_assistant import with_page_context
+        page_ctx = build_page_context(db, project_id=project_id, quote_id=quote_id,
+                                      job_id=job_id, page=page, user=user)
+        result = advance_loop(db, conv, provider, system,
+                              user_message=with_page_context(last_user_content, page_ctx))
 
         # Persisti display-friendly delle interazioni
         db.add(AIMessage(conversation_id=conv.id, role="user", content=_flatten_content(last_user_content)))
