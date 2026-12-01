@@ -4,7 +4,7 @@ Chiude la classe di bug "cross-tenant data leak" su pattern by-ID lookup e
 page-render. Sostituisce il pattern manuale `db.query(Model).filter(Model.id == x).first()`
 con un helper che applica automaticamente lo scope al tenant corrente.
 
-Convenzioni MediaFlow:
+Convenzioni Claqo:
 - ogni Model di business ha colonna diretta `tenant_id`
 - eccezione: Invoice/InvoiceLine — non hanno tenant_id, scope via Client.tenant_id
   (vedi `_INDIRECT_VIA_CLIENT`). InvoicePayment invece HA tenant_id diretto.

@@ -1,11 +1,11 @@
 ---
 name: sdi-xml-builder
-description: Use when generating FatturaPA XML / SDI invoice from a MediaFlow Invoice ORM record, OR when implementing endpoint /finance/api/invoices/{id}/sdi-xml. Bridges MediaFlow schema → FatturaPA v1.6.1 XML via mcp-fattura-elettronica-it MCP server (21 tools). Trigger on "emit SDI", "generate FatturaPA XML", "send to SDI", "scarica XML fattura".
+description: Use when generating FatturaPA XML / SDI invoice from a Claqo Invoice ORM record, OR when implementing endpoint /finance/api/invoices/{id}/sdi-xml. Bridges Claqo schema → FatturaPA v1.6.1 XML via mcp-fattura-elettronica-it MCP server (21 tools). Trigger on "emit SDI", "generate FatturaPA XML", "send to SDI", "scarica XML fattura".
 ---
 
-# SDI XML builder — MediaFlow → FatturaPA
+# SDI XML builder — Claqo → FatturaPA
 
-Pipeline emissione XML conforme FatturaPA v1.6.1 partendo da un `Invoice` MediaFlow. Sfrutta MCP server `fattura-elettronica-it` (21 tool locali, no API esterna) configurato in `.mcp.json`.
+Pipeline emissione XML conforme FatturaPA v1.6.1 partendo da un `Invoice` Claqo. Sfrutta MCP server `fattura-elettronica-it` (21 tool locali, no API esterna) configurato in `.mcp.json`.
 
 ## Prerequisiti
 
@@ -58,7 +58,7 @@ header = mcp.call("build_transmission_header", {
 ```
 
 `FormatoTrasmissione`:
-- `FPR12` = B2B privati (caso MediaFlow standard)
+- `FPR12` = B2B privati (caso Claqo standard)
 - `FPA12` = B2G Pubblica Amministrazione
 - `FPR12` opera con codice destinatario o PEC fallback
 
@@ -119,7 +119,7 @@ filename = mcp.call("get_sdi_filename", {
 })["filename"]  # es. "IT12345678901_00001.xml"
 ```
 
-## Endpoint MediaFlow proposto
+## Endpoint Claqo proposto
 
 `GET /finance/api/invoices/{invoice_id}/sdi-xml`:
 - RBAC: `RequireEditInvoices`
@@ -128,7 +128,7 @@ filename = mcp.call("get_sdi_filename", {
 
 ## Codici pagamento più usati (MP01-MP23)
 
-| Codice | Descrizione | MediaFlow use |
+| Codice | Descrizione | Claqo use |
 |---|---|---|
 | MP01 | Contanti | rare |
 | MP02 | Assegno | rare |
@@ -146,7 +146,7 @@ filename = mcp.call("get_sdi_filename", {
 | TP02 | Pagamento completo (default) |
 | TP03 | Anticipo |
 
-## Hardcoded MediaFlow defaults
+## Hardcoded Claqo defaults
 
 ```python
 SDI_DEFAULTS = {
@@ -184,6 +184,6 @@ SDI_DEFAULTS = {
 
 ## Riferimenti
 
-- MCP fattura-elettronica-it: 21 tool listed in skill `mediaflow-finance-feature-dev`
+- MCP fattura-elettronica-it: 21 tool listed in skill `claqo-finance-feature-dev`
 - Skill correlata: `italian-tax-compliance` per validazioni
 - Spec: developers.italia.it/en/fatturapa/v1.6.1

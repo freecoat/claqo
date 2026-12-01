@@ -855,7 +855,7 @@ Expected: tutti verdi (1133 + ~17 nuovi).
 
 - [ ] **Step 5: Smoke browser (uvicorn no-reload)**
 
-Avvia uvicorn (Global Constraints). Login `admin@mediaflow.it`/`admin123`. Apri una trattativa in `/acquisitions` → tab **Email**: incolla un link Gmail (`https://mail.google.com/mail/u/0/#inbox/TESTID`) → **Aggancia da link** → compare in lista (subject fallback "Email" se non accessibile) + un'Activity "email" nel tab Attività; **Anteprima** apre l'iframe; 🗑 rimuove. Su `/mail` (se senza opt-in Gmail → CTA, ok). 0 errori console. Chiudi il server.
+Avvia uvicorn (Global Constraints). Login `admin@claqo.it`/`admin123`. Apri una trattativa in `/acquisitions` → tab **Email**: incolla un link Gmail (`https://mail.google.com/mail/u/0/#inbox/TESTID`) → **Aggancia da link** → compare in lista (subject fallback "Email" se non accessibile) + un'Activity "email" nel tab Attività; **Anteprima** apre l'iframe; 🗑 rimuove. Su `/mail` (se senza opt-in Gmail → CTA, ok). 0 errori console. Chiudi il server.
 
 - [ ] **Step 6: Commit**
 

@@ -208,7 +208,7 @@ def _fetch_frankfurter_on(from_ccy: str, to_ccy: str, on_date) -> Optional[float
     ds = on_date.isoformat()
     url = f"https://api.frankfurter.app/{ds}?from={from_ccy.upper()}&to={to_ccy.upper()}"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "MediaFlow/3.5"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Claqo/3.5"})
         with urllib.request.urlopen(req, timeout=DEFAULT_TIMEOUT_S) as r:
             if r.status != 200:
                 log.warning(f"FX historical HTTP {r.status} {from_ccy}->{to_ccy} {ds}")

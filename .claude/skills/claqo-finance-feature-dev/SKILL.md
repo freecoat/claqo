@@ -1,9 +1,9 @@
 ---
-name: mediaflow-finance-feature-dev
-description: Use when implementing financial features in MediaFlow (cashflow, billing, cost-report, invoicing, supplier-invoice, anomalies). Encodes project conventions: tenant scope, RBAC permission gate, soft-delete, AI capability registry, migration pattern, audit-log, JCLBilledSlice immutability. Trigger on tasks like "add cashflow forecast", "new billing batch", "anomaly type", "supplier KPI", "AI capability propose_*", "cost report column".
+name: claqo-finance-feature-dev
+description: Use when implementing financial features in Claqo (cashflow, billing, cost-report, invoicing, supplier-invoice, anomalies). Encodes project conventions: tenant scope, RBAC permission gate, soft-delete, AI capability registry, migration pattern, audit-log, JCLBilledSlice immutability. Trigger on tasks like "add cashflow forecast", "new billing batch", "anomaly type", "supplier KPI", "AI capability propose_*", "cost report column".
 ---
 
-# MediaFlow — Financial feature development
+# Claqo — Financial feature development
 
 Pattern di riferimento per QUALSIASI feature finanziaria nel repo `mediaflow_fase1bis`. Quando crei nuovo endpoint, modello, AI capability o tab UI in area finanza, segui questa checklist nell'ordine elencato.
 

@@ -139,7 +139,7 @@ def export_csv(db: Session, year: int, granularity: str = "month",
     buf = io.StringIO()
     buf.write("﻿")  # BOM for Excel
     w = _csv_safe.writer(buf, delimiter=";")
-    w.writerow([f"MediaFlow Financial Report — Anno {year} — Granularità {granularity}"])
+    w.writerow([f"Claqo Financial Report — Anno {year} — Granularità {granularity}"])
     w.writerow([f"Generato: {datetime.now():%Y-%m-%d %H:%M}"])
     w.writerow([])
     header = ["Periodo"] + [
@@ -171,7 +171,7 @@ def export_xlsx(db: Session, year: int, granularity: str = "month",
     ws.title = "Report"
     bold = Font(bold=True, color="FFFFFF")
     indigo = PatternFill(start_color="6272F5", end_color="6272F5", fill_type="solid")
-    ws.append([f"MediaFlow Financial Report — {year} — {granularity}"])
+    ws.append([f"Claqo Financial Report — {year} — {granularity}"])
     ws["A1"].font = Font(bold=True, size=14, color="6272F5")
     ws.append([f"Generato {datetime.now():%Y-%m-%d %H:%M}"])
     ws.append([])

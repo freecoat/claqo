@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione multi-resource booking (v3.4.16)
+Claqo — migrazione multi-resource booking (v3.4.16)
 
 Booking diventa un contenitore di N risorse, ognuna con il proprio intervallo.
 Le assegnazioni vivono nella nuova tabella `booking_assignments`.
@@ -40,7 +40,7 @@ def table_exists(table: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione multi-resource booking (v3.4.16)")
+    print("▸ Claqo · migrazione multi-resource booking (v3.4.16)")
     print("─" * 70)
 
     create_tables()  # Crea booking_assignments se non esiste (via Base.metadata)

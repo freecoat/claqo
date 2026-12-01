@@ -345,7 +345,7 @@ def _auto_migrate_kdm_tables():
 
 ```python
 """
-MediaFlow — migrazione KDM/DKDM request tracking (v3.5.0-alpha.172.226)
+Claqo — migrazione KDM/DKDM request tracking (v3.5.0-alpha.172.226)
 
 Crea: dcp_cpls, cinema_facilities, cinema_servers, kdm_requests, kdm_request_events.
 Tutto in tabelle nuove, nessuna ALTER su tabelle esistenti. Idempotente.
@@ -368,7 +368,7 @@ from app.models import (  # noqa: F401
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione KDM/DKDM (v3.5.0-alpha.172.226)")
+    print("▸ Claqo · migrazione KDM/DKDM (v3.5.0-alpha.172.226)")
     print("─" * 70)
     create_tables()
     names = inspect(engine).get_table_names()

@@ -1,5 +1,5 @@
 """
-MediaFlow — Soft-delete framework (v3.5.0-alpha.7, esteso α.66.15.3)
+Claqo — Soft-delete framework (v3.5.0-alpha.7, esteso α.66.15.3)
 
 Estensione α.66.15.3 (sprint R2): copre ora 5 entità: Quote, Project,
 PricelistSnapshot, PhysicalAsset, JobDeliverable. Tutte hanno colonna

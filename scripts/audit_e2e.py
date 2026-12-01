@@ -1,5 +1,5 @@
 """
-MediaFlow — Audit E2E completo (v3.5.0-alpha.66.5.2).
+Claqo — Audit E2E completo (v3.5.0-alpha.66.5.2).
 
 Replay del flusso operativo end-to-end via TestClient FastAPI su DB isolato.
 Verifica consistency dopo ogni step, registra OK/FAIL/WARN, genera report.
@@ -840,7 +840,7 @@ def write_report():
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     lines = []
-    lines.append(f"# Audit E2E MediaFlow — {app.version}")
+    lines.append(f"# Audit E2E Claqo — {app.version}")
     lines.append("")
     lines.append(f"_Eseguito: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}_")
     lines.append(f"_DB isolato: `audit_temp.db` (copia di mediaflow.db)_")
@@ -895,7 +895,7 @@ def write_report():
 # ============================================================
 def main():
     print("=" * 70)
-    print(f"MediaFlow Audit E2E — {app.version}")
+    print(f"Claqo Audit E2E — {app.version}")
     print("=" * 70)
     try:
         if not phase_1_setup_auth():

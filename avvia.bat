@@ -1,10 +1,10 @@
 @echo off
 REM ═══════════════════════════════════════════════════════
-REM  MediaFlow — Installazione e avvio su Windows
+REM  Claqo — Installazione e avvio su Windows
 REM  Doppio clic su questo file per installare e avviare
 REM ═══════════════════════════════════════════════════════
 
-title MediaFlow Setup
+title Claqo Setup
 
 echo.
 echo  ███╗   ███╗███████╗██████╗ ██╗ █████╗ ███████╗██╗      ██████╗ ██╗    ██╗
@@ -87,11 +87,11 @@ if not exist "uploads\thumbnails\" mkdir uploads\thumbnails
 
 echo.
 echo ─────────────────────────────────────────────────────────────
-echo  MediaFlow e' pronto!
+echo  Claqo e' pronto!
 echo.
 echo  Credenziali demo:
-echo    Admin  : admin@mediaflow.it  / admin123
-echo    Editor : editor@mediaflow.it / editor123
+echo    Admin  : admin@claqo.it  / admin123
+echo    Editor : editor@claqo.it / editor123
 echo.
 echo  Apertura browser su http://localhost:8000 ...
 echo  (premi CTRL+C nella finestra per fermare il server)

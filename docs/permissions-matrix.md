@@ -1,4 +1,4 @@
-# MediaFlow — Matrice permessi
+# Claqo — Matrice permessi
 
 > Generata da `app/services/rbac.py` (PRESET_PERMISSIONS).
 > Fonte canonica: il codice. Questo doc è snapshot leggibile.

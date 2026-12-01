@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione: Booking.tenant_id
+Claqo — migrazione: Booking.tenant_id
 
 Aggiunge `tenant_id INTEGER NOT NULL DEFAULT 1` su `bookings` e backfilla
 tutti i record esistenti a tenant_id=1 (il tenant default Fase 1-bis).
@@ -28,7 +28,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione tenant_id su bookings")
+    print("▸ Claqo · migrazione tenant_id su bookings")
     print("─" * 60)
 
     create_tables()

@@ -1,4 +1,4 @@
-# STATO — MediaFlow
+# STATO — Claqo
 
 > Snapshot operativo, aggiornato a fine iterazione.
 > Claude lo legge a inizio sessione per orientarsi, e lo aggiorna a fine giro.
@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.349** — 1 dicembre 2026 — Pannello Claqo AI rinnovato (passo 1: leggibilità e interfaccia)
+**v3.5.0-alpha.172.350** — 1 dicembre 2026 — Rebrand completo MediaFlow → Claqo
+
+### α.172.350 ✅ (1 dic, main NON pushato)
+
+Rebrand testuale ovunque (PDF, export, prompt AI, script, seed, test, doc, skill). Invariati di proposito: file `mediaflow.db` + `DATABASE_URL` Docker (rinominarli staccherebbe i DB esistenti), file DB negli export ZIP, import compat "MediaFlow", cartella `mediaflow_fase1bis`, righe storiche che parlano del rebrand. Account demo seed `@claqo.it`; il DB locale ha ancora admin/editor `@mediaflow.it` (da decidere con Matteo se aggiornarli).
 
 ### α.172.349 ✅ (1 dic, main NON pushato)
 
@@ -1868,7 +1872,7 @@ Decisioni Stack 2 (memory `project_stack2_qc_event_sourced_decisions.md`):
 
 Pre-requisiti: brainstorm/design dialogue prima di scrivere codice (cantiere strutturale → vale pattern Maestro).
 
-Login dev: `admin@mediaflow.it / admin123`.
+Login dev: `admin@claqo.it / admin123`.
 
 ---
 
@@ -2247,7 +2251,7 @@ Stato audit:
 
 **v3.5.0-alpha.172.38** — 23 maggio 2026 — Sprint 3.5: Decimal in invoice_totals hotspot
 
-Mini-sprint chiusura BLOCCO 4. Decisione **opzione C**: SQLite stores REAL nativo, scale MediaFlow non soffre Float precision. Migrazione full ~70 campi rinviata a porting Postgres.
+Mini-sprint chiusura BLOCCO 4. Decisione **opzione C**: SQLite stores REAL nativo, scale Claqo non soffre Float precision. Migrazione full ~70 campi rinviata a porting Postgres.
 
 Sprint 3.5 minimale = `Decimal` solo nell'hotspot di aggregazione critica:
 - Nuovo `app/services/money.py` con `to_decimal/money_round/money_to_float` (HALF_UP fiscale, NON banker's HALF_EVEN)
@@ -2465,7 +2469,7 @@ Aggiunto link `/public/tech-sheet/{edit_token}/edit` complementare al readonly e
 - **α.172.26** AI skip festività italiane (`holidays.IT`) + fix flex display lista Consegne
 - **α.172.27** Tool readonly `check_recurring_booking_collisions` anticipa festività/ferie/conflict
 
-**DB stato**: 23 Deliverable totali (era 123), backfill + cleanup orfani applicato. Export ZIP `mediaflow-export-3.5.0-alpha.172.27-20260521-190332.zip` (281 KB).
+**DB stato**: 23 Deliverable totali (era 123), backfill + cleanup orfani applicato. Export ZIP `claqo-export-3.5.0-alpha.172.27-20260521-190332.zip` (281 KB).
 
 ## Prossimo step — Sessione 22+ maggio (definita da Matteo)
 
@@ -4200,8 +4204,8 @@ quella whitelist (no fallback tenant). Compartimentazione stagna.
 - Modal crea Tenant (delega a stesso flow del CLI)
 - Edit / Sospendi / Riattiva tenant
 - Aggiungi admin user a tenant esistente
-- Auth: `User.is_platform_admin=True` (bootstrap admin@mediaflow.it +
-  matteo@mediaflow.it via auto-migrate)
+- Auth: `User.is_platform_admin=True` (bootstrap admin@claqo.it +
+  matteo@claqo.it via auto-migrate)
 - Sidebar: sezione "Platform · Tenants" visibile solo a super-admin
 
 **Manuale aggiornato**: 5 sezioni nuove (capitolati, spedizioni, fs scan,
@@ -4209,7 +4213,7 @@ cross-check, portale cliente, multi-tenant + console). TOC sidebar
 aggiornata.
 
 **Da testare**:
-1. Login admin@mediaflow.it → sidebar mostra "Platform · Tenants"
+1. Login admin@claqo.it → sidebar mostra "Platform · Tenants"
 2. Click → lista tenant (Default + acme)
 3. "+ Nuovo Tenant" → crea con slug "testco" → vedi credenziali popup
 4. Login `?tenant=testco` con email/password generate → dashboard vuota
@@ -4281,7 +4285,7 @@ E2E test post-refactor:
 Primo sprint Multi-tenant HARD (#6 roadmap, 4 sprint totali).
 
 Decisioni semantiche confermate Matteo:
-- Resolution: subdomain (`acme.mediaflow.it`)
+- Resolution: subdomain (`acme.claqo.it`)
 - Onboarding: invito only
 - Listino: vuoto per nuovo tenant
 - Uploads: per-tenant
@@ -4687,7 +4691,7 @@ unica alpha (consolidamento, no nuove feature di dominio).
 
 Plus Sprint S7 (config-only, stesso giorno): MCP mcp-fattura-elettronica-it
 (21 tool SDI), VoltAgent subagent marketplace globale, 3 custom skill
-(mediaflow-finance-feature-dev, italian-tax-compliance, sdi-xml-builder).
+(claqo-finance-feature-dev, italian-tax-compliance, sdi-xml-builder).
 
 ## RIAPERTURA (sessione chiusa 12 mag tarda notte dopo α.88)
 
@@ -5462,7 +5466,7 @@ correttamente. Una sola modifica nel helper `openModal/closeModal` di
 
 Personalizzazione documenti azienda applicata a quote PDF, cost report
 cliente PDF e fattura PDF: logo + tagline + brand_color + intestazione
-documento + footer "Generato con MediaFlow" toggleable per white-label.
+documento + footer "Generato con Claqo" toggleable per white-label.
 
 **Tenant esteso** (4 campi, ALTER TABLE auto al boot):
 - tagline + brand_color (hex) + show_powered_by + document_header
@@ -6939,7 +6943,7 @@ per progetto.
   con modal dettaglio aperto direttamente
 
 **Bug ancora aperti:**
-- Freeze Chrome Mac specifico (non bug MediaFlow, workaround light mode)
+- Freeze Chrome Mac specifico (non bug Claqo, workaround light mode)
 
 **Prossimi step:**
 - α.50: notifica fine mese auto + chiusura progetto (producer "Chiudi
@@ -7064,7 +7068,7 @@ nascosto in `/planning/full` (era illogico).
 - Test bottone Finestra: apri `/planning/full` → toolbar non deve avere `⛶ Finestra`
 
 **Bug ancora aperti:**
-- Freeze Chrome Mac specifico (non bug MediaFlow, conferma da test PC OK)
+- Freeze Chrome Mac specifico (non bug Claqo, conferma da test PC OK)
 - Light mode α.46.2 resta come safety net
 
 **Prossimi step:**
@@ -7124,7 +7128,7 @@ vis-timeline durante zoom mese.
 - 24,124 chiamate a Bitwarden script (838ms)
 - 41 callback `CollectAutofillContentService.handleMutationObserverMutation`
 - 55 `setupOverlayOnField` schedule via setTimeout
-- vs. solo 22ms global.js MediaFlow
+- vs. solo 22ms global.js Claqo
 
 **Chiuso α.46.1:**
 - ✅ `data-bwignore` + `data-lpignore` + `data-1p-ignore` + `autocomplete="off"`
@@ -7678,7 +7682,7 @@ tool-use puntato a filmitalia.org / cinema.cultura.gov.it / IMDB / MyMovies.
 - ✅ Risorse duplicate sui booking: dedupe per `(booking_id, resource_id)`,
   badge "+N segmenti" nelle card, riga aggregata nel detail modal.
 - ✅ Ferie/malattia/festività look uniforme (alpha 0.12, palette indigo
-  MediaFlow).
+  Claqo).
 - ✅ Hover ferie/malattia/festività: tooltip arricchito con periodo, durata
   giorni, risorsa, motivo, status.
 - ✅ Hover job: aggiunti orari inizio/fine + icona semaforo priorità.
@@ -8555,9 +8559,9 @@ Cantiere "Listino & Deliverable" sostanziale:
      - Header con logo + tagline + titolo "RENDICONTAZIONE" nel brand_color scelto
      - Document header opzionale sotto la HR
      - "Riepilogo ore lavorate" mostra **solo 8h** (no 4h DCP — cliente non vede)
-     - Footer **senza** "Generato con MediaFlow" se hai disattivato powered_by
+     - Footer **senza** "Generato con Claqo" se hai disattivato powered_by
    - **H. PDF quote**: apri una quote → PDF → header con logo (3 colonne se presente) + tagline + titolo "QUOTAZIONE" nel brand_color.
-   - **I. PDF fattura**: emetti fattura → PDF → footer toggleable "Generato con MediaFlow".
+   - **I. PDF fattura**: emetti fattura → PDF → footer toggleable "Generato con Claqo".
 
 4. **Riporta cosa funziona / cosa rotto**. Se trovi bug, faccio hotfix prima di proseguire con α.66.14+.
 

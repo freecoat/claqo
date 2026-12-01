@@ -1,5 +1,5 @@
 """
-MediaFlow — seed_5projects.py (v3.5.0-alpha.171.11+)
+Claqo — seed_5projects.py (v3.5.0-alpha.171.11+)
 
 Test data targeted: cancella tutti i progetti/booking/fatture esistenti
 (via reset_business_data) e ricostruisce 5 progetti specifici con stati
@@ -196,7 +196,7 @@ def _ensure_resources(db, departments):
         "Luca Bianchi",
         department_id=di_id, role="Online Editor",
         type=ResourceType.person_internal,
-        email="luca.bianchi@mediaflow.it", internal_phone="201",
+        email="luca.bianchi@claqo.it", internal_phone="201",
         hourly_rate=75, daily_rate=600, color="#6272f5",
         cost_type=ResourceCostType.employee,
         monthly_gross_salary=2800, annual_bonus_months=13.0,
@@ -206,7 +206,7 @@ def _ensure_resources(db, departments):
         "Sara Conti",
         department_id=di_id, role="Senior Colorist",
         type=ResourceType.person_internal,
-        email="sara.conti@mediaflow.it", internal_phone="202",
+        email="sara.conti@claqo.it", internal_phone="202",
         hourly_rate=100, daily_rate=800, color="#2ec4b6",
         cost_type=ResourceCostType.employee,
         monthly_gross_salary=3500, annual_bonus_months=13.0,
@@ -525,7 +525,7 @@ def _build_project(db, spec: dict, client: Client, today: date, resources: dict,
 
 def seed(confirm: bool = False):
     print("=" * 70)
-    print("MediaFlow · Seed 5 progetti di test")
+    print("Claqo · Seed 5 progetti di test")
     print("=" * 70)
     print()
     print("Cancellerà tutti i progetti/booking/fatture esistenti e ricostruirà:")

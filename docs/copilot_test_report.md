@@ -11,7 +11,7 @@ Ping API: OK ✓
 ### Studios Vitali LLC (London)
 **Q:** Riassumi in 3-4 righe il cliente 'Studios Vitali LLC' (sede: London, Regno Unito). Dimmi se vedi pattern interessanti nella sua filmografia: Soglia lontano (2017), Mirror (2018), Silence of River (2025), Time (2017), Vento (2020)
 
-**A:** Studios Vitali LLC non è presente nel DB MediaFlow (non compare nella lista CLIENTI ESISTENTI). Non ho quindi dati interni su quote, progetti o storico fatturato.
+**A:** Studios Vitali LLC non è presente nel DB Claqo (non compare nella lista CLIENTI ESISTENTI). Non ho quindi dati interni su quote, progetti o storico fatturato.
 
 ---
 

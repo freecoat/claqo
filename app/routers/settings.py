@@ -501,7 +501,7 @@ async def lockdown_set(
     db.commit()
 
     new = egress_guard.selftest(tenant)
-    logging.getLogger("mediaflow.lockdown").warning(
+    logging.getLogger("claqo.lockdown").warning(
         "Content Lockdown changed by user=%s tenant=%s: %s -> %s (reason=%r, whitelist=%r)",
         (u.id if u else None), tenant.id, prev, new, tenant.lockdown_reason,
         parsed_whitelist,

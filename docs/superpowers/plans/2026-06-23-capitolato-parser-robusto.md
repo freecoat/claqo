@@ -1269,7 +1269,7 @@ Expected: all pass (previous 874 + new tests). Fix any regression before continu
 
 - Kill uvicorn on 8000, restart with `.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`.
 - Wait for `/health` to report `3.5.0-alpha.172.228`.
-- Login `admin@mediaflow.it / admin123`, go to the capitolati import / delivery-templates page.
+- Login `admin@claqo.it / admin123`, go to the capitolati import / delivery-templates page.
 - Re-upload the Paramount capitolato (Matteo provides the file), confirm:
   - parse runs with the strong model (no weak-model warning when Sonnet active),
   - the 8 blocks are populated without the previous hallucinations (no duplicated M&E in 16ch),

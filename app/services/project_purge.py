@@ -1,5 +1,5 @@
 """
-MediaFlow — project_purge (v3.5.0-alpha.172.2)
+Claqo — project_purge (v3.5.0-alpha.172.2)
 
 Hard-delete cascade di un Project: rimuove TUTTO l'albero (Quote, Job,
 JCL, Booking, Invoice, Asset, ...) in ordine FK-safe + singola transazione.

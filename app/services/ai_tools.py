@@ -1,5 +1,5 @@
 """
-MediaFlow — AI Tools registry (refactor tool-use nativo, v3.5.0)
+Claqo — AI Tools registry (refactor tool-use nativo, v3.5.0)
 
 Definisce in un unico posto gli "strumenti" che l'AI può proporre/eseguire:
 - ogni tool ha JSON Schema canonico (formato Anthropic, riusabile via converter

@@ -1,5 +1,5 @@
 """
-MediaFlow — servizio DAM
+Claqo — servizio DAM
 Upload, validazione MIME, generazione thumbnail per immagini.
 """
 import os

@@ -1,5 +1,5 @@
 """
-MediaFlow — invoice_pdf.py (v3.5.0-alpha.52)
+Claqo — invoice_pdf.py (v3.5.0-alpha.52)
 
 Genera fatture PDF in formato italiano leggibile (NON XML SDI).
 Layout: Cedente in alto, box destinatario, righe con IVA per riga e
@@ -25,7 +25,7 @@ from reportlab.platypus import (
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.enums import TA_RIGHT, TA_LEFT, TA_CENTER
 
-# Palette MediaFlow
+# Palette Claqo
 INDIGO = colors.HexColor("#6272f5")
 INDIGO_DK = colors.HexColor("#4853c8")
 DARK = colors.HexColor("#1a1a2e")
@@ -515,7 +515,7 @@ def generate_invoice_pdf(
     show_powered = bool(getattr(tenant, "show_powered_by", True)) if tenant else True
     footer_bits = [cedente_name, f"Tipo documento {invoice.doc_type or 'TD01'} ({doc_label})"]
     if show_powered:
-        footer_bits.insert(1, "Generato con MediaFlow")
+        footer_bits.insert(1, "Generato con Claqo")
     story.append(_p(
         " · ".join(footer_bits),
         size=7, color=GRAY, align=TA_CENTER,

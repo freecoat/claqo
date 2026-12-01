@@ -27,7 +27,7 @@ def _make_project():
         client = db.query(Client).filter(Client.tenant_id == 1).first()
         if client is None:
             client = Client(tenant_id=1, name="Test Client (kdm tests)",
-                            contact_email="kdmtest@mediaflow.it")
+                            contact_email="kdmtest@claqo.it")
             db.add(client)
             db.flush()
         p = Project(tenant_id=1, title="Test Project Banner",

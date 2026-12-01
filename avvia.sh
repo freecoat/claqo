@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════════
-#  MediaFlow — Installazione e avvio su macOS / Linux
+#  Claqo — Installazione e avvio su macOS / Linux
 #  Lancialo con:  ./avvia.sh   (prima volta: chmod +x avvia.sh)
 # ═══════════════════════════════════════════════════════════════════
 
@@ -9,7 +9,7 @@ set -e
 cd "$(dirname "$0")"
 
 echo ""
-echo " MediaFlow — Avvio"
+echo " Claqo — Avvio"
 echo " ─────────────────────────────────────────────────────────────"
 echo ""
 
@@ -67,11 +67,11 @@ mkdir -p uploads/assets uploads/thumbnails
 
 echo ""
 echo " ─────────────────────────────────────────────────────────────"
-echo "  MediaFlow è pronto!"
+echo "  Claqo è pronto!"
 echo ""
 echo "  Credenziali demo:"
-echo "    Admin  : admin@mediaflow.it  / admin123"
-echo "    Editor : editor@mediaflow.it / editor123"
+echo "    Admin  : admin@claqo.it  / admin123"
+echo "    Editor : editor@claqo.it / editor123"
 echo ""
 echo "  Apertura browser su http://localhost:8000 ..."
 echo "  (premi CTRL+C per fermare il server)"

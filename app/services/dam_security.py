@@ -63,7 +63,7 @@ def apply_watermark_image(
     label = f"{user_email or 'anonymous'} · {ts.strftime('%Y-%m-%d %H:%M:%S')} UTC"
     if extra:
         label += f" · {extra}"
-    label += " · MediaFlow TPN watermark"
+    label += " · Claqo TPN watermark"
     # Bottom-right footer banner
     font_small = _load_font(max(12, int(min(w, h) / 60)))
     pad = max(8, int(min(w, h) / 80))
@@ -173,7 +173,7 @@ def apply_watermark_pdf(
     label = f"{user_email or 'anonymous'} · {ts.strftime('%Y-%m-%d %H:%M:%S')} UTC"
     if extra:
         label += f" · {extra}"
-    label += " · MediaFlow TPN"
+    label += " · Claqo TPN"
     try:
         doc = fitz.open(file_path)
     except Exception:

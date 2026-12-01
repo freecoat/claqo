@@ -1,5 +1,5 @@
 """
-MediaFlow — Copilot attachments (v3.5.0-alpha.51).
+Claqo — Copilot attachments (v3.5.0-alpha.51).
 
 Servizio per upload e processing di documenti caricati dal drawer copilot.
 L'utente può allegare file (PDF, DOCX, TXT, MD, immagini) al suo messaggio

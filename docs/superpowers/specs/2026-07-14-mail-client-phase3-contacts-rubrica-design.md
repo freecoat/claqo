@@ -17,7 +17,7 @@ Il programma "Client email" prevedeva come F3 un generico *auto-flow* (auto-asso
 - `gmail.py` (F2) è stateless best-effort (urllib, `_gmail_request` mockabile): `get_thread`, `list_threads`, ecc.
 - La **scheda tecnica progetto** (`ProjectTechSheet`) ha già un campo JSON `contacts`: `[{role, resource_id, name_text, email, phone}]` (contatti liberi con eventuale link a `Resource`). Concetto di contatto parallelo e disaccoppiato dalla tabella `Contact`.
 - Capability copilot `propose_contact` già esiste (Acquisizioni F1).
-- Principio MediaFlow: **il sistema funziona al 100% senza AI**; **AI propone, utente dispone**.
+- Principio Claqo: **il sistema funziona al 100% senza AI**; **AI propone, utente dispone**.
 
 ## Obiettivi
 

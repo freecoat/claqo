@@ -42,7 +42,7 @@ def main() -> int:
         if not client:
             client = Client(
                 name=CLIENT_NAME,
-                contact_email="test-deadline@mediaflow.it",
+                contact_email="test-deadline@claqo.it",
                 tenant_id=1,
             )
             db.add(client); db.flush()

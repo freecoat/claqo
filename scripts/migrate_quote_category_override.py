@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione: QuoteLine.category_override
+Claqo — migrazione: QuoteLine.category_override
 
 Aggiunge una colonna `category_override` (TEXT NULL) sulla tabella `quote_lines`.
 Se presente, sostituisce `price_item.category` nel raggruppamento dell'editor,
@@ -29,7 +29,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione category_override su quote_lines")
+    print("▸ Claqo · migrazione category_override su quote_lines")
     print("─" * 60)
 
     create_tables()

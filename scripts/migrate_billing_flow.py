@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione v3.5.0-alpha.46: flow Cost Report → Billing.
+Claqo — migrazione v3.5.0-alpha.46: flow Cost Report → Billing.
 
 Estende `job_cost_lines` con campi billing_status / billing_batch_id /
 billed_amount, e crea le nuove tabelle:
@@ -37,7 +37,7 @@ def table_exists(table: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione billing flow (v3.5.0-alpha.46)")
+    print("▸ Claqo · migrazione billing flow (v3.5.0-alpha.46)")
     print("─" * 60)
 
     # 1. Crea tabelle nuove via Base.metadata.create_all (no-op per

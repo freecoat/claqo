@@ -1,5 +1,5 @@
 """
-MediaFlow — Simulazione completa per debug + verifica affidabilità
+Claqo — Simulazione completa per debug + verifica affidabilità
 
 Versione 1.0 — 11 maggio 2026
 
@@ -128,11 +128,11 @@ def stage_setup(reset: bool) -> None:
         if not db.query(Tenant).filter(Tenant.id == 1).first():
             db.add(Tenant(
                 id=1,
-                name="MediaFlow Demo",
+                name="Claqo Demo",
                 slug="demo",
-                legal_name="MediaFlow Demo S.r.l.",
+                legal_name="Claqo Demo S.r.l.",
                 vat_number="IT-00000000001",
-                email="info@mediaflow.it",
+                email="info@claqo.it",
                 default_currency="EUR",
                 default_vat_rate=22.0,
                 tagline="Post-production made simple",
@@ -142,10 +142,10 @@ def stage_setup(reset: bool) -> None:
         from app.services.rbac import ensure_built_in_roles
         ensure_built_in_roles(db)
         # Admin demo user
-        admin = db.query(User).filter(User.email == "admin@mediaflow.it").first()
+        admin = db.query(User).filter(User.email == "admin@claqo.it").first()
         if not admin:
             admin = User(
-                email="admin@mediaflow.it",
+                email="admin@claqo.it",
                 full_name="Demo Admin",
                 hashed_password=hash_password("admin"),
                 role=UserRole.admin,
@@ -154,7 +154,7 @@ def stage_setup(reset: bool) -> None:
             db.add(admin)
             db.commit()
         cnt("users", 1)
-        log.info(f"  tenant + admin user (admin@mediaflow.it / admin)")
+        log.info(f"  tenant + admin user (admin@claqo.it / admin)")
     finally:
         db.close()
 
@@ -917,7 +917,7 @@ def stage_invoices(db: Session) -> None:
 
 def stage_ai_simulation(db: Session) -> None:
     log.info("STAGE 5 — Simulazione AIAction copilot")
-    admin = db.query(User).filter(User.email == "admin@mediaflow.it").first()
+    admin = db.query(User).filter(User.email == "admin@claqo.it").first()
     if not admin:
         issue("admin user non trovato per AIAction sim")
         return
@@ -1165,7 +1165,7 @@ def stage_report(db: Session) -> None:
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     lines = [
-        f"# Simulazione MediaFlow — report {ts}",
+        f"# Simulazione Claqo — report {ts}",
         "",
         "Dataset generato da `scripts/simulate_full.py` per test manuale + verifica affidabilità.",
         "",
@@ -1213,7 +1213,7 @@ def stage_report(db: Session) -> None:
         "",
         "## Cosa testare manualmente",
         "",
-        "Login: **admin@mediaflow.it / admin**",
+        "Login: **admin@claqo.it / admin**",
         "",
         "1. **Dashboard**: kpi conteggi corretti",
         "2. **/clients**: 4+ clienti (A24, MUBI, Vision, Sky + AI sim)",
@@ -1273,7 +1273,7 @@ def main():
 
     t0 = time.time()
     log.info("═" * 60)
-    log.info("MediaFlow Simulation v1.0 — START")
+    log.info("Claqo Simulation v1.0 — START")
     log.info("═" * 60)
 
     stage_setup(reset=args.reset)

@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione: JobCostLine.is_extra
+Claqo — migrazione: JobCostLine.is_extra
 
 Aggiunge `is_extra BOOLEAN NOT NULL DEFAULT 0` su `job_cost_lines`. Marca le
 lavorazioni "extra" aggiunte dopo l'approvazione della quote (es. il cliente
@@ -29,7 +29,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione is_extra su job_cost_lines")
+    print("▸ Claqo · migrazione is_extra su job_cost_lines")
     print("─" * 60)
 
     create_tables()

@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione orario lavorativo + ferie tipizzate (v3.4.17)
+Claqo — migrazione orario lavorativo + ferie tipizzate (v3.4.17)
 
 1. CREATE TABLE working_hours_policies (con default Italia 9-13/14-18 lun-ven)
 2. ALTER TABLE resources ADD COLUMN working_hours_policy_id INTEGER NULL
@@ -32,7 +32,7 @@ def table_exists(table: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione WorkingHoursPolicy + ferie tipizzate (v3.4.17)")
+    print("▸ Claqo · migrazione WorkingHoursPolicy + ferie tipizzate (v3.4.17)")
     print("─" * 70)
 
     create_tables()  # crea working_hours_policies via Base.metadata

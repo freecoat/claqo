@@ -1,4 +1,4 @@
-# MediaFlow — Data model
+# Claqo — Data model
 
 > ER delle entità chiave + flag/stato. Mermaid `erDiagram` (rendering nativo GitHub).
 >

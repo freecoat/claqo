@@ -1,5 +1,5 @@
 """
-MediaFlow — AI capability decorator registry (v3.5.0-alpha.66.17.2)
+Claqo — AI capability decorator registry (v3.5.0-alpha.66.17.2)
 
 Sprint R6 Step 2 dell'audit (pattern systemico N): chiude il drift fra le
 3 source-of-truth sparse per le capability AI:

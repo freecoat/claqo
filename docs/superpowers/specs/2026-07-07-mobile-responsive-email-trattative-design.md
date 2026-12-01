@@ -4,7 +4,7 @@
 
 ## Contesto e obiettivo
 
-MediaFlow ha due UI: desktop (`base.html`, sidebar fissa) e una PWA mobile server-rendered sotto `/m/*` (drawer + topbar mobile, dati via API desktop). Un middleware in `main.py` (`mobile_force_view`) dirotta ogni navigazione HTML da smartphone (UA match) verso `/m`, salvo route esenti (`_MOBILE_REDIR_EXEMPT`) o cookie `prefer_desktop=1`.
+Claqo ha due UI: desktop (`base.html`, sidebar fissa) e una PWA mobile server-rendered sotto `/m/*` (drawer + topbar mobile, dati via API desktop). Un middleware in `main.py` (`mobile_force_view`) dirotta ogni navigazione HTML da smartphone (UA match) verso `/m`, salvo route esenti (`_MOBILE_REDIR_EXEMPT`) o cookie `prefer_desktop=1`.
 
 Le funzioni arrivate dopo la v2 mobile (fine maggio 2026) NON sono su mobile:
 - Client email `/mail` (webmail Gmail, α.244)

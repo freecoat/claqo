@@ -8,7 +8,7 @@
 
 ## Problema
 
-MediaFlow è usato da una casa di post che crea **DCP cifrati** (Digital Cinema Package).
+Claqo è usato da una casa di post che crea **DCP cifrati** (Digital Cinema Package).
 I clienti (distributori, cinema/esibitori) richiedono le **chiavi** per sbloccare quei DCP:
 
 - **KDM** (Key Delivery Message): chiave per **un singolo server cinema**, legata al
@@ -17,7 +17,7 @@ I clienti (distributori, cinema/esibitori) richiedono le **chiavi** per sbloccar
 - **DKDM** (Distribution KDM): chiave **master** consegnata a un **distributore**, che la
   userà per generare a valle le proprie KDM per i cinema.
 
-Oggi MediaFlow non ha nessun concetto di DCP-crypto, CPL, certificati o richieste chiavi.
+Oggi Claqo non ha nessun concetto di DCP-crypto, CPL, certificati o richieste chiavi.
 Le richieste cliente vengono gestite fuori sistema, senza tracciabilità né link al progetto.
 
 ## Obiettivo
@@ -33,7 +33,7 @@ Ogni richiesta:
 
 ## Scope v1 (decisioni confermate)
 
-- **Solo tracking, no crypto.** MediaFlow registra/traccia la richiesta come workflow.
+- **Solo tracking, no crypto.** Claqo registra/traccia la richiesta come workflow.
   La KDM la genera l'operatore con tool esterno (easyDCP / dcpomatic / Qube / Eclair) e
   la carica/segna come fatta. Zero gestione chiavi private nel sistema.
   Lo schema dati è però progettato per agganciare la generazione in fase 2 senza rifare i modelli.

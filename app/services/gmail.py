@@ -161,7 +161,7 @@ def _gmail_batch(token: str, requests: list) -> list:
 
 
 def _gmail_batch_chunk(token: str, requests: list) -> list:
-    boundary = "batch_mediaflow_boundary"
+    boundary = "batch_claqo_boundary"
     parts = []
     for n, r in enumerate(requests, 1):
         method = r.get("method") or "GET"

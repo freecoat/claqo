@@ -549,7 +549,7 @@ Expected: tutti verdi (1152 + ~12 nuovi).
 
 - [ ] **Step 5: Smoke browser (Playwright, viewport mobile)**
 
-Avvia uvicorn no-reload su `127.0.0.1:8099`. Login `admin@mediaflow.it`/`admin123`. Con viewport 390×844:
+Avvia uvicorn no-reload su `127.0.0.1:8099`. Login `admin@claqo.it`/`admin123`. Con viewport 390×844:
 - `/mail`: se senza opt-in Gmail → CTA "Collega Gmail" (ok). Se con dati: layout colonna singola, apri un thread → vista lettura con "← Indietro" → torna a lista; "☰ Etichette" apre le etichette; compose → full-screen.
 - `/acquisitions`: apri una trattativa → dettaglio full-screen; scorri le tab → **Email**; incolla link Gmail (`https://mail.google.com/mail/u/0/#inbox/TESTID`) → **Aggancia** → compare in lista + Activity "email"; chiudi con ×.
 - Shell: hamburger apre/chiude sidebar off-canvas + backdrop; click su link chiude.

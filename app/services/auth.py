@@ -1,5 +1,5 @@
 """
-MediaFlow — servizio autenticazione
+Claqo — servizio autenticazione
 JWT token (PyJWT) + bcrypt password hashing diretto.
 Compatibile Python 3.11+ (incluso 3.14).
 """

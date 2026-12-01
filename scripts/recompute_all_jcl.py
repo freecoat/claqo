@@ -1,4 +1,4 @@
-"""MediaFlow — recompute_all_jcl (v3.5.0-alpha.171).
+"""Claqo — recompute_all_jcl (v3.5.0-alpha.171).
 
 Script one-shot per ricomputare TUTTE le JobCostLine del DB applicando la
 nuova logica α.171:

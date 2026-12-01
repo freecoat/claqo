@@ -1,4 +1,11 @@
-# MediaFlow — Changelog
+# Claqo — Changelog
+
+## v3.5.0-alpha.172.350 — Rebrand completo: MediaFlow → Claqo (1 dic 2026)
+
+- Tutti i riferimenti al vecchio nome sostituiti con Claqo: piè di pagina dei PDF (preventivi, fatture), report finanziari, nomi dei file esportati (listino, quotazioni, report, export dati), filigrana DAM, prompt dell'assistente, script di avvio e strumenti, seed demo, test, documentazione, skill di progetto (`claqo-finance-feature-dev`).
+- Account demo dei seed ora `@claqo.it`. Gli account già presenti nei database esistenti non cambiano.
+- **Restano invariati di proposito** (dati esistenti): il nome del file database `mediaflow.db` e i percorsi `DATABASE_URL` in Docker, il file DB dentro gli export ZIP (compatibilità import), l'import che accetta ancora export marcati "MediaFlow", la cartella reale `mediaflow_fase1bis` e le poche righe di changelog/STATO che raccontano il rebrand stesso.
+- Task pianificato "risveglio mattina": nuovo nome "Claqo - Risveglio mattina"; install e uninstall tolgono anche quello col vecchio nome.
 
 ## v3.5.0-alpha.172.349 — Pannello Claqo AI rinnovato, passo 1: leggibilità e interfaccia (1 dic 2026)
 
@@ -377,7 +384,7 @@ Prova autorizzata da Matteo, su copia del DB con la sua chiave Claude.
 
 - **Prova 5.5**: due turni di chat con Sonnet 5.5 sul percorso reale del copilot (contesto, strumenti, ragionamento). Risposte corrette sui dati (progetti attivi, preventivi letti con `read_quote_lines`), blocchi thinking conservati tra i turni senza errori, cache del prompt attiva al secondo turno (39,6K token letti dalla cache). Costo dei due turni ≈ 0,14 $. Opus 5.5 e Haiku 5.5 rispondono in circa 1,5 s.
 - **Bug trovato**: l'SDK `anthropic` 1.x installato ha tolto `temperature` dalla firma di `messages.create`, quindi ogni chiamata ai modelli 4.x (incluso Sonnet 4.6, il modello salvato da Matteo) falliva con `TypeError` già prima di questo programma. Ora, se l'SDK non prevede il parametro, `temperature` viaggia nel corpo della richiesta (l'API 2023-06-01 la accetta sui 4.x); con l'SDK 0.x resta il parametro normale.
-- Emerso per la fase 1: il system prompt chiama ancora il prodotto "MediaFlow" (il modello ha risposto "qui lavoro con i dati di MediaFlow") e il contesto non ha uno stato "in lavorazione" esplicito per i progetti.
+- Emerso per la fase 1: il system prompt chiama ancora il prodotto "Claqo" (il modello ha risposto "qui lavoro con i dati di Claqo") e il contesto non ha uno stato "in lavorazione" esplicito per i progetti.
 
 **Verifica**: test AI e impostazioni 117/117 (+2 test sulle due versioni dell'SDK); ping dal vivo Opus 5.5, Haiku 5.5, Sonnet 4.6 ok.
 
@@ -4913,7 +4920,7 @@ Pre-α.172.39 `?v=3.5.0-alpha.X.Y.Z` hardcoded per ciascun file static → bump 
 
 ## v3.5.0-alpha.172.38 — Sprint 3.5: Decimal in invoice_totals hotspot (23 mag 2026)
 
-Mini-sprint chiusura BLOCCO 4 audit (Float vs Numeric). Decisione **opzione C**: SQLite memorizza già float64 (~15 cifre significative), errori di rappresentazione su monetary fields trascurabili a scale MediaFlow. Migrazione di tutti i ~70 campi Float → Numeric(15,2) rimandata a porting Postgres futuro (high-risk migration, basso ROI ora).
+Mini-sprint chiusura BLOCCO 4 audit (Float vs Numeric). Decisione **opzione C**: SQLite memorizza già float64 (~15 cifre significative), errori di rappresentazione su monetary fields trascurabili a scale Claqo. Migrazione di tutti i ~70 campi Float → Numeric(15,2) rimandata a porting Postgres futuro (high-risk migration, basso ROI ora).
 
 Sprint 3.5 minimale: usato `Decimal` al boundary di aggregazione critica.
 
@@ -6782,7 +6789,7 @@ Foundation per automazione upload ai portali broadcaster (Netflix/Amazon/A24/Sky
 **Servizio `app/services/delivery_portals.py`** plugin architecture:
 
 - `DeliveryPortalPlugin` base class con metodi `validate_auth()`, `upload_file(portal, file_path, metadata)`.
-- `ManualPortalPlugin` — no-op, MediaFlow traccia solo lo stato (broadcaster con UI manuale).
+- `ManualPortalPlugin` — no-op, Claqo traccia solo lo stato (broadcaster con UI manuale).
 - `GenericHttpPortalPlugin` — POST multipart + bearer token (auth_config: `{endpoint, token}`).
 - `_PROVIDERS` dict registrabile + `get_plugin(key)` + `list_plugin_keys()`.
 - `encrypt_auth_config` / `decrypt_auth_config` via Fernet AI_KEY_ENCRYPTION_KEY (riuso α.137).
@@ -7749,7 +7756,7 @@ QoL su `/delivery-templates`: 2 nuove operazioni per ogni template salvato.
 
 **`GET /delivery-templates/api/{id}/export-json`**
 
-Scarica template come JSON file (8 blocchi + metadata). Use case: backup, share con altre installazioni MediaFlow, audit human-readable, importazione manuale altrove. Content-Disposition `attachment; filename="{code}.json"`. JSON indented + ensure_ascii=False per leggibilità caratteri italiani.
+Scarica template come JSON file (8 blocchi + metadata). Use case: backup, share con altre installazioni Claqo, audit human-readable, importazione manuale altrove. Content-Disposition `attachment; filename="{code}.json"`. JSON indented + ensure_ascii=False per leggibilità caratteri italiani.
 
 **`POST /delivery-templates/api/{id}/duplicate`** (RequireEditSettings)
 
@@ -9268,9 +9275,9 @@ Chiusi gli ultimi 2 cantieri backlog del piano Multi-tenant/TPN.
 3. **Script CLI `scripts/grant_platform_admin.py`**:
    - `--email X` promuove · `--revoke` revoca · `--list` lista
 
-## v3.5.0-alpha.108 — About modal su click logo MediaFlow (13 maggio 2026)
+## v3.5.0-alpha.108 — About modal su click logo Claqo (13 maggio 2026)
 
-Click su logo "MF MediaFlow" sidebar → modal About con:
+Click su logo "MF Claqo" sidebar → modal About con:
 - Versione corrente (da `/health`)
 - App name + AI provider configurato
 - User loggato + tenant_id + flag is_platform_admin
@@ -9458,8 +9465,8 @@ Sostituisce/affianca il CLI `scripts/create_tenant.py` (resta usabile).
 
 **Modello** (`models.py` + `main.py` auto-migrate):
 - `User.is_platform_admin` Boolean default=False, indexed.
-- Auto-migrate ADD COLUMN + UPDATE bootstrap: admin@mediaflow.it +
-  matteo@mediaflow.it (tenant=1) → is_platform_admin=True.
+- Auto-migrate ADD COLUMN + UPDATE bootstrap: admin@claqo.it +
+  matteo@claqo.it (tenant=1) → is_platform_admin=True.
 
 **Router nuovo** `app/routers/platform.py` prefix `/platform`:
 - `GET /platform/tenants` HTML page (gated `_require_platform_admin`)
@@ -9498,7 +9505,7 @@ visibile SOLO se `request.state.current_user.is_platform_admin == True`.
   α.101–α.104)
 
 **Test post-deploy**:
-- admin@mediaflow.it login → vede "Platform · Tenants" in sidebar
+- admin@claqo.it login → vede "Platform · Tenants" in sidebar
 - `/platform/tenants` → lista 2 tenant (Default + acme di test)
 - Crea nuovo tenant da modal → vede credenziali post-create
 - Sospendi tenant acme → status badge "Sospeso", login bloccato
@@ -9516,7 +9523,7 @@ Chiusi 2 sprint del piano Multi-tenant HARD (#6 roadmap, 4 sprint totali):
 - Usage:
   `python scripts/create_tenant.py --slug acme --name "Acme Post" --admin-email admin@acme.it --admin-name "Acme Admin"`
 - Login URL dev: `http://acme.lvh.me:8000/auth/login` (lvh.me → 127.0.0.1)
-- Login URL prod: `http://acme.mediaflow.it/auth/login` (quando DNS pronto)
+- Login URL prod: `http://acme.claqo.it/auth/login` (quando DNS pronto)
 - Fallback dev: `http://localhost:8000/auth/login?tenant=acme`
 - `app/services/dam.py.save_upload` + `generate_thumbnail` ora usano
   `uploads/t{current_tenant_id()}/assets/` + `/thumbnails/` invece di
@@ -9528,7 +9535,7 @@ Chiusi 2 sprint del piano Multi-tenant HARD (#6 roadmap, 4 sprint totali):
 (`scripts/test_multitenant.py`, `app/routers/projects.py`):
 - Test E2E `scripts/test_multitenant.py` con 8 check via HTTP urllib:
   - T1: login `admin@acme.it?tenant=acme` → 303 + JWT.tid=2
-  - T2: login `admin@mediaflow.it?tenant=acme` → 401 (gate)
+  - T2: login `admin@claqo.it?tenant=acme` → 401 (gate)
   - T3a: cookie tenant 1 senza header → 200 con lista clienti
   - T3b: cookie tenant 1 + header `X-Tenant-Slug: acme` → 303 (gate)
   - T4: GET `/clients/api` con cookie acme → 200 con `[]` (isolato)
@@ -9588,7 +9595,7 @@ module-level con chiamata dinamica `current_tenant_id()` per-request.
   Trascurabile (~ns).
 
 **E2E test post-refactor**:
-- Login admin@mediaflow.it → 303 OK, JWT con tid=1
+- Login admin@claqo.it → 303 OK, JWT con tid=1
 - `/clients/api` → 200 con lista clienti (filtro tenant ok)
 - `/finance/api/billing/composable-batches?project_id=1` → 200 con
   payload corretto (era il bug primario di α.92)
@@ -9600,7 +9607,7 @@ module-level con chiamata dinamica `current_tenant_id()` per-request.
 
 Primo sprint di 4 per Multi-tenant HARD (#6 roadmap). Decisioni semantiche
 confermate Matteo 13 mag:
-- Tenant resolution: **subdomain** (`acme.mediaflow.it`)
+- Tenant resolution: **subdomain** (`acme.claqo.it`)
 - Onboarding: **invito only** (admin platform crea tenant)
 - Listino nuovo tenant: **vuoto**
 - Uploads: **per-tenant** isolati (media veri passano per altri canali)
@@ -9627,7 +9634,7 @@ confermate Matteo 13 mag:
 
 **Middleware tenant_resolver** (`main.py`):
 - Chain resolution: header `X-Tenant-Slug` → query `?tenant=X` →
-  subdomain (`acme.mediaflow.it`/`acme.lvh.me`) → JWT.tid → DEFAULT=1.
+  subdomain (`acme.claqo.it`/`acme.lvh.me`) → JWT.tid → DEFAULT=1.
 - Setta `request.state.tenant_id` + popola contextvar.
 - Dichiarato DOPO `auth_guard` (Starlette stack LIFO: ultima decoration
   = outermost = primo eseguito all'ingresso request).
@@ -9649,8 +9656,8 @@ confermate Matteo 13 mag:
 - MFA pending token idem.
 
 **E2E smoke test**:
-- Login `admin@mediaflow.it/admin123` → 303 OK, JWT decoded:
-  `{"sub":"admin@mediaflow.it","tid":1,"exp":...}`.
+- Login `admin@claqo.it/admin123` → 303 OK, JWT decoded:
+  `{"sub":"admin@claqo.it","tid":1,"exp":...}`.
 - Auto-migrate eseguito senza errori. Vecchio `ix_users_email` dropped.
 
 **Prossimi sprint** (in fase di scoping):
@@ -10408,7 +10415,7 @@ accounting hanno entrambe; producer ha solo view.
 
 ## Sprint S7 — Claude Code plugin ecosystem per workflow finanziario (12 maggio 2026, config-only)
 
-NON tocca codice MediaFlow runtime. Configura ecosistema Claude Code per
+NON tocca codice Claqo runtime. Configura ecosistema Claude Code per
 accelerare sviluppo future feature finanziarie + sbloccare SDI/fatturapa.
 
 **MCP server `mcp-fattura-elettronica-it`** (locale, no API esterna):
@@ -10432,14 +10439,14 @@ accelerare sviluppo future feature finanziarie + sbloccare SDI/fatturapa.
   test-automator, payment-integration, data-engineer, fintech, etc.).
 
 **3 custom skill** project-scoped in `.claude/skills/`:
-- `mediaflow-finance-feature-dev`: checklist 13-step per feature finanziaria
+- `claqo-finance-feature-dev`: checklist 13-step per feature finanziaria
   (tenant scope, RBAC, soft-delete, JCLBilledSlice, AI capability, migration,
   filter-bar, notification, test, cache-buster, commit). Encodes patterns
   consolidati α.66+.
 - `italian-tax-compliance`: validazione P.IVA mod-10, CF, IBAN mod-97, codici
   RF01-RF19, TD01-TD28, N1-N7, SDI 7-char. Delega validation a MCP quando
   disponibile.
-- `sdi-xml-builder`: pipeline 5-step da Invoice MediaFlow → XML FatturaPA
+- `sdi-xml-builder`: pipeline 5-step da Invoice Claqo → XML FatturaPA
   via MCP tool chain. Defaults per casa post-prod (FPR12, RF01, TD01, MP05,
   TP02). Endpoint `/finance/api/invoices/{id}/sdi-xml` proposto per S8.
 
@@ -10678,7 +10685,7 @@ breakdown.
 **Sidebar**: link "Forecast / Pipeline" sotto Cashflow.
 
 **Confronto sistemi commerciali**:
-- Salesforce CRM: Stage probability (analogo, ora MediaFlow uguaglia).
+- Salesforce CRM: Stage probability (analogo, ora Claqo uguaglia).
 - HubSpot: Deal pipeline (analogo).
 - Pipedrive: Revenue forecast (analogo).
 - QuickBooks: Cashflow projection (analogo + abbiamo anche pipeline).
@@ -10848,7 +10855,7 @@ con query senza relationship loading.
 - CatDV: numerazione fissa "bin id", no batch import
 - Iconik: tagging metadata, no logistics
 - Frame.io Vault: shelf id auto ma chiuso ($)
-- MediaFlow ora supera entrambi sul side logistics + numerazione
+- Claqo ora supera entrambi sul side logistics + numerazione
   configurabile per tenant.
 
 **File toccati** (5):
@@ -12435,7 +12442,7 @@ fattura le cache hit a 0.1× del prezzo cold).
   Anthropic estende il cache fino a quel punto (system + tools cachato
   insieme, cumulativo).
 - **Soglia minima 1024 tokens** (Claude 3.x+): sotto quella il marker
-  viene ignorato senza errore. Il system prompt MediaFlow + tools schema
+  viene ignorato senza errore. Il system prompt Claqo + tools schema
   sono ~3-5k tokens, ampiamente sopra soglia.
 
 **Logging cache stats**: estraggo `cache_creation_input_tokens` e
@@ -12721,7 +12728,7 @@ documento + footer "powered by" toggleable per white-label completo.
 - `tagline` (claim/sottotitolo opzionale, max 255 char)
 - `brand_color` (hex `#RRGGBB`, default `#6272f5`) — usato come accent
   nei PDF (titoli, separatori, label)
-- `show_powered_by` (bool, default True) — toggle "Generato con MediaFlow"
+- `show_powered_by` (bool, default True) — toggle "Generato con Claqo"
   nel footer dei documenti
 - `document_header` (text libero opzionale) — intestazione che appare
   sotto il logo, sopra il contenuto del documento (note legali, codice
@@ -12736,10 +12743,10 @@ documento + footer "powered by" toggleable per white-label completo.
 - `quote_pdf.py` — logo nell'header (3 colonne se presente: logo + tenant
   info + quote meta), titolo "QUOTAZIONE" usa `brand_color`, tagline come
   sottotitolo, document_header opzionale sotto la HR, footer "Generato
-  con MediaFlow" toggleable.
+  con Claqo" toggleable.
 - `pdf_export.py` (cost report cliente) — accetta nuovo parametro
   `branding`. Logo + tagline + brand_color + document_header + footer.
-- `invoice_pdf.py` — footer "Generato con MediaFlow" toggleable. Logo
+- `invoice_pdf.py` — footer "Generato con Claqo" toggleable. Logo
   era già presente da v3.5.0-alpha.52.
 
 **UI `/settings#company`**:
@@ -12747,7 +12754,7 @@ documento + footer "powered by" toggleable per white-label completo.
   - Tagline (input text)
   - Colore primario PDF (color picker + hex input sincronizzati)
   - Intestazione documento (textarea)
-  - Checkbox "Mostra 'Generato con MediaFlow' nel footer"
+  - Checkbox "Mostra 'Generato con Claqo' nel footer"
 
 **Backend** `/settings/api/company` (PUT/GET):
 - Esposti e accettati i 4 nuovi campi.
@@ -12764,12 +12771,12 @@ documento + footer "powered by" toggleable per white-label completo.
 
 **Verifica live**:
 1. `/settings#company` → blocco "🎨 Branding documenti" → compila tagline
-   + scegli colore con picker → spunta off "Generato con MediaFlow" →
+   + scegli colore con picker → spunta off "Generato con Claqo" →
    compila intestazione → "Salva dati aziendali".
 2. `/quotes/{id}/pdf` → header con logo + tagline + titolo "QUOTAZIONE"
    nel colore scelto + intestazione documento.
 3. `/cost-report/api/job/{id}/client-pdf` → idem (RENDICONTAZIONE).
-4. Footer sui PDF: solo nome azienda, no "Generato con MediaFlow".
+4. Footer sui PDF: solo nome azienda, no "Generato con Claqo".
 5. Cambio colore in `#22c55e` → ricarica PDF → nuovo accent verde.
 
 ---
@@ -13149,7 +13156,7 @@ andare perso indipendentemente dallo stato del DB di chiunque.
 
 **Nuovo file**:
 - `app/data/pricelist_presets/legacy_2026q2_full.json` — preset
-  schema 1.1, 44KB, descrizione: "Listino MediaFlow legacy 2026-Q2 —
+  schema 1.1, 44KB, descrizione: "Listino Claqo legacy 2026-Q2 —
   79 voci complete, prima della scrematura α.66.8".
 
 **Bootstrap loader nel `lifespan` di `app/main.py`**:
@@ -14587,7 +14594,7 @@ Layout fattura italiana professionale:
 - Totali: imponibile, IVA totale, bollo virtuale 2€ opt (D.M. 17/06/2014
   per esenti > 77.47€), Totale documento
 - Box pagamento: modalità + termini (giorni) + IBAN
-- Footer aziendale custom + footer fisso "Documento generato da MediaFlow"
+- Footer aziendale custom + footer fisso "Documento generato da Claqo"
 
 `generate_invoice_pdf(invoice, tenant=None, client=None, bollo_virtuale=False)`
 preferisce gli snapshot; cade sui campi vivi di tenant/client se mancano
@@ -15364,7 +15371,7 @@ window resize trigger interno → loop). Aggiunto guard:
 `_tlHeatTimer` per evitare carry-over tra istanze vis-timeline.
 
 **Da indagare separatamente** (warning CSP eval): Chrome segnala
-"CSP blocks the use of 'eval'". Né MediaFlow né FastAPI mettono CSP
+"CSP blocks the use of 'eval'". Né Claqo né FastAPI mettono CSP
 header — probabilmente vis-timeline 7.7.3 internamente usa
 `new Function()` o eval per qualche path (forse moment.js per
 formatter custom). Non sembra essere causa primaria del freeze
@@ -16303,7 +16310,7 @@ conferma sul piano architetturale.
 - **Ferie/malattia/festività uniformi**: le ferie usavano `rgba(99,102,241)`
   (indigo cool) e alpha 0.15, mentre malattia/festività usavano alpha 0.12.
   Ora tutti allineati: alpha 0.12 sul bg, 0.20 sulle stripes 45°, ferie passa
-  alla palette MediaFlow `rgba(98,114,245)`. Aggiunto `tl-bg-other` per
+  alla palette Claqo `rgba(98,114,245)`. Aggiunto `tl-bg-other` per
   permessi ("non disponibile" generico).
 - **Hover ferie/malattia/festività con info base**: il `title` era statico
   ("Ferie · motivo"). Ora arricchito con icona, periodo formattato, durata
@@ -18964,7 +18971,7 @@ senza cookie. Patch UX per testare il flusso punch in/out come Luca Bianchi.
 - POST `/auth/login` con credenziali sbagliate ora **rerender** il template con `{{ error }}` (era 401 JSON crudo)
 - Email pre-compilata se sbagli password (UX)
 - Hidden input `next` nel form per redirect smart post-login (lettura via `request.form()` per evitare collision col builtin Python `next`)
-- Card "Account demo" in fondo al login con credenziali pre-popolate per i 2 utenti seed (`admin@mediaflow.it` / `editor@mediaflow.it`)
+- Card "Account demo" in fondo al login con credenziali pre-popolate per i 2 utenti seed (`admin@claqo.it` / `editor@claqo.it`)
 
 ### Topbar utente loggato
 
@@ -19686,7 +19693,7 @@ Hint UI aggiornato: `Drag = pan · Drag item = sposta · Bordi item = durata · 
 - Click fuori chiude popup, riposiziona se sfora viewport
 - Hidden `<input type="hidden" id="tlb-start-time">` mantiene formato `HH:MM` per submit
 
-CSS coerente con palette indaco MediaFlow (selected = `#6272f5` background + bianco bold).
+CSS coerente con palette indaco Claqo (selected = `#6272f5` background + bianco bold).
 
 ### File toccati
 
@@ -20121,7 +20128,7 @@ Sesta vista dell'hub `/planning/`: **🧭 Timeline risorse** basata su vis-timel
 
 ### Tema dark
 
-- Override CSS coerenti con palette indaco MediaFlow (`#6272f5`): bordi `var(--border)`, sfondo `var(--bg-elev)`, testo `var(--text)`. Item interni colore `#6b7280` (grigio neutro).
+- Override CSS coerenti con palette indaco Claqo (`#6272f5`): bordi `var(--border)`, sfondo `var(--bg-elev)`, testo `var(--text)`. Item interni colore `#6b7280` (grigio neutro).
 
 ### File toccati
 
@@ -21012,7 +21019,7 @@ Poi Fase 2 vera (UI Impostazioni AI, upload capitolato → DeliveryTemplate, tes
 
 ### Visione strategica
 
-Pivot importante: MediaFlow non è più pensato come gestionale per una singola casa di post-produzione, ma come **piattaforma flessibile e adattabile**. Il listino di TPR Berlin diventa esempio iniziale, non standard. Architettura multi-tenant pronta dal primo giorno (per ora in modalità "soft", tutto a tenant_id=1).
+Pivot importante: Claqo non è più pensato come gestionale per una singola casa di post-produzione, ma come **piattaforma flessibile e adattabile**. Il listino di TPR Berlin diventa esempio iniziale, non standard. Architettura multi-tenant pronta dal primo giorno (per ora in modalità "soft", tutto a tenant_id=1).
 
 ### Cosa è cambiato — Modelli dati
 

@@ -79,7 +79,7 @@ def test_agent_job_lifecycle_fields(db):
 
 def test_asset_new_columns_defaults(db):
     _tenant(db)
-    u = User(tenant_id=1, email="op@mediaflow.it", hashed_password="x",
+    u = User(tenant_id=1, email="op@claqo.it", hashed_password="x",
              full_name="Op", role=UserRole.staff)
     db.add(u)
     db.flush()
@@ -485,7 +485,7 @@ from app.services.asset_registry import (
 def _setup(db):
     db.add(Tenant(id=1, name="T", slug="t1"))
     db.flush()
-    u = User(tenant_id=1, email="op@mediaflow.it", hashed_password="x",
+    u = User(tenant_id=1, email="op@claqo.it", hashed_password="x",
              full_name="Op", role=UserRole.staff)
     db.add(u)
     v = StorageVolume(tenant_id=1, name="SAN-01", mount_path="/Volumes/SAN01")
@@ -735,7 +735,7 @@ from app.routers.agent_api import process_job_result
 def _setup(db):
     db.add(Tenant(id=1, name="T", slug="t1"))
     db.flush()
-    u = User(tenant_id=1, email="op@mediaflow.it", hashed_password="x",
+    u = User(tenant_id=1, email="op@claqo.it", hashed_password="x",
              full_name="Op", role=UserRole.staff)
     db.add(u)
     v = StorageVolume(tenant_id=1, name="SAN", mount_path="/mnt/san")

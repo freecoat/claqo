@@ -202,7 +202,7 @@ def run_silent_backfill(db: Session) -> dict:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Backfill unit_nature MediaFlow")
+    ap = argparse.ArgumentParser(description="Backfill unit_nature Claqo")
     ap.add_argument("--all", action="store_true", help="Esegue tutti i 4 step (anche consolidate + orphans)")
     ap.add_argument("--consolidate", action="store_true", help="Esegue solo consolidate volume/forfait")
     ap.add_argument("--orphans", action="store_true", help="Hard-delete deliverable orfani")

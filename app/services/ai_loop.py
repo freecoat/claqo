@@ -1,5 +1,5 @@
 """
-MediaFlow — AI tool-use loop (v3.5.0)
+Claqo — AI tool-use loop (v3.5.0)
 
 Esegue il loop di conversazione con tool_use nativo:
 - legge/persistite la storia messages in `AIConversation.tool_state`

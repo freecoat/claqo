@@ -2036,7 +2036,7 @@ async def reports_export_csv(
 ):
     from app.services.financial_reports import export_csv
     data = export_csv(db, year, granularity, project_id=project_id, client_id=client_id)
-    fname = f"mediaflow-report-{year}-{granularity}.csv"
+    fname = f"claqo-report-{year}-{granularity}.csv"
     return Response(
         content=data, media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
@@ -2053,7 +2053,7 @@ async def reports_export_xlsx(
 ):
     from app.services.financial_reports import export_xlsx
     data = export_xlsx(db, year, granularity, project_id=project_id, client_id=client_id)
-    fname = f"mediaflow-report-{year}-{granularity}.xlsx"
+    fname = f"claqo-report-{year}-{granularity}.xlsx"
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

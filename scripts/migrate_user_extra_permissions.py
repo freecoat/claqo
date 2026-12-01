@@ -1,5 +1,5 @@
 """
-MediaFlow — permessi extra per-utente (v3.4.25)
+Claqo — permessi extra per-utente (v3.4.25)
 
 Aggiunge `users.extra_permissions JSON NULL` per supportare permessi additivi
 sul singolo utente sopra il ruolo. Idempotente.
@@ -24,7 +24,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · permessi extra per-utente (v3.4.25)")
+    print("▸ Claqo · permessi extra per-utente (v3.4.25)")
     print("─" * 70)
 
     if not column_exists("users", "extra_permissions"):

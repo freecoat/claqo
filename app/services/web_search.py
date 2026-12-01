@@ -1,5 +1,5 @@
 """
-MediaFlow — Web Search via Tavily API
+Claqo — Web Search via Tavily API
 https://tavily.com — 1000 query/mese gratis con account free.
 """
 from __future__ import annotations

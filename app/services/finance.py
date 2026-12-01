@@ -1,5 +1,5 @@
 """
-MediaFlow — servizio finanziario
+Claqo — servizio finanziario
 Calcolo P&L per job, totali fatture, report.
 """
 from sqlalchemy.orm import Session, joinedload

@@ -1,5 +1,5 @@
 """
-MediaFlow — AI context builder + system prompt (v3.5.0-alpha.66.17.0)
+Claqo — AI context builder + system prompt (v3.5.0-alpha.66.17.0)
 
 Estratto da ai_assistant.py (sprint R6 dell'audit). ai_assistant.py
 era 2287 righe e mischiava 4 responsabilita':
@@ -40,7 +40,7 @@ from app.models import (
 
 # ── System prompt ────────────────────────────────────────────
 
-ASSISTANT_SYSTEM_PROMPT = """Sei l'assistente AI di MediaFlow, un software di gestione per case di postproduzione audiovisiva.
+ASSISTANT_SYSTEM_PROMPT = """Sei l'assistente AI di Claqo, un software di gestione per case di postproduzione audiovisiva.
 
 Il tuo ruolo: aiutare l'utente (produttore, project manager, coordinatore post) con:
 - Consulenza tecnica su postproduzione cinema/TV/pubblicità

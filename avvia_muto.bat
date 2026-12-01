@@ -1,11 +1,11 @@
 @echo off
 REM ═══════════════════════════════════════════════════════
-REM  MediaFlow — Avvio "muto" (no browser auto)
+REM  Claqo — Avvio "muto" (no browser auto)
 REM  Stesso setup di avvia.bat ma NON apre nessuna pagina.
 REM  Stop: CTRL+C nella finestra.
 REM ═══════════════════════════════════════════════════════
 
-title MediaFlow (muto)
+title Claqo (muto)
 cd /d "%~dp0"
 
 REM Controllo Python (preferisce "py", evita lo stub Microsoft Store)
@@ -50,7 +50,7 @@ if not exist "uploads\thumbnails\" mkdir uploads\thumbnails
 
 echo.
 echo ─────────────────────────────────────────────────────────────
-echo  MediaFlow in ascolto su http://localhost:8000
+echo  Claqo in ascolto su http://localhost:8000
 echo  Browser NON aperto in automatico.
 echo  Per esporlo via tunnel apri altra finestra e lancia:
 echo      cloudflared tunnel --url http://localhost:8000

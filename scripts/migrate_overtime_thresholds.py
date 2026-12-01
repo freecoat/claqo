@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione soglie/moltiplicatori straordinari (v3.4.21)
+Claqo — migrazione soglie/moltiplicatori straordinari (v3.4.21)
 
 Estende working_hours_policies con i campi necessari al calcolo
 automatico degli straordinari sui TimePunch:
@@ -47,7 +47,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione soglie/moltiplicatori straordinari (v3.4.21)")
+    print("▸ Claqo · migrazione soglie/moltiplicatori straordinari (v3.4.21)")
     print("─" * 70)
 
     db = SessionLocal()

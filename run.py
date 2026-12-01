@@ -1,5 +1,5 @@
 """
-MediaFlow — avvio rapido
+Claqo — avvio rapido
 Esegui con: python run.py
 """
 import os

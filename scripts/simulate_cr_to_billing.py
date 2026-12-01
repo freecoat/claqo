@@ -1,5 +1,5 @@
 """
-MediaFlow — simulate_cr_to_billing.py (v3.5.0-alpha.111.2)
+Claqo — simulate_cr_to_billing.py (v3.5.0-alpha.111.2)
 
 Simula passaggio Cost Report -> Fatturazione su N progetti random:
 1. Cerca progetti con JCL maturate not_billed (status != cancelled)

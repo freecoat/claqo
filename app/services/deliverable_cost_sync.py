@@ -1,5 +1,5 @@
 """
-MediaFlow — deliverable_cost_sync (v3.5.0-alpha.172.2)
+Claqo — deliverable_cost_sync (v3.5.0-alpha.172.2)
 
 Calcolo di `JobDeliverable.total_cost_accrued` come quota equa dei costi
 booking che linkano il deliverable via `booking_deliverables` (M:N).

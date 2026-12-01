@@ -1,5 +1,5 @@
 """
-MediaFlow — Client Enrichment
+Claqo — Client Enrichment
 Arricchisce dati cliente via AI con tre strategie in cascata:
 1. provider.supports_web_search() → ricerca web nativa multi-step (Anthropic Claude),
    il modello cerca autonomamente sito ufficiale, P.IVA, filmografia, ecc.

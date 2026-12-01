@@ -1,5 +1,5 @@
 """
-MediaFlow — cleanup orfani lifecycle Quote/Job/Booking (v3.4.36, Round 1).
+Claqo — cleanup orfani lifecycle Quote/Job/Booking (v3.4.36, Round 1).
 
 Pulisce i 3 tipi di FK rotte/orfane introdotti silenziosamente da bug pre-v3.4.36:
 
@@ -31,7 +31,7 @@ from app.database import SessionLocal
 
 
 def migrate():
-    print("▸ MediaFlow · cleanup orfani lifecycle Quote/Job/Booking (v3.4.36)")
+    print("▸ Claqo · cleanup orfani lifecycle Quote/Job/Booking (v3.4.36)")
     print("─" * 70)
 
     db = SessionLocal()

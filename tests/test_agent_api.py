@@ -12,7 +12,7 @@ from app.routers.agent_api import process_job_result
 def _setup(db):
     db.add(Tenant(id=1, name="T", slug="t1"))
     db.flush()
-    u = User(tenant_id=1, email="op@mediaflow.it", hashed_password="x",
+    u = User(tenant_id=1, email="op@claqo.it", hashed_password="x",
              full_name="Op", role=UserRole.staff)
     db.add(u)
     v = StorageVolume(tenant_id=1, name="SAN", mount_path="/mnt/san")

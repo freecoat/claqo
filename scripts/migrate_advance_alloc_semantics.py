@@ -1,4 +1,4 @@
-"""MediaFlow — migrazione v3.5.0-alpha.166: semantica AdvancePaymentAllocation.
+"""Claqo — migrazione v3.5.0-alpha.166: semantica AdvancePaymentAllocation.
 
 Bug pre-α.166: `alloc.amount` calcolato come `AP.amount × pct`, dove pct ha
 semantica ambigua. Modello dichiara "% di JCL coperta da AP" (default 1.0 =
@@ -144,7 +144,7 @@ def main():
     args = parser.parse_args()
 
     print("=" * 90)
-    print(f"MediaFlow — migrate_advance_alloc_semantics  preset={args.preset}  apply={args.apply}")
+    print(f"Claqo — migrate_advance_alloc_semantics  preset={args.preset}  apply={args.apply}")
     print("=" * 90)
 
     db: Session = SessionLocal()

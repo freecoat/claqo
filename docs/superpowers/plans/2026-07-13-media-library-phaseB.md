@@ -980,7 +980,7 @@ In `app/static/js/i18n.js`, nel blocco `media.*` (dopo `media.fltDelivered`), ag
 - Copiare il DB: `cp mediaflow.db smoke_media.db`.
 - Seed: 1 `Project`, 1 `Job`, 1 `JobDeliverable(status=delivered, nature=digital)` con `a_old` già linkato, + `a_new` asset confermato, tutti tenant 1 (script python one-off con `DATABASE_URL=sqlite:///./smoke_media.db`, `uploaded_by` = id admin).
 - Boot: `DATABASE_URL="sqlite:///./smoke_media.db" .venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8099 --log-level warning` (background, no reload).
-- Playwright: login `admin@mediaflow.it/admin123` → `/media` → seleziona `a_new` → "Associa a consegna" → scegli progetto + consegna delivered → Conferma → verifica toast, poi apri dettaglio della consegna/asset e verifica badge "superseduto" sul vecchio link + (via API o ricarica) stato consegna `in_progress`. **0 errori console** su `/media`.
+- Playwright: login `admin@claqo.it/admin123` → `/media` → seleziona `a_new` → "Associa a consegna" → scegli progetto + consegna delivered → Conferma → verifica toast, poi apri dettaglio della consegna/asset e verifica badge "superseduto" sul vecchio link + (via API o ricarica) stato consegna `in_progress`. **0 errori console** su `/media`.
 - Cleanup: `TaskStop` server + `rm -f smoke_media.db`.
 
 - [ ] **Step 6: Bump + docs + commit**

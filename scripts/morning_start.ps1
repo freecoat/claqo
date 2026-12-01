@@ -1,10 +1,10 @@
 <#
-  morning_start.ps1 — routine mattutina MediaFlow.
-  Lanciato dal task "MediaFlow - Risveglio mattina" quando il PC si sveglia
+  morning_start.ps1 — routine mattutina Claqo.
+  Lanciato dal task "Claqo - Risveglio mattina" quando il PC si sveglia
   dall'ibernazione (vedi install_morning_wake.ps1).
 
   Fa 3 cose:
-    1. Avvia il server MediaFlow (localhost:8000) — libera prima la porta da
+    1. Avvia il server Claqo (localhost:8000) — libera prima la porta da
        eventuali processi zombie.
     2. Avvia il tunnel cloudflared → URL pubblico trycloudflare (loggato).
     3. Apre una console visibile con `claude remote-control` nella cartella
@@ -28,7 +28,7 @@ function Log($msg) {
 
 Log '──────── risveglio: avvio routine mattutina ────────'
 
-# 1) Server MediaFlow — libera porta 8000 da zombie, poi avvia
+# 1) Server Claqo — libera porta 8000 da zombie, poi avvia
 try {
   Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue |
     Select-Object -ExpandProperty OwningProcess -Unique |
@@ -82,7 +82,7 @@ try {
 try {
   # cmd /k mantiene la finestra aperta; claude remote-control mostra URL+QR.
   Start-Process -FilePath 'cmd.exe' `
-    -ArgumentList '/k', "cd /d `"$root`" && claude remote-control --name `"MediaFlow RC`"" `
+    -ArgumentList '/k', "cd /d `"$root`" && claude remote-control --name `"Claqo RC`"" `
     -WorkingDirectory $root
   Log 'claude remote-control avviato (console visibile)'
 } catch { Log "ERRORE claude remote-control: $($_.Exception.Message)" }

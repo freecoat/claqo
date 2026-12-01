@@ -1,4 +1,4 @@
-"""MediaFlow — migrate_phantom_redesign (v3.5.0-alpha.171 Sprint 2 Step 1).
+"""Claqo — migrate_phantom_redesign (v3.5.0-alpha.171 Sprint 2 Step 1).
 
 Migration idempotente per la riarchitettura Phantom Quote → "Quotazione a
 Consuntivo":

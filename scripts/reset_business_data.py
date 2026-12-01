@@ -1,5 +1,5 @@
 """
-MediaFlow — reset business data (v3.4.49).
+Claqo — reset business data (v3.4.49).
 
 Pulisce il database delle entità "business" per ripartire con un setup pulito
 mantenendo listino, utenti, ruoli, reparti, tenant, policy ore, AI settings.
@@ -92,7 +92,7 @@ def _count_rows(conn, table_name: str) -> int:
 
 
 def reset(confirm: bool = False) -> int:
-    print("▸ MediaFlow · Reset business data (v3.4.49)")
+    print("▸ Claqo · Reset business data (v3.4.49)")
     print("─" * 70)
 
     insp = inspect(engine)

@@ -1701,5 +1701,5 @@
       "is_active": true
     }
   ],
-  "description": "Listino MediaFlow legacy 2026-Q2 — 79 voci complete, 12 categorie, 4 reparti. Snapshot del listino prima della scrematura α.66.8 (riduzione a ~38 voci con descrizione modulare). Restore via Listino → Snapshot → Carica preset built-in."
+  "description": "Listino Claqo legacy 2026-Q2 — 79 voci complete, 12 categorie, 4 reparti. Snapshot del listino prima della scrematura α.66.8 (riduzione a ~38 voci con descrizione modulare). Restore via Listino → Snapshot → Carica preset built-in."
 }

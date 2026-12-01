@@ -1,5 +1,5 @@
 """
-MediaFlow — sessione database (SQLAlchemy 2.0 async-ready).
+Claqo — sessione database (SQLAlchemy 2.0 async-ready).
 Supporta SQLite per sviluppo locale e PostgreSQL per produzione.
 """
 from sqlalchemy import create_engine, event

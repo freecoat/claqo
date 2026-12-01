@@ -1,5 +1,5 @@
 """
-MediaFlow v3 — modelli ORM
+Claqo v3 — modelli ORM
 Gerarchia: Cliente → Progetto → Quotazioni → Job
 Fase 1-bis: aggiunti Tenant, Department, DeliveryTemplate, PriceItem.keywords
 """
@@ -720,7 +720,7 @@ class Tenant(Base):
     # v3.5.0-alpha.66.13 — Branding aziendale per PDF (quote/cost report/invoice)
     tagline: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)        # claim/sottotitolo opzionale
     brand_color: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)      # hex es. #6272f5 — usato come accent nei PDF
-    show_powered_by: Mapped[bool] = mapped_column(Boolean, default=True)              # toggle "Generato da MediaFlow" in footer PDF
+    show_powered_by: Mapped[bool] = mapped_column(Boolean, default=True)              # toggle "Generato da Claqo" in footer PDF
     document_header: Mapped[Optional[str]] = mapped_column(Text, nullable=True)       # intestazione libera (HTML-light) sopra ogni doc
     # v3.5.0-alpha.72.1 — Numerazione automatica asset fisici.
     # JSON: {"LTO": {"prefix":"LTO-", "counter":1, "pad":3},
@@ -1420,7 +1420,7 @@ class Client(SyncIdentityMixin, Base):
 # qui ogni opera è un record strutturato cercabile/filtrabile, popolabile via
 # AI con fonti esterne (filmitalia.org, cinema.cultura.gov.it, IMDB, MyMovies)
 # o manualmente. Il rapporto N:1 verso Client lascia spazio a future feature
-# come cross-link verso Project quando un cliente porta dentro MediaFlow una
+# come cross-link verso Project quando un cliente porta dentro Claqo una
 # delle proprie opere come progetto attivo.
 
 class ClientWork(Base):
@@ -1557,7 +1557,7 @@ class Project(SyncIdentityMixin, Base):
     storage_backend: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     # local | s3 | s3_minio | s3_r2 | s3_wasabi (S3-compatibile via boto3)
     storage_root: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
-    # Local: path assoluto (es. /Volumes/MediaFlow/p42/)
+    # Local: path assoluto (es. /Volumes/Claqo/p42/)
     # S3: prefix (es. s3://mybucket/p42/)
     s3_bucket: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # Solo se storage_backend = s3*. ENV var contiene endpoint+access_key+
@@ -2896,7 +2896,7 @@ class AdvancePaymentAllocation(Base):
 # api_type:
 # - api: portale supporta upload via API REST (token-based)
 # - web: solo UI web (richiede RPA/Playwright in futuro)
-# - manual: upload manuale, MediaFlow traccia solo lo stato (no automation)
+# - manual: upload manuale, Claqo traccia solo lo stato (no automation)
 #
 # auth_config: JSON cifrato (Fernet AI_KEY_ENCRYPTION_KEY) con token/credenziali.
 # Schema flessibile per accomodare auth diverse (token bearer, basic, oauth, ftp).

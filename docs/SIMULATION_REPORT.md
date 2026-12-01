@@ -1,4 +1,4 @@
-# Simulazione MediaFlow — report 2026-05-10 23:08:35
+# Simulazione Claqo — report 2026-05-10 23:08:35
 
 Dataset generato da `scripts/simulate_full.py` per test manuale + verifica affidabilità.
 
@@ -47,7 +47,7 @@ Nessuna. ✅
 
 ## Cosa testare manualmente
 
-Login: **admin@mediaflow.it / admin**
+Login: **admin@claqo.it / admin**
 
 1. **Dashboard**: kpi conteggi corretti
 2. **/clients**: 4+ clienti (A24, MUBI, Vision, Sky + AI sim)

@@ -6,7 +6,7 @@ in DeliveryPortal.plugin_key.
 
 Plugin built-in:
 - generic_http: HTTP POST multipart con bearer token (default fallback)
-- manual: NO-OP, MediaFlow traccia solo lo stato
+- manual: NO-OP, Claqo traccia solo lo stato
 
 Plugin futuri (TODO):
 - netflix_aspera: Aspera fasp protocol
@@ -92,7 +92,7 @@ class DeliveryPortalPlugin:
 
 
 class ManualPortalPlugin(DeliveryPortalPlugin):
-    """Plugin per portali manuali (UI esterna). No-op upload — MediaFlow
+    """Plugin per portali manuali (UI esterna). No-op upload — Claqo
     traccia solo lo stato registrato dall'utente."""
     key = "manual"
     label = "Manuale (tracking solo)"
@@ -101,7 +101,7 @@ class ManualPortalPlugin(DeliveryPortalPlugin):
         return True, "ok (no auth required)"
 
     def upload_file(self, portal, file_path, *, metadata=None):
-        return True, None, "Manual portal: upload eseguito esternamente, MediaFlow registra solo lo stato"
+        return True, None, "Manual portal: upload eseguito esternamente, Claqo registra solo lo stato"
 
 
 class GenericHttpPortalPlugin(DeliveryPortalPlugin):

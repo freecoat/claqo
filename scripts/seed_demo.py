@@ -1,5 +1,5 @@
 """
-MediaFlow — seed_demo.py (v3.5.0-alpha.66.8, listino lean 2026-Q3)
+Claqo — seed_demo.py (v3.5.0-alpha.66.8, listino lean 2026-Q3)
 
 Crea database demo con:
 - Tenant default
@@ -83,9 +83,9 @@ def seed():
         db.add(tenant); db.flush()
 
     # ── 2. UTENTI ─────────────────────────────────────────────
-    admin = User(email="admin@mediaflow.it", full_name="Admin MediaFlow",
+    admin = User(email="admin@claqo.it", full_name="Admin Claqo",
                  hashed_password=hash_password("admin123"), role=UserRole.admin)
-    editor = User(email="editor@mediaflow.it", full_name="Luca Bianchi",
+    editor = User(email="editor@claqo.it", full_name="Luca Bianchi",
                   hashed_password=hash_password("editor123"), role=UserRole.staff)
     db.add_all([admin, editor]); db.flush()
 
@@ -133,14 +133,14 @@ def seed():
         tenant_id=1, department_id=di_id,
         name="Luca Bianchi", role="Online Editor",
         type=ResourceType.person_internal,
-        email="luca.bianchi@mediaflow.it", internal_phone="201",
+        email="luca.bianchi@claqo.it", internal_phone="201",
         hourly_rate=75, daily_rate=600, color="#6272f5", user_id=editor.id,
     )
     sara = Resource(
         tenant_id=1, department_id=di_id,
         name="Sara Conti", role="Senior Colorist",
         type=ResourceType.person_internal,
-        email="sara.conti@mediaflow.it", internal_phone="202",
+        email="sara.conti@claqo.it", internal_phone="202",
         daily_rate=800, color="#2ec4b6",
     )
     davide = Resource(
@@ -399,8 +399,8 @@ def seed():
     print(f"  - 1 quotazione approvata, 1 job (Mare Nostrum)")
     print()
     print("Credenziali:")
-    print("  admin@mediaflow.it / admin123")
-    print("  editor@mediaflow.it / editor123")
+    print("  admin@claqo.it / admin123")
+    print("  editor@claqo.it / editor123")
 
 
 if __name__ == "__main__":

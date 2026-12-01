@@ -1348,7 +1348,7 @@ Restart app + curl:
 
 ```
 .venv\Scripts\python.exe -u run.py    # in background
-curl -s -c /tmp/c.txt -X POST "http://localhost:8000/auth/login" -d "email=admin@mediaflow.it&password=admin123"
+curl -s -c /tmp/c.txt -X POST "http://localhost:8000/auth/login" -d "email=admin@claqo.it&password=admin123"
 curl -s -b /tmp/c.txt "http://localhost:8000/dam/api/assets/1/metadata"
 ```
 
@@ -2118,7 +2118,7 @@ app.include_router(delivery_variants_router)
 Restart app. Test:
 
 ```
-curl -s -c /tmp/c.txt -X POST "http://localhost:8000/auth/login" -d "email=admin@mediaflow.it&password=admin123"
+curl -s -c /tmp/c.txt -X POST "http://localhost:8000/auth/login" -d "email=admin@claqo.it&password=admin123"
 curl -s -b /tmp/c.txt "http://localhost:8000/delivery-variants/api/list" -w "%{http_code}\n"
 ```
 

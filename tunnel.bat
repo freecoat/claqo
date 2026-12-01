@@ -1,11 +1,11 @@
 @echo off
 REM ═══════════════════════════════════════════════════════
-REM  MediaFlow — Tunnel cloudflared (ephemeral trycloudflare)
+REM  Claqo — Tunnel cloudflared (ephemeral trycloudflare)
 REM  Prerequisito: avvia_muto.bat (o avvia.bat) gia' in esecuzione
 REM  Stop tunnel: CTRL+C
 REM ═══════════════════════════════════════════════════════
 
-title MediaFlow Tunnel
+title Claqo Tunnel
 set CFD=%USERPROFILE%\cloudflared\cloudflared.exe
 
 if not exist "%CFD%" (

@@ -1,5 +1,5 @@
 """
-MediaFlow — pdf_export.py
+Claqo — pdf_export.py
 Genera PDF fatture con ReportLab (compatibile Windows senza dipendenze native).
 """
 from io import BytesIO
@@ -15,7 +15,7 @@ from reportlab.platypus import (
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_RIGHT, TA_LEFT, TA_CENTER
 
-# Palette MediaFlow
+# Palette Claqo
 INDIGO  = colors.HexColor("#6272f5")
 DARK    = colors.HexColor("#0f1117")
 GRAY    = colors.HexColor("#9aa3bf")
@@ -288,7 +288,7 @@ def generate_invoice_pdf(invoice: dict, lines: list[dict], company: dict = None)
     story.append(Spacer(1, 12*mm))
     story.append(HRFlowable(width="100%", thickness=0.5, color=GRAY, spaceAfter=2*mm))
     story.append(Paragraph(
-        "Documento generato da MediaFlow · Pagamento da effettuarsi entro la data di scadenza",
+        "Documento generato da Claqo · Pagamento da effettuarsi entro la data di scadenza",
         ParagraphStyle("footer", fontSize=7, textColor=GRAY,
                        fontName="Helvetica", alignment=TA_CENTER)
     ))
@@ -623,7 +623,7 @@ def generate_client_cost_report_pdf(report: dict, company: dict = None,
     story.append(HRFlowable(width="100%", thickness=0.5, color=GRAY, spaceAfter=2*mm))
     footer_bits = [f"<b>{company_name}</b>"]
     if show_powered_by:
-        footer_bits.append("Generato con MediaFlow")
+        footer_bits.append("Generato con Claqo")
     footer_bits.append("Rendicontazione lavorazioni — non è una fattura")
     story.append(Paragraph(
         " · ".join(footer_bits),

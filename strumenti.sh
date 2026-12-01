@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════════
-#  MediaFlow — Strumenti (macOS / Linux)
+#  Claqo — Strumenti (macOS / Linux)
 #  Lancialo con:  ./strumenti.sh
 # ═══════════════════════════════════════════════════════════════════
 
@@ -23,7 +23,7 @@ fi
 while true; do
     clear
     echo ""
-    echo " MediaFlow — Strumenti"
+    echo " Claqo — Strumenti"
     echo " ─────────────────────────────────────────────────────"
     echo ""
     echo "  [1] Avvia server"

@@ -93,7 +93,7 @@ def create_tenant(
         print(f"Admin: {admin_email}")
         print(f"Password: {admin_password}")
         print(f"Login URL (dev): http://{slug}.lvh.me:8000/auth/login")
-        print(f"Login URL (prod): http://{slug}.mediaflow.it/auth/login  # quando DNS pronto")
+        print(f"Login URL (prod): http://{slug}.claqo.it/auth/login  # quando DNS pronto")
         print(f"Fallback dev: http://localhost:8000/auth/login?tenant={slug}")
         return {
             "tenant_id": t.id, "slug": slug,

@@ -402,11 +402,11 @@ def build_export_zip(
 
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     suffix = ".enc.zip" if password else ".zip"
-    fname = f"mediaflow-export-{app_version}-{ts}{suffix}"
+    fname = f"claqo-export-{app_version}-{ts}{suffix}"
     return data, fname
 
 
-_README_TEMPLATE = """# MediaFlow — Export
+_README_TEMPLATE = """# Claqo — Export
 
 Versione app: **{version}**
 Cifrato: **{encrypted}**
@@ -425,7 +425,7 @@ Cifrato: **{encrypted}**
 
 ## Restore
 
-1. Ferma il server MediaFlow
+1. Ferma il server Claqo
 2. Vai in `/settings` → tab "Dati" → "Import"
 3. Carica questo file ZIP (e password se cifrato)
 4. Conferma l'overwrite

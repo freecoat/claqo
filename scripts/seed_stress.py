@@ -1,5 +1,5 @@
 """
-MediaFlow — seed_stress.py
+Claqo — seed_stress.py
 Stress-test seed: large-scale realistic dataset for full system simulation.
 
 Targets:
@@ -297,7 +297,7 @@ def _rand_full_name():
     return f"{_rand_first()} {random.choice(LAST_NAMES)}"
 
 
-def _rand_email(name: str, domain: str = "mediaflow.it") -> str:
+def _rand_email(name: str, domain: str = "claqo.it") -> str:
     parts = name.lower().replace("'", "").split()
     return f"{parts[0]}.{parts[-1]}@{domain}"
 
@@ -374,15 +374,15 @@ def stage_tenant_roles(db: Session) -> None:
     tenant = db.query(Tenant).filter(Tenant.id == 1).first()
     if tenant is None:
         tenant = Tenant(
-            id=1, name="MediaFlow Stress Test",
+            id=1, name="Claqo Stress Test",
             slug="default",
-            legal_name="MediaFlow Stress S.r.l.",
+            legal_name="Claqo Stress S.r.l.",
             vat_number="IT-12345678901",
             tax_code="12345678901",
             address="Via Cinecittà 1, 00173 Roma",
-            email="info@mediaflow.it",
+            email="info@claqo.it",
             phone="+39 06 5555 5555",
-            website="https://mediaflow.it",
+            website="https://claqo.it",
             default_currency="EUR",
             default_vat_rate=22.0,
             default_language="it",
@@ -458,11 +458,11 @@ def stage_users_resources(db: Session) -> dict:
     users_csv_rows = []
 
     # ── Admin principale (richiesto da Matteo) ──
-    admin = db.query(User).filter(User.email == "admin@mediaflow.it").first()
+    admin = db.query(User).filter(User.email == "admin@claqo.it").first()
     if not admin:
         admin = User(
-            email="admin@mediaflow.it",
-            full_name="Admin MediaFlow",
+            email="admin@claqo.it",
+            full_name="Admin Claqo",
             hashed_password=hash_password("admin123"),
             role=UserRole.admin,
             role_id=admin_role.id if admin_role else None,
@@ -479,10 +479,10 @@ def stage_users_resources(db: Session) -> dict:
     })
 
     # ── Matteo (proprietario) ──
-    matteo = db.query(User).filter(User.email == "matteo@mediaflow.it").first()
+    matteo = db.query(User).filter(User.email == "matteo@claqo.it").first()
     if not matteo:
         matteo = User(
-            email="matteo@mediaflow.it",
+            email="matteo@claqo.it",
             full_name="Matteo Lepore",
             hashed_password=hash_password("matteo123"),
             role=UserRole.admin,
@@ -526,7 +526,7 @@ def stage_users_resources(db: Session) -> dict:
         name = _rand_full_name()
         email_base = name.lower().replace("'", "")
         parts = email_base.split()
-        email = f"{parts[0]}.{parts[-1]}{i+1}@mediaflow.it"  # ensure unique
+        email = f"{parts[0]}.{parts[-1]}{i+1}@claqo.it"  # ensure unique
         pwd = f"pwd{i+1:03d}"
         u = User(
             email=email,
@@ -1984,8 +1984,8 @@ def stage_movements(db: Session, physical: list[PhysicalAsset], digital: list[As
                 movement_type=mov_type,
                 delivery_note_number=ib.delivery_note_number,
                 movement_date=batch_date,
-                from_party=client.name if bdir == "ingest" else "MediaFlow Stress S.r.l.",
-                to_party="MediaFlow Stress S.r.l." if bdir == "ingest" else client.name,
+                from_party=client.name if bdir == "ingest" else "Claqo Stress S.r.l.",
+                to_party="Claqo Stress S.r.l." if bdir == "ingest" else client.name,
                 from_address=f"Sede {client.city}" if bdir == "ingest" else "Via Cinecittà 1, Roma",
                 to_address="Via Cinecittà 1, Roma" if bdir == "ingest" else f"Sede {client.city}",
                 client_id=client.id,
@@ -2193,7 +2193,7 @@ def write_users_csv(rows: list[dict]) -> Path:
 
 def write_report(out_path: Path, counters: dict, issues: list[str]) -> None:
     lines = [
-        "# Stress Test Report — MediaFlow",
+        "# Stress Test Report — Claqo",
         "",
         f"Generato: {datetime.now().isoformat(timespec='seconds')}",
         f"Seed random: {RANDOM_SEED}",
@@ -2219,8 +2219,8 @@ def write_report(out_path: Path, counters: dict, issues: list[str]) -> None:
         "",
         "## Credenziali di accesso",
         "",
-        "- **admin@mediaflow.it** / `admin123` — admin completo (Matteo demo)",
-        "- **matteo@mediaflow.it** / `matteo123` — admin (proprietario)",
+        "- **admin@claqo.it** / `admin123` — admin completo (Matteo demo)",
+        "- **matteo@claqo.it** / `matteo123` — admin (proprietario)",
         "- Per le 150 utenze interne: vedere `docs/users_stress.csv` (colonna `password`).",
         "",
         "## Note",

@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione versioning quote (v3.4.39).
+Claqo — migrazione versioning quote (v3.4.39).
 
 Aggiunge le colonne necessarie per la duplicazione semplice e il versioning
 delle quotazioni con migrazione del Job:
@@ -28,7 +28,7 @@ from app.database import engine
 
 
 def migrate():
-    print("▸ MediaFlow · versioning quote (v3.4.39)")
+    print("▸ Claqo · versioning quote (v3.4.39)")
     print("─" * 70)
 
     insp = inspect(engine)

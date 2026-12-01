@@ -1,5 +1,5 @@
 """
-MediaFlow — Settings registry (v3.5.0-alpha.19)
+Claqo — Settings registry (v3.5.0-alpha.19)
 
 Registry centrale di tutte le aree configurabili dell'applicazione, esposto
 all'AI tramite tool generici (`list_settings_schemas`, `read_setting`,

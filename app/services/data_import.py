@@ -101,7 +101,7 @@ def restore_from_zip(
         meta_path = extract_dir / "metadata.json"
         if not meta_path.exists():
             raise ValueError(
-                "metadata.json mancante: l'archivio non sembra un export MediaFlow valido."
+                "metadata.json mancante: l'archivio non sembra un export Claqo valido."
             )
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))

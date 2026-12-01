@@ -1,4 +1,4 @@
-# Stress Test Report — MediaFlow
+# Stress Test Report — Claqo
 
 _Generato: 2026-05-12 — durata complessiva ~5 min (seed 131s + AI test ~3min)_
 
@@ -23,7 +23,7 @@ su 9 scenari (3 clienti × filmografia, 3 progetti × quote, 3 pianificazioni ×
 | 3.000 asset fisici | **3.000 PhysicalAsset** | LTO/HDD/CRU/Blu-Ray/DVD/case |
 | 1.000 ingest+outgest | 977 movimenti, 200 batch | ~50/50 ingest/outgest |
 | 5.000 digital | **5.000 Asset** | video/audio/image/document |
-| Utenza admin completa | admin@mediaflow.it/admin123 + matteo@mediaflow.it/matteo123 | ruolo admin, MFA off |
+| Utenza admin completa | admin@claqo.it/admin123 + matteo@claqo.it/matteo123 | ruolo admin, MFA off |
 | API Claude configurata | sk-ant-... in `.env` + UserAISettings cifrato | Sonnet 4.6, ping OK |
 | Test copilot 3+3+3 | 9 query reali eseguite, risposte ricche | report dedicato |
 | CSV utenze in /docs | `docs/users_stress.csv` | 152 utenti con password |
@@ -220,12 +220,12 @@ Vedere `docs/copilot_test_report.md` per le 9 risposte complete.
 
 | Email | Password | Ruolo | Note |
 |---|---|---|---|
-| `admin@mediaflow.it` | `admin123` | admin | Account principale per accesso completo (richiesto) |
-| `matteo@mediaflow.it` | `matteo123` | admin | Proprietario / manager |
+| `admin@claqo.it` | `admin123` | admin | Account principale per accesso completo (richiesto) |
+| `matteo@claqo.it` | `matteo123` | admin | Proprietario / manager |
 
 ### 150 utenze interne
 
-Pattern email: `{nome}.{cognome}{progressivo}@mediaflow.it`
+Pattern email: `{nome}.{cognome}{progressivo}@claqo.it`
 Pattern password: `pwd001` ... `pwd150` (sequenziale)
 Distribuzione ruoli:
 - 5 manager
@@ -316,8 +316,8 @@ La vecchia chiave resta nella history di questa sessione. NON committare i file 
 ### Login
 
 ```
-admin@mediaflow.it / admin123
-matteo@mediaflow.it / matteo123
+admin@claqo.it / admin123
+matteo@claqo.it / matteo123
 ```
 
 ### Test AI in UI

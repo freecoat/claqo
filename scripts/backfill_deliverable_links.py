@@ -1,5 +1,5 @@
 """
-MediaFlow — α.172.202 backfill: ripristina i link capitolato sulle consegne orfane.
+Claqo — α.172.202 backfill: ripristina i link capitolato sulle consegne orfane.
 
 Per ogni JobDeliverable con quote_line_id valorizzato ma con delivery_template_id
 e/o section_label NULL, copia i valori dalla QuoteLine sorgente.

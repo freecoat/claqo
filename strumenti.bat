@@ -1,10 +1,10 @@
 @echo off
-title MediaFlow — Utilità
+title Claqo — Utilità
 
 :menu
 cls
 echo.
-echo  MediaFlow — Strumenti
+echo  Claqo — Strumenti
 echo  ─────────────────────────────────────────────────────
 echo.
 echo  [1] Avvia server

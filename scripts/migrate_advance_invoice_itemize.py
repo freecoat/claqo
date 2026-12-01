@@ -55,7 +55,7 @@ def main():
     args = parser.parse_args()
 
     print("=" * 90)
-    print(f"MediaFlow — migrate_advance_invoice_itemize  apply={args.apply}")
+    print(f"Claqo — migrate_advance_invoice_itemize  apply={args.apply}")
     print("=" * 90)
 
     db: Session = SessionLocal()

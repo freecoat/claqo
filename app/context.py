@@ -1,5 +1,5 @@
 """
-MediaFlow — Context helpers.
+Claqo — Context helpers.
 
 v3.5.0-alpha.101 — Multi-tenant HARD R-MT1: il tenant del contesto corrente
 deriva da `contextvars.ContextVar` popolata dal middleware tenant_resolver
@@ -7,7 +7,7 @@ ad ogni request. Fallback `DEFAULT_TENANT_ID=1` per servizi background /
 script CLI (no request context).
 
 Resolution chain nel middleware:
-  1. Subdomain del host (es. `acme.mediaflow.it` → slug "acme" → tenant.id)
+  1. Subdomain del host (es. `acme.claqo.it` → slug "acme" → tenant.id)
   2. Header X-Tenant-Slug (dev/test)
   3. Query param ?tenant=X (dev/test)
   4. JWT.tid (se utente loggato)
@@ -27,7 +27,7 @@ DEFAULT_TENANT_ID: int = 1
 # ContextVar settata dal middleware tenant_resolver. None se la request
 # non passa per il middleware (script CLI, test unitari isolati).
 _TENANT_CTX: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar(
-    "mediaflow_tenant_id", default=None,
+    "claqo_tenant_id", default=None,
 )
 
 

@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione Booking esecutivo (v3.4.32)
+Claqo — migrazione Booking esecutivo (v3.4.32)
 
 Aggiunge a `bookings` i campi:
   priority               VARCHAR  default 'normal'  (low|normal|high)
@@ -44,7 +44,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione Booking esecutivo (v3.4.32)")
+    print("▸ Claqo · migrazione Booking esecutivo (v3.4.32)")
     print("─" * 70)
 
     db = SessionLocal()

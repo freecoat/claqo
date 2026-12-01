@@ -25,7 +25,7 @@ class _FakeRequest:
 
 # ── Shared setup helper ───────────────────────────────────────
 
-def _setup_world(db, *, user_email="staff@mediaflow.it"):
+def _setup_world(db, *, user_email="staff@claqo.it"):
     """Crea Tenant / Client / Project per le FK obbligatorie."""
     t = m.Tenant(id=1, name="T", slug="t", default_currency="EUR")
     db.add(t)
@@ -143,7 +143,7 @@ def test_respond_accept_own_booking(db, monkeypatch):
 
 def test_respond_reject_own_booking(db, monkeypatch):
     """Staff rifiuta la propria assegnazione → response_status == 'rejected'."""
-    user, client, project = _setup_world(db, user_email="staff2@mediaflow.it")
+    user, client, project = _setup_world(db, user_email="staff2@claqo.it")
     resource = _make_resource(db, user, name="Risorsa B")
     job = _make_job(db, client, project, code="JOB-B1")
     booking = _make_booking(db, job)
@@ -168,7 +168,7 @@ def test_respond_reject_own_booking(db, monkeypatch):
 def test_respond_other_resource_raises_403(db, monkeypatch):
     """Booking assegnato ad altra risorsa → HTTPException 403."""
     # user_a crea il booking
-    user_a, client, project = _setup_world(db, user_email="staffa@mediaflow.it")
+    user_a, client, project = _setup_world(db, user_email="staffa@claqo.it")
     resource_a = _make_resource(db, user_a, name="Risorsa A")
     job = _make_job(db, client, project, code="JOB-C1")
     booking = _make_booking(db, job)
@@ -177,7 +177,7 @@ def test_respond_other_resource_raises_403(db, monkeypatch):
     # user_b tenta di rispondere — non è assegnato al booking
     user_b = m.User(
         tenant_id=1,
-        email="staffb@mediaflow.it",
+        email="staffb@claqo.it",
         full_name="Staff B",
         hashed_password="x",
         role=m.UserRole.staff,
@@ -203,7 +203,7 @@ def test_respond_other_resource_raises_403(db, monkeypatch):
 
 def test_respond_invalid_action_raises_400(db, monkeypatch):
     """action non valida → HTTPException 400."""
-    user, client, project = _setup_world(db, user_email="staff3@mediaflow.it")
+    user, client, project = _setup_world(db, user_email="staff3@claqo.it")
     resource = _make_resource(db, user, name="Risorsa C")
     job = _make_job(db, client, project, code="JOB-D1")
     booking = _make_booking(db, job)

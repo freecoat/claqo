@@ -1,4 +1,4 @@
-# Audit E2E MediaFlow — 3.5.0-alpha.66.5.2
+# Audit E2E Claqo — 3.5.0-alpha.66.5.2
 
 _Eseguito: 2026-05-09 21:02:34_
 _DB isolato: `audit_temp.db` (copia di mediaflow.db)_

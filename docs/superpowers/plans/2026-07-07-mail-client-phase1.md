@@ -1440,7 +1440,7 @@ Expected: tutti verdi (1103 + ~30 nuovi).
 
 - [ ] **Step 6: Smoke browser (uvicorn no-reload)**
 
-Avvia uvicorn (vedi Global Constraints). Login `admin@mediaflow.it`/`admin123`. Vai a `/mail`: senza opt-in Gmail → CTA "Collega Gmail" (nessun errore console). Verifica che la voce sidebar "Email" compaia e la pagina renda i 3 pannelli. (Il flusso live lettura/invio richiede OAuth Google reale + opt-in — non verificabile senza credenziali; verifica il degrado grazioso.) 0 errori console. Chiudi il server.
+Avvia uvicorn (vedi Global Constraints). Login `admin@claqo.it`/`admin123`. Vai a `/mail`: senza opt-in Gmail → CTA "Collega Gmail" (nessun errore console). Verifica che la voce sidebar "Email" compaia e la pagina renda i 3 pannelli. (Il flusso live lettura/invio richiede OAuth Google reale + opt-in — non verificabile senza credenziali; verifica il degrado grazioso.) 0 errori console. Chiudi il server.
 
 - [ ] **Step 7: Commit**
 

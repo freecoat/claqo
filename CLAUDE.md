@@ -1,6 +1,6 @@
 @.claude/recall-context.md
 
-# MediaFlow — Contesto del progetto
+# Claqo — Contesto del progetto
 
 > Questo file viene letto automaticamente da Claude Code all'avvio.
 > Contiene la visione strategica, le decisioni architetturali e lo stato di avanzamento.
@@ -8,9 +8,9 @@
 
 ---
 
-## Cos'è MediaFlow
+## Cos'è Claqo
 
-MediaFlow è una **piattaforma di gestione per case di post-produzione audiovisiva** con AI-assistente integrato come co-pilota. Non è un gestionale generico. Non è solo un CRM. È pensato come **hub di coordinamento umano-AI** per il lavoro di post-produzione, dalla quotazione iniziale fino al cost report finale.
+Claqo è una **piattaforma di gestione per case di post-produzione audiovisiva** con AI-assistente integrato come co-pilota. Non è un gestionale generico. Non è solo un CRM. È pensato come **hub di coordinamento umano-AI** per il lavoro di post-produzione, dalla quotazione iniziale fino al cost report finale.
 
 L'utente principale è il proprietario del progetto: **Matteo Lepore**, manager con esperienza diretta nel settore, che parla italiano. Il prodotto sta nascendo per uso interno della sua azienda ma è progettato fin dall'inizio per essere **adattabile e portatile** verso altre case di post.
 
@@ -18,7 +18,7 @@ L'utente principale è il proprietario del progetto: **Matteo Lepore**, manager 
 
 Il mercato post-produzione è intrinsecamente disordinato: centinaia di standard di consegna (Netflix, Amazon, Sky, RAI, A24, BBC, Vision, Medusa, Mubi…), specifiche tecniche in evoluzione continua, lavorazioni ibride umane+digitali. Un sistema rigido non regge.
 
-MediaFlow si propone come **impalcatura flessibile su cui l'AI costruisce conoscenza specifica** attraverso interazione con l'utente e con fonti esterne (web, capitolati, email). Tre principi chiave:
+Claqo si propone come **impalcatura flessibile su cui l'AI costruisce conoscenza specifica** attraverso interazione con l'utente e con fonti esterne (web, capitolati, email). Tre principi chiave:
 
 1. **AI come co-pilota, non come feature**. Partecipa attivamente a quotazioni, planning, reporting, ma non è invasiva. Il sistema deve funzionare al 100% anche senza AI attiva.
 2. **AI propone, utente dispone**. Ogni azione automatizzata passa da conferma umana esplicita ("AI Action + User Confirmation"). Tracciabilità completa.
@@ -135,7 +135,7 @@ Tutti confermano la struttura a 8 blocchi `DeliveryTemplate` (video/audio/text/h
 
 ## Convenzioni di codice
 
-- **Lingua**: codice in inglese, commenti e UI in italiano. Email demo `@mediaflow.it`.
+- **Lingua**: codice in inglese, commenti e UI in italiano. Email demo `@claqo.it`.
 - **Modelli SQLAlchemy 2.0**: `Mapped[type]` + `mapped_column`. Niente ORM legacy.
 - **Tenant filter**: ogni query nei router parte con `Filter(Tenant_id == CURRENT_TENANT)`. La costante `CURRENT_TENANT = 1` sta in cima a ogni router. Quando si farà multi-tenant hard, sarà sostituita da una dependency injection.
 - **Form-based API**: i POST/PUT accettano `Form(...)` non JSON. Le chiamate dal frontend usano `FormData`. Non cambiare convenzione senza motivo.
@@ -175,7 +175,7 @@ Sul Mac di Matteo:
 
 ## Modelli AI di riferimento (Apr 2026)
 
-- **Anthropic** — Opus 4.7 (top), **Sonnet 4.6 (default MediaFlow)**, Haiku 4.5 (rapido/economico)
+- **Anthropic** — Opus 4.7 (top), **Sonnet 4.6 (default Claqo)**, Haiku 4.5 (rapido/economico)
 - **OpenAI** — GPT-4o (default), o1, o3-mini per ragionamento
 - **Ollama locale** — llama3.1:70b configurato di default, sostituibile
 

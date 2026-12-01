@@ -1,5 +1,5 @@
 """
-MediaFlow — workflow approvazione ferie/malattia/permessi (v3.4.22)
+Claqo — workflow approvazione ferie/malattia/permessi (v3.4.22)
 
 Estende `resource_unavailabilities` con i campi per il flusso pending → approved/rejected:
 
@@ -43,7 +43,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · workflow approvazione ferie/malattia (v3.4.22)")
+    print("▸ Claqo · workflow approvazione ferie/malattia (v3.4.22)")
     print("─" * 70)
 
     db = SessionLocal()

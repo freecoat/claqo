@@ -1,5 +1,5 @@
 """
-MediaFlow — MHL (Media Hash List) parser per ingest deliverable LTO.
+Claqo — MHL (Media Hash List) parser per ingest deliverable LTO.
 
 Supporta v1.x (XML root <hashlist>) e v2.x (XML root <hash_list>). Parsing
 tollerante: estrae name + size + checksum + path quando presenti, ignora
@@ -120,7 +120,7 @@ def parse_mhl_bytes(data: bytes) -> dict:
 
 
 def parse_csv_lto_bytes(data: bytes) -> dict:
-    """Parser semplificato per CSV LTO report (formato custom MediaFlow).
+    """Parser semplificato per CSV LTO report (formato custom Claqo).
 
     Atteso header: filename,size_bytes,checksum[,checksum_type][,tape_label]
     Tollera quotedfields e space dopo virgole.

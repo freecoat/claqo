@@ -10,7 +10,7 @@
 
 ## 1. Context & Problem Statement
 
-MediaFlow oggi tratta le specifiche tecniche di consegna come JSON freeform su 3 modelli indipendenti:
+Claqo oggi tratta le specifiche tecniche di consegna come JSON freeform su 3 modelli indipendenti:
 
 - `DeliveryTemplate.spec_json_full` (template gerarchico 8 blocchi: video/audio/text/head/textless/naming/archive/metadata)
 - `JobDeliverable.spec_json` (libero, prefill da template)
@@ -520,7 +520,7 @@ Tutti auto-applicati al boot via pattern `_auto_migrate_bundle_l_stack_*()` in `
 ## 13. Open questions per implementation phase
 
 1. **JSON Schema validation lib**: `jsonschema` (deps Python esistente?) o impl minimale custom? → verificare requirements.txt.
-2. **UI form generator da JSON Schema**: scrivere mini-generator HTML (input/select per type) o usare `react-jsonschema-form` portato vanilla? → preferenza no-build per MediaFlow → mini-generator custom.
+2. **UI form generator da JSON Schema**: scrivere mini-generator HTML (input/select per type) o usare `react-jsonschema-form` portato vanilla? → preferenza no-build per Claqo → mini-generator custom.
 3. **Excel template binding** Stack 3: bind via openpyxl cell-by-cell o template render (`xlsxwriter`)? → openpyxl preserva layout originale FbF, scelto.
 4. **Backfill keyword match Stack 1**: lista keyword → variant code mapping va revisionata insieme dopo parser batch eseguito (output guida vocabolario).
 

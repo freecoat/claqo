@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════
-# MediaFlow — requirements compatibili Python 3.14
+# Claqo — requirements compatibili Python 3.14
 # Versioni aggiornate con wheel precompilate (no build da sorgente)
 # Testato su Python 3.11, 3.12, 3.13, 3.14
 # ═══════════════════════════════════════════════════════════════════

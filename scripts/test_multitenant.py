@@ -7,7 +7,7 @@ Eseguibile: `python scripts/test_multitenant.py`
 
 Test eseguiti:
 1. Login admin@acme.it via ?tenant=acme → 303 + JWT.tid=2
-2. Login admin@mediaflow.it via ?tenant=acme → 401 (cross-tenant block)
+2. Login admin@claqo.it via ?tenant=acme → 401 (cross-tenant block)
 3. Cookie tenant 1 + header X-Tenant-Slug=acme → redirect (gate)
 4. /clients/api con cookie acme → []
 5. /clients/api con cookie tenant 1 → lista popolata
@@ -97,15 +97,15 @@ def run():
     else:
         check("JWT cookie set", False)
 
-    print("\n=== T2: Login admin@mediaflow.it via ?tenant=acme (cross) ===")
+    print("\n=== T2: Login admin@claqo.it via ?tenant=acme (cross) ===")
     cj_x, op_x = make_session()
-    status, _ = login(op_x, "admin@mediaflow.it", "admin123", "acme")
+    status, _ = login(op_x, "admin@claqo.it", "admin123", "acme")
     check("401 (cross-tenant block)", status == 401, f"got {status}")
 
     # ── Test 3: cookie tenant 1 + header acme ──
     print("\n=== T3: Cookie tenant 1 + header X-Tenant-Slug=acme ===")
     cj1, op1 = make_session(follow=False)
-    login(op1, "admin@mediaflow.it", "admin123")
+    login(op1, "admin@claqo.it", "admin123")
     # Re-make con follow per test normale (no cross)
     op1_follow = urllib.request.build_opener(
         urllib.request.HTTPCookieProcessor(cj1),

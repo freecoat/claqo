@@ -1,5 +1,5 @@
 """
-MediaFlow — sistema permessi configurabili (v3.4.23)
+Claqo — sistema permessi configurabili (v3.4.23)
 
 1. CREATE TABLE roles (id, tenant_id, code, name, description, permissions JSON,
                        is_system, is_active, created_at)
@@ -42,7 +42,7 @@ def table_exists(table: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · sistema permessi configurabili (v3.4.23)")
+    print("▸ Claqo · sistema permessi configurabili (v3.4.23)")
     print("─" * 70)
 
     create_tables()  # crea `roles` via Base.metadata

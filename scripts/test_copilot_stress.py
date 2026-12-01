@@ -39,9 +39,9 @@ def banner(t):
 
 def main():
     db = SessionLocal()
-    admin = db.query(User).filter(User.email == "admin@mediaflow.it").first()
+    admin = db.query(User).filter(User.email == "admin@claqo.it").first()
     if not admin:
-        print("FATAL: admin@mediaflow.it not found")
+        print("FATAL: admin@claqo.it not found")
         return
     print(f"Admin: {admin.email} (id={admin.id})")
 

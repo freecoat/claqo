@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione schema v2 → v3 (Fase 1-bis)
+Claqo — migrazione schema v2 → v3 (Fase 1-bis)
 
 Aggiunge:
   - Tabella `tenants` (multi-tenant soft, default tenant_id=1)
@@ -145,7 +145,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione schema v2 → v3 (Fase 1-bis)")
+    print("▸ Claqo · migrazione schema v2 → v3 (Fase 1-bis)")
     print("─" * 60)
 
     # 1. Crea tutte le tabelle mancanti

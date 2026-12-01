@@ -2,7 +2,7 @@
 
 Decision audit BLOCCO 4 (option C): SQLite memorizza già float64 (~15
 cifre significative), errori di rappresentazione sui float monetari sono
-trascurabili a scale MediaFlow realistica (centinaia di righe/fattura,
+trascurabili a scale Claqo realistica (centinaia di righe/fattura,
 non milioni). Conversione di tutti i ~70 campi Float → Numeric(15,2)
 rimandata a porting Postgres futuro (high-risk migration, basso ROI ora).
 

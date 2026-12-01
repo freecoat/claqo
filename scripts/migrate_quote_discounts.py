@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione schema sconti multilivello su quotazioni
+Claqo — migrazione schema sconti multilivello su quotazioni
 
 Aggiunge:
   - QuoteLine.line_discount_pct (sconto sulla singola voce, positivo = riduzione)
@@ -32,7 +32,7 @@ def column_exists(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione sconti multilivello quotazioni")
+    print("▸ Claqo · migrazione sconti multilivello quotazioni")
     print("─" * 60)
 
     create_tables()

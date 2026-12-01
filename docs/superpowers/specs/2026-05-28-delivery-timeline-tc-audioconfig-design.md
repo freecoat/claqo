@@ -5,7 +5,7 @@
 
 ## Problema
 
-I capitolati definiscono dettagli tecnici critici che oggi MediaFlow **non cattura in forma strutturata**, quindi non sono né riportabili in modo affidabile né verificabili in QC:
+I capitolati definiscono dettagli tecnici critici che oggi Claqo **non cattura in forma strutturata**, quindi non sono né riportabili in modo affidabile né verificabili in QC:
 
 1. **TC Start / Program Start** — es. Vision: i file partono da `00:59:59:00` (1s di nero prima del programma), programma a `01:00:00:00`. Se indicato, va **sempre** riportato.
 2. **Timeline / "programma del file" (head/tail build)** — es. RAI: barre+toni, slate/coda di identificazione, counter RAI, nero, programma, code. Struttura precisa.

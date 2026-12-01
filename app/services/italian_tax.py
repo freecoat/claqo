@@ -203,10 +203,10 @@ def validate_natura_iva(code: Optional[str]) -> bool:
     return code.strip().upper() in NATURA_IVA_CODES
 
 
-# ── Helpers di mapping (semantica MediaFlow) ────────────────────
+# ── Helpers di mapping (semantica Claqo) ────────────────────
 
 def map_invoice_kind_to_tipo_documento(kind: Optional[str], is_credit_note: bool = False) -> str:
-    """Mappa Invoice.kind (MediaFlow) → TD code SDI.
+    """Mappa Invoice.kind (Claqo) → TD code SDI.
 
     - `advance` → TD02 (acconto/anticipo)
     - `regular` / `balance` → TD01 (fattura standard)

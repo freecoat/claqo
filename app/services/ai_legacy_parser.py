@@ -1,5 +1,5 @@
 """
-MediaFlow — AI legacy parser markdown action (v3.5.0-alpha.66.17.1)
+Claqo — AI legacy parser markdown action (v3.5.0-alpha.66.17.1)
 
 Estratto da ai_assistant.py (sprint R6 dell'audit). Path legacy per
 provider che NON supportano tool_use nativo (Ollama/Perplexity):

@@ -1,5 +1,5 @@
 """
-MediaFlow — Migration Sprint 1 Restructure 2026-05-20 (v3.5.0-alpha.172)
+Claqo — Migration Sprint 1 Restructure 2026-05-20 (v3.5.0-alpha.172)
 
 Spec di riferimento: docs/RESTRUCTURE_2026_05_20.md
 
@@ -430,7 +430,7 @@ def backfill_booking_deliverables_legacy(conn, dry_run: bool = False) -> int:
 
 def run(confirm: bool = False, dry_run: bool = False) -> int:
     print("=" * 70)
-    print("MediaFlow · Migration Sprint 1 Restructure (v3.5.0-alpha.172)")
+    print("Claqo · Migration Sprint 1 Restructure (v3.5.0-alpha.172)")
     print("=" * 70)
     print(f"DRY-RUN: {dry_run}")
     print()

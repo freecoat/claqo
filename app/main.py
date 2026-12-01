@@ -2699,7 +2699,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.349", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.350", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3036,7 +3036,7 @@ def _resolve_tenant_from_request(request: Request) -> int:
     Ordine: subdomain → header X-Tenant-Slug → query ?tenant=X → JWT.tid →
     fallback DEFAULT_TENANT_ID=1.
 
-    Subdomain: `acme.mediaflow.it` → slug "acme". `localhost`/`127.0.0.1` →
+    Subdomain: `acme.claqo.it` → slug "acme". `localhost`/`127.0.0.1` →
     fallback (dev mode senza wildcard DNS). Per dev usa `acme.lvh.me`
     (lvh.me risolve a 127.0.0.1).
     """
@@ -3051,14 +3051,14 @@ def _resolve_tenant_from_request(request: Request) -> int:
     if not slug:
         host = (request.headers.get("host") or "").split(":")[0].lower()
         parts = host.split(".")
-        # acme.mediaflow.it → ["acme","mediaflow","it"], slug=parts[0]
+        # acme.claqo.it → ["acme","claqo","it"], slug=parts[0]
         # acme.lvh.me → ["acme","lvh","me"], slug=parts[0]
-        # localhost / 127.0.0.1 / mediaflow.it (apex) → no slug
+        # localhost / 127.0.0.1 / claqo.it (apex) → no slug
         SKIP_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0"}
         if (
             host not in SKIP_HOSTS
             and len(parts) >= 3
-            and parts[0] not in {"www", "mediaflow"}
+            and parts[0] not in {"www", "claqo"}
         ):
             slug = parts[0]
     if slug:

@@ -1,5 +1,5 @@
 """
-MediaFlow — migrate_overhead_costs.py (v3.5.0-alpha.87)
+Claqo — migrate_overhead_costs.py (v3.5.0-alpha.87)
 
 Sprint S8 — Pozzo costi generici / Spese aziendali.
 

@@ -765,7 +765,7 @@ git commit -m "feat(media): router /media + API read + gate RBAC"
 
 - [ ] **Step 3: Menu + sleek** — aggiungere voce "Media Library" (`data-i18n="media.title"`, `href="/media"`) nel gruppo **Operativo** della sidebar in `base.html`. Aggiungere in `sleek.css` un blocco `body.sleek-mode .media-*` coerente col blocco `.mail-*` (radius, border tenui, hover, tabella refined già coperta da `table`).
 
-- [ ] **Step 4: Smoke browser (Playwright)** — boot uvicorn 127.0.0.1 (no reload), login `admin@mediaflow.it/admin123`, `/media`: verificare tabella resa, applicare un filtro (`nature=physical`) → lista cambia, ricerca `q`, selezione multipla + conteggio barra, click riga → dettaglio, **0 errori console**. (Con DB demo; se vuoto, iniettare righe fake via `evaluate` come negli smoke email.)
+- [ ] **Step 4: Smoke browser (Playwright)** — boot uvicorn 127.0.0.1 (no reload), login `admin@claqo.it/admin123`, `/media`: verificare tabella resa, applicare un filtro (`nature=physical`) → lista cambia, ricerca `q`, selezione multipla + conteggio barra, click riga → dettaglio, **0 errori console**. (Con DB demo; se vuoto, iniettare righe fake via `evaluate` come negli smoke email.)
 
 - [ ] **Step 5: Bump + docs + commit** — `app.version` → prossima alpha in `main.py`; voce `CHANGELOG.md` + `docs/STATO.md` (Fase A Media Library fatta, prossimo Fase C). Poi:
 ```bash

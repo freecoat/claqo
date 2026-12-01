@@ -12,10 +12,10 @@
 # dati reali e segreti cifrati. Rimossi anche dalla cronologia.
 db_snapshots/*
 !db_snapshots/README.md
-docs/mediaflow-export-*.zip
-docs/mediaflow-stress-export-*.zip
-mediaflow-migration-*.zip
-mediaflow-export-*.zip
+docs/claqo-export-*.zip
+docs/claqo-stress-export-*.zip
+claqo-migration-*.zip
+claqo-export-*.zip
 logs/
 __pycache__/
 *.pyc

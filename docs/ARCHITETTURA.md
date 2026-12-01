@@ -1,4 +1,4 @@
-# MediaFlow — Architettura del Progetto
+# Claqo — Architettura del Progetto
 
 > Documento di sintesi per condivisione con team / colleghi.
 > Versione di riferimento: **v3.5.0-alpha.118** (15 maggio 2026).
@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Cos'è MediaFlow in una pagina
+## 1. Cos'è Claqo in una pagina
 
-MediaFlow è una **piattaforma gestionale per case di post-produzione audiovisiva** (color grading, VFX, audio mixing, finishing, mastering, delivery) con un **AI co-pilota integrato** lungo l'intero ciclo di lavoro.
+Claqo è una **piattaforma gestionale per case di post-produzione audiovisiva** (color grading, VFX, audio mixing, finishing, mastering, delivery) con un **AI co-pilota integrato** lungo l'intero ciclo di lavoro.
 
 Non è un CRM generico, né un project management tool: è pensato per il **modello operativo specifico della post-produzione**, dove convivono:
 
@@ -31,7 +31,7 @@ Non è un CRM generico, né un project management tool: è pensato per il **mode
 
 ```mermaid
 mindmap
-  root((MediaFlow))
+  root((Claqo))
     Sales & CRM
       Clienti
         Arricchimento AI (Tavily web)
@@ -531,7 +531,7 @@ flowchart TB
 2. Bug emersi da uso reale.
 3. **Fase 5 capitolati F14/F15**: cablare `deliverables_parser` in UI dedicata, test sui 17 capitolati reali.
 4. **Capability AI avanzate**: cross-check web automatico, integrazione email/Drive/Office (OAuth), filesystem Asset Library, automazione portali consegne.
-5. **Rebrand** (il nome "mediaflow" è già preso): working title finché non si decide.
+5. **Rebrand** (il nome "claqo" è già preso): working title finché non si decide.
 6. **Mobile** (PWA scope ridotto): staff operativo + finance read-only + planning lista. Niente drag timeline mobile.
 7. **Fase 7 multi-tenant HARD**: opzionale, per commercializzazione.
 

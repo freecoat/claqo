@@ -956,7 +956,7 @@ Expected: tutti verdi (1072 + ~23 nuovi). Se un test preesistente rompe, corregg
 
 - [ ] **Step 7: Smoke browser (uvicorn senza reload)**
 
-Avvia: `.venv/Scripts/python.exe -c "import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8000, log_level='warning')"` (background). Login `admin@mediaflow.it` / `admin123`. Su un progetto: apri detail → sezione 📎 Documenti presente, incolla un link Drive (`https://drive.google.com/file/d/TEST/view`) → compare in lista (name fallback "Documento Drive" se il file non è accessibile via `drive.file`), 🗑 lo rimuove. Bottone "Scegli da Drive" nascosto senza `GOOGLE_PICKER_API_KEY`. Stessa verifica nel detail di una trattativa. 0 errori console. Chiudi il server (`taskkill //F //IM python.exe` se serve, poi verifica porta libera).
+Avvia: `.venv/Scripts/python.exe -c "import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8000, log_level='warning')"` (background). Login `admin@claqo.it` / `admin123`. Su un progetto: apri detail → sezione 📎 Documenti presente, incolla un link Drive (`https://drive.google.com/file/d/TEST/view`) → compare in lista (name fallback "Documento Drive" se il file non è accessibile via `drive.file`), 🗑 lo rimuove. Bottone "Scegli da Drive" nascosto senza `GOOGLE_PICKER_API_KEY`. Stessa verifica nel detail di una trattativa. 0 errori console. Chiudi il server (`taskkill //F //IM python.exe` se serve, poi verifica porta libera).
 
 - [ ] **Step 8: Commit**
 

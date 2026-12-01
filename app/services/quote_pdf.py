@@ -1,5 +1,5 @@
 """
-MediaFlow — quote_pdf.py
+Claqo — quote_pdf.py
 Genera PDF quotazione in italiano con header tenant, raggruppamento dinamico per
 categoria, subtotali, sconti multilivello e box totali.
 """
@@ -518,7 +518,7 @@ def generate_quote_pdf(quote, *, ccy: str = None, rate: float = 1.0,
     # v3.5.0-alpha.66.13 — Footer branding "powered by" toggleable
     if tenant.get("show_powered_by", True):
         story.append(Spacer(1, 1*mm))
-        story.append(_p("Generato con MediaFlow", 6, GRAY, align=TA_CENTER))
+        story.append(_p("Generato con Claqo", 6, GRAY, align=TA_CENTER))
 
     doc.build(story)
     return buf.getvalue()

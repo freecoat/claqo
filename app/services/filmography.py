@@ -1,5 +1,5 @@
 """
-MediaFlow — Ricerca filmografia cliente via AI + fonti esterne (v3.5.0-alpha.25)
+Claqo — Ricerca filmografia cliente via AI + fonti esterne (v3.5.0-alpha.25)
 
 Cerca le opere prodotte/distribuite/post-prodotte da un cliente del settore
 audiovisivo usando 4 fonti pubbliche:

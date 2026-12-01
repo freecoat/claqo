@@ -1,5 +1,5 @@
 """
-MediaFlow — Deliverables Parser
+Claqo — Deliverables Parser
 Estrae voci di capitolato da PDF / Word / Excel / testo libero
 e le matcha con il listino prezzi tramite AI.
 """

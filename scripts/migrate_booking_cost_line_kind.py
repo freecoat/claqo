@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione: Booking.kind + job_cost_line_id, TimePunch.job_cost_line_id
+Claqo — migrazione: Booking.kind + job_cost_line_id, TimePunch.job_cost_line_id
 e rilassamento di Booking.job_id da NOT NULL a NULL (per booking interni).
 
 Cambiamenti
@@ -42,7 +42,7 @@ def column_is_nullable(table: str, column: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione Booking.kind/cost_line + TimePunch.cost_line + job_id nullable")
+    print("▸ Claqo · migrazione Booking.kind/cost_line + TimePunch.cost_line + job_id nullable")
     print("─" * 70)
 
     create_tables()

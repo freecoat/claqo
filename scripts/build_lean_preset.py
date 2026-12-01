@@ -322,7 +322,7 @@ def build_payload() -> dict:
         "source_app_version": "3.5.0-alpha.66.8",
         "tenant_id": 1,
         "description": (
-            "Listino MediaFlow lean 2026-Q3 v1 — 43 voci con descrizione modulare. "
+            "Listino Claqo lean 2026-Q3 v1 — 43 voci con descrizione modulare. "
             "Riduzione del 46% rispetto al legacy 79 voci tramite accorpamento di varianti "
             "vicine (es. DCP INTEROP+SMPTE 2K+4K → 'Mastering DCP'). Le specifiche tecniche "
             "scendono dalla voce di listino alla descrizione di riga in quote, dove il PM le "

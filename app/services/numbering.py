@@ -1,5 +1,5 @@
 """
-MediaFlow — Numbering service unificato (v3.5.0-alpha.66.14.8)
+Claqo — Numbering service unificato (v3.5.0-alpha.66.14.8)
 
 Sostituisce le 3 funzioni ad-hoc `_next_quote_number_progressive`,
 `_next_batch_code`, `_next_job_code` (e in futuro `_next_invoice_number`)

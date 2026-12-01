@@ -1,5 +1,5 @@
 """
-MediaFlow — Booking mutation gate (v3.5.0-alpha.66.16.1)
+Claqo — Booking mutation gate (v3.5.0-alpha.66.16.1)
 
 Sprint R4 dell'audit: chiude pattern systemico O ("invarianti enforcati a
 livello di handler, non a livello di modello"). SLICE_LOCK era validato in

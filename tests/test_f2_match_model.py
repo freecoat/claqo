@@ -10,7 +10,7 @@ def _tenant(db):
 
 def test_asset_matched_deliverable_default_none(db):
     _tenant(db)
-    u = User(tenant_id=1, email="op@mediaflow.it", hashed_password="x",
+    u = User(tenant_id=1, email="op@claqo.it", hashed_password="x",
              full_name="Op", role=UserRole.staff)
     db.add(u); db.flush()
     a = Asset(tenant_id=1, filename="f.mov", original_name="f.mov",

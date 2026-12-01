@@ -11,7 +11,7 @@ from app.services.deliverable_match import link_deliverable_on_confirm
 
 def _seed(db):
     db.add(Tenant(id=1, name="T", slug="t1")); db.flush()
-    u = User(tenant_id=1, email="op@mediaflow.it", hashed_password="x",
+    u = User(tenant_id=1, email="op@claqo.it", hashed_password="x",
              full_name="Op", role=UserRole.staff); db.add(u)
     cli = Client(tenant_id=1, name="Sky"); db.add(cli); db.flush()
     proj = Project(tenant_id=1, code="G", title="G", client_id=cli.id)

@@ -408,7 +408,7 @@ async def export_pricelist(db: Session = Depends(get_db)):
         ],
     }
     body = json.dumps(payload, ensure_ascii=False, indent=2)
-    filename = f"mediaflow_listino_{now_utc().strftime('%Y%m%d_%H%M%S')}.json"
+    filename = f"claqo_listino_{now_utc().strftime('%Y%m%d_%H%M%S')}.json"
     return Response(
         content=body,
         media_type="application/json",
@@ -460,7 +460,7 @@ async def export_pricelist_csv(db: Session = Depends(get_db)):
     for r in rows:
         w.writerow(r)
     body = "﻿" + buf.getvalue()  # BOM così Excel apre correttamente UTF-8
-    filename = f"mediaflow_listino_{now_utc().strftime('%Y%m%d_%H%M%S')}.csv"
+    filename = f"claqo_listino_{now_utc().strftime('%Y%m%d_%H%M%S')}.csv"
     return Response(
         content=body, media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
@@ -502,7 +502,7 @@ async def export_pricelist_xlsx(db: Session = Depends(get_db)):
     buf = io.BytesIO()
     _csv_safe.sanitize_workbook(wb)
     wb.save(buf)
-    filename = f"mediaflow_listino_{now_utc().strftime('%Y%m%d_%H%M%S')}.xlsx"
+    filename = f"claqo_listino_{now_utc().strftime('%Y%m%d_%H%M%S')}.xlsx"
     return Response(
         content=buf.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -745,7 +745,7 @@ async def download_snapshot(snap_id: int, db: Session = Depends(get_db)):
     body = json.dumps(s.payload_json, ensure_ascii=False, indent=2)
     safe_stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in s.name)[:80] or f"snapshot-{s.id}"
     ts = s.created_at.strftime("%Y%m%d-%H%M%S") if s.created_at else "snapshot"
-    fname = f"mediaflow-listino-{safe_stem}-{ts}.json"
+    fname = f"claqo-listino-{safe_stem}-{ts}.json"
     return Response(
         content=body,
         media_type="application/json",

@@ -1,11 +1,11 @@
 ---
 name: italian-tax-compliance
-description: Use when validating Italian tax compliance fields in MediaFlow — P.IVA, codice fiscale, codici fiscali RF01-RF19, tipo documento TD01-TD28, natura IVA N1-N7, codice SDI, IBAN. Trigger on tasks involving fattura/invoice/SDI/quote emit, tenant fiscal config, supplier creation, client fiscal data.
+description: Use when validating Italian tax compliance fields in Claqo — P.IVA, codice fiscale, codici fiscali RF01-RF19, tipo documento TD01-TD28, natura IVA N1-N7, codice SDI, IBAN. Trigger on tasks involving fattura/invoice/SDI/quote emit, tenant fiscal config, supplier creation, client fiscal data.
 ---
 
 # Italian tax compliance validation
 
-Reference per campi fiscali italiani in MediaFlow. Usa quando crei/modifichi:
+Reference per campi fiscali italiani in Claqo. Usa quando crei/modifichi:
 - `Invoice` (cessionario snapshot + cedente snapshot)
 - `Client` (vat_number, tax_code, sdi_code, pec)
 - `Supplier` (vat_number, tax_code, iban)
@@ -44,7 +44,7 @@ def validate_partita_iva(p_iva: str) -> bool:
 
 **Persone giuridiche:** 11 cifre (= P.IVA tipicamente).
 
-Validazione checksum CF persona fisica complessa; per MediaFlow basta regex match + lunghezza. Se serve full validation usa `codicefiscale` library.
+Validazione checksum CF persona fisica complessa; per Claqo basta regex match + lunghezza. Se serve full validation usa `codicefiscale` library.
 
 ## Codice Destinatario SDI
 
@@ -80,13 +80,13 @@ Codici fiscali validi nella sezione `<CedentePrestatore><DatiAnagrafici><RegimeF
 | RF18 | Altro |
 | RF19 | Regime forfettario (art.1, c.54-89, L. 190/2014) |
 
-**MediaFlow default**: `RF01` (ordinario). Casa di post-prod tipicamente è S.r.l./S.p.A. ordinaria.
+**Claqo default**: `RF01` (ordinario). Casa di post-prod tipicamente è S.r.l./S.p.A. ordinaria.
 
 ## TipoDocumento (TD01-TD28)
 
 Codici per `<DatiGenerali><DatiGeneraliDocumento><TipoDocumento>`:
 
-| Codice | Descrizione | Use in MediaFlow |
+| Codice | Descrizione | Use in Claqo |
 |---|---|---|
 | TD01 | Fattura | **default** emissione |
 | TD02 | Acconto/anticipo su fattura | acconto progetto |
@@ -128,7 +128,7 @@ Codici per operazioni senza IVA in `<DettaglioLinee><Natura>`:
 | N6.1-N6.9 | Inversione contabile (reverse charge) varie |
 | N7 | IVA assolta in altro stato UE (vendite a distanza) |
 
-**MediaFlow case**: post-prod IT B2B = IVA standard 22%, no `Natura`. Per export theatrical (US/UK distribuzione) → `N3.1`. Per servizi a clienti EU B2B → `N6.x` reverse charge.
+**Claqo case**: post-prod IT B2B = IVA standard 22%, no `Natura`. Per export theatrical (US/UK distribuzione) → `N3.1`. Per servizi a clienti EU B2B → `N6.x` reverse charge.
 
 ## IBAN
 
@@ -162,7 +162,7 @@ Quando emetti/modifichi fattura nel codice:
 
 1. ✓ `vat_number` o `tax_code` non vuoto su `CessionarioCommittente`
 2. ✓ `sdi_code` 7 char OR pec popolato (almeno uno)
-3. ✓ `doc_type` ∈ {TD01, TD04, TD06} per casi MediaFlow standard
+3. ✓ `doc_type` ∈ {TD01, TD04, TD06} per casi Claqo standard
 4. ✓ `vat_rate` numerico 0-22
 5. ✓ `Natura` popolato SE `vat_rate=0`
 6. ✓ `iban_snapshot` valido IT mod-97 se popolato

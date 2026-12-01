@@ -15,7 +15,7 @@ VFX START/END, Soft Color, COLOR START/END, Premix, Temp Mix, doppiaggio, montag
 MIX START/END, Subtitles, Credits, Pre-finishing, FINISHING, DELIVERIES. ~94 colonne progetto,
 1039 righe totali (comprese righe libere/annotazioni gialle).
 
-Compilarla a mano è il problema che Matteo vuole risolvere: MediaFlow ha già Job/Booking reali
+Compilarla a mano è il problema che Matteo vuole risolvere: Claqo ha già Job/Booking reali
 per la maggior parte di queste lavorazioni (vedi SAL, Timeline). L'obiettivo è una vista che
 **deriva automaticamente** lo stato-fase dai dati già presenti, senza doppia registrazione manuale.
 

@@ -5,7 +5,7 @@
 #>
 $ErrorActionPreference = 'Continue'
 $root       = Split-Path -Parent $PSScriptRoot
-$taskName   = 'MediaFlow - Risveglio mattina'
+$taskName   = 'Claqo - Risveglio mattina'
 $backupFile = Join-Path $root 'scripts\.morning_prev_standby_ac.txt'
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -15,12 +15,14 @@ if (-not $isAdmin) {
   exit 1
 }
 
-# 1) Rimuovi il task
-if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
-  Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
-  Write-Host "✓ Task '$taskName' rimosso."
-} else {
-  Write-Host "Task '$taskName' non presente."
+# 1) Rimuovi il task (anche quello col nome precedente al rebrand)
+foreach ($name in @($taskName, 'MediaFlow - Risveglio mattina')) {
+  if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName $name -Confirm:$false
+    Write-Host "✓ Task '$name' rimosso."
+  } elseif ($name -eq $taskName) {
+    Write-Host "Task '$name' non presente."
+  }
 }
 
 # 2) Ripristina auto-sleep CA dal backup

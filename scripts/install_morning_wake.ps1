@@ -8,7 +8,7 @@
     2. Auto-sleep CA disabilitato (standby-timeout-ac = 0) così, dopo il
        risveglio, il PC resta sveglio e raggiungibile. Il valore precedente
        viene salvato per il ripristino. Batteria invariata.
-    3. Task pianificato "MediaFlow - Risveglio mattina": ogni giorno alle
+    3. Task pianificato "Claqo - Risveglio mattina": ogni giorno alle
        08:00, "Riattiva il computer", lancia morning_start.ps1.
 
   RICHIEDE PRIVILEGI AMMINISTRATORE (powercfg + WakeToRun).
@@ -23,7 +23,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root       = Split-Path -Parent $PSScriptRoot
 $scriptPath = Join-Path $root 'scripts\morning_start.ps1'
-$taskName   = 'MediaFlow - Risveglio mattina'
+$taskName   = 'Claqo - Risveglio mattina'
 $backupFile = Join-Path $root 'scripts\.morning_prev_standby_ac.txt'
 
 # --- Check elevazione ---
@@ -68,9 +68,13 @@ $settings = New-ScheduledTaskSettingsSet -WakeToRun -AllowStartIfOnBatteries `
   -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" `
   -LogonType Interactive -RunLevel Limited
+# Task col nome precedente al rebrand: lo tolgo per non averne due
+if (Get-ScheduledTask -TaskName 'MediaFlow - Risveglio mattina' -ErrorAction SilentlyContinue) {
+  Unregister-ScheduledTask -TaskName 'MediaFlow - Risveglio mattina' -Confirm:$false
+}
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
   -Settings $settings -Principal $principal -Force `
-  -Description 'Sveglia il PC dall''ibernazione e avvia MediaFlow (server + tunnel + claude remote-control).' | Out-Null
+  -Description 'Sveglia il PC dall''ibernazione e avvia Claqo (server + tunnel + claude remote-control).' | Out-Null
 
 $info = Get-ScheduledTaskInfo -TaskName $taskName
 Write-Host ''

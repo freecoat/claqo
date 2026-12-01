@@ -1,7 +1,7 @@
 """v3.5.0-alpha.109 — Grant/revoke platform admin flag.
 
 Usage:
-    python scripts/grant_platform_admin.py --email matteo@mediaflow.it
+    python scripts/grant_platform_admin.py --email matteo@claqo.it
     python scripts/grant_platform_admin.py --email X --revoke
     python scripts/grant_platform_admin.py --list
 """

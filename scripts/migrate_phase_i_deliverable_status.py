@@ -1,5 +1,5 @@
 """
-MediaFlow — Migrazione Bundle I (v3.5.0-alpha.172.89)
+Claqo — Migrazione Bundle I (v3.5.0-alpha.172.89)
 Stati nested Deliverable + cascade QC reject.
 
 Aggiunge:

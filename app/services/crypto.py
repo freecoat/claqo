@@ -1,5 +1,5 @@
 """
-MediaFlow — cifratura simmetrica per segreti applicativi (api_key AI provider).
+Claqo — cifratura simmetrica per segreti applicativi (api_key AI provider).
 
 Usa cryptography.fernet con chiave dedicata `AI_KEY_ENCRYPTION_KEY` in .env.
 Separata da SECRET_KEY (JWT) per evitare che la rotazione di una invalidi l'altra.

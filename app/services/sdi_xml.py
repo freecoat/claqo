@@ -6,7 +6,7 @@ emissibile via SDI per fatture B2B IT (formato FPR12).
 Architettura:
 - `build_fattura_xml(invoice, tenant)` → str XML completo + filename SDI
 - Usa SOLO snapshot fields di Invoice (immutabilità documento fiscale)
-- Subset minimo necessario per fatture standard MediaFlow (TD01/TD02/TD04
+- Subset minimo necessario per fatture standard Claqo (TD01/TD02/TD04
   + IVA 22% standard + B2B clienti italiani con SDI o PEC)
 - XSD compliance NON validata internamente (richiede xmlschema lib +
   schema XSD scaricato). Validazione delegata al MCP server `fattura-
@@ -20,9 +20,9 @@ Pattern uso (endpoint):
 
 Limitazioni note:
 - Non supporta `Allegati` (PDF embedded).
-- Non gestisce `ScontoMaggiorazione` (mai usato in MediaFlow attuale).
+- Non gestisce `ScontoMaggiorazione` (mai usato in Claqo attuale).
 - Per `DatiOrdineAcquisto` / `DatiContratto` (campi opzionali B2B): non
-  emessi. Aggiungere quando UI MediaFlow supporta riferimento ordine.
+  emessi. Aggiungere quando UI Claqo supporta riferimento ordine.
 
 Roadmap S8/S9:
 - Firma digitale XAdES-BES (richiesto SDI invio) — usa libreria esterna
@@ -42,7 +42,7 @@ _NS_P = "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2"
 _NS_XSI = "http://www.w3.org/2001/XMLSchema-instance"
 _NS_DS = "http://www.w3.org/2000/09/xmldsig#"
 
-# Costanti MediaFlow default
+# Costanti Claqo default
 _FORMATO_TRASMISSIONE = "FPR12"  # B2B privati
 _DIVISA = "EUR"
 _DEFAULT_CAUSALE = "Servizi di post-produzione audiovisiva"
@@ -75,7 +75,7 @@ def _fmt_qty(value) -> str:
 def _split_name(legal_name: Optional[str]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """Estrai (denominazione, nome, cognome) da una legal_name.
     Per persone giuridiche: denominazione=intero, nome/cognome=None.
-    MediaFlow lavora B2B → sempre denominazione."""
+    Claqo lavora B2B → sempre denominazione."""
     if not legal_name:
         return (None, None, None)
     return (legal_name.strip(), None, None)
@@ -230,7 +230,7 @@ def _build_body(root: ET.Element, invoice) -> None:
 
 
 def _map_payment_method(internal: Optional[str]) -> Optional[str]:
-    """Map MediaFlow payment_method free-text → codice SDI MP01-MP23."""
+    """Map Claqo payment_method free-text → codice SDI MP01-MP23."""
     if not internal:
         return None
     s = internal.strip().lower()
@@ -276,7 +276,7 @@ def get_sdi_filename(tenant_vat: str, progressivo: str) -> str:
 def _next_progressivo(invoice_id: int, year: int) -> str:
     """Genera progressivo univoco per invio. Base32 5-char da (year, id).
 
-    Univoco per cedente. Convenzione MediaFlow: deriva da invoice.id +
+    Univoco per cedente. Convenzione Claqo: deriva da invoice.id +
     year per stabilità (re-emissione XML dello stesso invoice = stesso
     progressivo).
     """

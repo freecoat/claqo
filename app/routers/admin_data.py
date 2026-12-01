@@ -91,7 +91,7 @@ async def export_listino(request: Request, db: Session = Depends(get_db)):
         except Exception:
             pass
     from datetime import datetime
-    fname = f"mediaflow-listino-{datetime.now():%Y%m%d-%H%M%S}.xlsx"
+    fname = f"claqo-listino-{datetime.now():%Y%m%d-%H%M%S}.xlsx"
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -114,7 +114,7 @@ async def export_quotazioni(request: Request, db: Session = Depends(get_db)):
         except Exception:
             pass
     from datetime import datetime
-    fname = f"mediaflow-quotazioni-{datetime.now():%Y%m%d-%H%M%S}.xlsx"
+    fname = f"claqo-quotazioni-{datetime.now():%Y%m%d-%H%M%S}.xlsx"
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -142,7 +142,7 @@ def main() -> int:
 
     cover = """
 <div class="cover">
-  <h1>MediaFlow</h1>
+  <h1>Claqo</h1>
   <div class="subtitle">Architettura del Progetto</div>
   <div class="meta">
     v3.5.0-alpha.118 &middot; 16 maggio 2026<br/>
@@ -163,7 +163,7 @@ def main() -> int:
 <html lang="it">
 <head>
 <meta charset="utf-8"/>
-<title>MediaFlow - Architettura</title>
+<title>Claqo - Architettura</title>
 <style>{CSS}</style>
 </head>
 <body>

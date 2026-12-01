@@ -702,7 +702,7 @@ Run (con server attivo + login come negli step precedenti della sessione):
 .venv/Scripts/python.exe -c "
 import urllib.request, urllib.parse, http.cookiejar, json
 cj=http.cookiejar.CookieJar(); op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
-op.open('http://localhost:8000/auth/login', urllib.parse.urlencode({'email':'admin@mediaflow.it','password':'admin123'}).encode())
+op.open('http://localhost:8000/auth/login', urllib.parse.urlencode({'email':'admin@claqo.it','password':'admin123'}).encode())
 r=op.open('http://localhost:8000/delivery-templates/api/1/audio-presets'); print('list', r.status, r.read()[:200])
 "
 ```
@@ -937,7 +937,7 @@ Il cache-buster è automatico via `app_version` Jinja global (Sprint 4). Verific
 .venv/Scripts/python.exe -c "
 import urllib.request, urllib.parse, http.cookiejar
 cj=http.cookiejar.CookieJar(); op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
-op.open('http://localhost:8000/auth/login', urllib.parse.urlencode({'email':'admin@mediaflow.it','password':'admin123'}).encode())
+op.open('http://localhost:8000/auth/login', urllib.parse.urlencode({'email':'admin@claqo.it','password':'admin123'}).encode())
 r=op.open('http://localhost:8000/delivery-templates/'); print('STATUS', r.status, 'len', len(r.read()))
 "
 ```

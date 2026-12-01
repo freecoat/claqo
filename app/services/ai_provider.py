@@ -1,5 +1,5 @@
 """
-MediaFlow — AI Provider layer
+Claqo — AI Provider layer
 
 Astrazione che supporta Anthropic Claude, OpenAI GPT, Google Gemini, Perplexity
 e Ollama locale.

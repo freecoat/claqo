@@ -59,7 +59,7 @@ impatto sulle altre.
 - **Riuso obbligatorio, non reinventare**: `fs_scan.walk_filesystem` per il browsing (Fase 4),
   `deliverable_assets.link_asset`/`unlink_asset` per i link, la macchina extra/consuntivo esistente
   (`JobCostLine.is_extra`, flusso refer-to-sales `[EXTRA]`, `deliverable_cost_sync.py`) per il
-  billing della Fase 4 — vedi skill `mediaflow-finance-feature-dev` per le convenzioni di dettaglio.
+  billing della Fase 4 — vedi skill `claqo-finance-feature-dev` per le convenzioni di dettaglio.
 
 ---
 
@@ -393,7 +393,7 @@ merita una sezione dedicata anche se lo scope resta interno (nessun accesso pubb
   cartelle grandi, e già trattato come tale in Fase A/B per i filtri `checksum`.
 - **Audit**: ogni ingest deve essere tracciabile (chi, quando, quale path, quanti file) — se esiste
   già un audit-log generico nel progetto (cfr. convenzioni finance in
-  `mediaflow-finance-feature-dev`), riusarlo invece di loggare solo via `created_by`/`updated_by`
+  `claqo-finance-feature-dev`), riusarlo invece di loggare solo via `created_by`/`updated_by`
   sui record creati.
 
 ## i18n (Fase 4)

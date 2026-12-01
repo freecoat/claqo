@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione: TimePunch (timbrature/presenze, sezione HR)
+Claqo — migrazione: TimePunch (timbrature/presenze, sezione HR)
 
 Crea la tabella `time_punches` se non esiste. Modello separato dal Booking:
 il booking esprime intenzione di pianificazione (chi sarà su quale job e quando),
@@ -32,7 +32,7 @@ def table_exists(table: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione time_punches (HR)")
+    print("▸ Claqo · migrazione time_punches (HR)")
     print("─" * 60)
 
     existed = table_exists("time_punches")

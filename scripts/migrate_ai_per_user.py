@@ -45,7 +45,7 @@ def ensure_env_encryption_key() -> None:
             ENV_FILE.write_text(ENV_EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
             print(f"[OK] Creato .env da .env.example")
         else:
-            ENV_FILE.write_text("# MediaFlow .env\n", encoding="utf-8")
+            ENV_FILE.write_text("# Claqo .env\n", encoding="utf-8")
 
     content = ENV_FILE.read_text(encoding="utf-8")
     m = re.search(r"^AI_KEY_ENCRYPTION_KEY=(.*)$", content, flags=re.MULTILINE)

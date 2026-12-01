@@ -1,4 +1,4 @@
-# MediaFlow — Workflow chart
+# Claqo — Workflow chart
 
 > Diagrammi di flusso. Mermaid renderizza nativamente in GitHub e in molti viewer markdown.
 > Per export PNG/SVG: `npx -p @mermaid-js/mermaid-cli mmdc -i docs/workflow.md -o docs/workflow.svg`.

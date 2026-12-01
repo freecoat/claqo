@@ -1,5 +1,5 @@
 """
-MediaFlow — migrazione schema v1 → v2
+Claqo — migrazione schema v1 → v2
 
 Aggiunge l'entità `Project` tra Client e Quote:
   - Prima: Client → Quote → Job
@@ -34,7 +34,7 @@ def table_exists(table: str) -> bool:
 
 
 def migrate():
-    print("▸ MediaFlow · migrazione schema v1 → v2 (Projects)")
+    print("▸ Claqo · migrazione schema v1 → v2 (Projects)")
     print("─" * 60)
 
     create_tables()
