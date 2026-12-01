@@ -43,5 +43,13 @@ def test_safety():
     assert 'href="//evil.com"' not in out
 
 
+def test_placeholder_injection():
+    # i segnaposto interni (\u0001N\u0001) dentro un URL nudo non devono rompere l'attributo href
+    out = render("https://x.it/\u00010\u0001 [a](/y) `c` https://z.it/\u00000\u0000")
+    assert out.count('href="') == 3
+    assert "\u0001" not in out and "\u0000" not in out
+    assert '<a href="https://x.it/0"' in out and '<a href="/y">a</a>' in out
+
+
 def test_snake_case_untouched():
     assert "<em>" not in render("campo project_id e file_name_v2")

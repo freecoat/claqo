@@ -19,9 +19,13 @@
   }
 
   // Inline su testo NON ancora escapato.
+  // Caratteri di controllo tolti in ingresso: \u0000/\u0001 sono i segnaposto
+  // interni di codice e link e non devono poter arrivare dal testo.
+  var CTRL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
   function inline(text) {
     var codes = [];
-    var s = String(text).replace(/`([^`\n]+)`/g, function (_, c) {
+    var s = String(text).replace(CTRL_RE, "").replace(/`([^`\n]+)`/g, function (_, c) {
       codes.push("<code>" + esc(c) + "</code>");
       return "\u0000" + (codes.length - 1) + "\u0000";
     });
@@ -34,7 +38,7 @@
       return "\u0001" + (links.length - 1) + "\u0001";
     });
     s = esc(s);
-    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, function (_, pre, url) {
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)"\u0000-\u001F]+[^\s<).,;:!?"\u0000-\u001F])/g, function (_, pre, url) {
       return pre + '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + "</a>";
     });
     s = s.replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>");
@@ -165,7 +169,7 @@
   }
 
   function render(text) {
-    var src = String(text == null ? "" : text).replace(/\r\n?/g, "\n");
+    var src = String(text == null ? "" : text).replace(/\r\n?/g, "\n").replace(CTRL_RE, "");
     var parts = src.split(/^```[^\n]*\n?/m), out = [];
     // indici dispari = blocchi di codice (fence aperto/chiuso)
     for (var i = 0; i < parts.length; i++) {
