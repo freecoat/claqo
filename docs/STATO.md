@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.350** — 1 dicembre 2026 — Rebrand completo MediaFlow → Claqo
+**v3.5.0-alpha.172.351** — 1 dicembre 2026 — Claqo AI in finestra separata
+
+### α.172.351 ✅ (1 dic, main NON pushato)
+
+Pulsante ↗ nel pannello → popup `/ai/finestra` (route in `app/routers/ai.py`, template `pages/ai_window.html`, `full_screen` + `window.CP_STANDALONE`). In `copilot.js` `_mainWin()` = `window.opener` stessa origine: contesto, link interni, evento `mf:ai-action-applied` e reload vanno alla finestra principale. Verificato in Playwright (contesto segue la navigazione, link nella principale, 0 errori console); 117 test UI/i18n ok. Suite completa non rieseguita: interrotta dal sistema per memoria bassa.
 
 ### α.172.350 ✅ (1 dic, main NON pushato)
 

@@ -14,7 +14,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -85,6 +85,15 @@ def _tpl():
 # v3.5.0-alpha.66.14.2: alias verso il singleton in app.services.auth.
 # La logica fail-closed (settings.auth_required=True → no fallback) vive lì.
 from app.services.auth import resolve_current_user as _resolve_current_user  # noqa: E402,F401
+
+
+# ── α.172.351: pannello Claqo AI in finestra separata ─────────
+
+@router.get("/finestra", response_class=HTMLResponse)
+async def ai_window(request: Request):
+    """Pannello AI a tutta finestra, pensato per un popup del browser.
+    Il contesto (progetto, preventivo…) segue la finestra che l'ha aperto."""
+    return _tpl().TemplateResponse("pages/ai_window.html", {"request": request, "full_screen": True})
 
 
 # ── Stato provider ───────────────────────────────────────────

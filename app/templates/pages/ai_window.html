@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{# α.172.351 — pannello Claqo AI in finestra separata (popup). Il drawer è
+   incluso da base.html; qui lo si mostra a tutta finestra e si apre da solo. #}
+{% block title %}Claqo AI{% endblock %}
+{% block head %}
+<style>
+  body.cp-standalone .sidebar, body.cp-standalone .topbar, body.cp-standalone .mf-sidebar-backdrop,
+  body.cp-standalone #copilot-fab, body.cp-standalone #copilot-overlay,
+  body.cp-standalone #cp-resize, body.cp-standalone #cp-expand, body.cp-standalone #cp-popout { display: none !important; }
+  body.cp-standalone #copilot-drawer, body.cp-standalone #copilot-drawer.cp-wide {
+    width: 100vw; transform: none; box-shadow: none; border-left: 0; transition: none;
+  }
+</style>
+<script>window.CP_STANDALONE = true;</script>
+{% endblock %}
+{% block content %}{% endblock %}

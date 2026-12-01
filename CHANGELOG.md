@@ -1,5 +1,12 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.351 — Claqo AI in finestra separata (1 dic 2026)
+
+- Nuovo pulsante ↗ nell'intestazione del pannello: apre Claqo AI in una finestra del browser a parte (`/ai/finestra`), da tenere affiancata o su un altro schermo. La conversazione in corso prosegue lì.
+- La finestra segue la pagina aperta nella finestra principale: progetto, preventivo o job attivo vengono passati all'assistente come contesto, e l'etichetta in alto si aggiorna mentre navighi.
+- I link nelle risposte ("Apri →", link interni) si aprono nella finestra principale. Dopo un'azione applicata si aggiorna la pagina principale, non il pannello.
+- La X chiude la finestra. Se il browser blocca i popup compare un avviso. Testi tradotti in 5 lingue.
+
 ## v3.5.0-alpha.172.350 — Rebrand completo: MediaFlow → Claqo (1 dic 2026)
 
 - Tutti i riferimenti al vecchio nome sostituiti con Claqo: piè di pagina dei PDF (preventivi, fatture), report finanziari, nomi dei file esportati (listino, quotazioni, report, export dati), filigrana DAM, prompt dell'assistente, script di avvio e strumenti, seed demo, test, documentazione, skill di progetto (`claqo-finance-feature-dev`).

@@ -832,6 +832,10 @@ window.MF_I18N = {
   'cpa.history':        {it: 'Conversazioni', en: 'Conversations', fr: 'Conversations', de: 'Unterhaltungen', es: 'Conversaciones'},
   'cpa.new':            {it: 'Nuova conversazione', en: 'New conversation', fr: 'Nouvelle conversation', de: 'Neue Unterhaltung', es: 'Nueva conversación'},
   'cpa.expand':         {it: 'Allarga', en: 'Expand', fr: 'Agrandir', de: 'Vergrößern', es: 'Ampliar'},
+  // α.172.351 — finestra separata
+  'cpa.popout':         {it: 'Apri in una finestra separata', en: 'Open in a separate window', fr: 'Ouvrir dans une fenêtre séparée', de: 'In separatem Fenster öffnen', es: 'Abrir en una ventana aparte'},
+  'cpa.window_detached':{it: 'Finestra separata', en: 'Separate window', fr: 'Fenêtre séparée', de: 'Separates Fenster', es: 'Ventana aparte'},
+  'cpa.popup_blocked':  {it: 'Il browser ha bloccato la finestra: consenti i popup per Claqo', en: 'The browser blocked the window: allow pop-ups for Claqo', fr: 'Le navigateur a bloqué la fenêtre : autorisez les pop-ups pour Claqo', de: 'Der Browser hat das Fenster blockiert: Pop-ups für Claqo erlauben', es: 'El navegador bloqueó la ventana: permite las ventanas emergentes para Claqo'},
   'cpa.shrink':         {it: 'Riduci', en: 'Shrink', fr: 'Réduire', de: 'Verkleinern', es: 'Reducir'},
   'cpa.close':          {it: 'Chiudi', en: 'Close', fr: 'Fermer', de: 'Schließen', es: 'Cerrar'},
   'cpa.resize':         {it: 'Trascina per allargare', en: 'Drag to resize', fr: 'Glisser pour redimensionner', de: 'Ziehen zum Ändern der Breite', es: 'Arrastra para cambiar el ancho'},

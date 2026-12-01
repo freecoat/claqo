@@ -10,21 +10,36 @@
     attachments: [],       // [{file_id, filename, kind, extracted_text?, ...}]
   };
 
+  // ── α.172.351: finestra separata ─────────────────────────
+  // In finestra separata il contesto è quello della finestra principale
+  // (window.opener, stessa origine), e lo segue mentre l'utente naviga.
+  const STANDALONE = !!window.CP_STANDALONE;
+  function _mainWin() {
+    if (!STANDALONE) return window;
+    try {
+      const o = window.opener;
+      if (o && !o.closed && o.location.origin === location.origin) return o;
+    } catch (e) { /* altra origine o finestra chiusa */ }
+    return null;
+  }
+
   // ── Context detection ────────────────────────────────────
   function detectContext() {
-    const path = location.pathname;
+    const w = _mainWin();
+    if (!w) return { page: "/ai/finestra" };
+    const path = w.location.pathname;
     const ctx = { page: path };
     let m;
     if ((m = path.match(/^\/projects\/(\d+)/))) ctx.project_id = parseInt(m[1]);
     else if ((m = path.match(/^\/quotes\/(\d+)/))) ctx.quote_id = parseInt(m[1]);
     else if ((m = path.match(/^\/jobs\/(\d+)/))) ctx.job_id = parseInt(m[1]);
-    if (path.startsWith("/quotes") && location.hash) {
-      const qid = parseInt(location.hash.slice(1));
+    if (path.startsWith("/quotes") && w.location.hash) {
+      const qid = parseInt(w.location.hash.slice(1));
       if (!isNaN(qid)) ctx.quote_id = qid;
     }
     // α.172.338 — preventivo aperto nell'editor dalla lista (senza #id nell'URL)
     if (path.startsWith("/quotes") && !ctx.quote_id) {
-      try { if (typeof currentQuoteId !== "undefined" && currentQuoteId) ctx.quote_id = currentQuoteId; } catch (e) {}
+      try { if (w.currentQuoteId) ctx.quote_id = w.currentQuoteId; } catch (e) {}
     }
     return ctx;
   }
@@ -34,9 +49,43 @@
     if (c.project_id) return `progetto #${c.project_id}`;
     if (c.quote_id) return `quote #${c.quote_id}`;
     if (c.job_id) return `job #${c.job_id}`;
+    const w = _mainWin();
+    if (!w) return _T("cpa.window_detached", "Finestra separata");
     // α.172.349: nome della pagina dal titolo ("Progetti — Claqo" → "Progetti")
-    const t = (document.title || "").split(/\s+[—–-]\s+/)[0].trim();
+    const t = (w.document.title || "").split(/\s+[—–-]\s+/)[0].trim();
     return t || c.page.replace(/^\/|\/$/g, "") || "home";
+  }
+
+  window.copilotPopout = function () {
+    const w = Math.min(560, screen.availWidth), h = Math.min(860, screen.availHeight);
+    const left = Math.max(0, screen.availWidth - w - 24), top = Math.max(0, Math.round((screen.availHeight - h) / 2));
+    const url = "/ai/finestra" + (state.conversationId ? "?conv=" + encodeURIComponent(state.conversationId) : "");
+    const pop = window.open(url, "claqo-ai", `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+    if (!pop) { toast(_T("cpa.popup_blocked", "Il browser ha bloccato la finestra: consenti i popup per Claqo"), "error"); return; }
+    pop.focus();
+    copilotClose();
+  };
+
+  if (STANDALONE) {
+    document.addEventListener("DOMContentLoaded", async () => {
+      document.body.classList.add("cp-standalone");
+      await copilotOpen();
+      const conv = new URLSearchParams(location.search).get("conv");
+      if (conv) { try { await copilotLoadConv(conv); } catch (e) {} }
+      // etichetta del contesto aggiornata quando si torna sulla finestra o la principale naviga
+      const upd = () => { const el = document.getElementById("cp-context-tag"); if (el) el.textContent = ctxTag(); };
+      window.addEventListener("focus", upd);
+      setInterval(upd, 2000);
+    });
+    // link interni (risultati, "Apri →", markdown): si aprono nella finestra principale
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest('#copilot-drawer a[href^="/"]');
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const w = _mainWin();
+      e.preventDefault();
+      if (w) { w.location.href = a.getAttribute("href"); w.focus(); }
+      else window.open(a.getAttribute("href"), "_blank");
+    });
   }
 
   // ── Open/close drawer ────────────────────────────────────
@@ -266,6 +315,7 @@
     // Non inviare automaticamente: utente può rifinire prima di Ctrl+Enter
   };
   window.copilotClose = function () {
+    if (STANDALONE) { window.close(); return; }
     document.body.classList.remove("copilot-open");
     copilotToggleHistory(false);
   };
@@ -1056,13 +1106,16 @@
           };
           // dispatchEvent è sincrono: i listener di pagina settano
           // detail.handled prima che ritorni.
-          document.dispatchEvent(new CustomEvent('mf:ai-action-applied', { detail }));
+          // α.172.351: in finestra separata la pagina da aggiornare è la principale
+          const mw = _mainWin();
+          if (mw) mw.document.dispatchEvent(new mw.CustomEvent('mf:ai-action-applied', { detail }));
+          else detail.handled = true;   // principale chiusa: nessuna pagina da aggiornare
           // Non reloadare se il batch multi-azione non è finito (ci sono
           // altre card da applicare o il loop è ancora sospeso).
           const cont = res && res.continuation;
           const moreWork = !!(cont && ((cont.actions && cont.actions.length) || cont.still_pending));
           if (!detail.handled && !moreWork) {
-            setTimeout(() => { window.location.reload(); }, 700);
+            setTimeout(() => { mw.location.reload(); }, 700);
           }
         } catch(_) { /* fail-safe */ }
       }
