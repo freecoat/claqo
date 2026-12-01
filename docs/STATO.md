@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.348** — 1 dicembre 2026 — Programma AI, fase 3 passo 9: prenotazione richieste KDM
+
+### α.172.348 ✅ (1 dic, main NON pushato)
+
+ai_kdm_booking.py check_kdm_requests (sala, credenziale, CPL, finestra, 48 ore, doppioni) / propose_kdm_requests (registrazione in blocco, tutto o niente). Pulsante ✨ KDM da email, Ctrl+K in /kdm. Nel DB reale ci sono sale doppie (es. "UCI Bicocca" più volte, dati di prova): l'assistente chiede facility_id.
+
+**Prossimo step**: chiusura fase 3 del programma AI — riepilogo con Matteo, prove dal vivo sulla posta vera, decidere cosa viene dopo.
+
 **v3.5.0-alpha.172.347** — 29 novembre 2026 — Programma AI, fase 3 passo 8: booking dalle email del cliente
 
 ### α.172.347 ✅ (29 nov, main NON pushato)

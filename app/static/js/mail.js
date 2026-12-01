@@ -457,6 +457,7 @@ async function mfMailOpenThread(threadId) {
       '<button class="btn btn-sm mail-ai-btn" data-mail-extract="' + escapeHtml(threadId) + '">📥 ' + mfT('mail.aiExtract') + '</button> ' +
       '<button class="btn btn-sm mail-ai-btn" data-mail-askai="quote" data-thread="' + escapeHtml(threadId) + '">✨ ' + mfT('ai.btn.quote_from_mail') + '</button> ' +
       '<button class="btn btn-sm mail-ai-btn" data-mail-askai="booking" data-thread="' + escapeHtml(threadId) + '">✨ ' + mfT('ai.btn.booking_from_mail') + '</button> ' +
+      '<button class="btn btn-sm mail-ai-btn" data-mail-askai="kdm" data-thread="' + escapeHtml(threadId) + '">✨ ' + mfT('ai.btn.kdm_from_mail') + '</button> ' +
       '<button class="btn btn-sm" data-mail-assign="' + escapeHtml(threadId) + '">' + mfT('email.assign') + '</button> ' +
       '<button class="btn btn-sm" data-mail-extract-contact="' + escapeHtml(threadId) + '">' + mfT('email.extractContact') + '</button>' +
       '</div><div class="mail-contact-cands" id="mail-cands-' + escapeHtml(threadId) + '"></div>'
@@ -1036,7 +1037,7 @@ async function mfMailAiExtract(threadId) {
 // (attività/contatto/cliente), prepara un preventivo o proponi i booking.
 // Il Copilot propone, l'utente conferma ogni azione.
 const _MAIL_AI_INSTR = {extract: 'copilot.email.instruction', quote: 'ai.instr.quote_from_mail',
-                        booking: 'ai.instr.booking_from_mail'};
+                        booking: 'ai.instr.booking_from_mail', kdm: 'ai.instr.kdm_from_mail'};
 async function mfMailAskAI(threadId, kind) {
   if (!window.copilotAsk) { if (window.toast) toast(mfT('mail.aiNoCopilot'), 'error'); return; }
   try {

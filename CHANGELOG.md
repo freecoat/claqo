@@ -1,5 +1,23 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.348 — Programma AI, fase 3 passo 9: prenotazione richieste KDM (1 dic 2026)
+
+- **`check_kdm_requests`** (`app/services/ai_kdm_booking.py`) verifica le richieste di chiavi KDM/DKDM arrivate per email o messaggio, anche più sale insieme. Per ogni richiesta controlla:
+  - la sala in anagrafica (unica, ambigua o da creare);
+  - server e credenziale: certificato del server (e se scade prima della fine finestra), serial indicati o del server, oppure mancante;
+  - le CPL candidate in archivio DCP (sotto confidenza 50 non mostrate);
+  - la finestra di validità (date sole = 00:00–23:59), già finita, troppo lunga, partenza entro 48 ore;
+  - i doppioni con richieste aperte per la stessa sala, stesso titolo/CPL e finestra sovrapposta.
+- **`propose_kdm_requests`** registra in una sola conferma tutte le richieste (tutto o niente):
+  - collega la CPL scelta o quella sicura (UUID), con deliverable, progetto ed evento di stato;
+  - copia il certificato del server oppure aggiunge i serial come credenziali;
+  - sala nuova solo con `create_facility`, doppioni solo con `allow_duplicate`;
+  - evento "created" e nelle note "da assistente — <oggetto mail>".
+
+  L'emissione resta in KDM Studio.
+- **Collegamento CPL unico**: `kdm_match.apply_cpl_link` usato da router e assistente. La vecchia `propose_kdm_request` ora passa da qui (prima saltava evento, deliverable e progetto).
+- **Mail e Ctrl+K**: pulsante ✨ "KDM da email" sulla mail aperta; in pagina KDM richieste pronte (registra da mail, urgenze 48 ore). Traduzioni in 5 lingue.
+
 ## v3.5.0-alpha.172.347 — Programma AI, fase 3 passo 8: booking dalle email del cliente (29 nov 2026)
 
 - **`check_booking_requests`** (`app/services/ai_mail_booking.py`) verifica a ore le richieste del cliente, per esempio "martedì 10-13 con Claudio in sala Tv 9". Per ogni richiesta controlla:

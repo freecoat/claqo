@@ -241,7 +241,8 @@ TOOLS: list[dict] = [
                         "scadute). status: open | all | received | matched | keys_pending | generated | "
                         "delivered | confirmed | rejected | expired. Filtri: query (titolo, sala, città, cliente, "
                         "progetto), project_id, days (richieste negli ultimi N giorni). Segnala quelle con "
-                        "validità che inizia entro 48 ore. Per creare una richiesta usa propose_kdm_request."),
+                        "validità che inizia entro 48 ore. Per registrare richieste nuove: check_kdm_requests poi "
+                        "propose_kdm_requests."),
         "input_schema": {"type": "object", "properties": {
             "status": {"type": "string"}, "query": {"type": "string"}, "project_id": {"type": "integer"},
             "days": {"type": "integer"}, "limit": {"type": "integer"},
@@ -1346,6 +1347,62 @@ TOOLS: list[dict] = [
         "handler": "propose_booking_requests",
     },
     {
+        "name": "check_kdm_requests",
+        "category": "readonly",
+        "description": (
+            "Verifica le richieste di chiavi KDM/DKDM (da email o messaggio) prima di registrarle: sala in "
+            "anagrafica o da creare, server e credenziale (certificato, scadenza prima della fine finestra, "
+            "serial), CPL candidate in archivio DCP, finestra di validità, partenza entro 48 ore, doppioni con "
+            "richieste già aperte."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "requests": {"type": "array", "items": {"type": "object", "properties": {
+                "request_type": {"type": "string", "enum": ["kdm", "dkdm"]},
+                "title": {"type": "string", "description": "Titolo del film/versione"},
+                "cpl_uuid": {"type": "string"},
+                "facility": {"type": "string", "description": "Nome della sala/cinema (o distributore per DKDM)"},
+                "facility_id": {"type": "integer"}, "city": {"type": "string"},
+                "server_id": {"type": "integer"}, "server_serial": {"type": "string"},
+                "serials": {"type": "array", "items": {"type": "string"}},
+                "valid_from": {"type": "string", "description": "AAAA-MM-GG o AAAA-MM-GG HH:MM"},
+                "valid_to": {"type": "string", "description": "AAAA-MM-GG (fino alle 23:59) o AAAA-MM-GG HH:MM"},
+                "client": {"type": "string"}, "client_id": {"type": "integer"},
+            }}},
+        }, "required": ["requests"]},
+        "handler": "check_kdm_requests",
+    },
+    {
+        "name": "propose_kdm_requests",
+        "category": "mutation",
+        "description": (
+            "Registra in UNA conferma le richieste KDM/DKDM già verificate con check_kdm_requests e accettate "
+            "dall'utente. Tutto o niente. Collega la CPL se sicura (o quella scelta, dcp_cpl_id), copia il "
+            "certificato del server o aggiunge i serial. Sala nuova solo con create_facility; doppioni solo con "
+            "allow_duplicate. source = oggetto/mittente della mail."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "source": {"type": "string"},
+            "requests": {"type": "array", "items": {"type": "object", "properties": {
+                "request_type": {"type": "string", "enum": ["kdm", "dkdm"]},
+                "title": {"type": "string"}, "cpl_uuid": {"type": "string"},
+                "dcp_cpl_id": {"type": "integer"},
+                "facility": {"type": "string"}, "facility_id": {"type": "integer"}, "city": {"type": "string"},
+                "create_facility": {"type": "boolean"},
+                "facility_kind": {"type": "string", "enum": ["cinema", "distributor"]},
+                "server_id": {"type": "integer"}, "server_serial": {"type": "string"},
+                "serials": {"type": "array", "items": {"type": "string"}},
+                "valid_from": {"type": "string"}, "valid_to": {"type": "string"},
+                "delivery_method": {"type": "string", "enum": ["email", "portal", "aspera", "usb"]},
+                "client": {"type": "string"}, "client_id": {"type": "integer"},
+                "requested_by": {"type": "string"},
+                "cinema_contact_name": {"type": "string"}, "cinema_contact_email": {"type": "string"},
+                "notes": {"type": "string"},
+                "allow_duplicate": {"type": "boolean"},
+            }, "required": ["valid_from", "valid_to"]}},
+        }, "required": ["requests"]},
+        "handler": "propose_kdm_requests",
+    },
+    {
         "name": "search_mail",
         "category": "readonly",
         "description": (
@@ -1957,6 +2014,7 @@ Dati aziendali — si leggono con gli strumenti, non sono in questo prompt:
 - milestone dei progetti (scadenze, consegne): elenco → `query_milestones`; crea/sposta/completa → `propose_milestone`. Compaiono nel calendario.
 - posta dell'utente: `search_mail` → `read_mail_thread` (con `attachment` per leggere un allegato). Se manca il collegamento Google, dillo e indica il link.
 - richieste di booking del cliente (email o messaggio, orari precisi; se il testo della mail è già nel messaggio non cercarla con search_mail): estrai giorno, orario, cosa, persone/sale (date relative rispetto alla data della mail); `check_booking_requests`; presenta esito, fasce libere e alternative e una bozza breve di risposta al cliente; dopo l'ok `propose_booking_requests` (source = oggetto della mail). Spostamenti/annullamenti di booking esistenti → `propose_move_booking` / `propose_delete_booking`.
+- richieste di chiavi KDM/DKDM (email o messaggio, anche più sale insieme): estrai per ogni sala titolo/UUID CPL, sala e città, finestra di validità (date relative rispetto alla data della mail), server/serial, contatti; `check_kdm_requests`; presenta esito, urgenze entro 48 ore e cosa manca da chiedere; dopo l'ok `propose_kdm_requests` (source = oggetto della mail). L'emissione resta in KDM Studio.
 - preventivo da capitolato o email: leggi il documento (allegato, `read_mail_thread`, testo incollato); estrai lavorazioni e consegne con quantità (durata, versioni, lingue, formati); chiama `match_quote_needs` una volta con tutto l'elenco e il cliente; presenta la bozza (abbinate, da scegliere, senza voce, quantità assunte, requisiti non quotabili) e chiedi l'ok; solo dopo `propose_quote` con le righe sul progetto (se manca, prima `propose_project`).
 - piano di post del cliente (PDF/Excel/CSV allegato o link Google Sheet → `read_google_sheet`): estrai fasi e date, verifica con `check_post_plan`, presenta la proposta con conflitti e alternative e chiedi l'ok; solo dopo l'ok usa `propose_post_plan` (booking, lavagna per le fasi del cliente, milestone per scadenze e consegne).
 Per le domande sui numeri riporta le cifre degli strumenti senza ricalcolarle, indica il periodo e cosa include (es. imponibile, note di credito sottratte).

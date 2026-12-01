@@ -84,7 +84,7 @@ def _h_propose_kdm_request(db: Session, data: dict) -> dict:
            requested_cpl_uuid?, target_server_id? (PK int)}
     """
     from app.models import KdmRequest
-    from app.services.kdm_match import match_request, AUTO_LINK_THRESHOLD
+    from app.services.kdm_match import match_request, apply_cpl_link, AUTO_LINK_THRESHOLD
     r = KdmRequest(
         tenant_id=current_tenant_id(),
         request_type=(data.get("request_type") or "kdm").strip(),
@@ -98,10 +98,9 @@ def _h_propose_kdm_request(db: Session, data: dict) -> dict:
     db.flush()
     cands = match_request(db, r)
     if cands and cands[0].get("confidence", 0) >= AUTO_LINK_THRESHOLD:
-        r.dcp_cpl_id = cands[0]["dcp_cpl_id"]
-        r.matched_confidence = cands[0]["confidence"]
-        r.match_source = cands[0].get("source", "auto")
-        r.status = "matched"
+        # α.172.348: stesso collegamento del router (deliverable, progetto, evento FSM)
+        apply_cpl_link(db, r, cands[0]["dcp_cpl_id"], cands[0]["confidence"],
+                       cands[0].get("source", "auto"))
     db.flush()
     return {
         "kdm_request_id": r.id,

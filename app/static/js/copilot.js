@@ -75,6 +75,7 @@
         { sec: mfT("cpk.sec.this_mail") },
         { txt: mfT("ai.btn.quote_from_mail"), icon: "📝", run: () => window.mfMailAskAI(tid, "quote") },
         { txt: mfT("ai.btn.booking_from_mail"), icon: "🗓", run: () => window.mfMailAskAI(tid, "booking") },
+        { txt: mfT("ai.btn.kdm_from_mail"), icon: "🔑", run: () => window.mfMailAskAI(tid, "kdm") },
         { txt: mfT("ai.btn.extract_from_mail"), icon: "📥", run: () => window.mfMailAskAI(tid, "extract") },
       ];
       return [
@@ -101,6 +102,12 @@
         { txt: "Cambia risorsa del booking #N da Luca a Marco", icon: "🔄" },
         { txt: "Allunga il booking #N di 2 ore", icon: "⏱" },
         { txt: mfT("cpk.p.booking_from_mail"), icon: "✉", fill: true },
+      ];
+    } else if (path.indexOf("/kdm") === 0) {
+      prompts = [
+        { sec: "KDM" },
+        { txt: mfT("cpk.p.kdm_from_mail"), icon: "✉", fill: true },
+        { txt: mfT("cpk.p.kdm_urgent"), icon: "⏱" },
       ];
     } else if (path.indexOf("/cost-report") === 0) {
       prompts = [

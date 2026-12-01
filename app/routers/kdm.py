@@ -219,20 +219,11 @@ def _advance_to(db, r: KdmRequest, target: str, user_id=None):
 
 def _apply_link(db, r: KdmRequest, cpl_id: int, confidence: int, source: str):
     """Link a CPL to a request; resolve project_id via Job (JobDeliverable has no project_id)."""
-    cpl = db.get(DcpCpl, cpl_id)
-    if not cpl or cpl.tenant_id != current_tenant_id():
-        raise HTTPException(404, "CPL non trovata")
-    r.dcp_cpl_id = cpl.id
-    r.job_deliverable_id = cpl.job_deliverable_id
-    r.matched_confidence = confidence
-    r.match_source = source
-    if cpl.job_deliverable_id:
-        jd = db.get(JobDeliverable, cpl.job_deliverable_id)
-        if jd is not None:
-            job = db.get(Job, jd.job_id)
-            r.project_id = getattr(job, "project_id", None) or r.project_id
-    if r.status == "received":
-        _fsm_transition(db, r, "matched")
+    from app.services.kdm_match import apply_cpl_link
+    try:
+        apply_cpl_link(db, r, cpl_id, confidence, source)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
 
 
 # ---------------------------------------------------------------------------

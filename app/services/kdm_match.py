@@ -40,3 +40,26 @@ def match_request(db, req) -> list[dict]:
                         "source": source, "title": c.content_title_text or ""})
     out.sort(key=lambda d: d["confidence"], reverse=True)
     return out
+
+
+def apply_cpl_link(db, req, cpl_id: int, confidence: int, source: str, user_id=None):
+    """Collega una CPL alla richiesta: deliverable, progetto (via Job) e
+    passaggio received → matched con evento. ValueError se la CPL non è
+    dell'azienda. Usato dal router e dall'assistente."""
+    from app.models import Job, JobDeliverable
+    from app.services.kdm_state import transition
+    cpl = db.get(DcpCpl, cpl_id)
+    if not cpl or cpl.tenant_id != current_tenant_id():
+        raise ValueError("CPL non trovata")
+    req.dcp_cpl_id = cpl.id
+    req.job_deliverable_id = cpl.job_deliverable_id
+    req.matched_confidence = confidence
+    req.match_source = source
+    if cpl.job_deliverable_id:
+        jd = db.get(JobDeliverable, cpl.job_deliverable_id)
+        if jd is not None:
+            job = db.get(Job, jd.job_id)
+            req.project_id = getattr(job, "project_id", None) or req.project_id
+    if req.status == "received":
+        transition(db, req, "matched", user_id=user_id)
+    return cpl

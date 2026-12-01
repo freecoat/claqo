@@ -120,6 +120,8 @@ CAPABILITY_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "propose_booking_requests": _PLANNING_EDIT,
     "leave_requests": ("approve_unavailability",),
     "kdm_requests": ("manage_kdm",),
+    "check_kdm_requests": ("manage_kdm",),          # α.172.348
+    "propose_kdm_requests": ("manage_kdm",),
     # ricerca web: nessun dato aziendale
     "web_search": (),
 }
