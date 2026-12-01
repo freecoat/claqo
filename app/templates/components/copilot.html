@@ -1,4 +1,6 @@
-{# Drawer chat copilot AI — incluso in base.html, presente su tutte le pagine #}
+{# Drawer chat Claqo AI — incluso in base.html, presente su tutte le pagine.
+   α.172.349: pannello ridimensionabile, testo formattato, storia in elenco,
+   composer con menu "+", schede azione leggibili. #}
 <style>
   #copilot-fab {
     position: fixed; right: 24px; bottom: 24px; z-index: 800;
@@ -13,124 +15,249 @@
   #copilot-fab:hover { transform: scale(1.08); box-shadow: 0 12px 28px rgba(216,90,48,.55); }
   #copilot-fab.has-error { box-shadow: 0 0 0 3px #ef4444, 0 8px 22px rgba(0,0,0,.45); }
   #copilot-overlay {
-    position: fixed; inset: 0; background: rgba(0,0,0,.5);
+    position: fixed; inset: 0; background: rgba(0,0,0,.28);
     opacity: 0; pointer-events: none; transition: opacity .2s ease;
     z-index: 850;
   }
   #copilot-drawer {
-    position: fixed; top: 0; right: -440px; height: 100vh; width: 420px;
+    --cp-w: 480px;
+    position: fixed; top: 0; right: 0; height: 100vh; width: var(--cp-w);
+    max-width: 100vw;
     background: var(--bg2); border-left: 1px solid var(--border);
-    box-shadow: -10px 0 30px rgba(0,0,0,.4);
-    z-index: 860; transition: right .25s ease;
+    box-shadow: -14px 0 40px rgba(0,0,0,.35);
+    z-index: 860; transform: translateX(calc(100% + 24px));
+    transition: transform .25s ease, width .2s ease;
     display: flex; flex-direction: column;
   }
+  #copilot-drawer.cp-resizing { transition: none; user-select: none; }
+  #copilot-drawer.cp-wide { width: calc(100vw - 72px); }
+  /* righe di lettura non troppo lunghe quando il pannello è largo */
+  #copilot-drawer .cp-messages, #copilot-drawer .cp-composer, #copilot-drawer .cp-attachments {
+    padding-left: max(16px, calc((100% - 880px) / 2)); padding-right: max(16px, calc((100% - 880px) / 2));
+  }
+  #copilot-drawer .cp-menu { left: max(16px, calc((100% - 880px) / 2)); }
   body.copilot-open #copilot-overlay { opacity: 1; pointer-events: auto; }
-  body.copilot-open #copilot-drawer { right: 0; }
+  body.copilot-open #copilot-drawer { transform: none; }
+  .cp-resize {
+    position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 5;
+  }
+  .cp-resize::after {
+    content: ""; position: absolute; left: 3px; top: 50%; width: 2px; height: 40px; margin-top: -20px;
+    border-radius: 2px; background: var(--border); opacity: 0; transition: opacity .15s;
+  }
+  .cp-resize:hover::after, #copilot-drawer.cp-resizing .cp-resize::after { opacity: 1; background: var(--indigo); }
 
+  /* ── intestazione ── */
   .cp-head {
-    padding: 14px 16px; border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px; min-height: 56px;
   }
-  .cp-head h3 { font-size: 14px; flex: 1; margin: 0; }
-  .cp-head button { background: transparent; color: var(--text2); border: none; cursor: pointer; font-size: 18px; }
-  .cp-context-tag {
-    background: var(--indigo-bg); color: var(--indigo2);
-    padding: 2px 8px; border-radius: 10px; font-size: 11px;
+  .cp-head .cp-logo { border-radius: 7px; overflow: hidden; display: inline-flex; flex: none; }
+  .cp-head .cp-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+  .cp-head .cp-title { font-size: 15px; font-weight: 600; color: var(--text); margin: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-context-tag { font-size: 11.5px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-icon-btn {
+    width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    background: transparent; color: var(--text2); border: 0; border-radius: 8px; cursor: pointer;
   }
+  .cp-icon-btn:hover { background: var(--bg3); color: var(--text); }
+  .cp-icon-btn.on { background: var(--indigo-bg); color: var(--indigo2); }
+  .cp-icon-btn svg { width: 17px; height: 17px; }
 
-  .cp-conv-bar {
-    padding: 8px 12px; border-bottom: 1px solid var(--border);
-    display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text2);
+  /* ── storia conversazioni ── */
+  .cp-hist {
+    position: absolute; top: 56px; left: 0; right: 0; bottom: 0; z-index: 4;
+    background: var(--bg2); display: none; flex-direction: column;
   }
-  .cp-conv-bar select {
-    flex: 1; background: var(--bg3); color: var(--text); border: 1px solid var(--border);
-    padding: 4px 8px; border-radius: 4px; font-size: 12px;
+  #copilot-drawer.cp-hist-open .cp-hist { display: flex; }
+  .cp-hist-search { padding: 12px 14px 8px; }
+  .cp-hist-search input {
+    width: 100%; background: var(--bg3); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 13.5px; font-family: inherit;
   }
+  .cp-hist-search input:focus { outline: none; border-color: var(--indigo); }
+  .cp-hist-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+  .cp-hist-item {
+    display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 10px; border-radius: 8px; cursor: pointer;
+  }
+  .cp-hist-item:hover { background: var(--bg3); }
+  .cp-hist-item.current { background: var(--indigo-bg); }
+  .cp-hist-item .cp-hi-main { flex: 1; min-width: 0; }
+  .cp-hist-item .cp-hi-title { font-size: 13.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-hist-item .cp-hi-meta { font-size: 11.5px; color: var(--text3); }
+  .cp-hist-item .cp-icon-btn { width: 28px; height: 28px; opacity: 0; }
+  .cp-hist-item:hover .cp-icon-btn, .cp-hist-item .cp-icon-btn.confirm { opacity: 1; }
+  .cp-hist-item .cp-icon-btn.confirm { color: #fff; background: #ef4444; width: auto; padding: 0 8px; font-size: 12px; }
+  .cp-hist-item input {
+    flex: 1; min-width: 0; background: var(--bg3); color: var(--text); border: 1px solid var(--indigo);
+    border-radius: 6px; padding: 4px 8px; font-size: 13.5px; font-family: inherit;
+  }
+  .cp-hist-empty { color: var(--text3); font-size: 13px; padding: 20px 10px; text-align: center; }
 
+  /* ── messaggi ── */
   .cp-messages {
-    flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+    flex: 1; overflow-y: auto; padding: 18px 18px 8px; display: flex; flex-direction: column; gap: 16px;
+    scroll-behavior: smooth;
   }
-  .cp-msg { max-width: 88%; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; }
-  .cp-msg.user { align-self: flex-end; background: var(--indigo-bg); color: var(--text); border: 1px solid var(--indigo-border); }
-  .cp-msg.assistant { align-self: flex-start; background: var(--bg3); color: var(--text); border: 1px solid var(--border); }
-  .cp-msg.assistant pre { background: var(--surface); padding: 6px 8px; border-radius: 4px; font-size: 11px; overflow-x: auto; }
-  .cp-msg.assistant code { background: var(--surface); padding: 1px 4px; border-radius: 3px; font-size: 12px; }
-  .cp-msg .cp-msg-meta { font-size: 10px; color: var(--text3); margin-top: 4px; }
+  .cp-msg { font-size: 14px; line-height: 1.6; color: var(--text); overflow-wrap: anywhere; }
+  .cp-msg.user {
+    align-self: flex-end; max-width: 85%; background: var(--indigo-bg); border: 1px solid var(--indigo-border);
+    padding: 9px 13px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap;
+  }
+  .cp-msg.assistant { align-self: stretch; position: relative; padding-right: 4px; }
+  .cp-msg.assistant > :first-child { margin-top: 0; }
+  .cp-msg.assistant > :last-child { margin-bottom: 0; }
+  .cp-msg.assistant p { margin: 0 0 .65em; }
+  .cp-msg.assistant h3, .cp-msg.assistant h4, .cp-msg.assistant h5, .cp-msg.assistant h6 {
+    margin: 1.1em 0 .45em; line-height: 1.3; color: var(--text); font-weight: 600;
+  }
+  .cp-msg.assistant h3 { font-size: 16.5px; }
+  .cp-msg.assistant h4 { font-size: 15px; }
+  .cp-msg.assistant h5, .cp-msg.assistant h6 { font-size: 14px; color: var(--text2); }
+  .cp-msg.assistant ul, .cp-msg.assistant ol { margin: 0 0 .7em; padding-left: 1.35em; }
+  .cp-msg.assistant li { margin: .2em 0; }
+  .cp-msg.assistant li > ul, .cp-msg.assistant li > ol { margin: .2em 0 .1em; }
+  .cp-msg.assistant strong { font-weight: 600; color: var(--text); }
+  .cp-msg.assistant a { color: var(--indigo2); text-decoration: underline; text-underline-offset: 2px; }
+  .cp-msg.assistant a:hover { color: var(--indigo); }
+  .cp-msg.assistant hr { border: 0; border-top: 1px solid var(--border); margin: 1em 0; }
+  .cp-msg.assistant blockquote {
+    margin: 0 0 .7em; padding: 6px 12px; border-left: 3px solid var(--indigo); background: var(--bg3);
+    border-radius: 0 6px 6px 0; color: var(--text2);
+  }
+  .cp-msg.assistant blockquote p:last-child { margin-bottom: 0; }
+  .cp-msg.assistant code {
+    font-family: 'DM Mono', ui-monospace, monospace; font-size: 12.5px;
+    background: var(--bg3); padding: 1px 5px; border-radius: 4px;
+  }
+  .cp-msg.assistant pre {
+    background: var(--bg3); border: 1px solid var(--border); padding: 10px 12px; border-radius: 8px;
+    overflow-x: auto; margin: 0 0 .7em;
+  }
+  .cp-msg.assistant pre code { background: none; padding: 0; font-size: 12.5px; }
+  .cp-msg .md-table { overflow-x: auto; margin: 0 0 .8em; border: 1px solid var(--border); border-radius: 8px; }
+  .cp-msg .md-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .cp-msg .md-table th, .cp-msg .md-table td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .cp-msg .md-table th { background: var(--bg3); font-weight: 600; color: var(--text2); font-size: 12px; white-space: nowrap; }
+  .cp-msg .md-table tr:last-child td { border-bottom: 0; }
+  .cp-msg .md-table td { font-variant-numeric: tabular-nums; }
+  .cp-msg-tools {
+    display: flex; gap: 2px; margin-top: 4px; opacity: 0; transition: opacity .15s;
+  }
+  .cp-msg.assistant:hover .cp-msg-tools, .cp-msg-tools.done { opacity: 1; }
+  .cp-msg-tools button {
+    background: transparent; border: 0; color: var(--text3); cursor: pointer; font-size: 12px;
+    padding: 3px 6px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;
+  }
+  .cp-msg-tools button:hover { background: var(--bg3); color: var(--text); }
+  .cp-msg-tools svg { width: 13px; height: 13px; }
 
+  .cp-working { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text3); }
+  .cp-dots { display: inline-flex; gap: 4px; }
+  .cp-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--indigo2); opacity: .3;
+    animation: cpDot 1.2s infinite ease-in-out; }
+  .cp-dots i:nth-child(2) { animation-delay: .15s; }
+  .cp-dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes cpDot { 0%, 80%, 100% { opacity: .25; transform: none; } 40% { opacity: 1; transform: translateY(-3px); } }
+
+  /* ── schede azione ── */
   .cp-action-card {
-    align-self: flex-start; max-width: 95%;
-    background: var(--bg3); border: 1px solid var(--indigo-border);
-    border-radius: 10px; padding: 10px 12px; font-size: 12px;
+    align-self: stretch; background: var(--bg3); border: 1px solid var(--border);
+    border-left: 3px solid var(--indigo); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.5;
   }
-  .cp-action-card.applied { border-color: #4ade80; }
-  .cp-action-card.rejected, .cp-action-card.failed { border-color: #ef4444; opacity: .7; }
+  .cp-action-card.applied { border-left-color: #22c55e; }
+  .cp-action-card.rejected { border-left-color: var(--text3); opacity: .75; }
+  .cp-action-card.failed { border-left-color: #ef4444; }
+  .cp-action-card .cp-ac-head { display: flex; align-items: center; gap: 8px; }
   .cp-action-card .cp-action-type {
-    font-size: 10px; color: var(--indigo2); text-transform: uppercase; letter-spacing: .04em;
+    font-size: 11px; color: var(--indigo2); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; flex: 1;
   }
-  .cp-action-card .cp-action-title { font-weight: 600; margin: 2px 0 6px; }
-  .cp-action-card .cp-action-summary {
-    background: rgba(98,114,245,0.06); padding: 8px 10px; border-radius: 6px;
-    border-left: 3px solid var(--indigo); margin: 6px 0 8px; line-height: 1.5;
-  }
-  .cp-action-card .cp-action-summary b { color: var(--indigo); font-weight: 600; }
-  .cp-action-card .cp-muted { color: var(--text2); font-size: 11px; }
-  .cp-action-card .cp-mini-table {
-    width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11px;
-  }
+  .cp-badge { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; font-weight: 500; white-space: nowrap; }
+  .cp-badge.proposed { background: var(--indigo-bg); color: var(--indigo2); }
+  .cp-badge.applied { background: rgba(34,197,94,.14); color: #22c55e; }
+  .cp-badge.rejected { background: var(--bg2); color: var(--text3); }
+  .cp-badge.failed { background: rgba(239,68,68,.14); color: #ef4444; }
+  .cp-action-card .cp-action-title { font-weight: 600; font-size: 14px; margin: 4px 0 6px; color: var(--text); }
+  .cp-action-card .cp-action-summary { color: var(--text2); margin: 4px 0 6px; }
+  .cp-action-card .cp-action-summary b { color: var(--text); font-weight: 600; }
+  .cp-action-card .cp-muted { color: var(--text3); font-size: 12px; }
+  .cp-action-card .cp-mini-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12.5px; }
   .cp-action-card .cp-mini-table th,
-  .cp-action-card .cp-mini-table td {
-    padding: 3px 5px; border-bottom: 1px solid rgba(98,114,245,0.12); text-align: left;
-  }
-  .cp-action-card .cp-mini-table th {
-    font-weight: 600; color: var(--text2); font-size: 10px; text-transform: uppercase;
-  }
+  .cp-action-card .cp-mini-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+  .cp-action-card .cp-mini-table th { font-weight: 600; color: var(--text3); font-size: 11px; text-transform: uppercase; }
   .cp-action-card .cp-mini-table th:nth-child(n+2),
-  .cp-action-card .cp-mini-table td:nth-child(n+2) { text-align: right; font-family: 'DM Mono', monospace; }
+  .cp-action-card .cp-mini-table td:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+  .cp-action-card .cp-action-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+  .cp-action-card .cp-ac-result { margin-top: 8px; font-size: 13px; color: var(--text2); }
+  .cp-action-card .cp-ac-result.err { color: #ef4444; }
+  .cp-action-card .cp-ac-result a { color: var(--indigo2); }
   .cp-action-card .cp-debug-toggle {
-    background: none; border: none; color: var(--text3); font-size: 11px;
-    cursor: pointer; padding: 4px 0; font-family: 'DM Mono', monospace;
+    margin-left: auto; background: none; border: none; color: var(--text3); font-size: 12px;
+    cursor: pointer; padding: 2px 4px; font-family: inherit;
   }
-  .cp-action-card .cp-debug-toggle:hover { color: var(--indigo); }
+  .cp-action-card .cp-debug-toggle:hover { color: var(--text); }
   .cp-action-card .cp-action-data {
-    font-family: 'DM Mono', monospace; font-size: 11px;
-    background: var(--surface); padding: 6px 8px; border-radius: 4px;
-    max-height: 200px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
-    margin: 4px 0 0;
+    font-family: 'DM Mono', ui-monospace, monospace; font-size: 11.5px;
+    background: var(--bg2); padding: 8px 10px; border-radius: 6px;
+    max-height: 220px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; margin: 8px 0 0;
   }
   .cp-action-card .cp-action-data[hidden] { display: none; }
-  .cp-action-card .cp-action-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-  .cp-action-card .cp-action-status {
-    font-size: 10px; color: var(--text3); margin-top: 6px;
-  }
 
-  .cp-input-bar {
-    border-top: 1px solid var(--border); padding: 10px;
-    display: flex; gap: 6px; align-items: flex-end;
+  /* ── composer ── */
+  .cp-composer { padding: 8px 14px 12px; position: relative; }
+  .cp-box {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 14px;
+    padding: 6px 6px 6px 6px; display: flex; align-items: flex-end; gap: 4px;
+    transition: border-color .15s, box-shadow .15s;
   }
-  .cp-input-bar textarea {
-    flex: 1; background: var(--bg3); color: var(--text); border: 1px solid var(--border);
-    border-radius: 6px; padding: 8px 10px; font-size: 13px; resize: none; min-height: 36px; max-height: 160px;
+  .cp-box:focus-within { border-color: var(--indigo); box-shadow: 0 0 0 3px var(--indigo-bg); }
+  #copilot-drawer .cp-box textarea {
+    flex: 1; background: transparent !important; color: var(--text); border: 0 !important; outline: none;
+    box-shadow: none !important; border-radius: 0;
+    padding: 7px 4px; font-size: 14px; line-height: 1.45; resize: none; min-height: 34px; max-height: 220px;
     font-family: inherit;
   }
-  .cp-input-bar textarea:focus { outline: none; border-color: var(--indigo); }
-  .cp-input-bar button {
-    background: var(--indigo); color: #fff; border: none; border-radius: 6px;
-    padding: 8px 14px; cursor: pointer; font-size: 13px; font-weight: 500;
-    transition: background 120ms;
+  .cp-send {
+    width: 34px; height: 34px; flex: none; border-radius: 10px; border: 0; cursor: pointer;
+    background: var(--indigo); color: #fff; display: inline-flex; align-items: center; justify-content: center;
+    transition: background .12s, opacity .12s;
   }
-  .cp-input-bar button:disabled { opacity: .5; cursor: not-allowed; }
-  .cp-input-bar button.cp-stop { background: #ef4444; }
-  .cp-input-bar button.cp-stop:hover { background: #dc2626; }
+  .cp-send:disabled { opacity: .4; cursor: default; }
+  .cp-send.cp-stop { background: #ef4444; }
+  .cp-send svg { width: 17px; height: 17px; }
+  .cp-hint { font-size: 11px; color: var(--text3); padding: 5px 4px 0; display: flex; justify-content: space-between; }
+  .cp-menu {
+    position: absolute; left: 14px; bottom: calc(100% - 4px); z-index: 6; min-width: 220px;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.35); padding: 5px; display: none;
+  }
+  .cp-menu.open { display: block; }
+  .cp-menu button {
+    width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; background: transparent;
+    border: 0; border-radius: 7px; padding: 8px 10px; color: var(--text2); cursor: pointer; font-size: 13.5px; font-family: inherit;
+  }
+  .cp-menu button:hover { background: var(--bg3); color: var(--text); }
+  .cp-menu svg { width: 16px; height: 16px; }
+
+  /* incolla email */
+  .cp-sheet {
+    position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.35); display: none;
+    align-items: flex-end;
+  }
+  .cp-sheet.open { display: flex; }
+  .cp-sheet-box {
+    width: 100%; background: var(--bg2); border-top: 1px solid var(--border); border-radius: 14px 14px 0 0;
+    padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .cp-sheet-box h4 { margin: 0; font-size: 14.5px; }
+  .cp-sheet-box textarea {
+    width: 100%; min-height: 200px; max-height: 50vh; background: var(--bg3); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 13.5px; font-family: inherit; resize: vertical;
+  }
+  .cp-sheet-box .cp-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
   /* v3.5.0-alpha.51 — allegati copilot */
-  .cp-attach-btn {
-    background: transparent !important;
-    color: var(--text2) !important;
-    border: 1px solid var(--border) !important;
-    width: 36px; height: 36px; padding: 0 !important;
-    display: inline-flex; align-items: center; justify-content: center;
-  }
-  .cp-attach-btn:hover { background: var(--bg3) !important; color: var(--text) !important; }
   .cp-attachments {
     display: flex; flex-direction: column; gap: 4px;
     padding: 6px 14px 0; max-height: 140px; overflow-y: auto;
@@ -138,12 +265,12 @@
   .cp-attachment {
     display: flex; align-items: center; gap: 8px;
     padding: 6px 8px;
-    background: var(--bg2); border: 1px solid var(--border);
-    border-radius: 6px; font-size: 11.5px;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 8px; font-size: 12.5px;
   }
   .cp-attachment .cp-att-name { flex: 1; min-width: 0;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cp-attachment .cp-att-meta { color: var(--text3); font-size: 10.5px; }
+  .cp-attachment .cp-att-meta { color: var(--text3); font-size: 11.5px; }
   .cp-attachment .cp-att-x {
     background: transparent; border: 0; color: var(--text3); cursor: pointer;
     padding: 2px 5px; font-size: 14px; line-height: 1;
@@ -153,7 +280,7 @@
   .cp-attachment.error { border-color: #ef4444; color: #ef4444; }
   /* Drop zone overlay quando si trascina sopra il drawer */
   body.cp-dragover #copilot-drawer::after {
-    content: "Rilascia qui per allegare";
+    content: attr(data-drop-label);
     position: absolute; inset: 0; z-index: 100;
     background: rgba(98,114,245,0.12);
     border: 2px dashed var(--indigo);
@@ -162,36 +289,29 @@
     pointer-events: none;
   }
 
-  .cp-empty {
-    padding: 30px 20px; text-align: center; color: var(--text3); font-size: 12px;
-  }
-  /* v3.5.0-alpha.50: quick prompts cliccabili nel welcome */
-  .cp-quick-prompts {
-    display: flex; flex-direction: column; gap: 6px;
-    padding: 14px 16px; text-align: left;
-  }
+  /* ── benvenuto ── */
+  .cp-empty { padding: 8px 2px; color: var(--text3); font-size: 13px; }
+  .cp-hello { font-size: 18px; font-weight: 600; color: var(--text); margin: 6px 0 2px; }
+  .cp-hello-sub { font-size: 13px; color: var(--text3); margin-bottom: 14px; }
+  .cp-quick-prompts { display: flex; flex-direction: column; gap: 4px; text-align: left; }
   .cp-quick-prompts .cp-qp-section {
-    font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
-    color: var(--text3); font-weight: 600; margin-top: 6px;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text3); font-weight: 600; margin: 12px 0 4px;
   }
+  .cp-quick-prompts .cp-qp-section:first-child { margin-top: 0; }
   .cp-quick-prompts .cp-qp-btn {
-    background: var(--bg2);
-    border: 1px solid var(--border);
-    color: var(--text2);
-    padding: 8px 10px;
-    border-radius: 8px;
-    text-align: left;
-    font-size: 12.5px;
-    cursor: pointer;
+    background: transparent; border: 1px solid var(--border); color: var(--text2);
+    padding: 9px 12px; border-radius: 10px; text-align: left; font-size: 13.5px; line-height: 1.4;
+    cursor: pointer; display: flex; gap: 10px; align-items: flex-start; font-family: inherit;
     transition: background .12s ease, color .12s ease, border-color .12s ease;
   }
-  .cp-quick-prompts .cp-qp-btn:hover {
-    background: var(--bg3);
-    color: var(--text);
-    border-color: var(--indigo);
+  .cp-quick-prompts .cp-qp-btn:hover { background: var(--bg3); color: var(--text); border-color: var(--indigo); }
+  .cp-quick-prompts .cp-qp-icon { flex: none; width: 18px; text-align: center; }
+
+  @media (max-width: 600px) {
+    #copilot-drawer, #copilot-drawer.cp-wide { width: 100vw; }
+    .cp-resize, #cp-expand { display: none; }
   }
-  .cp-quick-prompts .cp-qp-icon { margin-right: 6px; }
-  .cp-typing { font-size: 11px; color: var(--text3); padding: 0 14px 6px; }
 
   /* α.172.338 — Chiedi a Claqo (Ctrl+K / ⌘K) */
   #cp-palette {
@@ -236,65 +356,61 @@
   <img src="/static/img/claqo-mascot.svg?v={{ app_version }}" alt="Claqo bot" width="52" height="52" style="display:block;">
 </button>
 <div id="copilot-overlay" onclick="copilotClose()"></div>
-<div id="copilot-drawer" role="dialog" aria-label="Copilot AI">
+<div id="copilot-drawer" role="dialog" aria-label="Claqo AI">
+  <div class="cp-resize" id="cp-resize" title="Trascina per allargare" data-i18n="cpa.resize" data-i18n-attr="title"></div>
   <div class="cp-head">
-    <span style="display:inline-flex;align-items:center;justify-content:center;border-radius:6px;overflow:hidden;">
-      <img src="/static/img/claqo-mascot.svg?v={{ app_version }}" alt="Claqo bot" width="26" height="26" style="display:block;">
-    </span>
-    <h3>Copilot</h3>
-    <span class="cp-context-tag" id="cp-context-tag">—</span>
-    <button onclick="copilotNewConv()" title="Nuova conversazione"><i data-lucide="plus"></i></button>
-    <button onclick="copilotClose()" title="Chiudi"><i data-lucide="x"></i></button>
+    <span class="cp-logo"><img src="/static/img/claqo-mascot.svg?v={{ app_version }}" alt="" width="30" height="30" style="display:block;"></span>
+    <div class="cp-titles">
+      <h3 class="cp-title" id="cp-title">Claqo</h3>
+      <span class="cp-context-tag" id="cp-context-tag">—</span>
+    </div>
+    <button class="cp-icon-btn" id="cp-hist-btn" onclick="copilotToggleHistory()" title="Conversazioni" data-i18n="cpa.history" data-i18n-attr="title"><i data-lucide="history"></i></button>
+    <button class="cp-icon-btn" onclick="copilotNewConv()" title="Nuova conversazione" data-i18n="cpa.new" data-i18n-attr="title"><i data-lucide="square-pen"></i></button>
+    <button class="cp-icon-btn" id="cp-expand" onclick="copilotToggleWide()" title="Allarga" data-i18n="cpa.expand" data-i18n-attr="title"><i data-lucide="maximize-2"></i></button>
+    <button class="cp-icon-btn" onclick="copilotClose()" title="Chiudi" data-i18n="cpa.close" data-i18n-attr="title"><i data-lucide="x"></i></button>
   </div>
-  <div class="cp-conv-bar">
-    <span>Storia:</span>
-    <select id="cp-conv-select" onchange="copilotLoadConv(this.value)" style="flex:1;min-width:0;">
-      <option value="">(nuova)</option>
-    </select>
-    <!-- v3.5.0-alpha.172.80 (Bundle D1) — Rinomina + elimina conversazione -->
-    <button type="button" id="cp-conv-rename" onclick="copilotRenameConv()" title="Rinomina conversazione" style="background:transparent;border:0;color:inherit;cursor:pointer;padding:2px 4px;display:none;">
-      <i data-lucide="pencil" style="width:14px;height:14px;"></i>
-    </button>
-    <button type="button" id="cp-conv-delete" onclick="copilotDeleteConv()" title="Elimina conversazione" style="background:transparent;border:0;color:inherit;cursor:pointer;padding:2px 4px;display:none;">
-      <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
-    </button>
+  <div class="cp-hist" id="cp-hist">
+    <div class="cp-hist-search"><input type="search" id="cp-hist-q" placeholder="Cerca nelle conversazioni…" data-i18n="cpa.hist_search" data-i18n-attr="placeholder" oninput="copilotRenderHistory()"></div>
+    <div class="cp-hist-list" id="cp-hist-list"></div>
   </div>
   <div class="cp-messages" id="cp-messages">
-    <!-- Quick prompts dinamici — popolati da copilot.js _renderWelcome() in base
-         alla pagina corrente (es. /planning ha prompts dedicati a operazioni timeline). -->
+    <!-- Benvenuto e domande pronte: copilot.js _renderWelcome() in base alla pagina. -->
     <div class="cp-empty" id="cp-welcome"></div>
   </div>
-  <div class="cp-typing" id="cp-typing" style="display:none;">Sta pensando…</div>
   <!-- v3.5.0-alpha.51: lista allegati visibili sopra l'input -->
   <div class="cp-attachments" id="cp-attachments" style="display:none;"></div>
-  <!-- v3.5.0-alpha.X — acquisizioni-f2 Task 7: incolla email + cerca web -->
-  <div style="padding: 0 10px 6px; display: flex; gap: 6px;">
-    <button type="button" id="cp-paste-email" class="btn btn-ghost btn-sm" data-i18n="copilot.email.btn" data-i18n-attr="title" title="Incolla email">📥</button>
-    <button type="button" id="cp-web-search" class="btn btn-ghost btn-sm" data-i18n="copilot.web.btn" data-i18n-attr="title" title="Cerca sul web">🔎</button>
+  <div class="cp-composer">
+    <div class="cp-menu" id="cp-menu">
+      <button type="button" onclick="copilotMenu(false); document.getElementById('cp-file-input').click()"><i data-lucide="paperclip"></i><span data-i18n="cpa.attach">Allega file</span></button>
+      <button type="button" onclick="copilotMenu(false); copilotEmailSheet(true)"><i data-lucide="mail"></i><span data-i18n="copilot.email.btn">Incolla email</span></button>
+      <button type="button" id="cp-web-search" onclick="copilotMenu(false)"><i data-lucide="globe"></i><span data-i18n="copilot.web.btn">Cerca sul web</span></button>
+    </div>
+    <div class="cp-box">
+      <button type="button" class="cp-icon-btn" id="cp-plus" onclick="copilotMenu()" title="Allega, incolla email, cerca sul web" data-i18n="cpa.more" data-i18n-attr="title"><i data-lucide="plus"></i></button>
+      <input type="file" id="cp-file-input" hidden multiple
+             accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.jpg,.jpeg,.png,.webp,.gif"
+             onchange="copilotHandleFiles(this.files); this.value='';">
+      <textarea id="cp-input" rows="1" placeholder="Scrivi a Claqo…" data-i18n="cpa.placeholder" data-i18n-attr="placeholder"
+                onkeydown="copilotInputKey(event)" oninput="copilotResizeInput(this)"></textarea>
+      <button id="cp-send" class="cp-send" onclick="copilotSendOrStop()" title="Invia (Ctrl+Invio)" data-i18n="cpa.send" data-i18n-attr="title"><i data-lucide="arrow-up"></i></button>
+    </div>
+    <div class="cp-hint"><span data-i18n="cpa.hint">Invio = a capo · Ctrl+Invio = invia</span><span data-i18n="cpa.confirm_hint">Le azioni le confermi tu</span></div>
   </div>
-  <div class="cp-input-bar">
-    <button class="cp-attach-btn" type="button" onclick="document.getElementById('cp-file-input').click()" title="Allega documento (PDF/DOCX/TXT/MD/immagine, max 20MB)">
-      <i data-lucide="paperclip" style="width:16px;height:16px;"></i>
-    </button>
-    <input type="file" id="cp-file-input" hidden multiple
-           accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.jpg,.jpeg,.png,.webp,.gif"
-           onchange="copilotHandleFiles(this.files); this.value='';">
-    <textarea id="cp-input" rows="1" placeholder="Scrivi qui (Enter = a capo, Ctrl/⌘+Enter = invia, 📎 per allegare)"
-              onkeydown="copilotInputKey(event)" oninput="copilotResizeInput(this)"></textarea>
-    <button id="cp-send" onclick="copilotSendOrStop()">Invia</button>
+  <div class="cp-sheet" id="cp-email-sheet" onclick="if (event.target === this) copilotEmailSheet(false)">
+    <div class="cp-sheet-box">
+      <h4 data-i18n="copilot.email.prompt">Incolla il testo dell'email:</h4>
+      <textarea id="cp-email-text"></textarea>
+      <div class="cp-sheet-actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="copilotEmailSheet(false)" data-i18n="cpa.cancel">Annulla</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="copilotEmailSubmit()" data-i18n="cpa.send">Invia</button>
+      </div>
+    </div>
   </div>
 </div>
+<script src="/static/js/md_render.js?v={{ app_version }}"></script>
 <script src="/static/js/copilot.js?v={{ app_version }}"></script>
 <script>
-// acquisizioni-f2 Task 7 — incolla email + cerca web
-// Meccanismo reale: imposta cp-input.value poi chiama copilotSend()
-document.getElementById('cp-paste-email')?.addEventListener('click', () => {
-  const email = prompt(mfT('copilot.email.prompt'));
-  if (!email || !email.trim()) return;
-  const ta = document.getElementById('cp-input');
-  ta.value = mfT('copilot.email.instruction') + '\n\n' + email.trim();
-  copilotSend();
-});
+// acquisizioni-f2 Task 7 — cerca web (incolla email: copilotEmailSheet in copilot.js)
 document.getElementById('cp-web-search')?.addEventListener('click', () => {
   const ta = document.getElementById('cp-input');
   ta.value = mfT('copilot.web.instruction');

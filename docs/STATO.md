@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.349** — 1 dicembre 2026 — Pannello Claqo AI rinnovato (passo 1: leggibilità e interfaccia)
+
+### α.172.349 ✅ (1 dic, main NON pushato)
+
+Pannello laterale ridimensionabile (larghezza ricordata, ⤢ quasi tutto schermo), testo formattato completo (md_render.js), storia in elenco con ricerca, composer con "+", schede d'azione in italiano con esito e link. Decisione Matteo 1/12: layout laterale ridimensionabile; streaming in un secondo passo.
+
+**Prossimo step**: passo 2 del pannello — risposte progressive (passi "cerco nel listino…" e testo in streaming, tocca anche il server). Poi chiusura fase 3 del programma AI con prove dal vivo.
+
 **v3.5.0-alpha.172.348** — 1 dicembre 2026 — Programma AI, fase 3 passo 9: prenotazione richieste KDM
 
 ### α.172.348 ✅ (1 dic, main NON pushato)

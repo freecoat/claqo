@@ -1,5 +1,21 @@
 # MediaFlow — Changelog
 
+## v3.5.0-alpha.172.349 — Pannello Claqo AI rinnovato, passo 1: leggibilità e interfaccia (1 dic 2026)
+
+- **Testo formattato**: nuovo `app/static/js/md_render.js` (sicuro: escape prima, link solo interni o http/https). Ora il pannello mostra titoli, elenchi anche annidati, tabelle con scorrimento e numeri allineati, citazioni, blocchi di codice e link cliccabili. Prima uscivano come testo grezzo.
+- **Lettura**: testo a 14px con più interlinea. Le risposte dell'assistente occupano tutta la larghezza, senza fumetto; i tuoi messaggi restano in un fumetto a destra. Pulsante Copia su ogni risposta. Mentre lavora compare "Claqo sta lavorando…" animato nella conversazione.
+- **Spazio**: larghezza predefinita 480px; il pannello si allarga trascinando il bordo sinistro e la larghezza viene ricordata. Il pulsante ⤢ lo porta quasi a tutto schermo, con la colonna di testo limitata a ~880px. Esc chiude menu, storia e riquadri.
+- **Intestazione**: nome Claqo e pagina corrente leggibile ("Progetti", "progetto #12"). Pulsanti storia, nuova conversazione, allarga, chiudi.
+- **Storia**: al posto del menu a tendina, un elenco con ricerca, data e numero di messaggi. Si rinomina in linea; per eliminare si clicca due volte. Niente più finestre del browser.
+- **Scrittura**: un unico campo con pulsante "+" (allega file, incolla email, cerca sul web) e invio a freccia, che diventa ■ per fermare. "Incolla email" apre un riquadro vero invece della finestrina del browser.
+- **Schede d'azione**:
+  - stato in italiano con colore (da confermare, applicata, rifiutata, non riuscita);
+  - esito leggibile con link "Apri →" all'oggetto creato;
+  - JSON solo in "Dati tecnici";
+  - i tipi senza riepilogo dedicato mostrano i campi della proposta invece di "Nessun renderer".
+- Traduzioni in 5 lingue (chiavi `cpa.*`; `cp.*` è già usato dal modulo Copie). 4 test nuovi in `tests/test_md_render.py`.
+- Prossimo passo concordato: risposte progressive (passi visibili e testo in streaming).
+
 ## v3.5.0-alpha.172.348 — Programma AI, fase 3 passo 9: prenotazione richieste KDM (1 dic 2026)
 
 - **`check_kdm_requests`** (`app/services/ai_kdm_booking.py`) verifica le richieste di chiavi KDM/DKDM arrivate per email o messaggio, anche più sale insieme. Per ogni richiesta controlla:

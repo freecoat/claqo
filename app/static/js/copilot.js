@@ -34,15 +34,98 @@
     if (c.project_id) return `progetto #${c.project_id}`;
     if (c.quote_id) return `quote #${c.quote_id}`;
     if (c.job_id) return `job #${c.job_id}`;
-    return c.page.replace("/", "") || "home";
+    // α.172.349: nome della pagina dal titolo ("Progetti — Claqo" → "Progetti")
+    const t = (document.title || "").split(/\s+[—–-]\s+/)[0].trim();
+    return t || c.page.replace(/^\/|\/$/g, "") || "home";
   }
 
   // ── Open/close drawer ────────────────────────────────────
   window.copilotOpen = async function () {
+    _initDrawer();
     document.body.classList.add("copilot-open");
     document.getElementById("cp-context-tag").textContent = ctxTag();
     _renderWelcome();  // v3.5.0-alpha.50: quick prompts contestuali
+    setTimeout(() => { const ta = document.getElementById("cp-input"); if (ta) ta.focus(); }, 260);
     await loadConversations();
+  };
+
+  // ── α.172.349: larghezza, menu "+", incolla email ─────────
+  const W_KEY = "cp.width", WIDE_KEY = "cp.wide";
+  const W_MIN = 380;
+  function _T(k, fb) { const v = window.mfT ? mfT(k) : k; return (v && v !== k) ? v : fb; }
+  function _icons(root) { try { if (window.lucide) lucide.createIcons({ root: root || document }); } catch (e) {} }
+  function _clampW(w) { return Math.max(W_MIN, Math.min(w, window.innerWidth - 72)); }
+  let _inited = false;
+  function _initDrawer() {
+    if (_inited) return;
+    _inited = true;
+    const dr = document.getElementById("copilot-drawer");
+    if (!dr) return;
+    dr.setAttribute("data-drop-label", _T("cpa.drop", "Rilascia qui per allegare"));
+    const saved = parseInt(localStorage.getItem(W_KEY) || "", 10);
+    if (saved) dr.style.setProperty("--cp-w", _clampW(saved) + "px");
+    if (localStorage.getItem(WIDE_KEY) === "1") _setWide(true);
+    const h = document.getElementById("cp-resize");
+    if (h) h.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (dr.classList.contains("cp-wide")) _setWide(false);
+      dr.classList.add("cp-resizing");
+      try { h.setPointerCapture(e.pointerId); } catch (_) { /* puntatore sintetico */ }
+      const move = (ev) => dr.style.setProperty("--cp-w", _clampW(window.innerWidth - ev.clientX) + "px");
+      const up = () => {
+        dr.classList.remove("cp-resizing");
+        h.removeEventListener("pointermove", move);
+        h.removeEventListener("pointerup", up);
+        const w = parseInt(dr.style.getPropertyValue("--cp-w"), 10);
+        if (w) localStorage.setItem(W_KEY, w);
+      };
+      h.addEventListener("pointermove", move);
+      h.addEventListener("pointerup", up);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !document.body.classList.contains("copilot-open")) return;
+      const sheet = document.getElementById("cp-email-sheet");
+      if (sheet && sheet.classList.contains("open")) { copilotEmailSheet(false); return; }
+      if (document.getElementById("cp-menu").classList.contains("open")) { copilotMenu(false); return; }
+      if (dr.classList.contains("cp-hist-open")) { copilotToggleHistory(false); return; }
+    });
+    document.addEventListener("click", (e) => {
+      const menu = document.getElementById("cp-menu");
+      if (menu && menu.classList.contains("open") && !e.target.closest("#cp-menu, #cp-plus")) copilotMenu(false);
+    });
+  }
+  function _setWide(on) {
+    const dr = document.getElementById("copilot-drawer");
+    dr.classList.toggle("cp-wide", on);
+    localStorage.setItem(WIDE_KEY, on ? "1" : "0");
+    const b = document.getElementById("cp-expand");
+    if (b) {
+      b.title = on ? _T("cpa.shrink", "Riduci") : _T("cpa.expand", "Allarga");
+      b.innerHTML = `<i data-lucide="${on ? "minimize-2" : "maximize-2"}"></i>`;
+      _icons(b);
+    }
+  }
+  window.copilotToggleWide = function () {
+    _setWide(!document.getElementById("copilot-drawer").classList.contains("cp-wide"));
+  };
+  window.copilotMenu = function (open) {
+    const m = document.getElementById("cp-menu");
+    m.classList.toggle("open", open === undefined ? !m.classList.contains("open") : !!open);
+  };
+  window.copilotEmailSheet = function (open) {
+    const s = document.getElementById("cp-email-sheet");
+    s.classList.toggle("open", !!open);
+    if (open) setTimeout(() => document.getElementById("cp-email-text").focus(), 30);
+  };
+  window.copilotEmailSubmit = function () {
+    const t = document.getElementById("cp-email-text");
+    const email = (t.value || "").trim();
+    if (!email) return;
+    t.value = "";
+    copilotEmailSheet(false);
+    const ta = document.getElementById("cp-input");
+    ta.value = mfT("copilot.email.instruction") + "\n\n" + email;
+    copilotSend();
   };
 
   // v3.5.0-alpha.50: renderWelcome popola il box con quick prompts cliccabili,
@@ -160,8 +243,9 @@
     // Le scorciatoie che eseguono un'azione (p.run) stanno solo in Ctrl+K.
     const prompts = _promptsFor(ctx).filter((p, i, a) =>
       p.sec ? (a[i + 1] && !a[i + 1].sec && !a[i + 1].run) : !p.run);
-    const html = ['<div class="cp-quick-prompts">'];
-    html.push('<div style="font-size:11px; color:var(--text3); margin-bottom:8px;">Suggerimenti per <b>' + escapeHtml(ctxTag()) + '</b>:</div>');
+    const html = [`<div class="cp-hello">${escapeHtml(_T("cpa.hello", "Cosa facciamo?"))}</div>`,
+                  `<div class="cp-hello-sub">${escapeHtml(_T("cpa.hello_sub", "Chiedi, incolla una mail o allega un documento. Le azioni le confermi tu."))}</div>`,
+                  '<div class="cp-quick-prompts">'];
     for (const p of prompts) {
       if (p.sec) {
         html.push(`<div class="cp-qp-section">${escapeHtml(p.sec)}</div>`);
@@ -183,26 +267,69 @@
   };
   window.copilotClose = function () {
     document.body.classList.remove("copilot-open");
+    copilotToggleHistory(false);
   };
   window.copilotNewConv = function () {
     state.conversationId = null;
     state.messages = [];
-    document.getElementById("cp-conv-select").value = "";
-    if (typeof _updateConvActionBtns === 'function') _updateConvActionBtns();
+    copilotToggleHistory(false);
     render();
+    const ta = document.getElementById("cp-input");
+    if (ta) ta.focus();
   };
 
-  // ── Conversations history ────────────────────────────────
+  // ── Conversations history (α.172.349: elenco con ricerca) ──
+  state.convs = [];
   async function loadConversations() {
     try {
-      const list = await api("GET", "/ai/api/conversations");
-      const sel = document.getElementById("cp-conv-select");
-      const current = sel.value;
-      sel.innerHTML = '<option value="">(nuova)</option>' +
-        list.map(c => `<option value="${c.id}" ${c.id == state.conversationId ? "selected" : ""}>${(c.title || "—").slice(0, 40)} · ${c.message_count} msg</option>`).join("");
-      sel.value = state.conversationId ?? "";
-    } catch (e) { /* silent */ }
+      state.convs = await api("GET", "/ai/api/conversations") || [];
+    } catch (e) { state.convs = []; }
+    copilotRenderHistory();
   }
+
+  function _when(iso) {
+    if (!iso) return "";
+    const d = new Date(iso), now = new Date();
+    const lang = (window.mfLang && mfLang()) || document.documentElement.lang || "it";
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleDateString(lang, { day: "numeric", month: "short" });
+  }
+
+  window.copilotRenderHistory = function () {
+    const host = document.getElementById("cp-hist-list");
+    if (!host) return;
+    const q = (document.getElementById("cp-hist-q").value || "").trim().toLowerCase();
+    const rows = state.convs.filter(c => !q || (c.title || "").toLowerCase().includes(q));
+    if (!rows.length) {
+      host.innerHTML = `<div class="cp-hist-empty">${escapeHtml(_T("cpa.hist_empty", "Nessuna conversazione"))}</div>`;
+      return;
+    }
+    host.innerHTML = rows.map(c => `
+      <div class="cp-hist-item${c.id == state.conversationId ? " current" : ""}" data-id="${c.id}" onclick="copilotLoadConv(${c.id})">
+        <div class="cp-hi-main">
+          <div class="cp-hi-title">${escapeHtml(c.title || "—")}</div>
+          <div class="cp-hi-meta">${escapeHtml(_when(c.created_at))} · ${c.message_count} ${escapeHtml(_T("cpa.msgs", "messaggi"))}</div>
+        </div>
+        <button class="cp-icon-btn" type="button" title="${escapeHtml(_T("cpa.rename", "Rinomina"))}"
+                onclick="event.stopPropagation(); copilotRenameConv(${c.id})"><i data-lucide="pencil"></i></button>
+        <button class="cp-icon-btn" type="button" title="${escapeHtml(_T("cpa.delete", "Elimina"))}"
+                onclick="event.stopPropagation(); copilotDeleteConv(${c.id}, this)"><i data-lucide="trash-2"></i></button>
+      </div>`).join("");
+    _icons(host);
+  };
+
+  window.copilotToggleHistory = function (open) {
+    const dr = document.getElementById("copilot-drawer");
+    if (!dr) return;
+    const on = open === undefined ? !dr.classList.contains("cp-hist-open") : !!open;
+    dr.classList.toggle("cp-hist-open", on);
+    const b = document.getElementById("cp-hist-btn");
+    if (b) b.classList.toggle("on", on);
+    if (on) {
+      copilotRenderHistory();
+      setTimeout(() => document.getElementById("cp-hist-q").focus(), 30);
+    }
+  };
 
   window.copilotLoadConv = async function (id) {
     if (!id) { copilotNewConv(); return; }
@@ -210,59 +337,58 @@
       const data = await api("GET", `/ai/api/conversations/${id}`);
       state.conversationId = data.id;
       state.messages = data.messages.map(m => ({ role: m.role, content: m.content, actions: [] }));
-      _updateConvActionBtns();
+      copilotToggleHistory(false);
       render();
-    } catch (e) { toast("Errore caricamento conversazione: " + e.message, "error"); }
+    } catch (e) { toast(_T("cpa.load_error", "Errore caricamento conversazione") + ": " + e.message, "error"); }
   };
 
-  // v3.5.0-alpha.172.80 (Bundle D1) — Mostra/nascondi bottoni rinomina+elimina
-  // in base alla presenza di una conversazione attiva (id non null).
-  function _updateConvActionBtns() {
-    const has = !!state.conversationId;
-    const btnR = document.getElementById("cp-conv-rename");
-    const btnD = document.getElementById("cp-conv-delete");
-    if (btnR) btnR.style.display = has ? "inline-flex" : "none";
-    if (btnD) btnD.style.display = has ? "inline-flex" : "none";
-  }
-
-  window.copilotRenameConv = async function () {
-    const id = state.conversationId;
-    if (!id) return;
-    const sel = document.getElementById("cp-conv-select");
-    const opt = sel && sel.options[sel.selectedIndex];
-    // Estrai title corrente dall'option (rimuovi suffisso " · N msg")
-    let current = "";
-    if (opt && opt.text) {
-      const t = opt.text;
-      const idx = t.lastIndexOf(" · ");
-      current = idx > 0 ? t.substring(0, idx) : t;
-      if (current === "—") current = "";
-    }
-    const newTitle = prompt("Rinomina conversazione:", current);
-    if (newTitle === null) return;  // cancel
-    const clean = newTitle.trim().slice(0, 255);
-    try {
-      const fd = new FormData();
-      fd.append("title", clean);
-      await api("PATCH", `/ai/api/conversations/${id}/title`, fd);
-      toast("Titolo aggiornato", "success");
-      await loadConversations();
-    } catch (e) {
-      toast("Errore rinomina: " + e.message, "error");
-    }
+  // Rinomina in linea nell'elenco (niente finestre del browser).
+  window.copilotRenameConv = function (id) {
+    const row = document.querySelector(`.cp-hist-item[data-id="${id}"]`);
+    const conv = state.convs.find(c => c.id == id);
+    if (!row || !conv) return;
+    const main = row.querySelector(".cp-hi-main");
+    main.innerHTML = `<input type="text" maxlength="255" value="${escapeHtml(conv.title || "")}">`;
+    row.onclick = null;
+    const inp = main.querySelector("input");
+    inp.addEventListener("click", e => e.stopPropagation());
+    let done = false;
+    const save = async (ok) => {
+      if (done) return;
+      done = true;
+      const clean = inp.value.trim().slice(0, 255);
+      if (ok && clean && clean !== conv.title) {
+        try {
+          const fd = new FormData();
+          fd.append("title", clean);
+          await api("PATCH", `/ai/api/conversations/${id}/title`, fd);
+          conv.title = clean;
+        } catch (e) { toast(_T("cpa.rename_error", "Errore rinomina") + ": " + e.message, "error"); }
+      }
+      copilotRenderHistory();
+    };
+    inp.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); save(true); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); save(false); }
+    });
+    inp.addEventListener("blur", () => save(true));
+    inp.focus(); inp.select();
   };
 
-  window.copilotDeleteConv = async function () {
-    const id = state.conversationId;
-    if (!id) return;
-    if (!confirm("Eliminare questa conversazione? L'azione non è reversibile.")) return;
+  // Elimina: primo clic chiede conferma sul pulsante stesso, secondo clic elimina.
+  window.copilotDeleteConv = async function (id, btn) {
+    if (btn && !btn.classList.contains("confirm")) {
+      btn.classList.add("confirm");
+      btn.textContent = _T("cpa.delete_confirm", "Elimina?");
+      setTimeout(() => { if (btn.isConnected) copilotRenderHistory(); }, 3500);
+      return;
+    }
     try {
       await api("DELETE", `/ai/api/conversations/${id}`);
-      toast("Conversazione eliminata", "success");
-      copilotNewConv();
+      if (id == state.conversationId) { state.conversationId = null; state.messages = []; render(); }
       await loadConversations();
     } catch (e) {
-      toast("Errore eliminazione: " + e.message, "error");
+      toast(_T("cpa.delete_error", "Errore eliminazione") + ": " + e.message, "error");
     }
   };
 
@@ -332,9 +458,6 @@
       const data = await r.json();
       if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
       state.conversationId = data.conversation_id || state.conversationId;
-      // v3.5.0-alpha.172.80 (Bundle D1) — Mostra rinomina/elimina dopo prima
-      // risposta che ha creato la conversazione lato server.
-      if (typeof _updateConvActionBtns === 'function') _updateConvActionBtns();
       state.messages.push({
         role: "assistant",
         content: data.reply || "",
@@ -366,17 +489,13 @@
 
   function setTyping(v) {
     state.typing = v;
-    document.getElementById("cp-typing").style.display = v ? "block" : "none";
     const btn = document.getElementById("cp-send");
-    if (v) {
-      btn.textContent = "✕ Stop";
-      btn.classList.add("cp-stop");
-      btn.disabled = false;  // resta cliccabile per fare abort
-    } else {
-      btn.textContent = "Invia";
-      btn.classList.remove("cp-stop");
-      btn.disabled = false;
-    }
+    btn.classList.toggle("cp-stop", v);
+    btn.disabled = false;  // resta cliccabile per fare abort
+    btn.title = v ? _T("cpa.stop", "Ferma") : _T("cpa.send", "Invia");
+    btn.innerHTML = `<i data-lucide="${v ? "square" : "arrow-up"}"></i>`;
+    _icons(btn);
+    if (v) render();
   }
 
   // ── Render ───────────────────────────────────────────────
@@ -385,7 +504,8 @@
   }
 
   function renderMarkdownBasic(text) {
-    // Minimo: code inline, bold, italic, line breaks. Niente parser pesante.
+    // α.172.349: renderer completo (titoli, elenchi, tabelle, link) da md_render.js
+    if (window.mfRenderMarkdown) return window.mfRenderMarkdown(text);
     let html = escapeHtml(text);
     html = html.replace(/```([\s\S]*?)```/g, (_, c) => `<pre>${c}</pre>`);
     html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -393,6 +513,27 @@
     html = html.replace(/(^|\s)\*([^*\n]+)\*/g, "$1<i>$2</i>");
     html = html.replace(/\n/g, "<br>");
     return html;
+  }
+
+  // α.172.349: tipo senza etichetta dedicata → "propose_post_plan" diventa "Post plan".
+  function _humanType(t) {
+    const s = String(t || "").replace(/^(propose|update|query|check)_/, "").replace(/_/g, " ").trim();
+    return escapeHtml(s ? s.charAt(0).toUpperCase() + s.slice(1) : "—");
+  }
+
+  // Riepilogo generico: i campi semplici della proposta, leggibili (max 8).
+  function summaryGeneric(d) {
+    const rows = [];
+    for (const [k, v] of Object.entries(d || {})) {
+      if (rows.length >= 8) break;
+      if (v === null || v === "" || v === undefined) continue;
+      let val;
+      if (Array.isArray(v)) val = v.length + " " + escapeHtml(_T("cpa.items", "elementi"));
+      else if (typeof v === "object") continue;
+      else val = escapeHtml(String(v).slice(0, 160));
+      rows.push(`<span class="cp-muted">${escapeHtml(k.replace(/_/g, " "))}:</span> ${val}`);
+    }
+    return rows.join("<br>");
   }
 
   function actionTypeLabel(t) {
@@ -423,7 +564,7 @@
       "list_settings_schemas": "⚙ Discovery aree configurabili",
       "read_setting": "⚙ Lettura impostazione",
       "update_setting": "⚙ Modifica impostazioni",
-    })[t] || t;
+    })[t] || _humanType(t);
   }
 
   function render() {
@@ -435,43 +576,93 @@
       return;
     }
     const html = [];
-    for (const m of state.messages) {
+    state.messages.forEach((m, i) => {
       if (m.role === "user") {
         html.push(`<div class="cp-msg user">${escapeHtml(m.content)}</div>`);
       } else {
         if (m.content) {
-          html.push(`<div class="cp-msg assistant">${renderMarkdownBasic(m.content)}</div>`);
+          html.push(`<div class="cp-msg assistant">${renderMarkdownBasic(m.content)}` +
+            `<div class="cp-msg-tools"><button type="button" onclick="copilotCopy(${i}, this)">` +
+            `<i data-lucide="copy"></i><span>${escapeHtml(_T("cpa.copy", "Copia"))}</span></button></div></div>`);
         }
         for (const a of (m.actions || [])) {
           html.push(renderActionCard(a));
         }
       }
+    });
+    if (state.typing) {
+      html.push(`<div class="cp-working"><span class="cp-dots"><i></i><i></i><i></i></span>` +
+                `${escapeHtml(_T("cpa.working", "Claqo sta lavorando…"))}</div>`);
     }
     wrap.innerHTML = html.join("");
+    _icons(wrap);
     wrap.scrollTop = wrap.scrollHeight;
+  }
+
+  window.copilotCopy = async function (i, btn) {
+    const m = state.messages[i];
+    if (!m) return;
+    try {
+      await navigator.clipboard.writeText(m.content || "");
+      const tools = btn.parentElement;
+      btn.innerHTML = `<i data-lucide="check"></i><span>${escapeHtml(_T("cpa.copied", "Copiato"))}</span>`;
+      tools.classList.add("done");
+      _icons(btn);
+      setTimeout(() => {
+        if (!btn.isConnected) return;
+        btn.innerHTML = `<i data-lucide="copy"></i><span>${escapeHtml(_T("cpa.copy", "Copia"))}</span>`;
+        tools.classList.remove("done");
+        _icons(btn);
+      }, 1500);
+    } catch (e) { toast(e.message, "error"); }
+  };
+
+  const _STATUS = { proposed: ["cpa.st.proposed", "Da confermare"], applied: ["cpa.st.applied", "Applicata"],
+                    rejected: ["cpa.st.rejected", "Rifiutata"], failed: ["cpa.st.failed", "Non riuscita"] };
+
+  // Esito leggibile: messaggio e link all'oggetto creato; JSON solo nei dati tecnici.
+  function _resultHtml(a) {
+    const r = a.result;
+    if (!r) return "";
+    if (typeof r === "string") {
+      return `<div class="cp-ac-result${a.status === "failed" ? " err" : ""}">${escapeHtml(r)}</div>`;
+    }
+    const parts = [];
+    if (r.message) parts.push(escapeHtml(r.message));
+    else if (r.error) parts.push(escapeHtml(r.error));
+    const url = typeof r.url === "string" && /^\/(?!\/)/.test(r.url) ? r.url : null;
+    if (url) parts.push(`<a href="${escapeHtml(url)}">${escapeHtml(_T("cpa.open", "Apri"))} →</a>`);
+    if (!parts.length) return "";
+    return `<div class="cp-ac-result${a.status === "failed" ? " err" : ""}">${parts.join(" · ")}</div>`;
   }
 
   function renderActionCard(a) {
     const status = a.status || "proposed";
     const cls = "cp-action-card " + status;
-    const dataPretty = JSON.stringify(a.data || {}, null, 2);
+    const st = _STATUS[status] || [null, status];
+    const raw = { data: a.data || {} };
+    if (a.result && typeof a.result === "object") raw.result = a.result;
     const summary = renderActionSummary(a);
     let actions = "";
     if (status === "proposed") {
       actions = `
-        <button class="btn btn-primary btn-sm" onclick="copilotApply(${a.id})">Applica</button>
-        <button class="btn btn-secondary btn-sm" onclick="copilotReject(${a.id})">Rifiuta</button>
+        <button class="btn btn-primary btn-sm" onclick="copilotApply(${a.id})">${escapeHtml(_T("cpa.apply", "Applica"))}</button>
+        <button class="btn btn-secondary btn-sm" onclick="copilotReject(${a.id})">${escapeHtml(_T("cpa.reject", "Rifiuta"))}</button>
       `;
     }
     return `
       <div class="${cls}" data-action-id="${a.id}">
-        <div class="cp-action-type">${actionTypeLabel(a.action_type)}</div>
+        <div class="cp-ac-head">
+          <div class="cp-action-type">${actionTypeLabel(a.action_type)}</div>
+          <span class="cp-badge ${escapeHtml(status)}">${escapeHtml(st[0] ? _T(st[0], st[1]) : st[1])}</span>
+        </div>
         <div class="cp-action-title">${escapeHtml(a.title || "")}</div>
-        <div class="cp-action-summary">${summary}</div>
-        <div class="cp-action-actions">${actions}</div>
-        <div class="cp-action-status">Stato: ${status}${a.result ? " · " + escapeHtml(typeof a.result === "string" ? a.result : JSON.stringify(a.result)) : ""}</div>
-        <button class="cp-debug-toggle" type="button" onclick="copilotToggleJSON(this)">&lt;/&gt; Mostra dati grezzi</button>
-        <pre class="cp-action-data" hidden>${escapeHtml(dataPretty)}</pre>
+        ${summary ? `<div class="cp-action-summary">${summary}</div>` : ""}
+        ${_resultHtml(a)}
+        <div class="cp-action-actions">${actions}
+          <button class="cp-debug-toggle" type="button" onclick="copilotToggleJSON(this)">${escapeHtml(_T("cpa.raw_show", "Dati tecnici"))}</button>
+        </div>
+        <pre class="cp-action-data" hidden>${escapeHtml(JSON.stringify(raw, null, 2))}</pre>
       </div>
     `;
   }
@@ -503,7 +694,7 @@
       case "query_project_finance": return summaryQueryProjectFinance(d);
       case "web_search": return `<div>Cerca: <b>${escapeHtml(d.query || "—")}</b></div>`;
       case "update_setting": return summaryUpdateSetting(d);
-      default: return `<span class="cp-muted">Nessun renderer per questo tipo. Apri "dati grezzi".</span>`;
+      default: return summaryGeneric(d);
     }
   }
 
@@ -824,15 +1015,12 @@
   }
 
   window.copilotToggleJSON = function (btn) {
-    const pre = btn.nextElementSibling;
+    const card = btn.closest(".cp-action-card");
+    const pre = card && card.querySelector(".cp-action-data");
     if (!pre) return;
-    if (pre.hasAttribute("hidden")) {
-      pre.removeAttribute("hidden");
-      btn.innerHTML = "&lt;/&gt; Nascondi dati grezzi";
-    } else {
-      pre.setAttribute("hidden", "");
-      btn.innerHTML = "&lt;/&gt; Mostra dati grezzi";
-    }
+    const show = pre.hasAttribute("hidden");
+    pre.toggleAttribute("hidden", !show);
+    btn.textContent = show ? _T("cpa.raw_hide", "Nascondi dati tecnici") : _T("cpa.raw_show", "Dati tecnici");
   };
 
   // ── Apply / Reject ───────────────────────────────────────
