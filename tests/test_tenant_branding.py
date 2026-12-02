@@ -169,6 +169,30 @@ def test_legacy_invoice_pdf_no_placeholder_address(env):
     assert b"Via Esempio" not in plain
 
 
+def test_tenant_text_is_not_markup_in_pdfs(env, tmp_path):
+    """Nome/indirizzo con '<', '&' o un tag <img> non diventano markup
+    ReportLab: il PDF esce e non incorpora immagini dal disco."""
+    from types import SimpleNamespace
+    from app.services.invoice_pdf import generate_invoice_pdf as inv_pdf
+    from app.services.pdf_export import generate_client_cost_report_pdf, generate_invoice_pdf
+    img = tmp_path / "segreto.png"
+    img.write_bytes(_png())
+    evil = f'Rossi & Figli <srl> <img src="{img.as_posix()}" width="50" height="50"/>'
+    b = {"name": evil, "info": evil, "tagline": evil, "document_header": evil}
+    base = {"number": "1", "subtotal": 0, "vat_rate": 22, "vat_amount": 0, "total": 0}
+    for pdf in (generate_invoice_pdf(base, [], branding=b),
+                generate_client_cost_report_pdf({"job": {}}, branding=b)):
+        assert pdf.startswith(b"%PDF") and b"/Subtype /Image" not in pdf
+
+    class _Obj(SimpleNamespace):
+        def __getattr__(self, n):
+            return None
+    t = _Obj(name=evil, legal_name=evil, address=evil)
+    inv = _Obj(number="1", doc_type="TD01", lines=[], subtotal=0, vat_amount=0, total=0, vat_rate=22)
+    pdf = inv_pdf(inv, tenant=t)
+    assert pdf.startswith(b"%PDF") and b"/Subtype /Image" not in pdf
+
+
 def test_post_monitor_pdfs_with_brand(env):
     from app.services import post_export as px
     _branded(env)

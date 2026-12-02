@@ -5,6 +5,7 @@ Genera PDF fatture con ReportLab (compatibile Windows senza dipendenze native).
 from io import BytesIO
 from datetime import date
 from pathlib import Path
+from xml.sax.saxutils import escape
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
@@ -121,8 +122,10 @@ def generate_invoice_pdf(invoice: dict, lines: list[dict], company: dict = None,
                                  fontName="Helvetica-Bold", alignment=TA_RIGHT)
 
     # ── Header ────────────────────────────────────────────────
-    company_name = branding.get("name") or (company or {}).get("name") or "Claqo"
-    company_info = branding.get("info") or (company or {}).get("info") or ""
+    # Testo dell'azienda escapato: va dentro il markup di Paragraph
+    # (un "<img src=...>" o un "<" nel nome non devono diventare markup)
+    company_name = escape(branding.get("name") or (company or {}).get("name") or "Claqo")
+    company_info = escape(branding.get("info") or (company or {}).get("info") or "")
     logo_flow = _logo_flowable(branding.get("logo_path"))
     if logo_flow is not None:
         name_cell = Table([[logo_flow], [Paragraph(f"<b>{company_name}</b>", h1)]],
@@ -387,10 +390,11 @@ def generate_client_cost_report_pdf(report: dict, company: dict = None,
     tagline_style = ParagraphStyle("tagline", fontSize=9, textColor=BRAND,
                                    fontName="Helvetica-Oblique", leading=12)
 
-    company_name = branding.get("name") or (company or {}).get("name") or "Claqo"
-    company_info = branding.get("info") or (company or {}).get("info") or ""
-    tagline = branding.get("tagline") or ""
-    document_header = branding.get("document_header") or ""
+    # Testo del tenant escapato prima di entrare nel markup di Paragraph
+    company_name = escape(branding.get("name") or (company or {}).get("name") or "Claqo")
+    company_info = escape(branding.get("info") or (company or {}).get("info") or "")
+    tagline = escape(branding.get("tagline") or "")
+    document_header = escape(branding.get("document_header") or "")
     show_powered_by = branding.get("show_powered_by", True)
     logo_path = branding.get("logo_path")  # Path o None
 

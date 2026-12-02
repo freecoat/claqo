@@ -14,6 +14,7 @@ from io import BytesIO
 from collections import defaultdict
 from pathlib import Path
 from typing import Optional
+from xml.sax.saxutils import escape as _xml_escape
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -90,13 +91,13 @@ def _p(text, size=9, color=DARK, bold=False, align=TA_LEFT, leading=None):
 
 
 def _resolve_field(invoice, snapshot_attr: str, fallback_obj, fallback_attr: str):
-    """Prefer snapshot. Se vuoto, fallback al campo corrente sull'oggetto vivo."""
+    """Prefer snapshot. Se vuoto, fallback al campo corrente sull'oggetto vivo.
+
+    Le stringhe tornano escapate: finiscono tutte nel markup di Paragraph,
+    dove "<" o un tag <img> nei dati anagrafici diventerebbero markup."""
     snap = getattr(invoice, snapshot_attr, None)
-    if snap:
-        return snap
-    if fallback_obj is None:
-        return None
-    return getattr(fallback_obj, fallback_attr, None)
+    val = snap if snap else (getattr(fallback_obj, fallback_attr, None) if fallback_obj is not None else None)
+    return _xml_escape(val) if isinstance(val, str) else val
 
 
 def _build_address_line(street, zip_code, city, province, country):
@@ -160,7 +161,7 @@ def generate_invoice_pdf(
 
     # ── 1) Header: Cedente + Tipo doc/N°/Data ─────────────────
     cedente_name = _resolve_field(invoice, "tenant_legal_name_snap", tenant, "legal_name") \
-        or (tenant.name if tenant else "Claqo")
+        or _xml_escape(tenant.name if tenant and tenant.name else "Claqo")
     cedente_vat = _resolve_field(invoice, "tenant_vat_snap", tenant, "vat_number")
     cedente_cf = _resolve_field(invoice, "tenant_tax_code_snap", tenant, "tax_code")
     cedente_addr = _resolve_field(invoice, "tenant_address_snap", tenant, "address")
