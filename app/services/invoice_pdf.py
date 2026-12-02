@@ -150,6 +150,14 @@ def generate_invoice_pdf(
     )
     story = []
 
+    # α.172.352 — colore del tenant (variabili locali: il resto della
+    # funzione usa INDIGO/BAND senza modifiche). È solo grafica: i dati
+    # fiscali restano quelli fotografati all'emissione.
+    from app.services.branding import brand_hex, tint
+    accent_hex = brand_hex({"brand_color": getattr(tenant, "brand_color", None)})
+    INDIGO = colors.HexColor(accent_hex)
+    BAND = colors.HexColor(tint(accent_hex, 0.9))
+
     # ── 1) Header: Cedente + Tipo doc/N°/Data ─────────────────
     cedente_name = _resolve_field(invoice, "tenant_legal_name_snap", tenant, "legal_name") \
         or (tenant.name if tenant else "Claqo")
@@ -204,7 +212,7 @@ def generate_invoice_pdf(
     # Header table 2 colonne: cedente sx, doc info dx
     doc_label = DOC_TYPE_LABELS.get(invoice.doc_type or "TD01", "Fattura")
     doc_meta_html = (
-        f"<font size=20 color='#6272f5'><b>{doc_label.upper()}</b></font><br/>"
+        f"<font size=20 color='{accent_hex}'><b>{doc_label.upper()}</b></font><br/>"
         f"<br/>"
         f"<b>N° {invoice.number}</b><br/>"
         f"Emessa il {_fmt_date(invoice.issue_date)}<br/>"

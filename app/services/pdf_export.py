@@ -50,7 +50,21 @@ def _money_display(base_v: float, ccy: str, rate: float, sign: bool = False) -> 
     return _money(display_v, sign=sign, sym=sym)
 
 
-def generate_invoice_pdf(invoice: dict, lines: list[dict], company: dict = None) -> bytes:
+def _logo_flowable(logo_path, width=40*mm, height=18*mm):
+    """Logo del tenant come Image ReportLab; None se assente o illeggibile."""
+    if not logo_path:
+        return None
+    try:
+        p = logo_path if isinstance(logo_path, Path) else Path(logo_path)
+        if p.exists() and p.stat().st_size < 5_000_000:
+            return RLImage(str(p), width=width, height=height, kind="proportional")
+    except Exception:
+        pass
+    return None
+
+
+def generate_invoice_pdf(invoice: dict, lines: list[dict], company: dict = None,
+                         branding: dict = None) -> bytes:
     """
     Genera il PDF di una fattura e restituisce i bytes.
 
@@ -86,6 +100,12 @@ def generate_invoice_pdf(invoice: dict, lines: list[dict], company: dict = None)
     styles = getSampleStyleSheet()
     story = []
 
+    # α.172.352 — colore del tenant al posto dell'indaco fisso (variabile
+    # locale: tutto il resto della funzione usa INDIGO senza modifiche)
+    from app.services.branding import brand_hex
+    branding = branding or {}
+    INDIGO = colors.HexColor(brand_hex(branding))
+
     # ── Stili custom ──────────────────────────────────────────
     h1 = ParagraphStyle("h1", fontSize=22, textColor=INDIGO,
                         fontName="Helvetica-Bold", spaceAfter=2*mm)
@@ -101,11 +121,23 @@ def generate_invoice_pdf(invoice: dict, lines: list[dict], company: dict = None)
                                  fontName="Helvetica-Bold", alignment=TA_RIGHT)
 
     # ── Header ────────────────────────────────────────────────
-    company_name = (company or {}).get("name", "Claqo")
-    company_info = (company or {}).get("info", "Via Esempio 1 — 00100 Roma\nP.IVA IT01234567890")
+    company_name = branding.get("name") or (company or {}).get("name") or "Claqo"
+    company_info = branding.get("info") or (company or {}).get("info") or ""
+    logo_flow = _logo_flowable(branding.get("logo_path"))
+    if logo_flow is not None:
+        name_cell = Table([[logo_flow], [Paragraph(f"<b>{company_name}</b>", h1)]],
+                          colWidths=[90*mm])
+        name_cell.setStyle(TableStyle([
+            ("LEFTPADDING", (0,0), (-1,-1), 0),
+            ("RIGHTPADDING", (0,0), (-1,-1), 0),
+            ("TOPPADDING", (0,0), (-1,-1), 0),
+            ("BOTTOMPADDING", (0,0), (0,0), 2*mm),
+        ]))
+    else:
+        name_cell = Paragraph(f"<b>{company_name}</b>", h1)
 
     header_data = [
-        [Paragraph(f"<b>{company_name}</b>", h1),
+        [name_cell,
          Paragraph("FATTURA", ParagraphStyle("inv_label", fontSize=28,
                    textColor=INDIGO, fontName="Helvetica-Bold", alignment=TA_RIGHT))],
         [Paragraph(company_info.replace("\n", "<br/>"), muted),
@@ -287,8 +319,12 @@ def generate_invoice_pdf(invoice: dict, lines: list[dict], company: dict = None)
     # ── Footer ────────────────────────────────────────────────
     story.append(Spacer(1, 12*mm))
     story.append(HRFlowable(width="100%", thickness=0.5, color=GRAY, spaceAfter=2*mm))
+    # α.172.352 — "generato da Claqo" solo se il tenant lo lascia attivo
+    footer_txt = "Pagamento da effettuarsi entro la data di scadenza"
+    if branding.get("show_powered_by", True):
+        footer_txt = "Documento generato da Claqo · " + footer_txt
     story.append(Paragraph(
-        "Documento generato da Claqo · Pagamento da effettuarsi entro la data di scadenza",
+        footer_txt,
         ParagraphStyle("footer", fontSize=7, textColor=GRAY,
                        fontName="Helvetica", alignment=TA_CENTER)
     ))

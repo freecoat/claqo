@@ -1,12 +1,12 @@
 """
-Branding aziendale (v3.5.0-alpha.66.13).
+Branding aziendale (v3.5.0-alpha.66.13, per tenant da α.172.352).
 
 Helper centralizzato per ottenere le info di branding del tenant da usare
-nei PDF (quote / cost report cliente / invoice). Single source of truth.
+nei PDF (preventivo / cost report / fattura / bolla). Single source of truth.
 
 Pattern d'uso nei PDF:
     from app.services.branding import get_branding
-    branding = get_branding(db)  # tenant_id=1 default
+    branding = get_branding(db)  # tenant della request corrente
     # branding = {
     #   "name", "tagline", "address", "vat_number", "email", "phone", "website",
     #   "logo_path" (Path absolute), "brand_color" (hex), "show_powered_by",
@@ -18,12 +18,46 @@ from pathlib import Path
 from typing import Optional
 from sqlalchemy.orm import Session
 
-DEFAULT_BRAND_COLOR = "#D85A30"  # Claqo-red (brand brief v0.1)
+DEFAULT_BRAND_COLOR = "#6272f5"  # indaco Claqo, stesso default di /settings
+LOGO_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
 
-def get_branding(db: Session, tenant_id: int = 1) -> dict:
-    """Restituisce dict di branding per il tenant. Robusto a tenant=None."""
+def logo_dir(tenant_id: int) -> Path:
+    """Cartella del logo di un tenant: uploads/tenant/{id}/ (un tenant non
+    sovrascrive il logo di un altro)."""
+    return Path("uploads") / "tenant" / str(int(tenant_id))
+
+
+def brand_hex(b: Optional[dict]) -> str:
+    """Colore del tenant validato (#rrggbb), altrimenti il default."""
+    v = ((b or {}).get("brand_color") or "").strip()
+    if len(v) == 7 and v.startswith("#"):
+        try:
+            int(v[1:], 16)
+            return v
+        except ValueError:
+            pass
+    return DEFAULT_BRAND_COLOR
+
+
+def tint(hex_color: str, amount: float) -> str:
+    """Schiarisce verso il bianco (amount 0..1): fondini e bande nei PDF."""
+    h = brand_hex({"brand_color": hex_color})
+    r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+    def mix(c: int) -> int:
+        return round(c + (255 - c) * amount)
+
+    return "#{:02x}{:02x}{:02x}".format(mix(r), mix(g), mix(b))
+
+
+def get_branding(db: Session, tenant_id: Optional[int] = None) -> dict:
+    """Restituisce dict di branding per il tenant (default: quello della
+    request corrente). Robusto a tenant=None."""
     from app.models import Tenant
+    if tenant_id is None:
+        from app.context import current_tenant_id
+        tenant_id = current_tenant_id()
     t = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not t:
         return _default_branding()
@@ -61,7 +95,7 @@ def get_branding(db: Session, tenant_id: int = 1) -> dict:
         "phone": t.phone or "",
         "website": t.website or "",
         "logo_path": logo_abs,  # Path o None
-        "brand_color": getattr(t, "brand_color", None) or DEFAULT_BRAND_COLOR,
+        "brand_color": brand_hex({"brand_color": getattr(t, "brand_color", None)}),
         "show_powered_by": bool(getattr(t, "show_powered_by", True)),
         "document_header": getattr(t, "document_header", None) or "",
         "info": "\n".join(info_lines),

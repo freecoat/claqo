@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 from datetime import date
+from typing import Optional
 from xml.sax.saxutils import escape
 
 from app.services.csv_safe import safe_cell
@@ -238,7 +239,36 @@ def _p(text, style):
     return Paragraph(escape(str(text or "")).replace("\n", "<br/>"), style)
 
 
-def board_pdf(board: dict, *, title: str = "Post Monitor", per_page: int = 12) -> bytes:
+def _brand_header(brand: Optional[dict], width) -> list:
+    """α.172.352 — riga di intestazione con logo + nome dell'azienda del
+    tenant. Lista vuota senza branding; senza logo leggibile solo il nome."""
+    if not brand:
+        return []
+    from reportlab.lib import colors as rl
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Image, Spacer, Table
+    from app.services.branding import brand_hex
+    name = _p(brand.get("name") or "", ParagraphStyle(
+        "bn", fontName="Helvetica-Bold", fontSize=9, leading=11, alignment=2,
+        textColor=rl.HexColor(brand_hex(brand))))
+    logo = ""
+    if brand.get("logo_path"):
+        try:
+            from PIL import Image as _PIL
+            with _PIL.open(brand["logo_path"]) as _im:
+                _im.verify()
+            logo = Image(str(brand["logo_path"]), width=32 * mm, height=11 * mm, kind="proportional")
+        except Exception:
+            logo = ""
+    t = Table([[logo, name]], colWidths=[width / 2, width / 2],
+              style=[("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                     ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("ALIGN", (0, 0), (0, 0), "LEFT")])
+    return [t, Spacer(1, 3 * mm)]
+
+
+def board_pdf(board: dict, *, title: str = "Post Monitor", per_page: int = 12,
+              brand: Optional[dict] = None) -> bytes:
     from reportlab.lib import colors as rl
     from reportlab.lib.pagesizes import A3, landscape
     from reportlab.lib.styles import ParagraphStyle
@@ -260,6 +290,7 @@ def board_pdf(board: dict, *, title: str = "Post Monitor", per_page: int = 12) -
     for n, chunk in enumerate(chunks):
         if n:
             story.append(PageBreak())
+        story.extend(_brand_header(brand, width))
         story.append(_p(f"{title} — {_fmt_week(weeks[0]) if weeks else ''} → "
                         f"{_fmt_week(weeks[-1]) if weeks else ''}  ({n + 1}/{len(chunks)})", h1))
         data = [[_p("Settimana", head)] + [_p(f"{p.get('code') or ''}\n{p.get('title') or ''}", head) for p in chunk],
@@ -288,7 +319,8 @@ def board_pdf(board: dict, *, title: str = "Post Monitor", per_page: int = 12) -
     return buf.getvalue()
 
 
-def project_pdf(sheet: dict, project: dict, cells: dict, phases: list) -> bytes:
+def project_pdf(sheet: dict, project: dict, cells: dict, phases: list,
+                brand: Optional[dict] = None) -> bytes:
     """sheet: get_sheet(show_money=False); project: project_info; cells: {week: cell}."""
     from reportlab.lib import colors as rl
     from reportlab.lib.pagesizes import A4
@@ -303,7 +335,8 @@ def project_pdf(sheet: dict, project: dict, cells: dict, phases: list) -> bytes:
     bold = ParagraphStyle("bb", parent=body, fontName="Helvetica-Bold")
     h1 = ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=16, leading=20)
     h2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=11, leading=14, spaceBefore=8)
-    story = [_p(f"{project.get('code') or ''} — {project.get('title') or ''}", h1),
+    story = _brand_header(brand, A4[0] - 30 * mm) + [
+             _p(f"{project.get('code') or ''} — {project.get('title') or ''}", h1),
              _p(project.get("client") or "", body), Spacer(1, 6)]
 
     def row(lab, val):

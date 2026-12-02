@@ -1,5 +1,20 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.352 — Branding aziendale per tenant, passi A+B (2 dic 2026)
+
+- **Ogni tenant ha il suo branding.** Dati aziendali, colore, tagline e logo in Impostazioni ora si leggono e si salvano sul tenant di chi è collegato. Prima erano sempre quelli del tenant 1.
+- **Logo in una cartella per tenant** (`uploads/tenant/{id}/logo.*`). Prima c'era un solo file per tutti, che un tenant poteva sovrascrivere all'altro. I loghi già caricati nel vecchio percorso continuano a funzionare. Al caricamento il file viene controllato: se non è un'immagine leggibile viene rifiutato.
+- **Logo e colore dell'azienda in tutti i PDF**:
+  - preventivo (ora prende il branding del tenant del preventivo);
+  - fattura;
+  - fattura da `/finance`: niente più "Via Esempio 1 — Roma" e il nome fisso "Claqo", che ora rispetta anche l'opzione "Generato da Claqo";
+  - bolla di consegna (logo in alto, nome dell'azienda nel colore del tenant);
+  - Post Monitor (lavagna, scheda progetto, PDF dal link pubblico condiviso).
+- Colore di default unico, indaco `#6272f5`, e colore validato in un solo punto. Il vecchio default `#D85A30` in `branding.py` non coincideva con quello delle impostazioni.
+- Se il logo è illeggibile, il documento esce comunque, senza logo.
+- 9 test nuovi in `tests/test_tenant_branding.py`.
+- Non toccate: etichette QR degli asset fisici (uso interno). Il branding nell'interfaccia (portale cliente, stazione firma, barra laterale, login) è il passo C.
+
 ## v3.5.0-alpha.172.351 — Claqo AI in finestra separata (1 dic 2026)
 
 - Nuovo pulsante ↗ nell'intestazione del pannello: apre Claqo AI in una finestra del browser a parte (`/ai/finestra`), da tenere affiancata o su un altro schermo. La conversazione in corso prosegue lì.

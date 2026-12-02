@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.351** — 1 dicembre 2026 — Claqo AI in finestra separata
+**v3.5.0-alpha.172.352** — 2 dicembre 2026 — Branding aziendale per tenant (passi A+B)
+
+### α.172.352 ✅ (2 dic, main NON pushato)
+
+`get_branding()` prende il tenant dal contesto (o quello del documento). /settings company + logo sul tenant corrente, logo in `uploads/tenant/{id}/` con controllo che sia un'immagine. Logo e colore in fattura, fattura /finance (tolto l'indirizzo finto "Via Esempio"), bolla, Post Monitor (anche il link pubblico) e preventivo. 9 test nuovi + 114 di regressione ok; PDF controllati a vista.
+
+**Prossimo step**: passo C del branding (interfaccia). Decisioni di Matteo: logo dell'azienda + "powered by Claqo" piccolo; il colore del tenant non cambia l'accento dell'interfaccia. Partire da portale cliente e stazione firma. In alternativa, passo 2 del pannello AI (streaming).
 
 ### α.172.351 ✅ (1 dic, main NON pushato)
 

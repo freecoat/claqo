@@ -403,7 +403,12 @@ def render_pdf(db: Session, n: DeliveryNote) -> bytes:
     base = ParagraphStyle("b", parent=ss["Normal"], fontName="Helvetica", fontSize=9, leading=12)
     small = ParagraphStyle("s", parent=base, fontSize=7.5, leading=10, textColor=colors.HexColor("#555555"))
     bold = ParagraphStyle("bd", parent=base, fontName="Helvetica-Bold")
-    title = ParagraphStyle("t", parent=base, fontName="Helvetica-Bold", fontSize=14, leading=18)
+    # α.172.352 — logo e colore del tenant (solo grafica: i dati di
+    # mittente/destinatario restano quelli fotografati sulla bolla)
+    from app.services.branding import brand_hex, get_branding
+    brand = get_branding(db, getattr(n, "tenant_id", None))
+    title = ParagraphStyle("t", parent=base, fontName="Helvetica-Bold", fontSize=14, leading=18,
+                           textColor=colors.HexColor(brand_hex(brand)))
 
     def addr(o):
         return "<br/>".join(x(str(v)) for v in (o.get("address"), o.get("zip_city"),
@@ -417,10 +422,25 @@ def render_pdf(db: Session, n: DeliveryNote) -> bytes:
     el = []
     state = ("ANNULLATA" if n.is_cancelled else "FIRMATA ELETTRONICAMENTE" if n.is_signed
              else "IN ATTESA DI FIRMA")
-    el.append(Table([[Paragraph(x(S.get("name") or ""), title),
+    head_left = Paragraph(x(S.get("name") or ""), title)
+    logo = brand.get("logo_path")
+    if logo:
+        try:
+            from PIL import Image as _PIL
+            with _PIL.open(logo) as _im:
+                _im.verify()
+            head_left = Table([[Image(str(logo), width=40 * mm, height=16 * mm, kind="proportional")],
+                               [head_left]], colWidths=[120 * mm], hAlign="LEFT",
+                              style=[("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                     ("ALIGN", (0, 0), (0, 0), "LEFT"),
+                                     ("BOTTOMPADDING", (0, 0), (0, 0), 2 * mm)])
+        except Exception:
+            pass  # logo illeggibile: la bolla esce comunque, senza logo
+    el.append(Table([[head_left,
                       Paragraph(f"<b>{x(state)}</b>", ParagraphStyle("st", parent=base, alignment=2,
                                 textColor=colors.HexColor("#b91c1c" if n.is_cancelled else "#15803d" if n.is_signed else "#b45309")))]],
-                    colWidths=[120 * mm, 58 * mm]))
+                    colWidths=[120 * mm, 58 * mm],
+                    style=[("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
     when = n.note_date.strftime("%d/%m/%Y %H:%M") if n.note_date else ""
     el.append(Paragraph(f"{x(S.get('city') or '')}{', ' if S.get('city') else ''}{when}", small))
     el.append(Spacer(1, 6 * mm))

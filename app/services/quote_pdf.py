@@ -79,7 +79,8 @@ def _get_tenant_info(quote):
         from app.database import SessionLocal
         from app.services.branding import get_branding
         with SessionLocal() as db:
-            b = get_branding(db)
+            # α.172.352 — branding del tenant del preventivo, non del tenant 1
+            b = get_branding(db, getattr(quote, "tenant_id", None))
             return {
                 "name": b["name"],
                 "vat": b["vat_number"] or None,

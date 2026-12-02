@@ -2953,7 +2953,13 @@ async def download_invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
         for l in inv.lines
     ]
 
-    pdf_bytes = generate_invoice_pdf(invoice_data, lines_data)
+    # α.172.352 — intestazione dal branding del tenant della fattura
+    # (prima: nome "Claqo" e indirizzo d'esempio fissi)
+    from app.services.branding import get_branding
+    pdf_bytes = generate_invoice_pdf(
+        invoice_data, lines_data,
+        branding=get_branding(db, getattr(inv, "tenant_id", None)),
+    )
     filename = f"fattura_{inv.number.replace('/', '-')}.pdf"
 
     return Response(

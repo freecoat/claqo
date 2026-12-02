@@ -907,7 +907,7 @@ async def company_get(
     u = _resolve_current_user(db, access_token)
     if not u:
         raise HTTPException(401, "Utente non autenticato")
-    t = db.query(Tenant).filter(Tenant.id == 1).first()
+    t = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
     if not t:
         raise HTTPException(404, "Tenant non configurato")
     return {
@@ -978,7 +978,7 @@ async def company_update(
     from app.models import Tenant
     u = _resolve_current_user(db, access_token)
     _require_admin(u)
-    t = db.query(Tenant).filter(Tenant.id == 1).first()
+    t = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
     if not t:
         raise HTTPException(404, "Tenant non configurato")
     # Update solo i campi forniti (form parzialmente compilati)
@@ -1133,19 +1133,23 @@ async def company_logo_upload(
     db: Session = Depends(get_db),
     access_token: Optional[str] = Cookie(None),
 ):
-    """Upload logo aziendale. Salva in `uploads/tenant/logo.{ext}`."""
-    from fastapi import UploadFile, File
+    """Upload logo aziendale. Salva in `uploads/tenant/{tenant_id}/logo.{ext}`
+    (α.172.352: una cartella per tenant, prima era unica per tutti)."""
     from pathlib import Path
     from app.models import Tenant
+    from app.services.branding import LOGO_EXTS, logo_dir
     u = _resolve_current_user(db, access_token)
     _require_admin(u)
+    t = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
+    if not t:
+        raise HTTPException(404, "Tenant non configurato")
     form = await request.form()
     f = form.get("file")
     if f is None or not hasattr(f, "filename"):
         raise HTTPException(400, "Nessun file fornito")
     fname = (f.filename or "").lower()
     ext = None
-    for e in (".png", ".jpg", ".jpeg", ".webp"):
+    for e in LOGO_EXTS:
         if fname.endswith(e):
             ext = e
             break
@@ -1154,11 +1158,20 @@ async def company_logo_upload(
     content = await f.read()
     if len(content) > 1_000_000:
         raise HTTPException(400, "Logo troppo grande (max 1MB)")
-    target_dir = Path("uploads") / "tenant"
+    # Il file deve essere davvero un'immagine leggibile: un logo rotto
+    # farebbe fallire la generazione di tutti i PDF del tenant.
+    try:
+        import io
+        from PIL import Image as _PIL
+        with _PIL.open(io.BytesIO(content)) as im:
+            im.verify()
+    except Exception:
+        raise HTTPException(400, "Il file non è un'immagine valida")
+    target_dir = logo_dir(t.id)
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / f"logo{ext}"
     # Pulisci eventuali altri formati per non lasciare residui ambigui
-    for e in (".png", ".jpg", ".jpeg", ".webp"):
+    for e in LOGO_EXTS:
         old = target_dir / f"logo{e}"
         if old.exists() and old != target:
             try:
@@ -1166,7 +1179,6 @@ async def company_logo_upload(
             except Exception:
                 pass
     target.write_bytes(content)
-    t = db.query(Tenant).filter(Tenant.id == 1).first()
     t.logo_path = str(target.as_posix())
     db.commit()
     return {"ok": True, "logo_path": t.logo_path}

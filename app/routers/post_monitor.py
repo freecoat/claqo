@@ -416,7 +416,9 @@ async def export_board_pdf(start: Optional[str] = None, end: Optional[str] = Non
                            ids: Optional[str] = None, db: Session = Depends(get_db)):
     from app.services import post_export as px
     b = _export_board(db, start, end, idle, ids)
-    return _download(px.board_pdf(b), f"post-monitor-{b['weeks'][0]}.pdf", "application/pdf")
+    from app.services.branding import get_branding
+    return _download(px.board_pdf(b, brand=get_branding(db)), f"post-monitor-{b['weeks'][0]}.pdf",
+                     "application/pdf")
 
 
 @router.get("/export/views.xlsx", dependencies=[RequireViewPlanning])
@@ -448,7 +450,9 @@ async def export_project_pdf(project_id: int, db: Session = Depends(get_db)):
     db.commit()
     col = next((x for x in b["projects"] if x["id"] == project_id), None)
     info = col or pb.project_info(p)
-    data = px.project_pdf(sheet, info, (col or {}).get("cells", {}), b["phases"])
+    from app.services.branding import get_branding
+    data = px.project_pdf(sheet, info, (col or {}).get("cells", {}), b["phases"],
+                          brand=get_branding(db, tid))
     return _download(data, f"scheda-{(p.code or p.id)}.pdf".replace(" ", "_"), "application/pdf")
 
 
@@ -542,6 +546,8 @@ async def public_board_pdf(token: str, request: Request, db: Session = Depends(g
         raise HTTPException(410 if why in ("expired", "revoked") else 404, "Link non valido")
     data = sh.public_board(db, link)
     db.commit()
-    resp = _download(px.board_pdf(data, title=data["label"]), "post-monitor.pdf", "application/pdf")
+    from app.services.branding import get_branding
+    resp = _download(px.board_pdf(data, title=data["label"], brand=get_branding(db, link.tenant_id)),
+                     "post-monitor.pdf", "application/pdf")
     resp.headers.update(_PUBLIC_HEADERS)
     return resp
