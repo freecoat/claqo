@@ -445,3 +445,87 @@ async def mail_drafts(request: Request, db: Session = Depends(get_db)):
 async def mail_draft_delete(draft_id: str, request: Request, db: Session = Depends(get_db)):
     user = current_user(request)
     return {"ok": gmail.delete_draft(db, user.id, draft_id)}
+
+
+# ── EMAIL SIMPLE: triage AI dei thread (v3.5.0-alpha.172.353) ───────────────
+
+def _db_user(request: Request, db: Session) -> User:
+    u = db.get(User, current_user(request).id)
+    if not u:
+        raise HTTPException(401)
+    return u
+
+
+@router.get("/mail/api/triage")
+async def mail_triage_view(request: Request, db: Session = Depends(get_db)):
+    """Vista Semplice: 'Rispondi per primo' + argomenti raggruppati per progetto."""
+    from app.services import mail_triage
+    return mail_triage.build_view(db, _db_user(request, db))
+
+
+@router.post("/mail/api/triage/refresh")
+async def mail_triage_refresh(request: Request, db: Session = Depends(get_db),
+                              force: Optional[str] = Form(None)):
+    """Aggiorna ora l'analisi (solo thread nuovi o cambiati; force=1 tutti).
+    Primo uso = attiva l'aggiornamento automatico per l'utente."""
+    import asyncio
+    from app.database import SessionLocal
+    from app.services import mail_triage
+    u = _db_user(request, db)
+    if not mail_triage.get_prefs(u)["triage_enabled"]:
+        mail_triage.save_prefs(db, u, {"triage_enabled": True})
+    uid, do_force = u.id, str(force or "").lower() in ("1", "true", "on")
+
+    def _run():
+        s = SessionLocal()
+        try:
+            return mail_triage.run_for_user(s, uid, force=do_force)
+        finally:
+            s.close()
+    res = await asyncio.to_thread(_run)
+    db.expire_all()
+    return {**res, "view": mail_triage.build_view(db, _db_user(request, db))}
+
+
+@router.post("/mail/api/triage/{thread_id}/handled")
+async def mail_triage_handled(thread_id: str, request: Request, db: Session = Depends(get_db),
+                              handled: str = Form("1")):
+    from app.services import mail_triage
+    ok = mail_triage.set_handled(db, _db_user(request, db), thread_id,
+                                 str(handled).lower() in ("1", "true", "on"))
+    if not ok:
+        raise HTTPException(404, "Argomento non trovato")
+    return {"ok": True}
+
+
+@router.post("/mail/api/triage/{thread_id}/project")
+async def mail_triage_project(thread_id: str, request: Request, db: Session = Depends(get_db),
+                              project_id: str = Form("")):
+    """Conferma il progetto del thread (vuoto = nessun progetto)."""
+    from app.services import mail_triage
+    pid = int(project_id) if str(project_id).strip().isdigit() else None
+    res = mail_triage.set_project(db, _db_user(request, db), thread_id, pid)
+    if not res["ok"]:
+        raise HTTPException(404 if res["error"] == "not_found" else 403, res["error"])
+    return res
+
+
+@router.get("/mail/api/triage/prefs")
+async def mail_triage_get_prefs(request: Request, db: Session = Depends(get_db)):
+    from app.services import mail_triage
+    return {"prefs": mail_triage.get_prefs(_db_user(request, db))}
+
+
+@router.post("/mail/api/triage/prefs")
+async def mail_triage_set_prefs(request: Request, db: Session = Depends(get_db),
+                                triage_enabled: Optional[str] = Form(None),
+                                triage_auto: Optional[str] = Form(None),
+                                triage_days: Optional[int] = Form(None),
+                                triage_max_threads: Optional[int] = Form(None),
+                                triage_query: Optional[str] = Form(None),
+                                my_addresses: Optional[str] = Form(None)):
+    from app.services import mail_triage
+    return {"ok": True, "prefs": mail_triage.save_prefs(db, _db_user(request, db), {
+        "triage_enabled": triage_enabled, "triage_auto": triage_auto,
+        "triage_days": triage_days, "triage_max_threads": triage_max_threads,
+        "triage_query": triage_query, "my_addresses": my_addresses})}

@@ -1,5 +1,18 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.353 — EMAIL SIMPLE, fase 1: analisi AI della posta (12 dic 2026)
+
+Prima fase dell'integrazione del concept "EMAIL SIMPLE" (triage della posta) come modalità Semplice di `/mail`. Questa fase è solo lato server: la vista arriva nella fase 2.
+
+- **Nuova tabella `mail_triage`.** Una riga per conversazione e utente con riassunto, stato (sollecito / da rispondere / informativa), priorità, scadenza, richieste aperte, progetto, gestito sì/no. Il corpo delle email non viene salvato.
+- **Analisi incrementale** (`app/services/mail_triage.py`). Legge la Posta in arrivo degli ultimi 14 giorni (periodo, numero massimo di thread e filtro Gmail regolabili) e manda all'AI dell'utente solo i thread nuovi o cambiati, riconosciuti dall'historyId di Gmail. I thread si scaricano in batch e all'AI vanno a gruppi di 6, con gli ultimi messaggi senza citazioni.
+- **Progetti Claqo.** L'AI abbina la conversazione a un progetto scelto tra quelli che l'utente può vedere (gli archiviati restano esclusi), aiutandosi con i mittenti già abbinati in precedenza. L'abbinamento resta una proposta finché l'utente non lo conferma, e una conferma non viene mai sovrascritta. Le conversazioni senza progetto finiscono in gruppi liberi (IT, Personale…).
+- **Testo delle email trattato come dato non fidato.** L'output dell'AI viene validato campo per campo (valori ammessi, id di progetto ammessi, date, lunghezze).
+- Una conversazione segnata come gestita torna da gestire quando arriva un nuovo messaggio da altri. Le conversazioni archiviate escono dalla vista e, se tornano, riusano l'analisi già fatta.
+- **Aggiornamento automatico ogni 30 minuti**, solo per chi ha attivato la vista Semplice e ha lasciato acceso l'aggiornamento automatico.
+- API: `GET /mail/api/triage` (vista: "Rispondi per primo" + gruppi), `POST /mail/api/triage/refresh`, `POST /mail/api/triage/{thread}/handled`, `POST /mail/api/triage/{thread}/project`, `GET/POST /mail/api/triage/prefs`.
+- Migrazione `scripts/migrate_mail_triage.py`, eseguita anche all'avvio. 16 test nuovi in `tests/test_mail_triage.py`.
+
 ## v3.5.0-alpha.172.352 — Branding aziendale per tenant, passi A+B (2 dic 2026)
 
 - **Ogni tenant ha il suo branding.** Dati aziendali, colore, tagline e logo in Impostazioni ora si leggono e si salvano sul tenant di chi è collegato. Prima erano sempre quelli del tenant 1.

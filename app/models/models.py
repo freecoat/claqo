@@ -5629,6 +5629,58 @@ class MailThreadCache(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
+class MailTriage(Base):
+    """Analisi AI di un thread Gmail per la vista Semplice di /mail
+    (EMAIL SIMPLE, v3.5.0-alpha.172.353).
+
+    Una riga per thread e utente: riassunto, stato, priorità, scadenza,
+    richieste aperte, progetto. Niente corpo delle email: solo ciò che serve
+    alla vista. `history_id` è la firma Gmail del thread: se cambia, il thread
+    va rianalizzato (aggiornamento incrementale).
+
+    Progetto: l'AI propone (`project_suggested_id`), l'utente conferma
+    (`project_id` + `project_confirmed`). Una conferma non viene mai
+    sovrascritta dall'AI."""
+    __tablename__ = "mail_triage"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "thread_id", name="uq_mail_triage_thread"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, default=1, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    thread_id: Mapped[str] = mapped_column(String(64), index=True)
+    history_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    # metadata (dal thread, non dall'AI)
+    subject: Mapped[str] = mapped_column(String(998), default="")
+    participants: Mapped[str] = mapped_column(String(500), default="")
+    last_from: Mapped[str] = mapped_column(String(320), default="")
+    last_message_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+    message_count: Mapped[int] = mapped_column(Integer, default=0)
+    unread: Mapped[bool] = mapped_column(Boolean, default=False)
+    awaiting_reply: Mapped[bool] = mapped_column(Boolean, default=False)
+    # progetto
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)
+    project_suggested_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    project_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    group_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    # analisi AI
+    title: Mapped[str] = mapped_column(String(300), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="info")      # sollecito|da_rispondere|info
+    priority: Mapped[str] = mapped_column(String(10), default="normale")  # urgente|alta|normale|bassa
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    requests: Mapped[Optional[list]] = mapped_column(JSON, nullable=True, default=None)
+    # stato utente
+    handled: Mapped[bool] = mapped_column(Boolean, default=False)
+    handled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    analyzed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    ai_model: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
 class ExtraProposalStatus(str, enum.Enum):
     """Fase 4b — coda extra billing. Terminale su applied/rejected: per
     correggere una proposta chiusa se ne rifiuta una e se ne ricrea una

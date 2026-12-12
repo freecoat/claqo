@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.353** — 12 dicembre 2026 — EMAIL SIMPLE fase 1: analisi AI della posta
+
+### α.172.353 ✅ (12 dic, main NON pushato)
+
+Concept "EMAIL SIMPLE" (triage AI della posta) diventa la modalità Semplice di /mail. Decisioni di Matteo: interruttore dentro /mail; gruppi = progetti Claqo abbinati dall'AI, con conferma dell'utente; analisi automatica ogni 30 minuti, incrementale. Nella prima versione: to-do, etichette automatiche, team e orari dei mittenti (il triage base è il prerequisito). Fase 1 (solo server): tabella `mail_triage`, `app/services/mail_triage.py` (run_for_user incrementale su historyId, build_view), API `/mail/api/triage*`, loop di 30 minuti in lifespan. 16 test nuovi + 141 di regressione mail/gmail ok. Tabella creata sul DB reale. Non ancora provato sulla posta vera.
+
+**Prossimo step**: fase 2, la vista Semplice in /mail (interruttore, "Rispondi per primo", schede per progetto, conferma progetto, segna come gestito, i18n in 5 lingue), poi una prova sulla posta vera con Matteo. Dopo: F3 team/orari, F4 to-do, F5 etichette automatiche. Resta in sospeso il passo C del branding.
+
 **v3.5.0-alpha.172.352** — 2 dicembre 2026 — Branding aziendale per tenant (passi A+B)
 
 ### α.172.352 ✅ (2 dic, main NON pushato)

@@ -1295,6 +1295,15 @@ def _auto_migrate_columns():
     except Exception as e:
         print(f"[auto-migrate] mail thread cache FAILED: {e}")
 
+    # v3.5.0-alpha.172.353 — EMAIL SIMPLE: analisi AI dei thread (mail_triage).
+    try:
+        from scripts.migrate_mail_triage import migrate as _mig_mail_triage
+        _res = _mig_mail_triage(engine)
+        if _res.get("tables_created"):
+            print(f"[auto-migrate] mail triage: {_res}")
+    except Exception as e:
+        print(f"[auto-migrate] mail triage FAILED: {e}")
+
     # v3.5.0-alpha.172.206 — deliverable_assets.tenant_id (unificazione link, B).
     # Solo ADD COLUMN + backfill al boot; il reconcile pivot gira via script.
     try:
@@ -2684,8 +2693,35 @@ async def lifespan(app: FastAPI):
 
     _ai_catalog_task = _asyncio.create_task(_ai_catalog_loop()) if settings.session_enforcement else None
 
+    # v3.5.0-alpha.172.353 — EMAIL SIMPLE: analisi AI della posta ogni 30
+    # minuti, solo per chi ha attivato la vista Semplice con aggiornamento
+    # automatico; incrementale (solo thread nuovi o cambiati).
+    def _mail_triage_run():
+        from app.database import SessionLocal
+        from app.services.mail_triage import run_all
+        _db = SessionLocal()
+        try:
+            return run_all(_db)
+        finally:
+            _db.close()
+
+    async def _mail_triage_loop():
+        await _asyncio.sleep(180)
+        while True:
+            try:
+                res = await _asyncio.to_thread(_mail_triage_run)
+                if res:
+                    print(f"[mail-triage] {res}")
+            except Exception as e:
+                print(f"[mail-triage] aggiornamento fallito: {e}")
+            await _asyncio.sleep(30 * 60)
+
+    _mail_triage_task = _asyncio.create_task(_mail_triage_loop()) if settings.session_enforcement else None
+
     yield
 
+    if _mail_triage_task:
+        _mail_triage_task.cancel()
     if _ai_catalog_task:
         _ai_catalog_task.cancel()
 
@@ -2699,7 +2735,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.352", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.353", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
