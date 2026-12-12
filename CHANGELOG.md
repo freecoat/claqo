@@ -7,7 +7,7 @@
 - **JSON vincolato.** Nelle estrazioni strutturate Ollama riceve `format=json`, così i modelli piccoli non aggiungono testo attorno al JSON.
 - **Analisi della posta con un modello locale.** L'AI riceve 2 conversazioni per chiamata invece di 6 e un elenco di 60 progetti invece di 200.
 - Test: 5 nuovi in `tests/test_ai_ollama_local.py`.
-- Prova sulla posta vera (12 conversazioni) su un portatile con 8 GB di VRAM: gemma4 (e4b) impiega circa 1-1,5 minuti ogni 2 conversazioni; qwen3.5:9b supera sempre il timeout.
+- Prova sulla posta vera (12 conversazioni) su un portatile con 8 GB di VRAM: gemma4 (e4b) impiega circa 25 secondi ogni 2 conversazioni (12 su 12 analizzate; stato e progetto uguali a DeepSeek in tutti i casi, priorità in 11 su 12, gruppi più generici); qwen3.5:9b circa 2 minuti ogni 2 conversazioni, con 2 risposte non valide su 6.
 
 ## v3.5.0-alpha.172.354 — EMAIL SIMPLE, fase 2: vista Semplice in /mail (12 dic 2026)
 
