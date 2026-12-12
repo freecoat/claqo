@@ -43,7 +43,10 @@ async function mfMailInit() {
   }
   await mfMailLoadPrefs();
   mfMailLoadLabels();
-  mfMailLoadThreads(true);
+  // EMAIL SIMPLE (α.172.354): in vista Semplice la lista thread si carica solo
+  // quando si torna alla vista Completa.
+  if (_mailPrefs.view_mode !== 'simple') mfMailLoadThreads(true);
+  if (window.mfMsInit) mfMsInit(_mailPrefs);
   mfMailLoadContacts();
   mfMailLoadSignature();
   mfMailStartAutoRefresh();
@@ -73,6 +76,7 @@ function mfMailStartAutoRefresh() {
       // non disturbare mentre si scrive un'email
       const composing = document.getElementById('mail-compose');
       if (composing && composing.classList.contains('open')) return;
+      if (window.mfMsIsActive && mfMsIsActive()) return;   // vista Semplice: si aggiorna da sé
       mfMailLoadThreads(true);
       mfMailLoadLabels();
     }, sec * 1000);
@@ -82,6 +86,7 @@ function mfMailStartAutoRefresh() {
 function mfMailOnFocus() {
   const composing = document.getElementById('mail-compose');
   if (composing && composing.classList.contains('open')) return;
+  if (window.mfMsIsActive && mfMsIsActive()) return;
   mfMailLoadThreads(true);
   mfMailLoadLabels();
 }

@@ -33,6 +33,7 @@ MAIL_PREFS_DEFAULTS = {
     "auto_refresh_sec": 120,
     "compose_new_window": False,
     "default_font": "Arial, sans-serif",
+    "view_mode": "full",            # EMAIL SIMPLE (α.172.354): full | simple
 }
 
 
@@ -65,7 +66,8 @@ async def mail_set_prefs(request: Request, db: Session = Depends(get_db),
                          autosave: Optional[str] = Form(None),
                          auto_refresh_sec: Optional[int] = Form(None),
                          compose_new_window: Optional[str] = Form(None),
-                         default_font: Optional[str] = Form(None)):
+                         default_font: Optional[str] = Form(None),
+                         view_mode: Optional[str] = Form(None)):
     user = current_user(request)
     u = db.get(User, user.id)
     if not u:
@@ -83,6 +85,11 @@ async def mail_set_prefs(request: Request, db: Session = Depends(get_db),
         prefs["auto_refresh_sec"] = max(0, min(3600, auto_refresh_sec))  # 0 = off
     if default_font is not None:
         prefs["default_font"] = default_font[:80]
+    if view_mode in ("full", "simple"):
+        prefs["view_mode"] = view_mode
+        if view_mode == "simple":
+            # primo uso della vista Semplice = attiva l'analisi automatica
+            prefs["triage_enabled"] = True
     u.mail_prefs = prefs
     db.commit()
     merged = dict(MAIL_PREFS_DEFAULTS); merged.update(prefs)

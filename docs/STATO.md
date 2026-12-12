@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.354** — 12 dicembre 2026 — EMAIL SIMPLE fase 2: vista Semplice in /mail
+
+### α.172.354 ✅ (12 dic, main NON pushato)
+
+Interruttore Semplice/Completa (preferenza `view_mode` in users.mail_prefs; il primo passaggio a Semplice imposta `triage_enabled`). `app/static/js/mail_simple.js`: Rispondi per primo, blocchi per progetto e gruppi, conferma o cambio del progetto, Gestito/Riapri, Rispondi e Bozza AI con le funzioni di mail.js, indice a sinistra. In vista Semplice mail.js non ricarica la lista thread. Gmail non disponibile → `gmail_failed`, niente nascosto. 154 test mail/gmail ok; controllo in Playwright su una copia del DB con righe di esempio (script in scratchpad, non nel repo).
+
+**Prossimo step**: prova sulla posta vera di Matteo (aprire /mail → Semplice → "Analizza la posta"; verificare abbinamento ai progetti, qualità dei riassunti, costi). Poi F3 team/orari ("rispondi entro" sull'ora locale del mittente), F4 to-do, F5 etichette automatiche.
+
 **v3.5.0-alpha.172.353** — 12 dicembre 2026 — EMAIL SIMPLE fase 1: analisi AI della posta
 
 ### α.172.353 ✅ (12 dic, main NON pushato)

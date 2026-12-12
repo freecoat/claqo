@@ -257,6 +257,18 @@ def test_senza_provider_o_google(env, monkeypatch):
     assert mt.run_for_user(s, 1)["error"] == "not_connected"
 
 
+def test_gmail_giu_non_nasconde_niente(env, monkeypatch):
+    from app.services import gmail
+    s = env["s"]
+    mt.run_for_user(s, 1)
+
+    def boom(*a, **k):
+        raise RuntimeError("401")
+    monkeypatch.setattr(gmail, "_gmail_request", boom)
+    assert mt.run_for_user(s, 1) == {"ok": False, "error": "gmail_failed"}
+    assert all(r.is_active for r in _rows(s).values())
+
+
 def test_build_view(env):
     s = env["s"]
     env["state"]["prov"] = FakeProvider(project_id=10)

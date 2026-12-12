@@ -1,5 +1,21 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.354 — EMAIL SIMPLE, fase 2: vista Semplice in /mail (12 dic 2026)
+
+- **Interruttore Semplice / Completa** sotto "Scrivi" in `/mail`. La scelta resta salvata per utente. Il primo passaggio alla vista Semplice attiva l'analisi automatica ogni 30 minuti.
+- **Vista Semplice** (`app/static/js/mail_simple.js`):
+  - in alto la data dell'ultimo aggiornamento, il pulsante "Aggiorna ora" (Maiusc+clic rianalizza tutto) e "Mostra gestiti";
+  - **Rispondi per primo**: le 6 conversazioni più urgenti, ordinate per priorità, solleciti, scadenze passate e messaggi non letti;
+  - un blocco per progetto (titolo, codice, cliente, conteggi), poi i gruppi liberi; ogni blocco si può chiudere e la scelta resta ricordata;
+  - per ogni conversazione: argomento, partecipanti, stato, priorità, scadenza ("Entro…" / "Scaduto…"), non letto, riassunto e richieste aperte;
+  - azioni: Rispondi (apre la conversazione e la risposta), Bozza AI, Gestito / Riapri, Collega a / Cambia progetto;
+  - progetto proposto dall'AI con i pulsanti Conferma / Cambia progetto: senza conferma resta una proposta.
+- A sinistra, al posto delle etichette, l'indice dei progetti e gruppi con il numero di conversazioni senza risposta. Quando due progetti hanno lo stesso titolo, l'indice mostra anche il codice.
+- In vista Semplice la lista thread non si ricarica in background: la vista rilegge l'analisi ogni 5 minuti.
+- Se Gmail non risponde, l'analisi si ferma senza nascondere niente e compare un messaggio chiaro, non l'errore tecnico.
+- Testo delle email e dell'AI sempre mostrato come testo, mai come HTML. Testi tradotti nelle 5 lingue (chiavi `ms.*`).
+- Test: 6 nuovi in `tests/test_mail_simple_ui.py` (template, avvio, i18n in 5 lingue, escaping, preferenza) e 1 nuovo in `tests/test_mail_triage.py` (Gmail non disponibile). Vista controllata in Playwright su una copia del DB con dati di esempio: interruttore, conferma progetto, Gestito, cambio progetto, nessun errore in console.
+
 ## v3.5.0-alpha.172.353 — EMAIL SIMPLE, fase 1: analisi AI della posta (12 dic 2026)
 
 Prima fase dell'integrazione del concept "EMAIL SIMPLE" (triage della posta) come modalità Semplice di `/mail`. Questa fase è solo lato server: la vista arriva nella fase 2.

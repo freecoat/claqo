@@ -388,8 +388,14 @@ def _run(db: Session, user_id: int, *, force: bool) -> dict:
     me = my_addresses(db, user)
     tenant_id = user.tenant_id or 1
 
-    cands = list_candidates(token, prefs["triage_days"], prefs["triage_max_threads"],
-                            prefs.get("triage_query") or "")
+    try:
+        cands = list_candidates(token, prefs["triage_days"], prefs["triage_max_threads"],
+                                prefs.get("triage_query") or "")
+    except Exception as e:
+        # senza l'elenco non si tocca niente: con una lista parziale i thread
+        # mancanti verrebbero nascosti per errore
+        log.warning(f"triage: elenco thread Gmail fallito user={user_id}: {e}")
+        return {"ok": False, "error": "gmail_failed"}
     rows = {r.thread_id: r for r in db.query(MailTriage).filter(
         MailTriage.tenant_id == tenant_id, MailTriage.user_id == user_id).all()}
     seen = {c["id"] for c in cands}
