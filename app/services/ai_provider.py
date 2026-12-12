@@ -1356,12 +1356,22 @@ class DeepseekProvider(OpenAICompatToolsMixin, AIProvider):
 
 
 class OllamaProvider(OpenAICompatToolsMixin, AIProvider):
+    # modello locale: contesto e velocità limitati, i chiamanti possono
+    # mandare lotti più piccoli (es. analisi posta)
+    is_local = True
+
     def __init__(self, cfg: ProviderConfig):
         self.base_url = (cfg.base_url or settings.ollama_base_url).rstrip("/")
         self.model = cfg.model or settings.ollama_model
+        self.num_ctx = int(settings.ollama_num_ctx or 16384)
+        self.timeout = int(settings.ollama_timeout or 600)
 
     @property
     def name(self) -> str: return f"Ollama ({self.model})"
+
+    def _options(self, max_tokens, temperature) -> dict:
+        return {"num_predict": max_tokens, "temperature": temperature,
+                "num_ctx": self.num_ctx}
 
     def _post_chat(self, payload: dict) -> dict:
         body = {
@@ -1369,10 +1379,10 @@ class OllamaProvider(OpenAICompatToolsMixin, AIProvider):
             "messages": payload["messages"],
             "tools": payload.get("tools") or [],
             "stream": False,
-            "options": {"num_predict": payload.get("max_tokens", 4000),
-                        "temperature": payload.get("temperature", 0.3)},
+            "options": self._options(payload.get("max_tokens", 4000),
+                                     payload.get("temperature", 0.3)),
         }
-        with httpx.Client(timeout=180) as client:
+        with httpx.Client(timeout=self.timeout) as client:
             r = client.post(f"{self.base_url}/api/chat", json=body)
             r.raise_for_status()
             data = r.json()
@@ -1381,7 +1391,7 @@ class OllamaProvider(OpenAICompatToolsMixin, AIProvider):
 
     def _call(self, payload):
         try:
-            with httpx.Client(timeout=120) as client:
+            with httpx.Client(timeout=self.timeout) as client:
                 r = client.post(f"{self.base_url}/api/chat", json=payload)
                 r.raise_for_status()
                 data = r.json()
@@ -1390,19 +1400,45 @@ class OllamaProvider(OpenAICompatToolsMixin, AIProvider):
         except httpx.HTTPError as e:
             raise RuntimeError(f"Ollama non raggiungibile su {self.base_url}: {e}")
 
-    def complete(self, system, user, max_tokens=2000, temperature=0.3):
-        return self._call({
+    def complete(self, system, user, max_tokens=2000, temperature=0.3, *, json_mode=False):
+        payload = {
             "model": self.model, "stream": False,
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}],
-            "options": {"num_predict": max_tokens, "temperature": temperature}})
+            "options": self._options(max_tokens, temperature)}
+        if json_mode:
+            payload["format"] = "json"   # Ollama vincola l'output a JSON valido
+        return self._call(payload)
+
+    def extract_json(self, system: str, user: str, max_tokens: int = 3000) -> Optional[dict]:
+        """Come la versione base, ma con format=json di Ollama: i modelli
+        piccoli altrimenti aggiungono testo o markdown attorno al JSON."""
+        self.last_extract_diag = None
+        try:
+            response = self.complete(
+                system + "\n\nIMPORTANTE: Rispondi SOLO con un oggetto JSON valido.",
+                user, max_tokens=max_tokens, temperature=0.1, json_mode=True)
+        except Exception as e:
+            from app.services.ai_errors import friendly as _friendly
+            logger.error(f"Ollama extract_json fallito: {type(e).__name__}: {e}")
+            self.last_extract_diag = {"stage": "complete", "error": _friendly(e), "raw_preview": ""}
+            return None
+        parsed = safe_json_parse(response)
+        if parsed is None:
+            preview = (response or "")[:200].replace("\n", " ")
+            self.last_extract_diag = {
+                "stage": "parse",
+                "error": "Risposta AI non in formato JSON valido (troncata?)",
+                "raw_preview": preview,
+            }
+        return parsed
 
     def chat(self, messages, system=None, max_tokens=2000, temperature=0.5):
         msgs = [{"role": "system", "content": system}] if system else []
         msgs.extend(messages)
         return self._call({
             "model": self.model, "stream": False, "messages": msgs,
-            "options": {"num_predict": max_tokens, "temperature": temperature}})
+            "options": self._options(max_tokens, temperature)})
 
 
 # ── Factory ───────────────────────────────────────────────────

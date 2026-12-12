@@ -71,6 +71,10 @@ class Settings(BaseSettings):
 
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1:70b"
+    # finestra di contesto: il default di Ollama è piccolo e taglia l'inizio
+    # dei prompt lunghi senza errore
+    ollama_num_ctx: int = 16384
+    ollama_timeout: int = 600          # secondi per chiamata (modelli locali lenti)
 
     google_api_key: Optional[str] = None
     google_model: str = "gemini-2.5-flash"

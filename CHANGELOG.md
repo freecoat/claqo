@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.355 — Ollama locale utilizzabile (12 dic 2026)
+
+- **Finestra di contesto per Ollama.** Il provider ora manda `num_ctx` (16384 di default, regolabile con `OLLAMA_NUM_CTX` nel `.env`). Prima Ollama usava il suo default, piccolo, e tagliava senza errore l'inizio dei prompt lunghi, per esempio l'analisi della posta.
+- **Timeout più lungo** per i modelli locali: 600 secondi per chiamata, regolabile con `OLLAMA_TIMEOUT`.
+- **JSON vincolato.** Nelle estrazioni strutturate Ollama riceve `format=json`, così i modelli piccoli non aggiungono testo attorno al JSON.
+- **Analisi della posta con un modello locale.** L'AI riceve 2 conversazioni per chiamata invece di 6 e un elenco di 60 progetti invece di 200.
+- Test: 5 nuovi in `tests/test_ai_ollama_local.py`.
+- Prova sulla posta vera (12 conversazioni) su un portatile con 8 GB di VRAM: gemma4 (e4b) impiega circa 1-1,5 minuti ogni 2 conversazioni; qwen3.5:9b supera sempre il timeout.
+
 ## v3.5.0-alpha.172.354 — EMAIL SIMPLE, fase 2: vista Semplice in /mail (12 dic 2026)
 
 - **Interruttore Semplice / Completa** sotto "Scrivi" in `/mail`. La scelta resta salvata per utente. Il primo passaggio alla vista Semplice attiva l'analisi automatica ogni 30 minuti.

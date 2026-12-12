@@ -49,7 +49,10 @@ MSGS_PER_THREAD = 5          # ultimi messaggi mandati all'AI
 CHARS_PER_MSG = 1500
 CHARS_PER_THREAD = 5000
 MAX_PROJECTS = 200
-FIRST_N = 6                  # "Rispondi per primo"
+# modelli locali (Ollama): contesto piccolo e lenti → lotti e catalogo ridotti
+AI_BATCH_LOCAL = 2
+MAX_PROJECTS_LOCAL = 60
+FIRST_N = 6                 # "Rispondi per primo"
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -224,7 +227,7 @@ def digest_thread(raw: dict, me: set) -> dict:
 
 # ── contesto progetti ───────────────────────────────────────────────────────
 
-def project_catalog(db: Session, user) -> list:
+def project_catalog(db: Session, user, limit: int = MAX_PROJECTS) -> list:
     """Progetti che l'utente può vedere, non archiviati: [{id, code, title, client}]."""
     from app.models.models import Client, Project, ProjectStatus
     from app.services.project_access import accessible_project_ids
@@ -234,7 +237,7 @@ def project_catalog(db: Session, user) -> list:
     rows = (db.query(Project.id, Project.code, Project.title, Client.name)
             .outerjoin(Client, Client.id == Project.client_id)
             .filter(Project.id.in_(ids), Project.status != ProjectStatus.archived)
-            .order_by(Project.updated_at.desc()).limit(MAX_PROJECTS).all())
+            .order_by(Project.updated_at.desc()).limit(limit).all())
     return [{"id": r[0], "code": r[1] or "", "title": r[2] or "", "client": r[3] or ""}
             for r in rows]
 
@@ -420,7 +423,9 @@ def _run(db: Session, user_id: int, *, force: bool) -> dict:
         if d:
             digests[tid] = d
 
-    projects = project_catalog(db, user)
+    local = bool(getattr(provider, "is_local", False))
+    batch = AI_BATCH_LOCAL if local else AI_BATCH
+    projects = project_catalog(db, user, MAX_PROJECTS_LOCAL if local else MAX_PROJECTS)
     allowed = {p["id"] for p in projects}
     senders = _known_senders(db, user)
     groups = sorted({r.group_name for r in rows.values() if r.group_name and r.is_active})
@@ -430,8 +435,8 @@ def _run(db: Session, user_id: int, *, force: bool) -> dict:
     analyzed, errors = 0, 0
     items = [dict(thread_id=tid, subject=d["subject"], text=d["text"]) for tid, d in digests.items()]
     now = _utcnow()
-    for i in range(0, len(items), AI_BATCH):
-        chunk = items[i:i + AI_BATCH]
+    for i in range(0, len(items), batch):
+        chunk = items[i:i + batch]
         results, err = analyze_batch(provider, system, _user_prompt(chunk, projects, groups, senders))
         for it in chunk:
             tid = it["thread_id"]

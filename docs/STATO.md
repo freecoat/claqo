@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.355** — 12 dicembre 2026 — Ollama locale utilizzabile per le funzioni AI
+
+### α.172.355 ✅ (12 dic, main NON pushato)
+
+Matteo vuole usare l'AI senza API. Abbonamenti Claude Pro/Team: i termini Anthropic vietano di usarli per alimentare un'app (servono chiavi API), quindi le strade restano Ollama in locale o un server MCP di Claqo da usare in Claude Desktop (proposta, non fatta). Corretto `OllamaProvider`: `num_ctx` (default 16384, `.env` OLLAMA_NUM_CTX), timeout 600 s (OLLAMA_TIMEOUT), `format=json` in extract_json, flag `is_local`. Triage posta con modello locale: lotti da 2 thread e catalogo di 60 progetti. Prova sulla posta vera (12 thread, PC di Matteo, RTX 3080 Laptop 8 GB, 15 GB RAM): gemma4 (e4b) circa 1-1,5 minuti per lotto da 2 thread, una chiamata fallita su 6; qwen3.5:9b sempre oltre il timeout di 10 minuti (non entra tutto in VRAM, gira in parte su CPU). Confronto di qualità con DeepSeek non completato: Claude Code ha chiuso lo script perché la memoria era quasi esaurita.
+
+**Prossimo step**: decidere con Matteo se ripetere il confronto di qualità solo con gemma4 (con le altre app chiuse), o restare su DeepSeek per il triage. Poi F3/F4/F5 di EMAIL SIMPLE.
+
 **v3.5.0-alpha.172.354** — 12 dicembre 2026 — EMAIL SIMPLE fase 2: vista Semplice in /mail
 
 ### α.172.354 ✅ (12 dic, main NON pushato)
