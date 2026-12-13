@@ -342,138 +342,71 @@ def generate_client_cost_report_pdf(report: dict, company: dict = None,
                                     branding: dict = None) -> bytes:
     """v3.4.33 — Cost report **vista cliente** in PDF.
 
-    A differenza di `generate_invoice_pdf` (fatturazione), questo è un report
-    di rendicontazione: mostra solo cosa è stato fatto, niente importi finali
-    né margini interni. Solo lavorazioni quote + extra con ore previste/lavorate
-    e scostamento. NIENTE hardcost, NIENTE rate risorsa, NIENTE costi-margine.
+    Report di rendicontazione: cosa è stato fatto, niente importi finali né
+    margini interni. Solo lavorazioni quote + extra con quantità previste e
+    lavorate. NIENTE hardcost, NIENTE rate risorsa, NIENTE costi-margine.
 
-    `report` è il dict ritornato da `/cost-report/api/job/{id}` arricchito con:
-      - cost_lines: list of {description, unit, quantity_quoted, quantity_actual,
-                              unit_price, total_quoted, total_accrued, is_extra,
-                              category, notes}
-      - bookings_breakdown: dict con regular/overtime/night/sunday/holiday
-      - job: {code, title, client, start_date, end_date}
+    `rendiconto=True` (α.16): mostra anche Quotato/Maturato/Stimato e
+    Over/Under per riga + totale (vista "now" = maturato, "forecast" = stima).
 
-    v3.5.0-alpha.16: nuova flag `rendiconto`. Se True, oltre alle quantità
-    mostra Quotato/Maturato/Stimato e Over/Under per ogni riga + totale finale.
-    Il PDF rimane "vista cliente" (niente hardcost/rate/margine) ma più
-    informativo per la fatturazione progressiva. Default False = comportamento
-    pre-alpha.16 (solo quantità).
+    v3.5.0-alpha.172.365 — stile comune "svizzero pulito" (pdf_style.py),
+    stessi contenuti; carattere e colore dell'azienda; testi escapati.
     """
-    buf = BytesIO()
-    doc = SimpleDocTemplate(
-        buf, pagesize=A4,
-        leftMargin=20*mm, rightMargin=20*mm,
-        topMargin=20*mm, bottomMargin=20*mm,
-    )
-    styles = getSampleStyleSheet()
-    story = []
+    from app.services.pdf_style import (INK, INK2, RULE, header_block, make_styles,
+                                        numbered_canvas, swiss_doc, upper, usable_width)
+    from app.services.pdf_style import x as _x
 
-    # v3.5.0-alpha.66.13 — Branding tenant: brand_color + logo + tagline
     branding = branding or {}
-    brand_hex = branding.get("brand_color") or "#6272f5"
-    try:
-        BRAND = colors.HexColor(brand_hex)
-    except Exception:
-        BRAND = INDIGO
+    name = branding.get("name") or (company or {}).get("name") or "Claqo"
+    info = branding.get("info") or (company or {}).get("info") or ""
+    logo = branding.get("logo_path")
+    if logo:
+        try:
+            p = Path(logo)
+            if not (p.exists() and p.stat().st_size < 5_000_000):
+                logo = None
+        except Exception:
+            logo = None
+    brand = {"name": name, "logo_path": logo, "brand_color": branding.get("brand_color")}
+    sty = make_styles(branding.get("pdf_font") or "helvetica")
+    Bf = sty["td_b"].fontName
 
-    h1 = ParagraphStyle("h1", fontSize=22, textColor=BRAND,
-                        fontName="Helvetica-Bold", spaceAfter=2*mm)
-    h2 = ParagraphStyle("h2", fontSize=11, textColor=BLACK,
-                        fontName="Helvetica-Bold", spaceAfter=1*mm)
-    body = ParagraphStyle("body", fontSize=9, textColor=BLACK,
-                          fontName="Helvetica", leading=13)
-    muted = ParagraphStyle("muted", fontSize=8, textColor=GRAY,
-                           fontName="Helvetica", leading=12)
-    right = ParagraphStyle("right", fontSize=9, textColor=BLACK,
-                           fontName="Helvetica", alignment=TA_RIGHT)
-    tagline_style = ParagraphStyle("tagline", fontSize=9, textColor=BRAND,
-                                   fontName="Helvetica-Oblique", leading=12)
-
-    # Testo del tenant escapato prima di entrare nel markup di Paragraph
-    company_name = escape(branding.get("name") or (company or {}).get("name") or "Claqo")
-    company_info = escape(branding.get("info") or (company or {}).get("info") or "")
-    tagline = escape(branding.get("tagline") or "")
-    document_header = escape(branding.get("document_header") or "")
-    show_powered_by = branding.get("show_powered_by", True)
-    logo_path = branding.get("logo_path")  # Path o None
+    def P(text, style="td", **kw):
+        return Paragraph(text, sty[style] if not kw else ParagraphStyle("c", parent=sty[style], **kw))
 
     job = report.get("job", {})
-    job_code = job.get("code", "—")
-    job_title = job.get("title", "—")
+    job_code = job.get("code") or "—"
+    job_title = job.get("title") or "—"
     client_name = job.get("client") or "—"
     start = job.get("start_date") or "—"
     end = job.get("end_date") or "—"
 
-    # ── Header con logo (v3.5.0-alpha.66.13) ─────────────────
-    logo_flow = None
-    if logo_path:
-        try:
-            p = Path(logo_path) if not isinstance(logo_path, Path) else logo_path
-            if p.exists() and p.stat().st_size < 5_000_000:
-                logo_flow = RLImage(str(p), width=40*mm, height=18*mm, kind="proportional")
-        except Exception:
-            logo_flow = None
+    buf = BytesIO()
+    doc_title = f"Rendicontazione {job_code}"
+    doc = swiss_doc(buf, title=doc_title, brand=brand)
+    W = usable_width(doc)
+    story = header_block(doc, brand, kind="Rendicontazione", title=job_code, subtitle=job_title, sty=sty,
+                         meta=[("Cliente", client_name), ("Periodo", f"{start} → {end}"),
+                               ("Vista", ("Stima a finire" if vista == "forecast" else "Maturato a oggi")
+                                if rendiconto else "Stato lavorazioni")])
+    if branding.get("tagline") or info:
+        story += [P(_x(branding.get("tagline") or ""), "small") if branding.get("tagline") else Spacer(1, 0),
+                  P(_x(info).replace("\n", " · "), "small"), Spacer(1, 6 * mm)]
+    if branding.get("document_header"):
+        story += [P(_x(branding["document_header"]).replace("\n", "<br/>"), "value"), Spacer(1, 6 * mm)]
 
-    name_block_parts = [Paragraph(f"<b>{company_name}</b>", h1)]
-    if tagline:
-        name_block_parts.append(Paragraph(tagline, tagline_style))
-
-    if logo_flow:
-        name_cell = Table([[logo_flow], *[[p] for p in name_block_parts]],
-                          colWidths=[90*mm])
-        name_cell.setStyle(TableStyle([
-            ("LEFTPADDING", (0,0), (-1,-1), 0),
-            ("RIGHTPADDING", (0,0), (-1,-1), 0),
-            ("BOTTOMPADDING", (0,0), (0,0), 2*mm),
-            ("TOPPADDING", (0,0), (-1,-1), 0),
-        ]))
-        left_block = name_cell
-    elif tagline:
-        left_block = Table([[p] for p in name_block_parts], colWidths=[90*mm])
-        left_block.setStyle(TableStyle([
-            ("LEFTPADDING", (0,0), (-1,-1), 0),
-            ("RIGHTPADDING", (0,0), (-1,-1), 0),
-        ]))
-    else:
-        left_block = name_block_parts[0]
-
-    header_data = [
-        [left_block,
-         Paragraph("RENDICONTAZIONE",
-                   ParagraphStyle("title_label", fontSize=18,
-                                  textColor=BRAND, fontName="Helvetica-Bold",
-                                  alignment=TA_RIGHT))],
-        [Paragraph(company_info.replace("\n", "<br/>") if company_info else "", muted),
-         Paragraph(
-             f"<b>Job: {job_code}</b><br/>"
-             f"{job_title}<br/>"
-             f"Periodo: {start} → {end}",
-             ParagraphStyle("meta", fontSize=9, textColor=BLACK,
-                            fontName="Helvetica", alignment=TA_RIGHT, leading=14)
-         )],
+    base_cmds = [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 6), ("RIGHTPADDING", (-1, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.75, INK), ("LINEBELOW", (0, 1), (-1, -1), 0.25, RULE),
     ]
-    header_table = Table(header_data, colWidths=[95*mm, 75*mm])
-    header_table.setStyle(TableStyle([
-        ("VALIGN", (0,0), (-1,-1), "TOP"),
-        ("BOTTOMPADDING", (0,0), (-1,-1), 4*mm),
-    ]))
-    story.append(header_table)
-    story.append(HRFlowable(width="100%", thickness=1, color=BRAND, spaceAfter=4*mm))
 
-    # Document header opzionale (sopra il contenuto del report)
-    if document_header:
-        story.append(Paragraph(document_header.replace("\n", "<br/>"), body))
-        story.append(Spacer(1, 4*mm))
-
-    # ── Cliente ──────────────────────────────────────────────
-    story.append(Paragraph("Cliente", muted))
-    story.append(Paragraph(f"<b>{client_name}</b>", h2))
-    story.append(Spacer(1, 6*mm))
-
-    # ── Lavorazioni quotate ──────────────────────────────────
-    quoted_lines = [l for l in (report.get("cost_lines") or []) if not l.get("is_extra")]
-    extra_lines = [l for l in (report.get("cost_lines") or []) if l.get("is_extra")]
+    def desc(l):
+        h = f"<font name='{Bf}'>{_x(l.get('description', ''))}</font>"
+        if l.get("category"):
+            h += f"<br/><font size=7 color='#8a8a8a'>{_x(l['category'])}</font>"
+        return P(h)
 
     def _row_qty(l):
         qq = l.get("quantity_quoted") or 0
@@ -482,194 +415,81 @@ def generate_client_cost_report_pdf(report: dict, company: dict = None,
         sign = "+" if delta > 0 else ""
         return f"{qq} → {qa} ({sign}{delta:.1f})" if delta else f"{qq}"
 
+    quoted_lines = [l for l in (report.get("cost_lines") or []) if not l.get("is_extra")]
+    extra_lines = [l for l in (report.get("cost_lines") or []) if l.get("is_extra")]
+
     if quoted_lines:
-        story.append(Paragraph("<b>Lavorazioni preventivate</b>", h2))
+        story.append(P("Lavorazioni preventivate", "h2"))
         if rendiconto:
-            # Modalità rendiconto: 6 colonne con importi Quotato/Maturato/Stimato + Over/Under
-            col_w = [62*mm, 14*mm, 14*mm, 24*mm, 24*mm, 24*mm, 18*mm]
-            th = lambda t, a=TA_LEFT: Paragraph(f"<b>{t}</b>", ParagraphStyle(
-                "th", fontSize=8, fontName="Helvetica-Bold", textColor=WHITE, alignment=a))
-            table_data = [[
-                th("Descrizione"),
-                th("Unità", TA_CENTER),
-                th("Q.tà", TA_RIGHT),
-                th("Quotato", TA_RIGHT),
-                th("Maturato", TA_RIGHT),
-                th("Stimato", TA_RIGHT),
-                th("±", TA_RIGHT),
-            ]]
-            # v3.5.0-alpha.55: vista now=maturato vs quotato (segno positivo
-            # = OVER/sforamento, rosso). vista forecast=stima vs quotato.
             is_forecast = (vista == "forecast")
             ov_field = "over_under_forecast" if is_forecast else "over_under_now"
-            tot_quoted = tot_accrued = tot_expected = 0.0
+            rows = [[P(upper("Descrizione"), "th"), P(upper("Unità"), "th"), P(upper("Q.tà"), "th_r"),
+                     P(upper("Quotato"), "th_r"), P(upper("Maturato"), "th_r"), P(upper("Stimato"), "th_r"),
+                     P("±", "th_r")]]
+            tq_s = ta_s = te_s = 0.0
             for l in quoted_lines:
-                qq = l.get("quantity_quoted") or 0
-                qa = l.get("quantity_actual") or 0
                 tq = l.get("total_quoted") or 0
                 ta = l.get("total_accrued") or 0
                 te = l.get("total_expected") or 0
                 ou = l.get(ov_field)
                 if ou is None:
                     ou = (te - tq) if is_forecast else (ta - tq)
-                tot_quoted += tq
-                tot_accrued += ta
-                tot_expected += te
-                cat = l.get("category") or ""
-                desc_html = f"{l.get('description', '')}"
-                if cat:
-                    desc_html += f"<br/><font size=7 color='#888'>{cat}</font>"
-                ou_color = "#dc2626" if ou > 0 else "#16a34a"
-                table_data.append([
-                    Paragraph(desc_html, body),
-                    Paragraph(l.get("unit", ""), ParagraphStyle("c", fontSize=9, fontName="Helvetica", alignment=TA_CENTER)),
-                    Paragraph(_row_qty(l), right),
-                    Paragraph(_money(tq), right),
-                    Paragraph(_money(ta), right),
-                    Paragraph(_money(te), right),
-                    Paragraph(f"<font color='{ou_color}'>{_money(ou, sign=True)}</font>", right),
-                ])
-            tot_ou = (tot_expected - tot_quoted) if is_forecast else (tot_accrued - tot_quoted)
-            tot_color = "#dc2626" if tot_ou > 0 else "#16a34a"
-            table_data.append([
-                Paragraph("<b>Totale</b>", body),
-                Paragraph("", body),
-                Paragraph("", body),
-                Paragraph(f"<b>{_money(tot_quoted)}</b>", right),
-                Paragraph(f"<b>{_money(tot_accrued)}</b>", right),
-                Paragraph(f"<b>{_money(tot_expected)}</b>", right),
-                Paragraph(f"<font color='{tot_color}'><b>{_money(tot_ou, sign=True)}</b></font>", right),
-            ])
-            line_table = Table(table_data, colWidths=col_w, repeatRows=1)
-            line_table.setStyle(TableStyle([
-                ("BACKGROUND",     (0,0), (-1,0), INDIGO),
-                ("ROWBACKGROUNDS", (0,1), (-1,-2), [WHITE, LIGHT]),
-                ("BACKGROUND",     (0,-1), (-1,-1), colors.HexColor("#eef0fb")),
-                ("LINEABOVE",      (0,-1), (-1,-1), 0.8, INDIGO),
-                ("GRID",           (0,0), (-1,-1), 0.3, colors.HexColor("#e0e3f0")),
-                ("TOPPADDING",     (0,0), (-1,-1), 3*mm),
-                ("BOTTOMPADDING",  (0,0), (-1,-1), 3*mm),
-                ("LEFTPADDING",    (0,0), (-1,-1), 2*mm),
-                ("RIGHTPADDING",   (0,0), (-1,-1), 2*mm),
-                ("VALIGN",         (0,0), (-1,-1), "MIDDLE"),
-            ]))
+                tq_s += tq; ta_s += ta; te_s += te
+                col = "#b91c1c" if ou > 0 else "#15803d"
+                rows.append([desc(l), P(_x(l.get("unit", ""))), P(_x(_row_qty(l)), "td_r"),
+                             P(_money(tq), "td_r"), P(_money(ta), "td_r"), P(_money(te), "td_r"),
+                             P(f"<font color='{col}'>{_money(ou, sign=True)}</font>", "td_r")])
+            tot_ou = (te_s - tq_s) if is_forecast else (ta_s - tq_s)
+            col = "#b91c1c" if tot_ou > 0 else "#15803d"
+            rows.append([P(f"<font name='{Bf}'>Totale</font>"), "", "",
+                         P(f"<font name='{Bf}'>{_money(tq_s)}</font>", "td_r"),
+                         P(f"<font name='{Bf}'>{_money(ta_s)}</font>", "td_r"),
+                         P(f"<font name='{Bf}'>{_money(te_s)}</font>", "td_r"),
+                         P(f"<font name='{Bf}' color='{col}'>{_money(tot_ou, sign=True)}</font>", "td_r")])
+            t = Table(rows, colWidths=[W * f for f in (0.34, 0.08, 0.12, 0.12, 0.12, 0.12, 0.10)], repeatRows=1)
+            t.setStyle(TableStyle(base_cmds + [("LINEABOVE", (0, -1), (-1, -1), 0.75, INK2)]))
         else:
-            # Modalità "stato lavorazioni" (solo quantità) — comportamento storico
-            col_w = [80*mm, 18*mm, 35*mm, 37*mm]
-            table_data = [[
-                Paragraph("<b>Descrizione</b>", ParagraphStyle("th", fontSize=8, fontName="Helvetica-Bold", textColor=WHITE)),
-                Paragraph("<b>Unità</b>",       ParagraphStyle("th", fontSize=8, fontName="Helvetica-Bold", textColor=WHITE, alignment=TA_CENTER)),
-                Paragraph("<b>Q.tà preventivo → consuntivo</b>", ParagraphStyle("th", fontSize=8, fontName="Helvetica-Bold", textColor=WHITE, alignment=TA_RIGHT)),
-                Paragraph("<b>Stato</b>",       ParagraphStyle("th", fontSize=8, fontName="Helvetica-Bold", textColor=WHITE, alignment=TA_CENTER)),
-            ]]
+            rows = [[P(upper("Descrizione"), "th"), P(upper("Unità"), "th"),
+                     P(upper("Q.tà preventivo → consuntivo"), "th_r"), P(upper("Stato"), "th_r")]]
             for l in quoted_lines:
                 qq = l.get("quantity_quoted") or 0
                 qa = l.get("quantity_actual") or 0
-                if qa == 0 and qq > 0:
-                    stato = "Da fare"
-                elif qa < qq:
-                    stato = "In corso"
-                elif qa == qq:
-                    stato = "Completata"
-                else:
-                    stato = "Sforamento"
-                cat = l.get("category") or ""
-                desc_html = f"{l.get('description', '')}"
-                if cat:
-                    desc_html += f"<br/><font size=7 color='#888'>{cat}</font>"
-                table_data.append([
-                    Paragraph(desc_html, body),
-                    Paragraph(l.get("unit", ""), ParagraphStyle("c", fontSize=9, fontName="Helvetica", alignment=TA_CENTER)),
-                    Paragraph(_row_qty(l), right),
-                    Paragraph(stato, ParagraphStyle("c", fontSize=9, fontName="Helvetica", alignment=TA_CENTER)),
-                ])
-            line_table = Table(table_data, colWidths=col_w, repeatRows=1)
-            line_table.setStyle(TableStyle([
-                ("BACKGROUND",     (0,0), (-1,0), INDIGO),
-                ("ROWBACKGROUNDS", (0,1), (-1,-1), [WHITE, LIGHT]),
-                ("GRID",           (0,0), (-1,-1), 0.3, colors.HexColor("#e0e3f0")),
-                ("TOPPADDING",     (0,0), (-1,-1), 3*mm),
-                ("BOTTOMPADDING",  (0,0), (-1,-1), 3*mm),
-                ("LEFTPADDING",    (0,0), (-1,-1), 2*mm),
-                ("RIGHTPADDING",   (0,0), (-1,-1), 2*mm),
-                ("VALIGN",         (0,0), (-1,-1), "MIDDLE"),
-            ]))
-        story.append(line_table)
-        story.append(Spacer(1, 5*mm))
+                stato = ("Da fare" if qa == 0 and qq > 0 else "In corso" if qa < qq
+                         else "Completata" if qa == qq else "Sforamento")
+                rows.append([desc(l), P(_x(l.get("unit", ""))), P(_x(_row_qty(l)), "td_r"), P(stato, "td_r")])
+            t = Table(rows, colWidths=[W * f for f in (0.48, 0.10, 0.26, 0.16)], repeatRows=1)
+            t.setStyle(TableStyle(base_cmds))
+        story += [t, Spacer(1, 8 * mm)]
 
     if extra_lines:
-        story.append(Paragraph("<b>Lavorazioni extra</b> <font color='#888'>(richieste oltre il preventivo originale)</font>", h2))
-        col_w = [110*mm, 22*mm, 38*mm]
-        ed = [[
-            Paragraph("<b>Descrizione</b>", ParagraphStyle("th", fontSize=8, fontName="Helvetica-Bold", textColor=WHITE)),
-            Paragraph("<b>Unità</b>",       ParagraphStyle("th", fontSize=8, fontName="Helvetica-Bold", textColor=WHITE, alignment=TA_CENTER)),
-            Paragraph("<b>Q.tà</b>",        ParagraphStyle("th", fontSize=8, fontName="Helvetica-Bold", textColor=WHITE, alignment=TA_RIGHT)),
-        ]]
+        story += [P("Lavorazioni extra", "h2"), P("Richieste oltre il preventivo originale.", "small"), Spacer(1, 2 * mm)]
+        rows = [[P(upper("Descrizione"), "th"), P(upper("Unità"), "th"), P(upper("Q.tà"), "th_r")]]
         for l in extra_lines:
-            ed.append([
-                Paragraph(str(l.get("description", "")), body),
-                Paragraph(l.get("unit", ""), ParagraphStyle("c", fontSize=9, fontName="Helvetica", alignment=TA_CENTER)),
-                Paragraph(str(l.get("quantity_actual") or l.get("quantity_quoted") or 0), right),
-            ])
-        et = Table(ed, colWidths=col_w, repeatRows=1)
-        et.setStyle(TableStyle([
-            ("BACKGROUND",     (0,0), (-1,0), colors.HexColor("#fb923c")),
-            ("ROWBACKGROUNDS", (0,1), (-1,-1), [WHITE, LIGHT]),
-            ("GRID",           (0,0), (-1,-1), 0.3, colors.HexColor("#e0e3f0")),
-            ("TOPPADDING",     (0,0), (-1,-1), 3*mm),
-            ("BOTTOMPADDING",  (0,0), (-1,-1), 3*mm),
-            ("LEFTPADDING",    (0,0), (-1,-1), 2*mm),
-            ("RIGHTPADDING",   (0,0), (-1,-1), 2*mm),
-        ]))
-        story.append(et)
-        story.append(Spacer(1, 5*mm))
+            rows.append([desc(l), P(_x(l.get("unit", ""))),
+                         P(_x(l.get("quantity_actual") or l.get("quantity_quoted") or 0), "td_r")])
+        t = Table(rows, colWidths=[W * 0.66, W * 0.14, W * 0.20], repeatRows=1)
+        t.setStyle(TableStyle(base_cmds))
+        story += [t, Spacer(1, 8 * mm)]
 
-    # ── Riepilogo ore lavorate (da bookings) ─────────────────
     bd = report.get("bookings_breakdown") or {}
-    summary = report.get("summary") or {}
-    bk_hours = summary.get("bookings_hours", 0)
+    bk_hours = (report.get("summary") or {}).get("bookings_hours", 0)
     if bk_hours and bk_hours > 0:
-        story.append(Paragraph("<b>Riepilogo ore lavorate</b>", h2))
-        rows = []
-        if bd.get("regular_hours"):
-            rows.append(("Ore regolari", f"{bd.get('regular_hours'):.2f}h"))
-        if bd.get("overtime_hours"):
-            rows.append(("Ore straordinarie", f"{bd.get('overtime_hours'):.2f}h"))
-        if bd.get("night_hours"):
-            rows.append(("Ore notturne", f"{bd.get('night_hours'):.2f}h"))
-        if bd.get("sunday_hours"):
-            rows.append(("Ore domenicali", f"{bd.get('sunday_hours'):.2f}h"))
-        if bd.get("holiday_hours"):
-            rows.append(("Ore festive", f"{bd.get('holiday_hours'):.2f}h"))
-        rows.append(("Totale", f"{bk_hours:.2f}h"))
-        td = []
-        for label, val in rows:
-            is_total = (label == "Totale")
-            td.append([
-                Paragraph(f"<b>{label}</b>" if is_total else label, body),
-                Paragraph(f"<b>{val}</b>" if is_total else val, right),
-            ])
-        ott = Table(td, colWidths=[120*mm, 50*mm])
-        ott.setStyle(TableStyle([
-            ("ALIGN",        (1,0), (1,-1), "RIGHT"),
-            ("LINEABOVE",    (0,-1), (-1,-1), 0.8, INDIGO),
-            ("TOPPADDING",   (0,0), (-1,-1), 2*mm),
-            ("BOTTOMPADDING",(0,0), (-1,-1), 2*mm),
-        ]))
-        story.append(ott)
+        items = [(lbl, bd.get(k)) for lbl, k in (("Ore regolari", "regular_hours"), ("Ore straordinarie", "overtime_hours"),
+                                                 ("Ore notturne", "night_hours"), ("Ore domenicali", "sunday_hours"),
+                                                 ("Ore festive", "holiday_hours")) if bd.get(k)]
+        rows = [[P(lbl), P(f"{v:.2f} h".replace(".", ","), "td_r")] for lbl, v in items]
+        rows.append([P(f"<font name='{Bf}'>Totale</font>"), P(f"<font name='{Bf}'>{bk_hours:.2f} h</font>".replace(".", ","), "td_r")])
+        t = Table(rows, colWidths=[W * 0.30, W * 0.14])
+        t.hAlign = "LEFT"
+        t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                               ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                               ("LINEBELOW", (0, 0), (-1, -2), 0.25, RULE), ("LINEABOVE", (0, -1), (-1, -1), 0.75, INK)]))
+        story += [P("Riepilogo ore lavorate", "h2"), t]
 
-    # ── Footer (v3.5.0-alpha.66.13: branding-aware) ──────────
-    story.append(Spacer(1, 12*mm))
-    story.append(HRFlowable(width="100%", thickness=0.5, color=GRAY, spaceAfter=2*mm))
-    footer_bits = [f"<b>{company_name}</b>"]
-    if show_powered_by:
-        footer_bits.append("Generato con Claqo")
-    footer_bits.append("Rendicontazione lavorazioni — non è una fattura")
-    story.append(Paragraph(
-        " · ".join(footer_bits),
-        ParagraphStyle("footer", fontSize=7, textColor=GRAY,
-                       fontName="Helvetica", alignment=TA_CENTER)
-    ))
-
-    doc.build(story)
+    bits = [_x(name)]
+    if branding.get("show_powered_by", True):
+        bits.append("Generato con Claqo")
+    bits.append("Rendicontazione lavorazioni — non è una fattura")
+    story += [Spacer(1, 12 * mm), P(" · ".join(bits), "small", fontSize=6.5)]
+    doc.build(story, canvasmaker=numbered_canvas(brand, doc_title, font=sty["_font"]))
     return buf.getvalue()
