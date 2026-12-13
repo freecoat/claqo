@@ -63,8 +63,13 @@ async function mfMediaInit() {
       if (h && h.dataset.groupLabel != null) mfMediaToggleGroup(h.dataset.groupLabel);
     });
   }
-  _mediaApplyFiltersToForm(_mediaFiltersFromUrl());
-  mfMediaLoad(true);
+  // v3.5.0-alpha.172.359 — ?open=digital:ID apre il dettaglio (link dalla ricerca archivio)
+  const f0 = _mediaFiltersFromUrl();
+  const openKey = f0.open;
+  delete f0.open;
+  _mediaApplyFiltersToForm(f0);
+  await mfMediaLoad(true);
+  if (openKey) mfMediaOpenDetail(openKey);
 }
 
 function _mediaFiltersFromUrl() {

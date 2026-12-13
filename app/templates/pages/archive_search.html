@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% set active_page = "archive_home" %}
+{% block title %}Cerca nell'archivio — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="arc.s.title">Cerca nell'archivio</span>{% endblock %}
+
+{% block head %}
+<style>
+  /* v3.5.0-alpha.172.359 — ricerca unica dell'archivio */
+  .as-box { position:relative; margin-bottom:14px; }
+  .as-box svg { position:absolute; left:16px; top:50%; transform:translateY(-50%); width:18px; height:18px; color:var(--text2); }
+  .as-box input { width:100%; box-sizing:border-box; padding:14px 16px 14px 46px; font-size:16px; border-radius:10px;
+                  background:var(--bg2); border:1px solid var(--border); color:var(--text); outline:none; }
+  .as-box input:focus { border-color:var(--indigo); }
+  .as-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .as-tab { display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:8px; cursor:pointer;
+            border:1px solid var(--border); background:transparent; color:var(--text2); font:inherit; font-size:13px; }
+  .as-tab svg { width:15px; height:15px; }
+  .as-tab .n { font-variant-numeric:tabular-nums; font-size:11.5px; padding:0 6px; border-radius:10px; background:var(--bg3); color:var(--text2); }
+  .as-tab:hover { color:var(--text); }
+  .as-tab.on { color:var(--text); border-color:var(--indigo); background:var(--indigo-bg, rgba(98,114,245,.12)); }
+  .as-tab.on .n { background:var(--indigo); color:#fff; }
+  .as-tab.zero { opacity:.5; }
+  .as-filters { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:16px; }
+  .as-filters label { display:flex; flex-direction:column; gap:4px; font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--text2); }
+  .as-filters select { min-width:170px; }
+  .as-filters .reset { font-size:12.5px; color:var(--indigo); background:none; border:0; cursor:pointer; padding:8px 4px; }
+  .as-group { margin-bottom:18px; }
+  .as-group > h3 { display:flex; align-items:center; gap:8px; font-size:12px; letter-spacing:.1em; text-transform:uppercase;
+                   color:var(--text2); margin:0 0 8px; font-weight:600; }
+  .as-group > h3 svg { width:15px; height:15px; }
+  .as-group > h3 .more { margin-left:auto; text-transform:none; letter-spacing:0; font-size:12.5px; font-weight:500;
+                         color:var(--indigo); cursor:pointer; background:none; border:0; }
+  .as-list { background:var(--bg2); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .as-row { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid var(--border);
+            color:inherit; text-decoration:none; }
+  .as-row:last-child { border-bottom:0; }
+  .as-row:hover { background:var(--bg3); }
+  .as-ico { flex:0 0 34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; }
+  .as-ico svg { width:17px; height:17px; }
+  .as-ico.items { background:rgba(98,114,245,.14); color:#8f9bff; }
+  .as-ico.files { background:rgba(34,197,94,.13); color:#4ade80; }
+  .as-ico.notes { background:rgba(245,158,11,.13); color:#fbbf24; }
+  .as-ico.projects { background:rgba(168,85,247,.14); color:#c084fc; }
+  .as-main { min-width:0; flex:1; }
+  .as-t { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .as-t mark { background:rgba(250,204,21,.28); color:inherit; border-radius:2px; padding:0 1px; }
+  .as-m { font-size:12px; color:var(--text2); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .as-badges { display:flex; gap:6px; flex-shrink:0; }
+  .as-b { font-size:11px; padding:2px 8px; border-radius:20px; border:1px solid var(--border); color:var(--text2); white-space:nowrap; }
+  .as-b.type { color:var(--text); }
+  .as-b.ok { color:#4ade80; border-color:rgba(74,222,128,.35); }
+  .as-b.warn { color:#fbbf24; border-color:rgba(251,191,36,.35); }
+  .as-b.off { color:var(--text3, #6b7280); }
+  .as-b .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; vertical-align:0; }
+  .as-empty { padding:28px; text-align:center; color:var(--text2); font-size:13.5px; background:var(--bg2);
+              border:1px dashed var(--border); border-radius:10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="as-box">
+  <i data-lucide="search"></i>
+  <input id="as-q" type="search" autocomplete="off" autofocus
+         data-i18n="arc.s.placeholder" data-i18n-attr="placeholder"
+         placeholder="Cerca supporti, file, bolle, progetti: volume, codice, S/N, cliente…">
+</div>
+<div class="as-tabs" id="as-tabs"></div>
+<div class="as-filters" id="as-filters">
+  <label data-f="all"><span data-i18n="arc.s.f_project">Progetto</span>
+    <select id="f-project_id" class="form-select"><option value="" data-i18n="pa.arch.all">Tutti</option></select></label>
+  <label data-f="items"><span data-i18n="arc.s.f_kind">Tipo supporto</span>
+    <select id="f-kind" class="form-select" data-no-search="true"><option value="" data-i18n="pa.arch.all">Tutti</option>
+      {% for k in kinds %}<option value="{{ k }}" data-kind="{{ k }}">{{ k.upper() }}</option>{% endfor %}</select></label>
+  <label data-f="items"><span data-i18n="pa.arch.archive_status">Stato archivio</span>
+    <select id="f-status" class="form-select" data-no-search="true"><option value="" data-i18n="pa.arch.all">Tutti</option>
+      {% for s in statuses %}<option value="{{ s }}" data-i18n="pa.arch.st.{{ s }}">{{ s }}</option>{% endfor %}</select></label>
+  <label data-f="files"><span data-i18n="arc.s.f_ftype">Tipo file</span>
+    <select id="f-asset_type" class="form-select" data-no-search="true"><option value="" data-i18n="pa.arch.all">Tutti</option></select></label>
+  <label data-f="notes"><span data-i18n="arc.s.f_direction">Direzione</span>
+    <select id="f-direction" class="form-select" data-no-search="true"><option value="" data-i18n="pa.arch.all">Tutti</option>
+      <option value="in" data-i18n="arc.s.dir_in">Ingresso</option><option value="out" data-i18n="arc.s.dir_out">Uscita</option></select></label>
+  <label data-f="notes"><span data-i18n="arc.s.f_signed">Firma</span>
+    <select id="f-signed" class="form-select" data-no-search="true"><option value="" data-i18n="pa.arch.all">Tutti</option>
+      <option value="no" data-i18n="arc.s.unsigned">Da firmare</option><option value="yes" data-i18n="arc.s.signed">Firmate</option></select></label>
+  <button class="reset" id="as-reset" data-i18n="arc.s.reset">Azzera filtri</button>
+</div>
+<div id="as-results"></div>
+
+<script>
+(function () {
+  const T = k => mfT(k);
+  const E = s => escapeHtml(s);
+  const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
+  const GROUPS = [
+    { key: 'items', icon: 'hard-drive', label: 'arc.s.g_items' },
+    { key: 'files', icon: 'film', label: 'arc.s.g_files' },
+    { key: 'notes', icon: 'file-text', label: 'arc.s.g_notes' },
+    { key: 'projects', icon: 'folder', label: 'arc.s.g_projects' },
+  ];
+  const FILTERS = ['project_id', 'kind', 'status', 'asset_type', 'direction', 'signed'];
+  const S = { q: '', group: null, f: {}, seq: 0 };
+
+  const kindLabel = k => { const v = T('pa.kind.' + k); return v && !v.startsWith('pa.kind.') ? v : String(k || '').toUpperCase(); };
+  const day = iso => iso ? new Date(iso).toLocaleDateString('it-IT') : '';
+  const hl = s => {
+    const txt = E(s || '');
+    if (!S.q) return txt;
+    const re = new RegExp('(' + E(S.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+    return txt.replace(re, '<mark>$1</mark>');
+  };
+  const meta = parts => E(parts.filter(Boolean).join(' · '));
+  const STATUS_CLS = { in_archive: 'ok', to_return: 'warn', in_use: '', out: 'off' };
+
+  function rowHtml(g, r) {
+    let badges = '', m = '', url = r.url;
+    const typeB = `<span class="as-b type">${E(T('arc.s.t_' + g))}</span>`;
+    if (g === 'items') {
+      const loc = r.location
+        ? `<span class="as-b"><span class="dot" style="background:${E(r.location_color || '#64748b')}"></span>${E(r.location)}</span>`
+        : (r.status !== 'out' ? `<span class="as-b warn">${E(T('pa.arch.unassigned'))}</span>` : '');
+      badges = `${loc}<span class="as-b ${STATUS_CLS[r.status] || ''}">${E(T('pa.arch.st.' + r.status))}</span>`;
+      m = meta([kindLabel(r.kind), r.code, r.project, r.shelf]);
+    } else if (g === 'files') {
+      url = `/media/?nature=digital&q=${encodeURIComponent(r.title)}&open=digital:${r.id}`;
+      m = meta([r.asset_type, r.project, r.size ? fmtSize(r.size) : null, day(r.date)]);
+    } else if (g === 'notes') {
+      badges = r.cancelled ? `<span class="as-b off">${E(T('arc.s.cancelled'))}</span>`
+        : `<span class="as-b ${r.signed ? 'ok' : 'warn'}">${E(T(r.signed ? 'arc.s.signed1' : 'arc.s.unsigned1'))}</span>`;
+      m = meta([T(r.direction === 'out' ? 'arc.s.dir_out' : 'arc.s.dir_in'), day(r.date), r.client, r.project]);
+    } else {
+      m = meta([r.code, r.client, fill(T('arc.s.n_items'), { n: r.items })]);
+    }
+    const title = g === 'projects' ? (r.code ? `${hl(r.code)} — ${hl(r.title)}` : hl(r.title)) : hl(r.title);
+    const ico = GROUPS.find(x => x.key === g).icon;
+    return `<a class="as-row" href="${E(url)}"><span class="as-ico ${g}"><i data-lucide="${ico}"></i></span>
+      <span class="as-main"><span class="as-t" style="display:block">${title}</span><span class="as-m" style="display:block">${m}</span></span>
+      <span class="as-badges">${badges}${typeB}</span></a>`;
+  }
+
+  function render(d) {
+    const tabs = document.getElementById('as-tabs');
+    const present = GROUPS.filter(g => d.groups[g.key]);
+    const all = present.reduce((n, g) => n + d.groups[g.key].total, 0);
+    tabs.innerHTML = `<button class="as-tab ${S.group ? '' : 'on'}" data-g=""><i data-lucide="layers"></i>${E(T('arc.s.all'))}<span class="n">${all}</span></button>`
+      + present.map(g => {
+        const n = d.groups[g.key].total;
+        return `<button class="as-tab ${S.group === g.key ? 'on' : ''} ${n ? '' : 'zero'}" data-g="${g.key}"><i data-lucide="${g.icon}"></i>${E(T(g.label))}<span class="n">${n}</span></button>`;
+      }).join('');
+    document.querySelectorAll('#as-filters label[data-f]').forEach(l => {
+      l.style.display = (l.dataset.f === 'all' || l.dataset.f === S.group) ? '' : 'none';
+    });
+    const box = document.getElementById('as-results');
+    const shown = (S.group ? present.filter(g => g.key === S.group) : present).filter(g => d.groups[g.key].rows.length);
+    if (!shown.length) {
+      box.innerHTML = `<div class="as-empty">${E(T(S.q ? 'arc.s.none' : 'arc.s.none_filters'))}</div>`;
+    } else {
+      box.innerHTML = shown.map(g => {
+        const grp = d.groups[g.key];
+        const more = !S.group && grp.total > grp.rows.length
+          ? `<button class="more" data-g="${g.key}">${E(fill(T('arc.s.see_all'), { n: grp.total }))} →</button>` : '';
+        return `<section class="as-group"><h3><i data-lucide="${g.icon}"></i>${E(T(g.label))} · ${grp.total}${more}</h3>
+          <div class="as-list">${grp.rows.map(r => rowHtml(g.key, r)).join('')}</div></section>`;
+      }).join('');
+    }
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function syncUrl() {
+    const p = new URLSearchParams();
+    if (S.q) p.set('q', S.q);
+    if (S.group) p.set('group', S.group);
+    for (const [k, v] of Object.entries(S.f)) if (v) p.set(k, v);
+    history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p : ''));
+  }
+
+  async function run() {
+    syncUrl();
+    const p = new URLSearchParams({ q: S.q });
+    if (S.group) p.set('group', S.group);
+    for (const [k, v] of Object.entries(S.f)) {
+      // i filtri di un tipo valgono solo quando quel tipo è selezionato
+      const lab = document.getElementById('f-' + k)?.closest('label');
+      if (v && lab && (lab.dataset.f === 'all' || lab.dataset.f === S.group)) p.set(k, v);
+    }
+    const seq = ++S.seq;
+    let d;
+    try { d = await api('GET', '/physical-assets/archive/api/search?' + p); }
+    catch (e) { toast(T('arc.s.err'), 'error'); return; }
+    if (seq === S.seq) render(d);   // scarta risposte arrivate fuori ordine
+  }
+
+  let deb;
+  function onType() { clearTimeout(deb); deb = setTimeout(() => { S.q = document.getElementById('as-q').value.trim(); run(); }, 200); }
+
+  async function init() {
+    const qs = new URLSearchParams(location.search);
+    S.q = qs.get('q') || '';
+    S.group = qs.get('group') || null;
+    FILTERS.forEach(k => { if (qs.get(k)) S.f[k] = qs.get(k); });
+    document.getElementById('as-q').value = S.q;
+    document.querySelectorAll('#f-kind option[data-kind]').forEach(o => { o.textContent = kindLabel(o.dataset.kind); });
+    try {
+      const o = await api('GET', '/physical-assets/archive/api/search/options');
+      const ps = document.getElementById('f-project_id');
+      o.projects.forEach(p => ps.add(new Option(p.label, p.id)));
+      const ts = document.getElementById('f-asset_type');
+      o.asset_types.forEach(t => ts.add(new Option(t, t)));
+    } catch (e) { /* filtri vuoti: la ricerca funziona comunque */ }
+    FILTERS.forEach(k => {
+      const el = document.getElementById('f-' + k);
+      if (S.f[k]) el.value = S.f[k];
+      el.addEventListener('change', () => { S.f[k] = el.value; run(); });
+    });
+    document.getElementById('as-q').addEventListener('input', onType);
+    const pick = e => { const b = e.target.closest('[data-g]'); if (!b) return; S.group = b.dataset.g || null; run(); };
+    document.getElementById('as-tabs').addEventListener('click', pick);
+    document.getElementById('as-results').addEventListener('click', pick);
+    document.getElementById('as-reset').addEventListener('click', () => {
+      S.f = {}; FILTERS.forEach(k => { document.getElementById('f-' + k).value = ''; }); run();
+    });
+    run();
+  }
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+{% endblock %}

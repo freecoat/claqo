@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.359 — Archivio: ricerca unica, asset digitali, barra laterale stabile (13 dic 2026)
+
+- **Ricerca unica dell'archivio** (`/physical-assets/search`, casella "Cerca" in cima alla home): una parola cerca insieme supporti fisici, file digitali, bolle di consegna e progetti. Ogni risultato dice cos'è: icona colorata per tipo, etichetta (Supporto, File, Bolla, Progetto), sezione con conteggio. Schede in alto (Tutto, Supporti fisici, File digitali, Bolle, Progetti) con il numero di risultati; i filtri cambiano con la scheda: Progetto sempre, poi Tipo supporto e Stato archivio per i supporti, Tipo file per i file, Direzione e Firma per le bolle. Per i supporti si vedono anche location (con il suo colore) o "Da assegnare" e lo stato. Ricerca mentre si scrive, parola evidenziata, ricerca e filtri restano nell'indirizzo.
+- Cerca su volume, etichetta, S/N, barcode, scaffale, scatola, master, note, progetto (supporti); nome e percorso (file); numero, cliente, referente, PO, progetto (bolle); codice, titolo, cliente (progetti). `%` e `_` contano come caratteri normali.
+- Permessi: i file digitali compaiono solo a chi ha accesso alla Media Library, con la stessa visibilità per progetto; i progetti solo se accessibili all'utente. Nuovi `GET /physical-assets/archive/api/search` e `/archive/api/search/options`, filtrati per tenant.
+- **Asset Library, Media Library e Scan filesystem spostati nella sezione Archivio**, accanto ai supporti. Media Library accetta `?open=digital:ID` per aprire direttamente un file.
+- **Barra laterale stabile**: cliccando una voce la barra non torna più in cima, resta dov'era; se la voce attiva è fuori vista viene portata al centro.
+- i18n: chiavi `arc.s.*` nelle 5 lingue. Test: 6 nuovi in `tests/test_archive_search.py`; 122 di regressione su archivio e Media Library ok. Provato nel browser su una copia del DB.
+
 ## v3.5.0-alpha.172.358 — Archivio, passo 1: sezione dedicata e home (13 dic 2026)
 
 - **Nuova sezione "Archivio" nel menu**, sul modello del Frame MAM: Home archivio, Supporti, Movimenti I/O, Bolle di consegna, Location interne, Copie. Sostituisce le voci "In/Out Asset" e "Asset Fisici" della sezione Media. Ogni pagina accende la propria voce (prima bolle, copie e board accendevano tutte "Asset Fisici").

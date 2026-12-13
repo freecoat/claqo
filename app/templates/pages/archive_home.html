@@ -13,6 +13,12 @@
   .arc-ic { width:14px; height:14px; vertical-align:-2px; }
   .arc-head h1 { font-size:26px; font-weight:600; margin:0 0 4px; letter-spacing:-.01em; }
   .arc-head p { color:var(--text2); font-size:13px; margin:0 0 20px; }
+  .arc-search { position:relative; display:flex; gap:8px; align-items:center; margin-bottom:18px; }
+  .arc-search > svg { position:absolute; left:16px; width:18px; height:18px; color:var(--text2); pointer-events:none; }
+  .arc-search input { flex:1; padding:13px 16px 13px 46px; font-size:15px; border-radius:10px; background:var(--bg2);
+                      border:1px solid var(--border); color:var(--text); outline:none; }
+  .arc-search input:focus { border-color:var(--indigo); }
+  .arc-search .btn { padding:11px 18px; }
   .arc-grid4 { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-bottom:14px; }
   .arc-tile { display:block; background:var(--bg2); border:1px solid var(--border); border-radius:10px;
               padding:18px; color:inherit; text-decoration:none; transition:border-color .12s, background .12s; }
@@ -56,6 +62,14 @@
   <h1 id="arc-hello"></h1>
   <p id="arc-sub"></p>
 </div>
+
+{# v3.5.0-alpha.172.359 — ricerca unica: Invio apre i risultati divisi per tipo #}
+<form class="arc-search" action="/physical-assets/search" method="get">
+  <i data-lucide="search"></i>
+  <input name="q" type="search" autocomplete="off" data-i18n="arc.s.placeholder" data-i18n-attr="placeholder"
+         placeholder="Cerca supporti, file, bolle, progetti: volume, codice, S/N, cliente…">
+  <button class="btn btn-primary btn-sm" type="submit" data-i18n="arc.s.go">Cerca</button>
+</form>
 
 <div class="arc-grid4">
   <a class="arc-tile" href="/physical-assets/delivery-notes/new?direction=in">

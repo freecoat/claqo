@@ -324,6 +324,32 @@ applyTheme();
 applyFont();
 document.addEventListener('DOMContentLoaded', applySidebarOrder);
 
+// v3.5.0-alpha.172.359 — la barra laterale mantiene la posizione di scorrimento
+// tra una pagina e l'altra (prima ogni clic la riportava in cima). Se la voce
+// attiva resta fuori vista, viene portata al centro.
+function _mfSaveSidebarScroll() {
+  const nav = document.querySelector('.sidebar-nav');
+  if (nav) { try { sessionStorage.setItem('mf_sidebar_scroll', String(nav.scrollTop)); } catch (_) {} }
+}
+function _mfRestoreSidebarScroll() {
+  const nav = document.querySelector('.sidebar-nav');
+  if (!nav) return;
+  let y = null;
+  try { y = sessionStorage.getItem('mf_sidebar_scroll'); } catch (_) {}
+  if (y !== null) nav.scrollTop = parseInt(y, 10) || 0;
+  const act = nav.querySelector('.nav-item.active');
+  if (act) {
+    const n = nav.getBoundingClientRect(), a = act.getBoundingClientRect();
+    if (a.top < n.top || a.bottom > n.bottom) {
+      nav.scrollTop += (a.top - n.top) - (nav.clientHeight - a.height) / 2;
+    }
+  }
+  nav.addEventListener('click', e => { if (e.target.closest('a.nav-item')) _mfSaveSidebarScroll(); });
+}
+window.addEventListener('pagehide', _mfSaveSidebarScroll);
+// dopo applySidebarOrder (registrato prima): l'ordine delle voci cambia l'altezza
+document.addEventListener('DOMContentLoaded', _mfRestoreSidebarScroll);
+
 
 // ── Suoni soft (v3.5.0-alpha.29) ──────────────────────────────
 // WebAudio-synthesized: niente file MP3, niente CORS, latenza zero.

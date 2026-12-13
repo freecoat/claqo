@@ -70,6 +70,51 @@ async def archive_home_page(request: Request):
     return _tpl().TemplateResponse("pages/archive_home.html", {"request": request})
 
 
+@router.get("/search", response_class=HTMLResponse)
+async def archive_search_page(request: Request):
+    return _tpl().TemplateResponse("pages/archive_search.html", {
+        "request": request,
+        "kinds": [k.value for k in PhysicalAssetKind],
+        "statuses": list(ARCHIVE_STATUSES),
+    })
+
+
+@router.get("/archive/api/search")
+async def archive_search(request: Request, q: str = "", group: Optional[str] = None,
+                         db: Session = Depends(get_db)):
+    """Ricerca unica: supporti, file digitali, bolle, progetti (v3.5.0-alpha.172.359)."""
+    from app.services.archive_search import search
+    from app.services.rbac import current_user_optional
+    keys = ("project_id", "kind", "status", "asset_type", "direction", "signed")
+    f = {k: v for k, v in request.query_params.items() if k in keys and v}
+    if f.get("project_id") and not str(f["project_id"]).isdigit():
+        raise HTTPException(400, "project_id non valido")
+    return search(db, current_user_optional(request), q, group, f)
+
+
+@router.get("/archive/api/search/options")
+async def archive_search_options(request: Request, db: Session = Depends(get_db)):
+    """Valori per i filtri della ricerca: progetti visibili e tipi di file."""
+    from app.models import Asset
+    from app.services.archive_search import _visible_projects
+    from app.services.media_gate import user_can_media
+    from app.services.rbac import current_user_optional
+    user = current_user_optional(request)
+    tid = current_tenant_id()
+    qp = db.query(Project).filter(Project.tenant_id == tid)
+    visible = _visible_projects(db, user)
+    if visible is not None:
+        qp = qp.filter(Project.id.in_(visible or {0}))
+    projects = [{"id": p.id, "label": f"{p.code} — {p.title}" if p.code else p.title}
+                for p in qp.all()]
+    projects.sort(key=lambda x: (x["label"] or "").lower())
+    types = []
+    if user_can_media(user):
+        types = sorted({getattr(t, "value", t) for (t,) in db.query(Asset.asset_type).filter(
+            Asset.tenant_id == tid).distinct().all() if t})
+    return {"projects": projects, "asset_types": types}
+
+
 def _asset_name(a: Optional[PhysicalAsset]) -> Optional[str]:
     if a is None:
         return None

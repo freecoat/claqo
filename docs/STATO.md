@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.359** — 13 dicembre 2026 — Archivio: ricerca unica, asset digitali, barra laterale stabile
+
+### α.172.359 ✅ (13 dic, main NON pushato)
+
+Feedback di Matteo sulla α.358 ("meglio"): vuole gli asset digitali nella sezione, una ricerca unica che faccia capire bene cosa si sta guardando, con filtri adatti, e più immediatezza (troppa roba a schermo, troppe voci laterali; la barra laterale si riposizionava a ogni clic). Fatto: ricerca unica `/physical-assets/search` (supporti, file, bolle, progetti, con schede, conteggi, filtri per tipo e permessi rispettati), Asset Library, Media Library e Scan filesystem nella sezione Archivio, barra laterale che mantiene la posizione. 6 test nuovi.
+
+**Prossimo step**: passo 2, elenco supporti più essenziale (via riquadro viola e 7 pulsanti in alto, filtri in griglia, colonne a scelta), poi location interne e movimenti/bolle. Da chiarire con Matteo: "troppe voci laterali" → proporre sezioni del menu richiudibili (aperta solo quella della pagina corrente).
+
 **v3.5.0-alpha.172.358** — 13 dicembre 2026 — Archivio, passo 1: sezione dedicata e home
 
 ### α.172.358 ✅ (13 dic, main NON pushato)
