@@ -5,6 +5,7 @@ I volumi (id → mount_path) arrivano dal server a ogni heartbeat.
 """
 from __future__ import annotations
 import shutil
+import sys
 import time
 import traceback
 
@@ -88,7 +89,18 @@ def handle_job(job: dict, volumes_by_id: dict, watch_states: dict,
         return "failed", None, f"{type(e).__name__}: {e}"
 
 
+def _safe_console():
+    """Su Windows, con l'output rediretto su file o servizio, la console è
+    cp1252: un carattere come '→' faceva cadere l'agente all'avvio."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def run():
+    _safe_console()
     cfg = Config()
     client = ClaqoClient(cfg.server_url, cfg.token)
     volumes: list[dict] = []

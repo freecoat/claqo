@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+{% set active_page = "watchfolders" %}
+{% block title %}Cartelle osservate — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="wf.title">Cartelle osservate</span>{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/css/archive.css?v={{ app_version }}">
+{% endblock %}
+
+{% block content %}
+{# v3.5.0-alpha.172.363 — cartelle osservate via agente + file nuovi da confermare #}
+<div class="ar-head">
+  <div>
+    <h1 data-i18n="wf.title">Cartelle osservate</h1>
+    <p data-i18n="wf.sub">Scegli le cartelle dei dischi collegati all'agente. Claqo le controlla da solo e ti propone i file nuovi: li confermi tu, anche assegnandoli a uno o più progetti.</p>
+  </div>
+  <div class="ar-actions">
+    <a class="ar-btn" href="/storage"><i data-lucide="settings-2"></i><span data-i18n="wf.advanced">Volumi e agente</span></a>
+    <button class="ar-btn primary" id="wf-scan-all"><i data-lucide="refresh-cw"></i><span data-i18n="wf.scan_all">Scansiona tutto ora</span></button>
+  </div>
+</div>
+
+<div id="wf-agents" class="wf-agents"></div>
+<div id="wf-vols" class="wf-vols"></div>
+
+<div class="wf-sec-h">
+  <h2><span data-i18n="wf.pending">Da confermare</span> <span class="wf-n" id="wf-pn">0</span></h2>
+  <input type="search" class="form-input wf-q" id="wf-q" data-i18n="wf.filter_ph" data-i18n-attr="placeholder" placeholder="Filtra per nome o cartella…">
+</div>
+<div class="wf-bulk" id="wf-bulk" hidden>
+  <span id="wf-sel-n"></span>
+  <div class="wf-bulk-pm"><label data-i18n="wf.projects">Progetti (facoltativi)</label><div id="wf-pm"></div></div>
+  <button class="ar-btn primary" id="wf-confirm"><i data-lucide="check"></i><span data-i18n="wf.confirm">Conferma</span></button>
+  <button class="ar-btn" id="wf-discard"><i data-lucide="x"></i><span data-i18n="wf.discard">Scarta</span></button>
+</div>
+<div class="ar-table-wrap">
+  <table class="ar-table wf-table">
+    <thead><tr>
+      <th style="width:34px;"><input type="checkbox" id="wf-all"></th>
+      <th data-i18n="wf.c_file">File</th>
+      <th data-i18n="wf.c_folder">Cartella</th>
+      <th data-i18n="wf.c_volume">Volume</th>
+      <th style="text-align:right;" data-i18n="wf.c_size">Dimensione</th>
+      <th data-i18n="wf.c_found">Trovato</th>
+    </tr></thead>
+    <tbody id="wf-tbody"></tbody>
+  </table>
+</div>
+
+{# scelta cartelle: albero del volume letto dall'agente, più cartelle insieme #}
+<div class="modal-overlay" id="modal-wf-pick">
+  <div class="modal" style="max-width:640px;">
+    <div class="modal-header"><span class="modal-title"><span data-i18n="wf.pick_title">Scegli le cartelle</span> · <span id="wf-pick-vol"></span></span>
+      <button class="modal-close" onclick="closeModal('modal-wf-pick')">&times;</button></div>
+    <div class="modal-body">
+      <div class="wf-crumbs" id="wf-crumbs"></div>
+      <ul class="wf-tree" id="wf-tree"></ul>
+      <div class="wf-picked"><b data-i18n="wf.picked">Selezionate:</b> <span id="wf-picked"></span></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-wf-pick')" data-i18n="pa.arch.cancel">Annulla</button>
+      <button class="btn btn-primary" id="wf-pick-ok" data-i18n="wf.pick_ok">Osserva queste cartelle</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/project_multi.js?v={{ app_version }}"></script>
+<script>
+(function () {
+  const T = k => mfT(k), E = s => escapeHtml(s == null ? '' : String(s));
+  const INTERVALS = {{ intervals | tojson }};
+  let DATA = { agents: [], volumes: [] }, PROPS = [], SEL = new Set();
+  const pm = ProjectMulti(document.getElementById('wf-pm'));
+
+  const fmtSize = b => { if (b == null) return '—'; const u = ['B','KB','MB','GB','TB']; let i = 0, n = b; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
+  const fmtDate = s => s ? new Date(s.endsWith('Z') || s.includes('+') ? s : s + 'Z').toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  const ivLabel = m => m === 0 ? T('wf.iv_off') : m < 60 ? m + ' min' : m === 1440 ? T('wf.iv_day') : (m / 60) + ' h';
+
+  async function load() {
+    try { [DATA, PROPS] = await Promise.all([api('GET', '/storage/api/watch'), api('GET', '/storage/api/proposals')]); }
+    catch (e) { toast(T('wf.load_err'), 'error'); return; }
+    drawAgents(); drawVols(); drawProps();
+  }
+
+  function drawAgents() {
+    const h = document.getElementById('wf-agents');
+    if (!DATA.agents.length) {
+      h.innerHTML = `<div class="ar-info"><i data-lucide="info"></i><span>${E(T('wf.no_agent'))} <a href="/storage">${E(T('wf.no_agent_link'))}</a></span></div>`;
+    } else {
+      h.innerHTML = DATA.agents.map(a => `<span class="wf-agent ${a.online ? 'on' : ''}"><span class="wf-dot"></span>${E(a.name)} · ${E(a.online ? T('wf.online') : T('wf.offline'))}${a.online ? '' : ' (' + E(fmtDate(a.last_heartbeat_at)) + ')'}</span>`).join('');
+    }
+  }
+
+  function drawVols() {
+    const h = document.getElementById('wf-vols');
+    const vols = DATA.volumes.filter(v => v.is_active);
+    if (!vols.length) { h.innerHTML = `<div class="ar-card"><div class="ar-empty-card"><b>${E(T('wf.no_vol'))}</b><p>${E(T('wf.no_vol_hint'))}</p><a class="ar-btn primary" href="/storage">${E(T('wf.advanced'))}</a></div></div>`; return; }
+    h.innerHTML = vols.map(v => {
+      const j = v.last_job;
+      const st = !j ? T('wf.never') : j.status === 'failed' ? T('wf.st_failed') + (j.error ? ': ' + j.error : '') : j.status === 'done' ? T('wf.st_done') + ' ' + fmtDate(j.at) : T('wf.st_running');
+      return `<div class="ar-card wf-vol" data-id="${v.id}">
+        <div class="wf-vol-h">
+          <div><div class="wf-vol-name"><i data-lucide="hard-drive"></i>${E(v.name)}</div><div class="ar-mono wf-path">${E(v.mount_path)}</div></div>
+          <div class="ar-actions">
+            <label class="wf-iv">${E(T('wf.every'))}
+              <select class="ar-select ar-select-sm" data-act="iv" data-no-search="true">${INTERVALS.map(m => `<option value="${m}" ${m === v.interval_min ? 'selected' : ''}>${E(ivLabel(m))}</option>`).join('')}</select></label>
+            <button class="ar-btn" data-act="scan"><i data-lucide="refresh-cw"></i>${E(T('wf.scan_now'))}</button>
+          </div>
+        </div>
+        <div class="wf-dirs">${v.watch_dirs.length ? v.watch_dirs.map(d => `<span class="wf-dir"><i data-lucide="folder"></i>${E(d || '/')}<button data-act="rm" data-dir="${E(d)}" title="${E(T('wf.remove'))}">×</button></span>`).join('') : `<span class="wf-none">${E(T('wf.no_dirs'))}</span>`}
+          <button class="ar-link" data-act="add"><i data-lucide="folder-plus"></i> ${E(T('wf.add_dirs'))}</button></div>
+        <div class="wf-vol-f ${j && j.status === 'failed' ? 'ar-err' : ''}">${E(T('wf.last_scan'))}: ${E(st)}${v.pending ? ' · <b>' + v.pending + ' ' + E(T('wf.to_confirm')) + '</b>' : ''}</div>
+      </div>`;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function visibleProps() {
+    const s = document.getElementById('wf-q').value.trim().toLowerCase();
+    return PROPS.filter(p => !s || (p.filename + ' ' + (p.rel_path || '')).toLowerCase().includes(s));
+  }
+  function drawProps() {
+    const rows = visibleProps();
+    document.getElementById('wf-pn').textContent = PROPS.length;
+    const tb = document.getElementById('wf-tbody');
+    tb.innerHTML = rows.length ? rows.map(p => {
+      const rp = p.rel_path || '', i = rp.lastIndexOf('/'), folder = i > 0 ? rp.slice(0, i) : '/';
+      return `<tr data-id="${p.id}"><td><input type="checkbox" ${SEL.has(p.id) ? 'checked' : ''}></td>
+        <td class="wf-fname">${E(p.filename)}</td><td class="ar-mono wf-folder">${E(folder)}</td>
+        <td>${E(p.volume_name || '—')}</td><td style="text-align:right;white-space:nowrap;">${E(fmtSize(p.file_size))}</td>
+        <td style="white-space:nowrap;">${E(fmtDate(p.created_at))}</td></tr>`;
+    }).join('') : `<tr><td colspan="6" class="ar-empty">${E(T(PROPS.length ? 'wf.no_match' : 'wf.no_pending'))}</td></tr>`;
+    document.getElementById('wf-all').checked = rows.length > 0 && rows.every(p => SEL.has(p.id));
+    drawBulk();
+  }
+  function drawBulk() {
+    for (const id of [...SEL]) if (!PROPS.some(p => p.id === id)) SEL.delete(id);
+    document.getElementById('wf-bulk').hidden = !SEL.size;
+    document.getElementById('wf-sel-n').textContent = SEL.size + ' ' + T('wf.selected');
+  }
+
+  document.getElementById('wf-tbody').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    const id = +tr.dataset.id, cb = tr.querySelector('input');
+    if (e.target !== cb) cb.checked = !cb.checked;
+    cb.checked ? SEL.add(id) : SEL.delete(id);
+    document.getElementById('wf-all').checked = visibleProps().every(p => SEL.has(p.id));
+    drawBulk();
+  });
+  document.getElementById('wf-all').addEventListener('change', e => {
+    visibleProps().forEach(p => e.target.checked ? SEL.add(p.id) : SEL.delete(p.id)); drawProps();
+  });
+  document.getElementById('wf-q').addEventListener('input', drawProps);
+
+  async function bulk(action) {
+    if (!SEL.size) return;
+    const fd = new FormData();
+    fd.append('ids', [...SEL].join(',')); fd.append('action', action);
+    if (action === 'confirm') fd.append('project_ids', pm.get().join(','));
+    try {
+      const r = await api('POST', '/storage/api/proposals/bulk', fd);
+      toast((action === 'confirm' ? T('wf.confirmed') : T('wf.discarded')) + ': ' + r.done, 'success');
+      SEL.clear(); pm.clear(); load();
+    } catch (e) { toast(e.message || T('wf.load_err'), 'error'); }
+  }
+  document.getElementById('wf-confirm').addEventListener('click', () => bulk('confirm'));
+  document.getElementById('wf-discard').addEventListener('click', () => bulk('discard'));
+
+  async function saveWatch(v, dirs, iv) {
+    const fd = new FormData();
+    fd.append('watch_dirs', JSON.stringify(dirs)); fd.append('interval_min', iv);
+    await api('PUT', `/storage/api/volumes/${v.id}/watch`, fd);
+  }
+
+  document.getElementById('wf-vols').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT') return;
+    const v = DATA.volumes.find(x => x.id === +b.closest('.wf-vol').dataset.id);
+    try {
+      if (b.dataset.act === 'scan') {
+        await api('POST', `/storage/api/volumes/${v.id}/scan-now`); toast(T('wf.scan_queued'), 'success'); load();
+      } else if (b.dataset.act === 'rm') {
+        await saveWatch(v, v.watch_dirs.filter(d => d !== b.dataset.dir), v.interval_min); load();
+      } else if (b.dataset.act === 'add') { openPicker(v); }
+    } catch (err) { toast(err.message || T('wf.load_err'), 'error'); }
+  });
+  document.getElementById('wf-vols').addEventListener('change', async e => {
+    if (e.target.dataset.act !== 'iv') return;
+    const v = DATA.volumes.find(x => x.id === +e.target.closest('.wf-vol').dataset.id);
+    try { await saveWatch(v, v.watch_dirs, +e.target.value); toast(T('wf.saved'), 'success'); load(); }
+    catch (err) { toast(err.message || T('wf.load_err'), 'error'); }
+  });
+  document.getElementById('wf-scan-all').addEventListener('click', async () => {
+    try { const r = await api('POST', '/storage/api/scan-all'); toast(r.volumes.length ? T('wf.scan_queued') : T('wf.no_dirs_any'), r.volumes.length ? 'success' : 'info'); load(); }
+    catch (err) { toast(err.message || T('wf.load_err'), 'error'); }
+  });
+
+  // ── scelta cartelle: l'agente legge la cartella, la UI aspetta il risultato ──
+  let PV = null, PICKED = [], CUR = '';
+  function openPicker(v) {
+    PV = v; PICKED = v.watch_dirs.slice(); CUR = '';
+    document.getElementById('wf-pick-vol').textContent = v.name;
+    openModal('modal-wf-pick'); browse('');
+  }
+  async function browse(rel) {
+    CUR = rel;
+    const tree = document.getElementById('wf-tree');
+    tree.innerHTML = `<li class="wf-wait">${E(T('wf.reading'))}</li>`;
+    drawCrumbs(); drawPicked();
+    let job;
+    try {
+      const fd = new FormData(); fd.append('rel_path', rel);
+      const r = await api('POST', `/storage/api/volumes/${PV.id}/browse`, fd);
+      for (let i = 0; i < 40; i++) {
+        job = await api('GET', `/storage/api/jobs/${r.job_id}`);
+        if (job.status === 'done' || job.status === 'failed') break;
+        await new Promise(res => setTimeout(res, 750));
+      }
+    } catch (e) { tree.innerHTML = `<li class="ar-err">${E(e.message)}</li>`; return; }
+    if (CUR !== rel) return;
+    if (!job || job.status !== 'done') {
+      tree.innerHTML = `<li class="ar-err">${E(job && job.status === 'failed' ? (job.error || T('wf.read_fail')) : T('wf.agent_slow'))}</li>`; return;
+    }
+    const dirs = (job.result.entries || []).filter(x => x.is_dir);
+    const nfiles = (job.result.entries || []).length - dirs.length;
+    tree.innerHTML = (dirs.length ? dirs.map(d => {
+      const p = rel ? rel + '/' + d.name : d.name;
+      return `<li data-p="${E(p)}"><input type="checkbox" ${PICKED.includes(p) ? 'checked' : ''}><i data-lucide="folder"></i><span class="wf-open">${E(d.name)}</span><i data-lucide="chevron-right" class="wf-chev"></i></li>`;
+    }).join('') : `<li class="wf-none">${E(T('wf.no_sub'))}</li>`) + (nfiles ? `<li class="wf-none">${nfiles} file</li>` : '');
+    if (window.lucide) lucide.createIcons();
+  }
+  function drawCrumbs() {
+    const parts = CUR ? CUR.split('/') : [];
+    let acc = '';
+    const here = PICKED.includes(CUR);
+    document.getElementById('wf-crumbs').innerHTML =
+      `<a data-p="">${E(PV.name)}</a>` + parts.map(p => { acc = acc ? acc + '/' + p : p; return ` / <a data-p="${E(acc)}">${E(p)}</a>`; }).join('') +
+      `<label class="wf-here"><input type="checkbox" id="wf-here" ${here ? 'checked' : ''}> ${E(T('wf.this_folder'))}</label>`;
+  }
+  function drawPicked() {
+    document.getElementById('wf-picked').innerHTML = PICKED.length ? PICKED.map(p => `<span class="wf-dir">${E(p || '/')}</span>`).join(' ') : '—';
+  }
+  function toggle(p, on) { PICKED = PICKED.filter(x => x !== p); if (on) PICKED.push(p); drawPicked(); }
+  document.getElementById('wf-crumbs').addEventListener('click', e => {
+    if (e.target.id === 'wf-here') { toggle(CUR, e.target.checked); return; }
+    const a = e.target.closest('a[data-p]'); if (a) browse(a.dataset.p);
+  });
+  document.getElementById('wf-tree').addEventListener('click', e => {
+    const li = e.target.closest('li[data-p]'); if (!li) return;
+    const cb = li.querySelector('input');
+    if (e.target === cb) { toggle(li.dataset.p, cb.checked); return; }
+    browse(li.dataset.p);
+  });
+  document.getElementById('wf-pick-ok').addEventListener('click', async () => {
+    try { await saveWatch(PV, PICKED, PV.interval_min); closeModal('modal-wf-pick'); toast(T('wf.saved'), 'success'); load(); }
+    catch (err) { toast(err.message || T('wf.load_err'), 'error'); }
+  });
+
+  load();
+  setInterval(() => { if (!document.hidden && !document.querySelector('.modal-overlay.open, .modal-overlay.active')) load(); }, 30000);
+})();
+</script>
+{% endblock %}

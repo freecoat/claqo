@@ -7,8 +7,14 @@ import di app.*: gira sull'agent facility.
 """
 from __future__ import annotations
 import os
+import time
 
 from agent.probe import build_probe_result
+
+# v3.5.0-alpha.172.363 — un file non toccato da 2 minuti è già "fermo": lo si
+# propone alla prima scansione, senza aspettare il ciclo successivo (con
+# "Scansiona ora" sembrava che non succedesse niente).
+STABLE_AGE_SEC = 120
 
 
 class WatchState:
@@ -42,8 +48,10 @@ def scan_volume(mount_path: str, watch_dirs: list[str],
     """Un ciclo di scan. Ritorna i probe-result dei file/package NUOVI e
     stabili. Aggiorna lo state. Mai solleva: errori per-path isolati."""
     current: dict[str, int] = {}
+    quiet: set[str] = set()   # file fermi da più di STABLE_AGE_SEC: proposti subito
     package_dirs: set[str] = set()
     new_results: list[dict] = []
+    now = time.time()
 
     roots = watch_dirs or [""]
     for wd in roots:
@@ -60,17 +68,21 @@ def scan_volume(mount_path: str, watch_dirs: list[str],
             for fn in files:
                 full = os.path.join(root, fn)
                 try:
-                    size = os.path.getsize(full)
+                    stt = os.stat(full)
                 except OSError:
                     continue
                 rel = os.path.relpath(full, mount_path).replace("\\", "/")
-                current[rel] = size
+                current[rel] = stt.st_size
+                if now - stt.st_mtime > STABLE_AGE_SEC:
+                    quiet.add(rel)
 
     for rel, size in current.items():
         if rel in state.proposed:
             continue
         prev = state.prev_sizes.get(rel)
-        if prev is not None and prev == size:
+        # stabile: stessa dimensione di un ciclo fa, oppure (prima volta che
+        # lo vediamo) non modificato da più di STABLE_AGE_SEC — la copia è finita
+        if (prev is not None and prev == size) or (prev is None and rel in quiet):
             try:
                 if rel in package_dirs:
                     res = _probe_package(mount_path, rel, size)

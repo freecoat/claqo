@@ -309,6 +309,8 @@ def list_proposals(db: Session = Depends(get_db)):
         )
         .order_by(Asset.id.desc())
     ).scalars().all()
+    vol_names = dict(db.execute(select(StorageVolume.id, StorageVolume.name).where(
+        StorageVolume.tenant_id == CURRENT_TENANT)).all())
     return [
         {
             "id": a.id,
@@ -320,6 +322,9 @@ def list_proposals(db: Session = Depends(get_db)):
             "tech_specs": a.tech_specs_json,
             "volume_id": a.storage_volume_id,
             "matched_deliverable_id": a.matched_deliverable_id,
+            # α.363 — per la pagina Cartelle osservate
+            "volume_name": vol_names.get(a.storage_volume_id),
+            "created_at": a.created_at.isoformat() if a.created_at else None,
         }
         for a in rows
     ]
@@ -369,6 +374,157 @@ def discard(asset_id: int, db: Session = Depends(get_db)):
     discard_proposal(db, a)
     db.commit()
     return {"ok": True}
+
+
+# ── α.363 — Cartelle osservate ───────────────────────────────────────
+# Pagina semplice sopra volumi + agente + proposte: scegli le cartelle da un
+# albero (niente percorsi a mano), più cartelle per volume, scansione ogni N
+# minuti, file nuovi da confermare in blocco con uno o più progetti.
+
+AGENT_ONLINE_SEC = 180
+
+
+@router.get("/watch", response_class=HTMLResponse)
+def watch_page(request: Request):
+    user = current_user_optional(request)
+    if not has_permission(user, "edit_planning_all"):
+        raise HTTPException(403, "Permesso mancante")
+    from app.services.watchfolders import INTERVALS
+    return _tpl().TemplateResponse("pages/watchfolders.html",
+                                   {"request": request, "user": user, "intervals": INTERVALS})
+
+
+@router.get("/api/watch", dependencies=[RequireStorage])
+def watch_overview(db: Session = Depends(get_db)):
+    from app.services.clock import now_utc
+    now = now_utc()
+    vols = db.execute(select(StorageVolume).where(
+        StorageVolume.tenant_id == CURRENT_TENANT).order_by(StorageVolume.name)).scalars().all()
+    pending = {}
+    for vid, in db.execute(select(Asset.storage_volume_id).where(
+            Asset.tenant_id == CURRENT_TENANT,
+            Asset.proposed_state == AssetProposedState.pending_review)).all():
+        pending[vid] = pending.get(vid, 0) + 1
+    last_jobs = {}
+    for j in db.execute(select(AgentJob).where(
+            AgentJob.tenant_id == CURRENT_TENANT, AgentJob.type == AgentJobType.scan)
+            .order_by(AgentJob.id.desc()).limit(200)).scalars():
+        vid = (j.payload or {}).get("volume_id")
+        if vid not in last_jobs:
+            last_jobs[vid] = j
+    agents = db.execute(select(AgentNode).where(
+        AgentNode.tenant_id == CURRENT_TENANT, AgentNode.is_active.is_(True))
+        .order_by(AgentNode.name)).scalars().all()
+
+    def _job(j):
+        if not j:
+            return None
+        return {"id": j.id, "status": j.status.value, "error": j.error,
+                "at": (j.finished_at or j.created_at).isoformat()}
+
+    return {
+        "agents": [{
+            "id": a.id, "name": a.name,
+            "online": bool(a.last_heartbeat_at and (now - a.last_heartbeat_at).total_seconds() < AGENT_ONLINE_SEC),
+            "last_heartbeat_at": a.last_heartbeat_at.isoformat() if a.last_heartbeat_at else None,
+        } for a in agents],
+        "volumes": [{
+            "id": v.id, "name": v.name, "mount_path": v.mount_path,
+            "watch_dirs": v.watch_dirs or [], "is_active": v.is_active,
+            "interval_min": v.watch_interval_min or 0,
+            "last_scan_at": v.last_scan_at.isoformat() if v.last_scan_at else None,
+            "last_job": _job(last_jobs.get(v.id)),
+            "pending": pending.get(v.id, 0),
+        } for v in vols],
+    }
+
+
+@router.put("/api/volumes/{vol_id}/watch", dependencies=[RequireStorage])
+def update_watch(vol_id: int, watch_dirs: str = Form("[]"), interval_min: int = Form(0),
+                 db: Session = Depends(get_db)):
+    """Cartelle osservate (lista JSON di percorsi relativi al volume) e intervallo."""
+    import json as _json
+    from app.services.watchfolders import INTERVALS
+    v = db.get(StorageVolume, vol_id)
+    if v is None or v.tenant_id != CURRENT_TENANT:
+        raise HTTPException(404)
+    try:
+        dirs = _json.loads(watch_dirs)
+    except ValueError:
+        raise HTTPException(400, "watch_dirs: JSON non valido")
+    if not isinstance(dirs, list) or not all(isinstance(d, str) for d in dirs):
+        raise HTTPException(400, "watch_dirs: attesa una lista di percorsi")
+    clean = []
+    for d in dirs:
+        rel = _safe_rel(d)
+        if rel not in clean:
+            clean.append(rel)
+    if interval_min not in INTERVALS:
+        raise HTTPException(400, f"intervallo non valido (ammessi: {list(INTERVALS)})")
+    v.watch_dirs = sorted(clean, key=str.lower)
+    v.watch_interval_min = interval_min or None
+    db.commit()
+    return {"ok": True, "watch_dirs": v.watch_dirs, "interval_min": interval_min}
+
+
+@router.post("/api/scan-all", dependencies=[RequireStorage])
+def scan_all(request: Request, db: Session = Depends(get_db)):
+    from app.services.clock import now_utc
+    user = current_user_optional(request)
+    vols = db.execute(select(StorageVolume).where(
+        StorageVolume.tenant_id == CURRENT_TENANT, StorageVolume.is_active.is_(True))).scalars().all()
+    queued = []
+    for v in vols:
+        if v.watch_dirs:
+            enqueue_scan_if_absent(db, tenant_id=CURRENT_TENANT, volume_id=v.id,
+                                   requested_by_user_id=getattr(user, "id", None))
+            v.last_scan_at = now_utc()
+            queued.append(v.id)
+    db.commit()
+    return {"ok": True, "volumes": queued}
+
+
+@router.post("/api/proposals/bulk", dependencies=[RequireStorage])
+def proposals_bulk(request: Request, ids: str = Form(...), action: str = Form(...),
+                   project_ids: str = Form(""), db: Session = Depends(get_db)):
+    """Conferma o scarta più proposte insieme; alla conferma, progetti opzionali (anche più d'uno)."""
+    from app.services.watchfolders import parse_ids, tenant_projects, set_asset_projects
+    if action not in ("confirm", "discard"):
+        raise HTTPException(400, "action: confirm o discard")
+    try:
+        asset_ids, proj_ids = parse_ids(ids), parse_ids(project_ids)
+    except ValueError as e:
+        raise HTTPException(400, f"id non valido: {e}")
+    if not asset_ids:
+        raise HTTPException(400, "nessuna proposta selezionata")
+    projects = tenant_projects(db, CURRENT_TENANT, proj_ids)
+    if len(projects) != len(set(proj_ids)):
+        raise HTTPException(404, "progetto non trovato")
+    user = current_user_optional(request)
+    rows = db.execute(select(Asset).where(
+        Asset.tenant_id == CURRENT_TENANT, Asset.id.in_(asset_ids),
+        Asset.proposed_state == AssetProposedState.pending_review)).scalars().all()
+    done = 0
+    for a in rows:
+        if action == "discard":
+            discard_proposal(db, a)
+        else:
+            confirm_proposal(db, a, user_id=getattr(user, "id", None))
+            if projects:
+                set_asset_projects(db, a, projects)
+            if a.matched_deliverable_id:
+                link_deliverable_on_confirm(db, a, deliverable_id=a.matched_deliverable_id,
+                                            user_id=getattr(user, "id", None))
+            vol = db.get(StorageVolume, a.storage_volume_id) if a.storage_volume_id else None
+            if vol is not None and vol.auto_preview:
+                from app.services.asset_preview import enqueue_preview
+                try:
+                    enqueue_preview(db, a, requested_by_user_id=getattr(user, "id", None))
+                except ValueError:
+                    pass
+        done += 1
+    db.commit()
+    return {"ok": True, "done": done, "skipped": len(set(asset_ids)) - done}
 
 
 # ── F4 — Ticket archivio/restore LTO ────────────────────────────────

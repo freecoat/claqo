@@ -222,6 +222,12 @@
         <a href="/physical-assets/labels" data-nav-id="archive_labels" class="nav-item {% if active_page == 'archive_labels' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="qr-code"></i></span> <span data-i18n="arc.nav.labels">Etichette QR</span>
         </a>
+        {# v3.5.0-alpha.172.363 — cartelle osservate (watchfolder via agente) #}
+        {% if has_permission(_user, 'edit_planning_all') %}
+        <a href="/storage/watch" data-nav-id="watchfolders" class="nav-item {% if active_page == 'watchfolders' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="folder-sync"></i></span> <span data-i18n="wf.nav">Cartelle osservate</span>
+        </a>
+        {% endif %}
       </div>
 
       <div class="nav-section">

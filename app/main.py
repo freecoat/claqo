@@ -1359,6 +1359,12 @@ def _auto_migrate_columns():
             print("[auto-migrate] storage_volumes.auto_preview mancante -> ALTER TABLE")
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE storage_volumes ADD COLUMN auto_preview BOOLEAN NOT NULL DEFAULT 0"))
+        # v3.5.0-alpha.172.363 — cartelle osservate (scansione periodica)
+        with engine.begin() as conn:
+            for col, ddl in (("watch_interval_min", "INTEGER NULL"), ("last_scan_at", "DATETIME NULL")):
+                if col not in sv_cols:
+                    print(f"[auto-migrate] storage_volumes.{col} mancante -> ALTER TABLE")
+                    conn.execute(text(f"ALTER TABLE storage_volumes ADD COLUMN {col} {ddl}"))
 
     # ── F4 (2026-06-11) — AssetMembership.asset_id nullable (membership orfane) ──
     _rebuild_asset_memberships_nullable(engine)
@@ -2718,8 +2724,34 @@ async def lifespan(app: FastAPI):
 
     _mail_triage_task = _asyncio.create_task(_mail_triage_loop()) if settings.session_enforcement else None
 
+    # v3.5.0-alpha.172.363 — cartelle osservate: ogni minuto accoda la
+    # scansione dei volumi con intervallo scaduto (app/services/watchfolders.py).
+    def _watch_run():
+        from app.database import SessionLocal
+        from app.services.watchfolders import enqueue_due_scans
+        _db = SessionLocal()
+        try:
+            ids = enqueue_due_scans(_db)
+            _db.commit()
+            return ids
+        finally:
+            _db.close()
+
+    async def _watch_loop():
+        await _asyncio.sleep(30)
+        while True:
+            try:
+                await _asyncio.to_thread(_watch_run)
+            except Exception as e:
+                print(f"[watchfolders] scansione periodica fallita: {e}")
+            await _asyncio.sleep(60)
+
+    _watch_task = _asyncio.create_task(_watch_loop()) if settings.session_enforcement else None
+
     yield
 
+    if _watch_task:
+        _watch_task.cancel()
     if _mail_triage_task:
         _mail_triage_task.cancel()
     if _ai_catalog_task:
@@ -2735,7 +2767,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.362", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.363", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

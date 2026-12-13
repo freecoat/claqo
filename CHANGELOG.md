@@ -1,5 +1,19 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.363 — Cartelle osservate, scansione senza percorsi a mano, asset su più progetti (13 dic 2026)
+
+- **Cartelle osservate** (nuova voce di menu nella sezione Archivio, `/storage/watch`). Funzionano tramite l'agente installato sul computer che ha i dischi.
+  - Le cartelle si scelgono da un albero, letto dall'agente, e se ne possono spuntare più d'una per volume.
+  - Ogni volume può essere controllato da solo ogni 5/15/30/60 minuti, 4 ore o un giorno. Prima la scansione partiva solo a mano.
+  - I file nuovi finiscono in "Da confermare". Si selezionano anche in blocco e si confermano o scartano, assegnandoli se si vuole a uno o più progetti.
+  - La pagina mostra se l'agente è collegato e com'è andata l'ultima scansione.
+- **Scan filesystem senza percorso a mano.** Albero dei percorsi autorizzati, spunta di più cartelle e scansione di tutte insieme. All'import si possono indicare uno o più progetti (facoltativi).
+- **Un asset digitale può appartenere a più progetti** (nuova tabella `asset_projects`). Il primo scelto resta il progetto principale.
+- **Agente**:
+  - un file fermo da più di 2 minuti viene proposto già alla prima scansione; prima serviva sempre un secondo giro;
+  - su Windows, con l'output salvato su file o in un servizio, l'agente si bloccava all'avvio per un carattere "→". Corretto.
+- Test: 9 nuovi in `tests/test_watchfolders.py` e 1 in `tests/test_agent_watch.py`. Provato nel browser su una copia del DB con un agente vero acceso: scelta di tre cartelle, quattro file trovati, due confermati con due progetti.
+
 ## v3.5.0-alpha.172.362 — Export PDF dei supporti con foto; niente lampo di colori al cambio pagina (13 dic 2026)
 
 - **Export PDF dell'elenco supporti** (pulsante "PDF" accanto a CSV). Esporta i supporti dell'elenco con i filtri attuali, nello stesso ordine. Si scelgono le colonne (scorciatoie "Tutte" e "Come a schermo"). Con "Includi le foto" le foto di ogni supporto finiscono sotto la tabella, in miniatura, raggruppate per supporto e con la loro nota.

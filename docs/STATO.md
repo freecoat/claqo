@@ -8,7 +8,17 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.362** — 13 dicembre 2026 — Export PDF dei supporti con foto; niente lampo di colori
+**v3.5.0-alpha.172.363** — 13 dicembre 2026 — Cartelle osservate, scan senza percorsi a mano, asset su più progetti
+
+### α.172.363 ✅ (13 dic, main NON pushato)
+
+Richiesta Matteo dopo α.362 (vedi memoria `assets-watch-export-plan`). Decisioni: watchfolder via agente, file nuovi da confermare, PDF stile "svizzero pulito", nomi troncati da sistemare ovunque. Passo 1 fatto:
+- `/storage/watch` (`pages/watchfolders.html`): agenti, volumi, cartelle osservate scelte dall'albero (job browse), intervallo per volume, "Da confermare" con conferma/scarto in blocco + progetti multipli (`static/js/project_multi.js`).
+- Scansione periodica: loop in `lifespan` ogni 60 s → `services/watchfolders.enqueue_due_scans` (colonne `storage_volumes.watch_interval_min`, `last_scan_at`, auto-migrate).
+- `asset_projects` (molti-a-molti). `/dam/api/fs-browse` e albero in `fs_scan.html`; `fs-import` accetta `project_ids`.
+- Agente: file fermi da >2 min proposti subito (`STABLE_AGE_SEC`); fix crash cp1252 su Windows.
+
+**Prossimo step** (passo 2): Media Library: selezione multipla, export CSV/PDF "tipo report YoYotta" (chiedere a Matteo un report vero), progetti multipli nella scheda, scheda asset leggibile con più azioni, nomi non troncati (Media Library, Archivio, elenchi, Asset Library). Poi passo 3: stile PDF comune "svizzero pulito" (esempio prima).
 
 ### α.172.362 ✅ (13 dic, main NON pushato)
 

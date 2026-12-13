@@ -693,6 +693,44 @@ def _is_path_allowed(path_str: str, allowed: Optional[list]) -> bool:
     return False
 
 
+@router.get("/api/fs-browse", dependencies=[RequireEditDam])
+def fs_browse(path: str = "", db: Session = Depends(get_db)):
+    """v3.5.0-alpha.172.363 — Albero cartelle per la scansione: niente più
+    percorso scritto a mano. Senza path ritorna le radici autorizzate;
+    con path lista le sottocartelle (solo dentro le radici autorizzate)."""
+    import os
+    from app.models import Tenant
+    tenant = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
+    allowed = [p for p in ((tenant.fs_scan_allowed_paths if tenant else None) or []) if p]
+    if not path:
+        return {"path": "", "parent": None, "roots": True,
+                "dirs": [{"name": p, "path": p, "exists": os.path.isdir(p)} for p in allowed]}
+    if not _is_path_allowed(path, allowed):
+        raise HTTPException(403, "Percorso non autorizzato")
+    if not os.path.isdir(path):
+        raise HTTPException(404, "Cartella non trovata")
+    dirs, files = [], 0
+    try:
+        with os.scandir(path) as it:
+            for e in it:
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        if not e.name.startswith("."):
+                            dirs.append({"name": e.name, "path": os.path.join(path, e.name)})
+                    else:
+                        files += 1
+                except OSError:
+                    continue
+    except OSError as e:
+        raise HTTPException(400, f"Cartella non leggibile: {e}")
+    dirs.sort(key=lambda d: d["name"].lower())
+    from pathlib import Path as _P
+    is_root = any(_P(path).resolve() == _P(r).resolve() for r in allowed)
+    parent = None if is_root else os.path.dirname(path.rstrip("/\\"))
+    return {"path": path, "parent": parent, "roots": False,
+            "dirs": dirs[:500], "truncated": len(dirs) > 500, "files": files}
+
+
 @router.post("/api/fs-scan", dependencies=[RequireEditDam])
 async def fs_scan(
     request: Request,
@@ -767,6 +805,7 @@ async def fs_import(
     file_paths_json: str = Form(...),   # JSON array di rel_path
     project_id: Optional[int] = Form(None),
     job_id: Optional[int] = Form(None),
+    project_ids: str = Form(""),   # α.363 — più progetti, facoltativi (CSV)
     db: Session = Depends(get_db),
 ):
     """v3.5.0-alpha.96 — Registra Asset DAM per i file selezionati dalla
@@ -792,6 +831,21 @@ async def fs_import(
     # v3.5.0-alpha.110 TPN: user deve avere accesso al project target
     if project_id and not is_admin(user) and not user_can_access_project(user, project_id, db):
         raise HTTPException(403, "Non hai accesso al progetto target (TPN)")
+    from app.services.watchfolders import parse_ids, tenant_projects, set_asset_projects
+    try:
+        pids = parse_ids(project_ids)
+    except ValueError as e:
+        raise HTTPException(400, f"project_ids non valido: {e}")
+    if project_id and project_id not in pids:
+        pids.insert(0, project_id)
+    projects = tenant_projects(db, current_tenant_id(), pids)
+    if len(projects) != len(set(pids)):
+        raise HTTPException(404, "Progetto non trovato")
+    for p in projects:
+        if not is_admin(user) and not user_can_access_project(user, p.id, db):
+            raise HTTPException(403, "Non hai accesso al progetto target (TPN)")
+    project_id = projects[0].id if projects else None
+    created = []
     uploaded_count = 0
     skipped = []
     for rel in rel_paths:
@@ -829,7 +883,12 @@ async def fs_import(
             description=f"Importato da fs-scan: {rel}",
         )
         db.add(a)
+        created.append(a)
         uploaded_count += 1
+    if projects and created:
+        db.flush()
+        for a in created:
+            set_asset_projects(db, a, projects)
     db.commit()
     return {
         "ok": True,

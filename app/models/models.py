@@ -4084,6 +4084,22 @@ class StorageVolume(Base):
     # F3 (spec 2026-06-11) — abilita generazione preview automatica su ingest
     auto_preview: Mapped[bool] = mapped_column(Boolean, default=False,
                                                server_default="0")
+    # v3.5.0-alpha.172.363 — cartelle osservate: ogni N minuti il server accoda
+    # una scansione all'agente (0/None = solo "Scansiona ora").
+    watch_interval_min: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    last_scan_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class AssetProject(Base):
+    """v3.5.0-alpha.172.363 — un asset digitale può riguardare più progetti
+    (es. un master riusato). Asset.project_id resta il progetto principale."""
+    __tablename__ = "asset_projects"
+    __table_args__ = (UniqueConstraint("asset_id", "project_id", name="uq_asset_project"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
 
 
 class AgentNode(Base):

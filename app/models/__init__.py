@@ -27,7 +27,7 @@ from app.models.models import (
     JCLBillingStatus, BillingBatch, BillingBatchLine, BillingBatchStatus,
     LossEntry, LossReason,
     JCLBilledSlice,
-    Asset, AssetType, AssetStatus, Tag, AssetTag,
+    Asset, AssetType, AssetStatus, Tag, AssetTag, AssetProject,
     ProjectAccessGrant, AssetAccessAction, AssetAccessLog,
     PhysicalAsset, PhysicalAssetKind, AssetOwnerType,
     PhysicalLocation, PhysicalAssetLocationMove, PhysicalAssetProjectChange, PhysicalAssetPhoto,

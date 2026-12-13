@@ -27,24 +27,17 @@
 </div>
 {% endif %}
 
+{# v3.5.0-alpha.172.363 — niente percorso a mano: albero delle cartelle
+   autorizzate, si spuntano una o più cartelle e si scansionano insieme #}
 <div class="card mb-3">
   <div style="padding:16px;">
-    <div class="form-row">
-      <div class="form-group" style="flex:3;">
-        <label class="form-label">Path *</label>
-        <input class="form-input" id="fs-path" placeholder="es. /Volumes/StorageA/deliverables/SKY"
-               list="fs-allowed-list">
-        <datalist id="fs-allowed-list">
-          {% for p in allowed_paths %}
-          <option value="{{ p }}"></option>
-          {% endfor %}
-        </datalist>
-        {% if allowed_paths %}
-        <div class="text-xs text-muted" style="margin-top:4px;">
-          Path autorizzati: {% for p in allowed_paths %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
-        </div>
-        {% endif %}
-      </div>
+    <div class="fsb-head">
+      <div class="fsb-crumbs" id="fsb-crumbs"></div>
+      <span class="text-xs text-muted" id="fsb-files"></span>
+    </div>
+    <ul class="fsb-tree" id="fsb-tree"></ul>
+    <div class="fsb-picked"><b data-i18n="fsb.picked">Cartelle da scansionare:</b> <span id="fsb-picked">—</span></div>
+    <div class="form-row" style="margin-top:12px;">
       <div class="form-group" style="max-width:120px;">
         <label class="form-label">Max files</label>
         <input class="form-input" id="fs-max-files" type="number" value="2000" min="1" max="10000">
@@ -56,11 +49,11 @@
     </div>
     <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;margin-top:8px;">
       <input type="checkbox" id="fs-checksum">
-      <span>Calcola checksum (rallenta, utile per integrity audit)</span>
+      <span data-i18n="fsb.checksum">Calcola checksum (rallenta, utile per integrity audit)</span>
     </label>
     <div style="margin-top:14px;display:flex;gap:10px;">
-      <button class="btn btn-primary" id="fs-scan-btn" onclick="runFsScan()">🔍 Scansiona</button>
-      <span id="fs-scan-spin" class="text-muted text-sm" style="display:none;align-self:center;">⏳ Scansione in corso…</span>
+      <button class="btn btn-primary" id="fs-scan-btn" onclick="runFsScan()" disabled>🔍 <span data-i18n="fsb.scan">Scansiona</span></button>
+      <span id="fs-scan-spin" class="text-muted text-sm" style="display:none;align-self:center;"></span>
     </div>
   </div>
 </div>
@@ -113,13 +106,8 @@
 
     <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
       <div class="form-group" style="flex:1;min-width:200px;">
-        <label class="form-label">Progetto target (opt.)</label>
-        <select class="form-select" id="fs-project">
-          <option value="">— nessuno (internal queue) —</option>
-          {% for p in projects %}
-          <option value="{{ p.id }}">{{ p.code }} — {{ p.title }}</option>
-          {% endfor %}
-        </select>
+        <label class="form-label" data-i18n="wf.projects">Progetti (facoltativi)</label>
+        <div id="fs-pm"></div>
       </div>
       <button class="btn btn-primary" id="fs-import-btn" onclick="runFsImport()" disabled>📥 Importa selezionati come Asset</button>
       <span id="fs-import-info" class="text-xs text-muted"></span>
@@ -127,39 +115,97 @@
   </div>
 </div>
 
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="/static/css/archive.css?v={{ app_version }}">
+<script src="/static/js/project_multi.js?v={{ app_version }}"></script>
 <script>
 let _fsData = null;
-const _fsSelected = new Set();  // rel_path
+const _fsSelected = new Set();  // chiave: root + '\u0000' + rel_path
+const _fsKey = f => f.root + '\u0000' + f.rel_path;
+const _fsPm = ProjectMulti(document.getElementById('fs-pm'));
+
+// v3.5.0-alpha.172.363 — albero cartelle autorizzate, scelta multipla
+let _fsbPicked = [], _fsbCur = '';
+async function fsbBrowse(path) {
+  const tree = document.getElementById('fsb-tree');
+  let d;
+  try { d = await api('GET', '/dam/api/fs-browse?path=' + encodeURIComponent(path || '')); }
+  catch (e) { tree.innerHTML = `<li class="ar-err">${escapeHtml(e.message || '')}</li>`; return; }
+  _fsbCur = d.path;
+  const crumbs = document.getElementById('fsb-crumbs');
+  crumbs.innerHTML = `<a data-p="">${escapeHtml(mfT('fsb.roots'))}</a>` +
+    (d.path ? ` / <span class="ar-mono">${escapeHtml(d.path)}</span>` : '') +
+    (d.parent ? ` <a data-p="${escapeHtml(d.parent)}">↑ ${escapeHtml(mfT('fsb.up'))}</a>` : '') +
+    (d.path ? `<label class="wf-here"><input type="checkbox" id="fsb-here" ${_fsbPicked.includes(d.path) ? 'checked' : ''}> ${escapeHtml(mfT('fsb.this'))}</label>` : '');
+  document.getElementById('fsb-files').textContent = d.roots ? '' : (d.files || 0) + ' file';
+  if (d.roots && !d.dirs.length) { tree.innerHTML = `<li class="wf-none">${escapeHtml(mfT('fsb.no_roots'))}</li>`; return; }
+  tree.innerHTML = d.dirs.length ? d.dirs.map(x => `<li data-p="${escapeHtml(x.path)}" class="${x.exists === false ? 'off' : ''}">
+      <input type="checkbox" ${_fsbPicked.includes(x.path) ? 'checked' : ''}><i data-lucide="${d.roots ? 'hard-drive' : 'folder'}"></i>
+      <span>${escapeHtml(x.name)}</span>${x.exists === false ? `<em>${escapeHtml(mfT('fsb.missing'))}</em>` : ''}<i data-lucide="chevron-right" class="wf-chev"></i></li>`).join('')
+    : `<li class="wf-none">${escapeHtml(mfT('wf.no_sub'))}</li>`;
+  if (window.lucide) lucide.createIcons();
+}
+function fsbToggle(p, on) {
+  _fsbPicked = _fsbPicked.filter(x => x !== p); if (on) _fsbPicked.push(p);
+  document.getElementById('fsb-picked').innerHTML = _fsbPicked.length
+    ? _fsbPicked.map(x => `<span class="wf-dir">${escapeHtml(x)}<button data-rm="${escapeHtml(x)}">×</button></span>`).join(' ') : '—';
+  document.getElementById('fs-scan-btn').disabled = !_fsbPicked.length;
+}
+document.getElementById('fsb-crumbs').addEventListener('click', e => {
+  if (e.target.id === 'fsb-here') { fsbToggle(_fsbCur, e.target.checked); return; }
+  const a = e.target.closest('a[data-p]'); if (a) fsbBrowse(a.dataset.p);
+});
+document.getElementById('fsb-tree').addEventListener('click', e => {
+  const li = e.target.closest('li[data-p]'); if (!li || li.classList.contains('off')) return;
+  const cb = li.querySelector('input');
+  if (e.target === cb) { fsbToggle(li.dataset.p, cb.checked); return; }
+  fsbBrowse(li.dataset.p);
+});
+document.getElementById('fsb-picked').addEventListener('click', e => {
+  const b = e.target.closest('button[data-rm]'); if (!b) return;
+  fsbToggle(b.dataset.rm, false); fsbBrowse(_fsbCur);
+});
+fsbBrowse('');
 
 // v3.5.0-alpha.172.39 (Sprint 4.A) — rimosso fmtSize locale (shadow del
 // global.js:528). Global.js esteso a supporto GB+. Soglie ora binarie
 // (1024^N) invece di decimali (1e3) — differenza marginale a display.
 
 async function runFsScan() {
-  const path = document.getElementById('fs-path').value.trim();
-  if (!path) { toast('Specifica un path', 'warning'); return; }
-  const fd = new FormData();
-  fd.append('path', path);
-  fd.append('compute_checksum', document.getElementById('fs-checksum').checked ? '1' : '0');
-  fd.append('max_depth', document.getElementById('fs-max-depth').value || '8');
-  fd.append('max_files', document.getElementById('fs-max-files').value || '2000');
+  if (!_fsbPicked.length) { toast(mfT('fsb.pick_first'), 'warning'); return; }
   const btn = document.getElementById('fs-scan-btn');
   const spin = document.getElementById('fs-scan-spin');
   btn.disabled = true; spin.style.display = '';
-  try {
-    _fsData = await api('POST', '/dam/api/fs-scan', fd);
-  } catch(e) {
-    btn.disabled = false; spin.style.display = 'none';
-    toast(e.message || 'Errore scan', 'error');
-    return;
+  const merged = { file_count: 0, total_size: 0, files: [], errors: [] };
+  for (let i = 0; i < _fsbPicked.length; i++) {
+    const path = _fsbPicked[i];
+    spin.textContent = '⏳ ' + mfT('fsb.scanning') + ' ' + (i + 1) + '/' + _fsbPicked.length + ' — ' + path;
+    const fd = new FormData();
+    fd.append('path', path);
+    fd.append('compute_checksum', document.getElementById('fs-checksum').checked ? '1' : '0');
+    fd.append('max_depth', document.getElementById('fs-max-depth').value || '8');
+    fd.append('max_files', document.getElementById('fs-max-files').value || '2000');
+    try {
+      const r = await api('POST', '/dam/api/fs-scan', fd);
+      merged.file_count += r.file_count || 0;
+      merged.total_size += r.total_size || 0;
+      (r.files || []).forEach(f => merged.files.push(Object.assign({}, f, { root: r.root })));
+      (r.errors || []).forEach(e => merged.errors.push(e));
+    } catch (e) {
+      merged.errors.push(path + ': ' + (e.message || ''));
+      toast(path + ': ' + (e.message || 'Errore scan'), 'error');
+    }
   }
+  _fsData = merged;
   btn.disabled = false; spin.style.display = 'none';
   _fsSelected.clear();
   document.getElementById('fs-results-card').style.display = '';
   document.getElementById('fs-kpi-count').textContent = String(_fsData.file_count || 0);
   document.getElementById('fs-kpi-size').textContent = fmtSize(_fsData.total_size || 0);
   renderFsResults();
-  if (_fsData.errors && _fsData.errors.length) {
+  if (_fsData.errors.length) {
     toast(`Scansione OK con ${_fsData.errors.length} warning`, 'warning', 4000);
   }
 }
@@ -188,17 +234,18 @@ function renderFsResults() {
     const tr = document.createElement('tr');
     const cbTd = document.createElement('td');
     const cb = document.createElement('input');
-    cb.type = 'checkbox'; cb.checked = _fsSelected.has(f.rel_path);
+    cb.type = 'checkbox'; cb.checked = _fsSelected.has(_fsKey(f));
     cb.addEventListener('change', () => {
-      if (cb.checked) _fsSelected.add(f.rel_path);
-      else _fsSelected.delete(f.rel_path);
+      if (cb.checked) _fsSelected.add(_fsKey(f));
+      else _fsSelected.delete(_fsKey(f));
       updateFsKpi();
     });
     cbTd.appendChild(cb); tr.appendChild(cbTd);
     const pathTd = document.createElement('td');
     pathTd.style.fontFamily = 'var(--font-mono)';
     pathTd.style.fontSize = '11px';
-    pathTd.textContent = f.rel_path;
+    pathTd.style.wordBreak = 'break-all';
+    pathTd.textContent = (_fsbPicked.length > 1 ? f.root.replace(/[\\/]+$/, '') + '/' : '') + f.rel_path;
     tr.appendChild(pathTd);
     const typeTd = document.createElement('td');
     const tBadge = document.createElement('span');
@@ -232,25 +279,29 @@ function toggleAllFsRows(select) {
   (_fsData.files || []).forEach(f => {
     if (q && !(f.rel_path || '').toLowerCase().includes(q)) return;
     if (tFilter && f.asset_type !== tFilter) return;
-    if (select) _fsSelected.add(f.rel_path);
-    else _fsSelected.delete(f.rel_path);
+    if (select) _fsSelected.add(_fsKey(f));
+    else _fsSelected.delete(_fsKey(f));
   });
   renderFsResults();
 }
 
 async function runFsImport() {
   if (!_fsSelected.size) { toast('Nessun file selezionato', 'warning'); return; }
-  const fd = new FormData();
-  fd.append('base_path', _fsData.root);
-  fd.append('file_paths_json', JSON.stringify([..._fsSelected]));
-  const projectId = document.getElementById('fs-project').value;
-  if (projectId) fd.append('project_id', projectId);
+  const byRoot = {};
+  (_fsData.files || []).forEach(f => { if (_fsSelected.has(_fsKey(f))) (byRoot[f.root] = byRoot[f.root] || []).push(f.rel_path); });
   const btn = document.getElementById('fs-import-btn');
   btn.disabled = true;
+  let imported = 0, skipped = 0;
   try {
-    const res = await api('POST', '/dam/api/fs-import', fd);
-    const skippedMsg = res.skipped_count > 0 ? ` (${res.skipped_count} skip)` : '';
-    toast(`✓ Importati ${res.imported} asset${skippedMsg}`, 'success', 5000);
+    for (const root of Object.keys(byRoot)) {
+      const fd = new FormData();
+      fd.append('base_path', root);
+      fd.append('file_paths_json', JSON.stringify(byRoot[root]));
+      fd.append('project_ids', _fsPm.get().join(','));
+      const res = await api('POST', '/dam/api/fs-import', fd);
+      imported += res.imported || 0; skipped += res.skipped_count || 0;
+    }
+    toast(`✓ Importati ${imported} asset${skipped ? ` (${skipped} skip)` : ''}`, 'success', 5000);
     _fsSelected.clear();
     updateFsKpi();
     renderFsResults();
