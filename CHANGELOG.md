@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.358 — Archivio, passo 1: sezione dedicata e home (13 dic 2026)
+
+- **Nuova sezione "Archivio" nel menu**, sul modello del Frame MAM: Home archivio, Supporti, Movimenti I/O, Bolle di consegna, Location interne, Copie. Sostituisce le voci "In/Out Asset" e "Asset Fisici" della sezione Media. Ogni pagina accende la propria voce (prima bolle, copie e board accendevano tutte "Asset Fisici").
+- **Home archivio** (`/physical-assets/home`): saluto, quattro azioni rapide (registra ingresso, registra uscita con bolla, scansiona QR, nuovo supporto), quattro numeri chiave cliccabili (supporti in archivio con i tipi principali, da riconsegnare, in sede senza location, bolle da firmare con totale bolle e movimenti degli ultimi 30 giorni), ultimi movimenti di ingresso e uscita e attività recente (spostamenti tra location, riassegnazioni di progetto, bolle create e firmate, con autore). Colori di Claqo.
+- Nuovo `GET /physical-assets/archive/api/home`, filtrato per tenant.
+- Pagina Supporti: `?status=…` applica il filtro di stato, `?new=1` apre la scheda di un nuovo supporto.
+- i18n: chiavi `arc.*` e `nav.section.archive` nelle 5 lingue.
+- Test: 5 nuovi in `tests/test_archive_home.py` (numeri, movimenti, attività ordinata, isolamento tenant, menu, i18n); 66 di regressione su archivio, bolle, postazioni di firma e branding ok. Provato nel browser su una copia del DB.
+
 ## v3.5.0-alpha.172.357 — Pannello AI, passo 2: risposte progressive (13 dic 2026)
 
 - **Passi visibili mentre l'assistente lavora.** Sopra la risposta compare l'elenco di cosa sta facendo, per esempio "Cerco nel listino · montaggio offline", con il passo in corso animato e quelli finiti spuntati. Le ricerche identiche ripetute diventano una riga con il contatore (×3). Etichette tradotte nelle 5 lingue per gli strumenti più usati (chiavi `cpa.step.*`), formula generica per gli altri.

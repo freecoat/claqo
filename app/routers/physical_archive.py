@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import mimetypes
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -58,6 +58,112 @@ def _asset_or_404(db: Session, asset_id: int) -> PhysicalAsset:
     if not a:
         raise HTTPException(404, "Asset fisico non trovato")
     return a
+
+
+# ── Home archivio (v3.5.0-alpha.172.358, interfaccia stile Frame MAM) ──
+
+ON_SITE = ("in_archive", "to_return", "in_use")   # supporti fisicamente in sede
+
+
+@router.get("/home", response_class=HTMLResponse)
+async def archive_home_page(request: Request):
+    return _tpl().TemplateResponse("pages/archive_home.html", {"request": request})
+
+
+def _asset_name(a: Optional[PhysicalAsset]) -> Optional[str]:
+    if a is None:
+        return None
+    return a.volume or a.label
+
+
+@router.get("/archive/api/home")
+async def archive_home_data(db: Session = Depends(get_db)):
+    """Numeri chiave, ultimi movimenti e attività recente dell'archivio."""
+    from app.models import DeliveryNote
+    tid = current_tenant_id()
+    live = db.query(PhysicalAsset).filter(PhysicalAsset.tenant_id == tid, PhysicalAsset.deleted_at.is_(None))
+
+    in_archive = live.filter(PhysicalAsset.archive_status == "in_archive").count()
+    by_kind = (db.query(PhysicalAsset.kind, func.count(PhysicalAsset.id))
+               .filter(PhysicalAsset.tenant_id == tid, PhysicalAsset.deleted_at.is_(None),
+                       PhysicalAsset.archive_status == "in_archive")
+               .group_by(PhysicalAsset.kind).order_by(func.count(PhysicalAsset.id).desc()).limit(3).all())
+    to_return = live.filter(PhysicalAsset.archive_status == "to_return").count()
+    unassigned = live.filter(PhysicalAsset.archive_status.in_(ON_SITE),
+                             PhysicalAsset.location_id.is_(None)).count()
+    notes = db.query(DeliveryNote).filter(DeliveryNote.tenant_id == tid, DeliveryNote.is_cancelled == False)  # noqa: E712
+    notes_to_sign = notes.filter(DeliveryNote.is_signed == False).count()  # noqa: E712
+    since = now_utc() - timedelta(days=30)
+    moves_30d = db.query(AssetMovement).filter(AssetMovement.tenant_id == tid,
+                                               AssetMovement.movement_date >= since).count()
+
+    # Ultimi movimenti di ingresso/uscita (registro I/O)
+    mv_rows = (db.query(AssetMovement).filter(AssetMovement.tenant_id == tid)
+               .order_by(AssetMovement.movement_date.desc(), AssetMovement.id.desc()).limit(8).all())
+    asset_ids = {m.physical_asset_id for m in mv_rows if m.physical_asset_id}
+
+    # Attività recente: spostamenti in sede, cambi progetto, bolle create/firmate
+    loc_moves = (db.query(PhysicalAssetLocationMove).filter(PhysicalAssetLocationMove.tenant_id == tid)
+                 .order_by(PhysicalAssetLocationMove.moved_at.desc()).limit(10).all())
+    proj_changes = (db.query(PhysicalAssetProjectChange).filter(PhysicalAssetProjectChange.tenant_id == tid)
+                    .order_by(PhysicalAssetProjectChange.changed_at.desc()).limit(10).all())
+    recent_notes = notes.order_by(DeliveryNote.created_at.desc()).limit(10).all()
+    asset_ids |= {x.physical_asset_id for x in loc_moves} | {x.physical_asset_id for x in proj_changes}
+    assets = {a.id: a for a in db.query(PhysicalAsset).filter(
+        PhysicalAsset.tenant_id == tid, PhysicalAsset.id.in_(asset_ids or {0})).all()}
+    loc_ids = {x.from_location_id for x in loc_moves} | {x.to_location_id for x in loc_moves}
+    locs = {loc.id: loc.name for loc in db.query(PhysicalLocation).filter(
+        PhysicalLocation.tenant_id == tid, PhysicalLocation.id.in_({i for i in loc_ids if i} or {0})).all()}
+    proj_ids = {x.to_project_id for x in proj_changes if x.to_project_id}
+    projs = {p.id: (p.code or p.title) for p in db.query(Project).filter(
+        Project.tenant_id == tid, Project.id.in_(proj_ids or {0})).all()}
+
+    def iso(d):
+        return d.isoformat() if d else None
+
+    movements = [{
+        "id": m.id,
+        "type": getattr(m.movement_type, "value", m.movement_type),
+        "date": iso(m.movement_date),
+        "asset_id": m.physical_asset_id,
+        "asset": (_asset_name(assets.get(m.physical_asset_id)) or (m.contents_description or "")[:120]
+                  or m.delivery_note_number or None),
+        "party": (m.to_party if getattr(m.movement_type, "value", "") in ("outgest", "return_to_client")
+                  else m.from_party) or None,
+        "note_number": m.delivery_note_number,
+        "confirmed": bool(m.confirmed_at),
+    } for m in mv_rows]
+
+    activity = [{
+        "kind": "move", "at": iso(x.moved_at), "who": x.user_name,
+        "asset_id": x.physical_asset_id, "asset": _asset_name(assets.get(x.physical_asset_id)),
+        "from": locs.get(x.from_location_id), "to": locs.get(x.to_location_id),
+    } for x in loc_moves] + [{
+        "kind": "project", "at": iso(x.changed_at), "who": x.user_name,
+        "asset_id": x.physical_asset_id, "asset": _asset_name(assets.get(x.physical_asset_id)),
+        "to": projs.get(x.to_project_id),
+    } for x in proj_changes]
+    for n in recent_notes:
+        activity.append({"kind": "note_created", "at": iso(n.created_at), "who": n.operator_name,
+                         "note_id": n.id, "number": n.number, "direction": n.direction})
+        if n.is_signed and n.signed_at:
+            activity.append({"kind": "note_signed", "at": iso(n.signed_at), "who": None,
+                             "note_id": n.id, "number": n.number, "direction": n.direction})
+    activity.sort(key=lambda e: e["at"] or "", reverse=True)
+
+    return {
+        "kpis": {
+            "in_archive": in_archive,
+            "by_kind": [{"kind": getattr(k, "value", k), "n": n} for k, n in by_kind],
+            "to_return": to_return,
+            "unassigned": unassigned,
+            "notes_to_sign": notes_to_sign,
+            "notes_total": notes.count(),
+            "movements_30d": moves_30d,
+        },
+        "movements": movements,
+        "activity": activity[:10],
+    }
 
 
 # ── Pagina board ─────────────────────────────────────────────

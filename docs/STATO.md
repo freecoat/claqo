@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.358** — 13 dicembre 2026 — Archivio, passo 1: sezione dedicata e home
+
+### α.172.358 ✅ (13 dic, main NON pushato)
+
+Matteo: l'interfaccia del Frame MAM originale era migliore. Deciso (13/12): sezione **Archivio** dedicata che sostituisce "In/Out Asset" e "Asset Fisici", layout del MAM con i colori di Claqo; da rifare home, elenco supporti, location interne, movimenti e bolle. Passo 1 fatto: sezione nel menu (Home archivio, Supporti, Movimenti I/O, Bolle di consegna, Location interne, Copie, ciascuna con la sua voce attiva) e nuova `/physical-assets/home` con 4 azioni rapide, 4 numeri chiave (in archivio per tipo, da riconsegnare, senza location, bolle da firmare), ultimi movimenti e attività recente (`GET /physical-assets/archive/api/home`). `/physical-assets/?status=…` e `?new=1` dai riquadri. 5 test nuovi.
+
+**Prossimo step**: passo 2, elenco supporti in stile MAM (titolo e sottotitolo, filtri in griglia con etichette, colonne a scelta "Mostra anche", via il riquadro descrittivo e i 7 pulsanti in alto). Poi location interne (contatori colorati), poi movimenti e bolle. Riferimento: prototipo `web/` dentro lo zip del MAM. Il server MCP resta in attesa (vedi α.357).
+
 **v3.5.0-alpha.172.357** — 13 dicembre 2026 — Pannello AI, passo 2: risposte progressive
 
 ### α.172.357 ✅ (13 dic, main NON pushato)

@@ -169,6 +169,30 @@
       </div>
       {% endif %}
 
+      {# v3.5.0-alpha.172.358 — sezione Archivio (interfaccia stile Frame MAM),
+         sostituisce le voci "In/Out Asset" e "Asset Fisici" della sezione Media. #}
+      <div class="nav-section">
+        <div class="nav-section-label" data-i18n="nav.section.archive">Archivio</div>
+        <a href="/physical-assets/home" data-nav-id="archive_home" class="nav-item {% if active_page == 'archive_home' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="house"></i></span> <span data-i18n="arc.nav.home">Home archivio</span>
+        </a>
+        <a href="/physical-assets/" data-nav-id="physical_assets" class="nav-item {% if active_page == 'physical_assets' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="hard-drive"></i></span> <span data-i18n="arc.nav.items">Supporti</span>
+        </a>
+        <a href="/physical-assets/inout" data-nav-id="assets_inout" class="nav-item {% if active_page == 'assets_inout' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="arrow-left-right"></i></span> <span data-i18n="arc.nav.moves">Movimenti I/O</span>
+        </a>
+        <a href="/physical-assets/delivery-notes/" data-nav-id="delivery_notes" class="nav-item {% if active_page == 'delivery_notes' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="file-text"></i></span> <span data-i18n="arc.nav.notes">Bolle di consegna</span>
+        </a>
+        <a href="/physical-assets/board" data-nav-id="archive_locations" class="nav-item {% if active_page == 'archive_locations' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="map-pin"></i></span> <span data-i18n="arc.nav.locations">Location interne</span>
+        </a>
+        <a href="/physical-assets/copies/" data-nav-id="archive_copies" class="nav-item {% if active_page == 'archive_copies' %}active{% endif %}">
+          <span class="nav-icon"><i data-lucide="copy"></i></span> <span data-i18n="arc.nav.copies">Copie</span>
+        </a>
+      </div>
+
       <div class="nav-section">
         <div class="nav-section-label" data-i18n="nav.section.media">Media</div>
         <a href="/dam" data-nav-id="dam" class="nav-item {% if active_page == 'dam' %}active{% endif %}">
@@ -179,12 +203,6 @@
         </a>
         <a href="/dam/fs-scan" data-nav-id="fs_scan" class="nav-item nav-subitem {% if active_page == 'fs_scan' %}active{% endif %}" style="padding-left:36px;font-size:12px;">
           <span class="nav-icon"><i data-lucide="folder-search"></i></span> <span data-i18n="nav.fs_scan">Scan filesystem</span>
-        </a>
-        <a href="/physical-assets/inout" data-nav-id="assets_inout" class="nav-item {% if active_page == 'assets_inout' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="truck"></i></span> <span data-i18n="nav.assets_inout">In/Out Asset</span>
-        </a>
-        <a href="/physical-assets" data-nav-id="physical_assets" class="nav-item {% if active_page == 'physical_assets' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="hard-drive"></i></span> <span data-i18n="nav.physical_assets">Asset Fisici</span>
         </a>
         <a href="/delivery-templates" data-nav-id="delivery_templates" class="nav-item {% if active_page == 'delivery_templates' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="file-output"></i></span> <span data-i18n="nav.delivery_templates">Capitolati</span>

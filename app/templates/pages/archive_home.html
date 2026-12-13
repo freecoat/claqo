@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% set active_page = "archive_home" %}
+{% block title %}Archivio — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="arc.nav.home">Home archivio</span>{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-secondary btn-sm" onclick="MfScanner.open()"><i data-lucide="scan-line" class="arc-ic"></i> <span data-i18n="arc.home.scan">Scansiona</span></button>
+  <a href="/physical-assets/delivery-notes/new?direction=in" class="btn btn-primary btn-sm"><i data-lucide="plus" class="arc-ic"></i> <span data-i18n="arc.home.new_move">Nuovo movimento</span></a>
+{% endblock %}
+
+{% block head %}
+<style>
+  /* v3.5.0-alpha.172.358 — home archivio (layout Frame MAM, colori Claqo) */
+  .arc-ic { width:14px; height:14px; vertical-align:-2px; }
+  .arc-head h1 { font-size:26px; font-weight:600; margin:0 0 4px; letter-spacing:-.01em; }
+  .arc-head p { color:var(--text2); font-size:13px; margin:0 0 20px; }
+  .arc-grid4 { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-bottom:14px; }
+  .arc-tile { display:block; background:var(--bg2); border:1px solid var(--border); border-radius:10px;
+              padding:18px; color:inherit; text-decoration:none; transition:border-color .12s, background .12s; }
+  a.arc-tile:hover, button.arc-tile:hover { border-color:var(--indigo-border, var(--indigo)); background:var(--bg3, var(--bg2)); }
+  button.arc-tile { text-align:left; font:inherit; cursor:pointer; width:100%; }
+  .arc-tile .ai { color:var(--indigo); width:20px; height:20px; margin-bottom:12px; }
+  .arc-tile .t { font-size:15px; font-weight:600; margin-bottom:6px; }
+  .arc-tile .s { font-size:12px; color:var(--text2); }
+  .arc-kpi .l { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--text2); margin-bottom:8px; }
+  .arc-kpi .n { font-size:32px; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums; margin-bottom:6px; }
+  .arc-kpi .n.warn { color:var(--amber, #f59e0b); }
+  .arc-kpi .n.alert { color:#ef4444; }
+  .arc-kpi .s { font-size:12px; color:var(--text2); }
+  .arc-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .arc-panel { background:var(--bg2); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .arc-panel > header { display:flex; justify-content:space-between; align-items:center; padding:14px 18px;
+                        border-bottom:1px solid var(--border); font-weight:600; font-size:14px; }
+  .arc-panel > header a { font-size:12px; font-weight:500; color:var(--indigo); text-decoration:none; }
+  .arc-panel > header a:hover { text-decoration:underline; }
+  .arc-list { list-style:none; margin:0; padding:4px 18px; }
+  .arc-list li { display:flex; gap:12px; align-items:flex-start; padding:11px 0; border-bottom:1px solid var(--border); }
+  .arc-list li:last-child { border-bottom:0; }
+  .arc-list .empty { color:var(--text2); font-size:13px; padding:14px 0; }
+  .arc-dot { flex:0 0 30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+             background:var(--bg3, rgba(255,255,255,.05)); border:1px solid var(--border); font-size:10px; font-weight:600; color:var(--text2); }
+  .arc-dot svg { width:14px; height:14px; }
+  .arc-dot.in { color:var(--green, #22c55e); }
+  .arc-dot.out { color:var(--amber, #f59e0b); }
+  .arc-list .m { min-width:0; flex:1; }
+  .arc-list .m .a { font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .arc-list .m .a a { color:inherit; font-weight:600; text-decoration:none; }
+  .arc-list .m .a a:hover { color:var(--indigo); }
+  .arc-list .m .b { font-size:11.5px; color:var(--text2); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .arc-tag { font-size:10.5px; padding:1px 6px; border-radius:4px; border:1px solid var(--border); color:var(--text2); margin-left:6px; }
+  @media (max-width: 1100px) { .arc-grid4 { grid-template-columns:repeat(2, minmax(0,1fr)); } .arc-grid2 { grid-template-columns:1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="arc-head">
+  <h1 id="arc-hello"></h1>
+  <p id="arc-sub"></p>
+</div>
+
+<div class="arc-grid4">
+  <a class="arc-tile" href="/physical-assets/delivery-notes/new?direction=in">
+    <i data-lucide="arrow-down-to-line" class="ai"></i>
+    <div class="t" data-i18n="arc.home.act_in">Registra ingresso</div>
+    <div class="s" data-i18n="arc.home.act_in_sub">Materiale che entra in sede</div>
+  </a>
+  <a class="arc-tile" href="/physical-assets/delivery-notes/new?direction=out">
+    <i data-lucide="arrow-up-from-line" class="ai"></i>
+    <div class="t" data-i18n="arc.home.act_out">Registra uscita</div>
+    <div class="s" data-i18n="arc.home.act_out_sub">Consegna con bolla e firma</div>
+  </a>
+  <button class="arc-tile" onclick="MfScanner.open()">
+    <i data-lucide="scan-line" class="ai"></i>
+    <div class="t" data-i18n="arc.home.act_scan">Scansiona QR</div>
+    <div class="s" data-i18n="arc.home.act_scan_sub">Apri la scheda di un supporto</div>
+  </button>
+  <a class="arc-tile" href="/physical-assets/?new=1">
+    <i data-lucide="plus" class="ai"></i>
+    <div class="t" data-i18n="arc.home.act_new">Nuovo supporto</div>
+    <div class="s" data-i18n="arc.home.act_new_sub">Aggiungi un supporto all'archivio</div>
+  </a>
+</div>
+
+<div class="arc-grid4">
+  <a class="arc-tile arc-kpi" href="/physical-assets/?status=in_archive">
+    <div class="l" data-i18n="arc.home.k_archive">Supporti in archivio</div>
+    <div class="n" id="k-archive">—</div>
+    <div class="s" id="k-archive-sub">&nbsp;</div>
+  </a>
+  <a class="arc-tile arc-kpi" href="/physical-assets/?status=to_return">
+    <div class="l" data-i18n="arc.home.k_return">Da riconsegnare</div>
+    <div class="n warn" id="k-return">—</div>
+    <div class="s" data-i18n="arc.home.k_return_sub">supporti da restituire</div>
+  </a>
+  <a class="arc-tile arc-kpi" href="/physical-assets/board">
+    <div class="l" data-i18n="arc.home.k_unassigned">Senza location</div>
+    <div class="n" id="k-unassigned">—</div>
+    <div class="s" data-i18n="arc.home.k_unassigned_sub">in sede, da assegnare</div>
+  </a>
+  <a class="arc-tile arc-kpi" href="/physical-assets/delivery-notes/">
+    <div class="l" data-i18n="arc.home.k_sign">Bolle da firmare</div>
+    <div class="n alert" id="k-sign">—</div>
+    <div class="s" id="k-sign-sub">&nbsp;</div>
+  </a>
+</div>
+
+<div class="arc-grid2">
+  <section class="arc-panel">
+    <header><span data-i18n="arc.home.last_moves">Ultimi movimenti</span><a href="/physical-assets/inout" data-i18n="arc.home.see_all">Vedi tutti</a></header>
+    <ul class="arc-list" id="arc-moves"><li class="empty">…</li></ul>
+  </section>
+  <section class="arc-panel">
+    <header><span data-i18n="arc.home.activity">Attività recente</span><a href="/physical-assets/delivery-notes/" data-i18n="arc.nav.notes">Bolle di consegna</a></header>
+    <ul class="arc-list" id="arc-activity"><li class="empty">…</li></ul>
+  </section>
+</div>
+
+<script>
+(function () {
+  const T = k => mfT(k);
+  const E = s => escapeHtml(s);
+  const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
+  const when = iso => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return d.toLocaleDateString('it-IT') + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  };
+  const initials = n => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  const kindLabel = k => { const key = 'pa.kind.' + k; const v = T(key); return v && v !== key ? v : String(k || '').toUpperCase(); };
+  const assetLink = (id, name) => id ? `<a href="/physical-assets/?open=${id}">${E(name || '#' + id)}</a>` : E(name || '—');
+  const IN_TYPES = ['ingest', 'return_from_client'];
+
+  function renderMoves(rows) {
+    const ul = document.getElementById('arc-moves');
+    if (!rows.length) { ul.innerHTML = `<li class="empty">${E(T('arc.home.no_moves'))}</li>`; return; }
+    ul.innerHTML = rows.map(m => {
+      const inbound = IN_TYPES.includes(m.type);
+      const icon = inbound ? 'arrow-down-to-line' : (m.type === 'transfer' ? 'arrow-left-right' : 'arrow-up-from-line');
+      const typ = T('arc.mv.' + m.type);
+      const bits = [when(m.date), m.party, m.note_number ? T('arc.home.note_n') + ' ' + m.note_number : null].filter(Boolean);
+      return `<li><span class="arc-dot ${inbound ? 'in' : 'out'}"><i data-lucide="${icon}"></i></span>
+        <div class="m"><div class="a">${assetLink(m.asset_id, m.asset)}<span class="arc-tag">${E(typ)}</span></div>
+        <div class="b">${E(bits.join(' · '))}</div></div></li>`;
+    }).join('');
+  }
+
+  function activityText(a) {
+    if (a.kind === 'move') return fill(T('arc.act.move'), { from: a.from || T('pa.arch.unassigned'), to: a.to || T('pa.arch.unassigned') });
+    if (a.kind === 'project') return fill(T('arc.act.project'), { to: a.to || '—' });
+    if (a.kind === 'note_created') return fill(T(a.direction === 'out' ? 'arc.act.note_out' : 'arc.act.note_in'), { n: a.number });
+    if (a.kind === 'note_signed') return fill(T('arc.act.note_signed'), { n: a.number });
+    return '';
+  }
+
+  function renderActivity(rows) {
+    const ul = document.getElementById('arc-activity');
+    if (!rows.length) { ul.innerHTML = `<li class="empty">${E(T('arc.home.no_activity'))}</li>`; return; }
+    ul.innerHTML = rows.map(a => {
+      const subject = a.note_id
+        ? `<a href="/physical-assets/delivery-notes/${a.note_id}">${E(a.number)}</a>`
+        : assetLink(a.asset_id, a.asset);
+      const who = a.who || T('arc.home.system');
+      return `<li><span class="arc-dot" title="${E(who)}">${E(initials(who))}</span>
+        <div class="m"><div class="a">${subject} · ${E(activityText(a))}</div>
+        <div class="b">${E(when(a.at))} · ${E(who)}</div></div></li>`;
+    }).join('');
+  }
+
+  async function load() {
+    const me = {{ ((request.state.current_user.full_name if request.state.current_user else '') or '')|tojson }};
+    const first = (me || '').split(/\s+/)[0];
+    document.getElementById('arc-hello').textContent = first ? fill(T('arc.home.hello'), { name: first }) : T('arc.home.title');
+    document.getElementById('arc-sub').textContent = fill(T('arc.home.subtitle'), { when: when(new Date().toISOString()) });
+    let d;
+    try { d = await api('GET', '/physical-assets/archive/api/home'); }
+    catch (e) { toast(T('arc.home.load_err'), 'error'); return; }
+    const k = d.kpis;
+    document.getElementById('k-archive').textContent = k.in_archive;
+    document.getElementById('k-archive-sub').textContent = k.by_kind.map(x => `${x.n} ${kindLabel(x.kind)}`).join(' · ') || ' ';
+    document.getElementById('k-return').textContent = k.to_return;
+    document.getElementById('k-unassigned').textContent = k.unassigned;
+    document.getElementById('k-sign').textContent = k.notes_to_sign;
+    document.getElementById('k-sign-sub').textContent = fill(T('arc.home.k_sign_sub'), { total: k.notes_total, moves: k.movements_30d });
+    renderMoves(d.movements);
+    renderActivity(d.activity);
+    if (window.lucide) lucide.createIcons();
+  }
+  document.addEventListener('DOMContentLoaded', load);
+})();
+</script>
+{% endblock %}

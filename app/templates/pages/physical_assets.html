@@ -1485,11 +1485,15 @@ async function _initPaFilters() {
 // scheda (link dalla board location).
 (async () => {
   await Promise.all([_initPaFilters(), _paReloadLocations()]);
-  const openId = parseInt(new URLSearchParams(location.search).get('open') || '');
-  if (openId) {
-    history.replaceState(null, '', location.pathname);
-    openEditPhysicalAsset(openId);
-  }
+  const qs = new URLSearchParams(location.search);
+  const openId = parseInt(qs.get('open') || '');
+  // v3.5.0-alpha.172.358 — link dalla home archivio: ?status=… filtra, ?new=1 apre "nuovo"
+  const st = qs.get('status');
+  const stSel = document.getElementById('f-archive-status');
+  if (st && stSel && [...stSel.options].some(o => o.value === st)) { stSel.value = st; loadAssets(); }
+  if (openId || qs.get('new') || st) history.replaceState(null, '', location.pathname);
+  if (openId) openEditPhysicalAsset(openId);
+  else if (qs.get('new') === '1') openNewPhysicalAsset();
 })();
 </script>
 {% endblock %}
