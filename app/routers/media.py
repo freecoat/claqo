@@ -337,12 +337,16 @@ async def media_report_endpoint(request: Request, user=_Gate, db: Session = Depe
                                 format: str = Form("pdf"), items: str = Form(""),
                                 filters: str = Form(""), columns: str = Form(""),
                                 group: str = Form("none"), headers: str = Form(""),
-                                labels: str = Form(""), subtitle: str = Form("")):
+                                labels: str = Form(""), subtitle: str = Form(""),
+                                font: str = Form("helvetica")):
     """Report asset (CSV o PDF) dei selezionati o di tutto il filtro corrente."""
     from datetime import date
     from app.services import media_actions, media_report
     if format not in ("csv", "pdf"):
         raise HTTPException(400, "format: csv o pdf")
+    from app.services.pdf_style import FONTS
+    if font not in FONTS:
+        raise HTTPException(400, "font non valido")
     if group not in media_report.GROUPS:
         raise HTTPException(400, "group non valido")
     cols = [c for c in (columns or "").split(",") if c] or list(media_report.DEFAULT_COLUMNS)
@@ -381,6 +385,7 @@ async def media_report_endpoint(request: Request, user=_Gate, db: Session = Depe
     pdf = media_report.to_pdf(data, cols, brand=get_branding(db), group=group,
                               headers=[str(h) for h in hdrs] if hdrs else None,
                               subtitle=(subtitle or "")[:300],
-                              labels={k: str(v) for k, v in lab.items()} if isinstance(lab, dict) else None)
+                              labels={k: str(v) for k, v in lab.items()} if isinstance(lab, dict) else None,
+                              font=font)
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="report_asset_{stamp}.pdf"'})

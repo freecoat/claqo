@@ -14,6 +14,7 @@ Usato prima dal report asset (media_report.py); poi da tutti i PDF.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Iterable, Optional, Sequence
 from xml.sax.saxutils import escape as _esc
 
@@ -45,24 +46,75 @@ def accent_of(brand: dict) -> colors.Color:
         return colors.HexColor("#6272f5")
 
 
-STY = {
-    "kind": ParagraphStyle("kind", fontName=SANS_B, fontSize=7, leading=9, textColor=MUTED,
-                           alignment=TA_RIGHT, spaceAfter=0),
-    "title": ParagraphStyle("title", fontName=SANS_B, fontSize=20, leading=24, textColor=INK),
-    "sub": ParagraphStyle("sub", fontName=SANS, fontSize=9, leading=12, textColor=INK2),
-    "label": ParagraphStyle("label", fontName=SANS_B, fontSize=6.3, leading=8, textColor=MUTED),
-    "value": ParagraphStyle("value", fontName=SANS, fontSize=9, leading=11.5, textColor=INK),
-    "h2": ParagraphStyle("h2", fontName=SANS_B, fontSize=10.5, leading=13, textColor=INK, spaceBefore=4, spaceAfter=4),
-    "h3": ParagraphStyle("h3", fontName=SANS_B, fontSize=8.5, leading=11, textColor=INK),
-    "th": ParagraphStyle("th", fontName=SANS_B, fontSize=6.3, leading=8, textColor=MUTED),
-    "th_r": ParagraphStyle("th_r", fontName=SANS_B, fontSize=6.3, leading=8, textColor=MUTED, alignment=TA_RIGHT),
-    "td": ParagraphStyle("td", fontName=SANS, fontSize=7.6, leading=9.6, textColor=INK),
-    "td_r": ParagraphStyle("td_r", fontName=SANS, fontSize=7.6, leading=9.6, textColor=INK, alignment=TA_RIGHT),
-    "td_b": ParagraphStyle("td_b", fontName=SANS_B, fontSize=7.6, leading=9.6, textColor=INK),
-    "mono": ParagraphStyle("mono", fontName=MONO, fontSize=6.8, leading=8.8, textColor=INK2),
-    "small": ParagraphStyle("small", fontName=SANS, fontSize=7, leading=9, textColor=MUTED),
-    "small_r": ParagraphStyle("small_r", fontName=SANS, fontSize=7, leading=9, textColor=MUTED, alignment=TA_RIGHT),
+# Caratteri disponibili (α.364, richiesta Matteo: "qualche variante font").
+# File TTF liberi (licenza OFL) in app/fonts/, incorporati nel PDF: stesso
+# risultato su Windows e Mac. Helvetica è interno a ReportLab (niente file).
+# chiave -> (nome mostrato, regolare, grassetto, monospazio)
+FONTS = {
+    "helvetica": ("Svizzero — Helvetica", None, None, None),
+    "plex": ("Tecnico — IBM Plex Sans", "IBMPlexSans-Regular.ttf", "IBMPlexSans-Bold.ttf", "IBMPlexMono-Regular.ttf"),
+    "fira": ("Leggibile — Fira Sans", "FiraSans-Regular.ttf", "FiraSans-Bold.ttf", "FiraMono-Regular.ttf"),
+    "lato": ("Morbido — Lato", "Lato-Regular.ttf", "Lato-Bold.ttf", "IBMPlexMono-Regular.ttf"),
+    "serif": ("Classico — IBM Plex Serif", "IBMPlexSerif-Regular.ttf", "IBMPlexSerif-Bold.ttf", "IBMPlexMono-Regular.ttf"),
 }
+DEFAULT_FONT = "helvetica"
+_FONT_DIR = Path(__file__).resolve().parents[1] / "fonts"
+_CACHE: dict = {}
+
+
+def font_names(key: str) -> tuple:
+    """(regolare, grassetto, mono) registrati in ReportLab. Chiave sconosciuta
+    o file mancante -> Helvetica, così un PDF esce sempre."""
+    key = key if key in FONTS else DEFAULT_FONT
+    _, reg, bold, mono = FONTS[key]
+    if reg is None:
+        return SANS, SANS_B, MONO
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    out = []
+    for f in (reg, bold, mono):
+        name = "claqo-" + f.rsplit(".", 1)[0]
+        if name not in pdfmetrics.getRegisteredFontNames():
+            try:
+                pdfmetrics.registerFont(TTFont(name, str(_FONT_DIR / f)))
+            except Exception:
+                return SANS, SANS_B, MONO
+        out.append(name)
+    # <b> nei Paragraph usa la famiglia: regolare -> grassetto
+    pdfmetrics.registerFontFamily(out[0], normal=out[0], bold=out[1], italic=out[0], boldItalic=out[1])
+    return tuple(out)
+
+
+def make_styles(key: str = DEFAULT_FONT) -> dict:
+    """Stili del documento per il carattere scelto (in cache per chiave)."""
+    key = key if key in FONTS else DEFAULT_FONT
+    if key in _CACHE:
+        return _CACHE[key]
+    R, B, M = font_names(key)
+    serif = key == "serif"
+    sty = {
+        "_font": R,
+        "kind": ParagraphStyle("kind", fontName=B, fontSize=7, leading=9, textColor=MUTED, alignment=TA_RIGHT),
+        "title": ParagraphStyle("title", fontName=B, fontSize=20 if not serif else 21, leading=25, textColor=INK),
+        "sub": ParagraphStyle("sub", fontName=R, fontSize=9, leading=12, textColor=INK2),
+        "label": ParagraphStyle("label", fontName=B, fontSize=6.3, leading=8, textColor=MUTED),
+        "value": ParagraphStyle("value", fontName=R, fontSize=9, leading=11.5, textColor=INK),
+        "h2": ParagraphStyle("h2", fontName=B, fontSize=10.5, leading=13, textColor=INK, spaceBefore=4, spaceAfter=4),
+        "h3": ParagraphStyle("h3", fontName=B, fontSize=8.5, leading=11, textColor=INK),
+        "th": ParagraphStyle("th", fontName=B, fontSize=6.3, leading=8, textColor=MUTED),
+        "th_r": ParagraphStyle("th_r", fontName=B, fontSize=6.3, leading=8, textColor=MUTED, alignment=TA_RIGHT),
+        "td": ParagraphStyle("td", fontName=R, fontSize=7.6, leading=9.6, textColor=INK),
+        "td_r": ParagraphStyle("td_r", fontName=R, fontSize=7.6, leading=9.6, textColor=INK, alignment=TA_RIGHT),
+        "td_b": ParagraphStyle("td_b", fontName=B, fontSize=7.6, leading=9.6, textColor=INK),
+        "mono": ParagraphStyle("mono", fontName=M, fontSize=6.8, leading=8.8, textColor=INK2),
+        "small": ParagraphStyle("small", fontName=R, fontSize=7, leading=9, textColor=MUTED),
+        "small_r": ParagraphStyle("small_r", fontName=R, fontSize=7, leading=9, textColor=MUTED, alignment=TA_RIGHT),
+    }
+    _CACHE[key] = sty
+    return sty
+
+
+STY = make_styles(DEFAULT_FONT)
 
 
 def upper(s: str) -> str:
@@ -84,9 +136,10 @@ def usable_width(doc) -> float:
 
 
 def header_block(doc, brand: dict, *, kind: str, title: str, subtitle: str = "",
-                 meta: Sequence[tuple] = ()) -> list:
+                 meta: Sequence[tuple] = (), sty: Optional[dict] = None) -> list:
     """Testata: logo (o nome azienda) a sinistra, tipo documento a destra;
     titolo grande; una sola riga di colore; riga di dati chiave."""
+    sty = sty or STY
     W = usable_width(doc)
     logo = (brand or {}).get("logo_path")
     left = None
@@ -99,22 +152,22 @@ def header_block(doc, brand: dict, *, kind: str, title: str, subtitle: str = "",
         except Exception:
             left = None
     if left is None:
-        left = Paragraph(f"<b>{x((brand or {}).get('name') or 'Claqo')}</b>", STY["value"])
-    top = Table([[left, Paragraph(upper(kind), STY["kind"])]], colWidths=[W * 0.6, W * 0.4])
+        left = Paragraph(f"<b>{x((brand or {}).get('name') or 'Claqo')}</b>", sty["value"])
+    top = Table([[left, Paragraph(upper(kind), sty["kind"])]], colWidths=[W * 0.6, W * 0.4])
     top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                              ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                              ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
-    out = [top, Spacer(1, 11 * mm), Paragraph(x(title), STY["title"])]
+    out = [top, Spacer(1, 11 * mm), Paragraph(x(title), sty["title"])]
     if subtitle:
-        out += [Spacer(1, 1.5 * mm), Paragraph(x(subtitle), STY["sub"])]
+        out += [Spacer(1, 1.5 * mm), Paragraph(x(subtitle), sty["sub"])]
     bar = Table([[""]], colWidths=[22 * mm], rowHeights=[1.6])
     bar.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), accent_of(brand)),
                              ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     bar.hAlign = "LEFT"
     out += [Spacer(1, 4 * mm), bar, Spacer(1, 6 * mm)]
     if meta:
-        cells = [[Paragraph(upper(k), STY["label"]) for k, _ in meta],
-                 [Paragraph(x(v), STY["value"]) for _, v in meta]]
+        cells = [[Paragraph(upper(k), sty["label"]) for k, _ in meta],
+                 [Paragraph(x(v), sty["value"]) for _, v in meta]]
         n = len(meta)
         mt = Table(cells, colWidths=[W / n] * n)
         mt.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
@@ -144,7 +197,8 @@ def swiss_table(data: list, widths: Sequence[float], *, numeric_cols: Iterable[i
     return t
 
 
-def numbered_canvas(brand: dict, doc_title: str, page_word: str = "Pagina", of_word: str = "di"):
+def numbered_canvas(brand: dict, doc_title: str, page_word: str = "Pagina", of_word: str = "di",
+                    font: str = SANS):
     """Canvas con piè di pagina "Azienda · Titolo" e "Pagina N di M"."""
     footer_left = f"{(brand or {}).get('name') or 'Claqo'} · {doc_title}"
 
@@ -166,7 +220,7 @@ def numbered_canvas(brand: dict, doc_title: str, page_word: str = "Pagina", of_w
                 self.setStrokeColor(RULE)
                 self.setLineWidth(0.4)
                 self.line(MARGIN, 11 * mm, w - MARGIN, 11 * mm)
-                self.setFont(SANS, 6.8)
+                self.setFont(font, 6.8)
                 self.setFillColor(MUTED)
                 self.drawString(MARGIN, 7 * mm, footer_left)
                 self.drawRightString(w - MARGIN, 7 * mm, f"{page_word} {self._pageNumber} {of_word} {n}")

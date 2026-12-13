@@ -216,3 +216,15 @@ def test_tpn_hidden_projects_kept_and_not_shown(env):
     s.refresh(a2)
     assert a2.project_id is None
     assert not list(s.execute(select(AssetProject).where(AssetProject.asset_id == a2.id)).scalars())
+
+
+def test_report_pdf_fonts(env):
+    c, a1 = env["c"], env["a1"]
+    from app.services.pdf_style import FONTS
+    for key in FONTS:
+        r = c.post("/media/api/report", data={"format": "pdf", "items": _items(a1), "font": key})
+        assert r.status_code == 200, (key, r.text)
+        assert "EP01_MASTER" in _pdf_text(r.content)
+    r = c.post("/media/api/report", data={"format": "pdf", "items": _items(a1), "font": "plex"})
+    assert b"IBMPlexSans" in r.content
+    assert c.post("/media/api/report", data={"format": "pdf", "items": _items(a1), "font": "comic"}).status_code == 400

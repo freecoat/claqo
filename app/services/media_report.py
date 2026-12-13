@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.models.models import Asset, Project, StorageVolume
 from app.services import csv_safe as _csv_safe
-from app.services.pdf_style import (STY, fmt_duration, fmt_size, header_block, numbered_canvas,
+from app.services.pdf_style import (make_styles, fmt_duration, fmt_size, header_block, numbered_canvas,
                                     swiss_doc, swiss_table, upper, usable_width, x)
 from app.services.watchfolders import asset_project_ids
 
@@ -153,7 +153,8 @@ def to_csv(rows: list[dict], columns: list[str], headers: Optional[list[str]] = 
 
 
 def to_pdf(rows: list[dict], columns: list[str], *, brand: dict, group: str = "none",
-           headers: Optional[list[str]] = None, subtitle: str = "", labels: Optional[dict] = None) -> bytes:
+           headers: Optional[list[str]] = None, subtitle: str = "", labels: Optional[dict] = None,
+           font: str = "helvetica") -> bytes:
     L = {"kind": "Report asset", "title": "Report asset", "date": "Data", "count": "Asset",
          "total": "Dimensione totale", "checksum": "Con checksum", "files": "file",
          "page": "Pagina", "of": "di", "none": "—"}
@@ -167,7 +168,8 @@ def to_pdf(rows: list[dict], columns: list[str], *, brand: dict, group: str = "n
             (L["count"], str(len(rows))),
             (L["total"], fmt_size(total)),
             (L["checksum"], f"{with_ck}/{len(rows)}")]
-    story = header_block(doc, brand, kind=L["kind"], title=L["title"], subtitle=subtitle, meta=meta)
+    sty = make_styles(font)
+    story = header_block(doc, brand, kind=L["kind"], title=L["title"], subtitle=subtitle, meta=meta, sty=sty)
 
     hdr = headers or [COLUMNS[c][0] for c in columns]
     weights = [COLUMNS[c][1] for c in columns]
@@ -175,18 +177,18 @@ def to_pdf(rows: list[dict], columns: list[str], *, brand: dict, group: str = "n
     num = {i for i, c in enumerate(columns) if COLUMNS[c][2]}
 
     def head_row():
-        return [Paragraph(upper(h), STY["th_r" if i in num else "th"]) for i, h in enumerate(hdr)]
+        return [Paragraph(upper(h), sty["th_r" if i in num else "th"]) for i, h in enumerate(hdr)]
 
     def body_row(r):
         cells = []
         for i, c in enumerate(columns):
             txt = x(_cell(c, r))
             if COLUMNS[c][3]:
-                cells.append(Paragraph(txt, STY["mono"]))
+                cells.append(Paragraph(txt, sty["mono"]))
             elif c == "name":
-                cells.append(Paragraph(txt, STY["td_b"]))
+                cells.append(Paragraph(txt, sty["td_b"]))
             else:
-                cells.append(Paragraph(txt, STY["td_r" if i in num else "td"]))
+                cells.append(Paragraph(txt, sty["td_r" if i in num else "td"]))
         return cells
 
     if group == "none":
@@ -198,8 +200,8 @@ def to_pdf(rows: list[dict], columns: list[str], *, brand: dict, group: str = "n
             groups.setdefault(r.get(key) or L["none"], []).append(r)
         for gname, grows in groups.items():
             gsize = sum(r["size"] or 0 for r in grows)
-            gh = Table([[Paragraph(x(gname), STY["h3"]),
-                         Paragraph(f"{len(grows)} {x(L['files'])} · {fmt_size(gsize)}", STY["small_r"])]],
+            gh = Table([[Paragraph(x(gname), sty["h3"]),
+                         Paragraph(f"{len(grows)} {x(L['files'])} · {fmt_size(gsize)}", sty["small_r"])]],
                        colWidths=[W * 0.75, W * 0.25])
             gh.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                                     ("ALIGN", (1, 0), (1, 0), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
@@ -209,7 +211,7 @@ def to_pdf(rows: list[dict], columns: list[str], *, brand: dict, group: str = "n
                 story += [Spacer(1, 1.5 * mm), tbl]
             story.append(Spacer(1, 7 * mm))
 
-    doc.build(story, canvasmaker=numbered_canvas(brand, L["title"], L["page"], L["of"]))
+    doc.build(story, canvasmaker=numbered_canvas(brand, L["title"], L["page"], L["of"], font=sty["_font"]))
     return buf.getvalue()
 
 

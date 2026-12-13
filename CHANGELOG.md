@@ -8,6 +8,7 @@
   - Il CSV è in UTF-8 con BOM (si apre bene in Excel) e ha una colonna in byte.
   - Endpoint: `POST /media/api/report`.
 - **Stile PDF "svizzero pulito"** (`app/services/pdf_style.py`): un solo carattere, filetti sottili, colore aziendale solo come accento, totali in testa, "Pagina N di M". Lo usa per primo il report asset; servirà a tutti i PDF.
+- **Cinque caratteri a scelta per il PDF** (opzione "Carattere" nella finestra di export): Svizzero (Helvetica), Tecnico (IBM Plex Sans), Leggibile (Fira Sans), Morbido (Lato), Classico (IBM Plex Serif). Sono file liberi (licenza OFL) in `app/fonts/`, incorporati nel PDF, quindi il risultato è uguale su Windows e Mac. La scelta viene ricordata.
 - **Scheda asset ridisegnata.**
   - Più larga, con nome e percorso interi.
   - Nuove azioni: copia percorso, copia checksum, archivia/smarca, associa a consegna, report PDF del singolo asset, link alla scheda del supporto fisico.

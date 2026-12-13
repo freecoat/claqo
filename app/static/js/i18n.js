@@ -2251,6 +2251,12 @@ window.MF_I18N = {
 'mld.desc_ph': {it: "Note sull'asset…", en: "Notes on the asset…", fr: "Notes sur l'asset…", de: "Notizen zum Asset…", es: "Notas sobre el asset…"},
 'mld.copied': {it: "Copiato", en: "Copied", fr: "Copié", de: "Kopiert", es: "Copiado"},
 'mld.no_tech': {it: "Nessun dato tecnico (file non analizzato)", en: "No technical data (file not analysed)", fr: "Aucune donnée technique (fichier non analysé)", de: "Keine technischen Daten (Datei nicht analysiert)", es: "Sin datos técnicos (archivo no analizado)"},
+'mr.font': {it: "Carattere", en: "Typeface", fr: "Police", de: "Schrift", es: "Tipo de letra"},
+'mr.f_helvetica': {it: "Svizzero — Helvetica", en: "Swiss — Helvetica", fr: "Suisse — Helvetica", de: "Schweizer — Helvetica", es: "Suizo — Helvetica"},
+'mr.f_plex': {it: "Tecnico — IBM Plex Sans", en: "Technical — IBM Plex Sans", fr: "Technique — IBM Plex Sans", de: "Technisch — IBM Plex Sans", es: "Técnico — IBM Plex Sans"},
+'mr.f_fira': {it: "Leggibile — Fira Sans", en: "Readable — Fira Sans", fr: "Lisible — Fira Sans", de: "Gut lesbar — Fira Sans", es: "Legible — Fira Sans"},
+'mr.f_lato': {it: "Morbido — Lato", en: "Soft — Lato", fr: "Doux — Lato", de: "Weich — Lato", es: "Suave — Lato"},
+'mr.f_serif': {it: "Classico — IBM Plex Serif", en: "Classic — IBM Plex Serif", fr: "Classique — IBM Plex Serif", de: "Klassisch — IBM Plex Serif", es: "Clásico — IBM Plex Serif"},
 'media.ingest.mode.none': {it: "Nessuna consegna", en: "No delivery", fr: "Aucune livraison", de: "Keine Lieferung", es: "Sin entrega"},
 'media.ingest.confirm2': {it: "Aggiungi", en: "Add", fr: "Ajouter", de: "Hinzufügen", es: "Añadir"},
 // v3.5.0-alpha.172.363 — Cartelle osservate + scelta progetti multipla

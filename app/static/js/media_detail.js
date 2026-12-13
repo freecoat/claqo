@@ -150,7 +150,7 @@
         closeModal('media-detail-modal'); mfMediaOpenAssociate();
       } else if (act === 'report') {
         const fd = new FormData();
-        fd.append('format', 'pdf'); fd.append('items', JSON.stringify(item));
+        fd.append('format', 'pdf'); fd.append('items', JSON.stringify(item)); fd.append('font', PREF.font || 'helvetica');
         fd.append('columns', 'name,path,volume,format,vcodec,res,fps,duration,audio,size,checksum,projects');
         fd.append('headers', JSON.stringify(MR_COLS.filter(c => ['name','path','volume','format','vcodec','res','fps','duration','audio','size','checksum','projects'].includes(c[0])).map(c => T(c[1]))));
         fd.append('labels', reportLabels());
@@ -183,7 +183,7 @@
   const KEY = 'mf_media_report_v1';
   let PREF;
   try { PREF = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { PREF = null; }
-  PREF = Object.assign({ format: 'pdf', group: 'folder', cols: DEF }, PREF || {});
+  PREF = Object.assign({ format: 'pdf', group: 'folder', font: 'helvetica', cols: DEF }, PREF || {});
 
   function drawCols() {
     document.getElementById('mr-cols').innerHTML = MR_COLS.map(([k, lk]) =>
@@ -203,12 +203,14 @@
     document.getElementById('mr-info').textContent = n ? T('mr.info_sel').replace('{n}', n) : T('mr.info_all');
     document.querySelector(`input[name="mr-format"][value="${PREF.format}"]`).checked = true;
     document.getElementById('mr-group').value = PREF.group;
+    document.getElementById('mr-font').value = PREF.font;
     drawCols(); syncFormat();
     openModal('modal-media-report');
   };
   function syncFormat() {
     const pdf = document.querySelector('input[name="mr-format"]:checked').value === 'pdf';
     document.getElementById('mr-group-row').style.display = pdf ? '' : 'none';
+    document.getElementById('mr-font-row').style.display = pdf ? '' : 'none';
   }
   document.querySelectorAll('input[name="mr-format"]').forEach(r => r.addEventListener('change', syncFormat));
   document.getElementById('mr-def').addEventListener('click', () => { PREF.cols = DEF.slice(); drawCols(); });
@@ -218,10 +220,11 @@
     if (!cols.length) { toast(T('arc.pdf.no_cols'), 'error'); return; }
     const format = document.querySelector('input[name="mr-format"]:checked').value;
     const group = document.getElementById('mr-group').value;
-    PREF = { format, group, cols };
+    const font = document.getElementById('mr-font').value;
+    PREF = { format, group, font, cols };
     localStorage.setItem(KEY, JSON.stringify(PREF));
     const fd = new FormData();
-    fd.append('format', format); fd.append('group', group); fd.append('columns', cols.join(','));
+    fd.append('format', format); fd.append('group', group); fd.append('font', font); fd.append('columns', cols.join(','));
     fd.append('headers', JSON.stringify(cols.map(k => T(MR_COLS.find(c => c[0] === k)[1]))));
     fd.append('labels', reportLabels());
     if (_mediaSel.size) {
