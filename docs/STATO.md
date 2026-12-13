@@ -8,7 +8,14 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.368** — 13 dicembre 2026 — Posta vista Semplice: "rispondi entro", team, etichette Gmail
+**v3.5.0-alpha.172.369** — 13 dicembre 2026 — Pannello AI: seguito dal vivo dopo Applica e Rifiuta
+
+### α.172.369 ✅ (13 dic, main NON pushato)
+
+- `_sse_response()` comune in `app/routers/ai.py`; `_apply_sync/_reject_sync` con `on_event`; `resume_after_action(on_event=)`.
+- `copilot.js`: `_postStream`, `_actionStream`, evento `applied`. Test `tests/test_ai_streaming_apply.py` (6).
+
+**Prossimo step**: Matteo prova pannello AI (Applica con seguito) e posta Semplice su dati veri. Restano: EMAIL SIMPLE F4 to-do, YoYotta se arriva un esempio.
 
 ### α.172.368 ✅ (13 dic, main NON pushato)
 

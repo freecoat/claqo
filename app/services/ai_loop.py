@@ -465,7 +465,8 @@ def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
 def resume_after_action(db: Session, conv: AIConversation, provider: AIProvider,
                         system: str, action: AIAction,
                         action_result: Optional[dict] = None,
-                        rejected: bool = False) -> dict:
+                        rejected: bool = False,
+                        on_event: Optional[Callable[[dict], None]] = None) -> dict:
     """Chiamata dal router `/apply` (o `/reject`) per:
     1. Sostituire il placeholder tool_result della mutation appena gestita.
     2. Se TUTTI i tool_result della batch corrente sono ora pronti (cioè
@@ -536,4 +537,5 @@ def resume_after_action(db: Session, conv: AIConversation, provider: AIProvider,
     _save_state(conv, state)
     db.flush()
 
-    return advance_loop(db, conv, provider, system)
+    # α.172.369 — on_event: il pannello vede in diretta anche il seguito dopo Applica
+    return advance_loop(db, conv, provider, system, on_event=on_event)

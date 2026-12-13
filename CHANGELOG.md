@@ -1,5 +1,13 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.369 — Pannello AI: seguito dal vivo dopo Applica e Rifiuta (13 dic 2026)
+
+- Dopo **Applica** o **Rifiuta** su una proposta dell'AI, il seguito del modello compare dal vivo come per un messaggio normale: passi ("Cerco nel listino · …") e testo che si scrive man mano. Prima il pannello restava fermo finché il modello non aveva finito.
+- La scheda dell'azione si aggiorna subito ("Applicata"/"Rifiutata") appena l'azione è eseguita, prima del seguito. L'esito viene salvato subito: se poi il modello si blocca, l'azione resta applicata.
+- Durante il seguito il pulsante di invio diventa "Ferma": interrompe solo l'attesa nel pannello, la risposta arriva comunque nella conversazione.
+- Un clic su Applica/Rifiuta mentre l'AI sta già lavorando viene ignorato (niente doppie esecuzioni).
+- Nuovi endpoint `POST /ai/api/actions/{id}/apply/stream` e `/reject/stream` (SSE: `applied`, poi `turn`/`tool`/`delta`, infine `done` con la stessa risposta di `/apply` e `/reject`, che restano invariati).
+
 ## v3.5.0-alpha.172.368 — Posta vista Semplice: "rispondi entro", team ed etichette Gmail (13 dic 2026)
 
 - **"Rispondi entro HH:MM"** sulle schede degli argomenti che aspettano una tua risposta. Il termine è calcolato in ore lavorative del mittente, nel suo fuso (preso dall'header Date del suo ultimo messaggio): urgente 1 ora, alta 3, normale 8, bassa 24, sollecito al massimo 1 ora. Una scadenza indicata nella mail accorcia il termine; fuori orario o nel weekend il conto parte alla ripresa del suo lavoro. Scaduto il termine la scheda mostra "In ritardo · in attesa da N h". "Rispondi per primo" ora è ordinato per questo termine.

@@ -145,20 +145,14 @@ _INTERNAL_ERROR_REPLY = {
 }
 
 
-@router.post("/api/chat/stream")
-async def chat_stream(
-    request: Request,
-    access_token: Optional[str] = Cookie(None),
-):
-    """α.172.357 — Come /api/chat, ma risponde con eventi SSE mentre l'AI
-    lavora: `turn` (nuovo giro del modello), `tool` (strumento di lettura in
-    corso), `delta` (pezzo di testo), infine `done` con la stessa risposta
-    di /api/chat. Il loop gira in un thread: se il browser chiude la
-    connessione il turno arriva comunque in fondo e resta nella conversazione."""
+def _sse_response(fn, log_name: str):
+    """α.172.369 — Esegue `fn(db, emit)` in un thread e manda gli eventi come
+    SSE; l'ultimo è `done` con il risultato. Sessione DB propria (la
+    dipendenza get_db si chiuderebbe prima della fine dello stream). Se il
+    browser chiude la connessione il lavoro arriva comunque in fondo."""
     import asyncio
     from fastapi.responses import StreamingResponse
 
-    data = await request.json()
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
 
@@ -166,20 +160,21 @@ async def chat_stream(
         loop.call_soon_threadsafe(queue.put_nowait, ev)
 
     def work() -> None:
-        # Sessione propria: la dipendenza get_db si chiuderebbe prima della
-        # fine dello stream. Il tenant arriva dal contesto (copiato da to_thread).
         from app import database
         db = database.SessionLocal()
         try:
             try:
-                result = _chat_sync(data, access_token, db, on_event=emit)
+                result = fn(db, emit)
             except HTTPException as e:
+                db.rollback()
                 result = {"reply": str(e.detail), "actions": [], "conversation_id": None,
-                          "error": "http_error", "status": e.status_code}
+                          "ok": False, "error": "http_error", "detail": str(e.detail),
+                          "status": e.status_code}
             except Exception:
                 db.rollback()
-                logging.getLogger("ai.chat").exception("copilot /api/chat/stream fallito")
+                logging.getLogger("ai.chat").exception(f"copilot {log_name} fallito")
                 result = dict(_INTERNAL_ERROR_REPLY)
+                result["ok"] = False
         finally:
             db.close()
         emit({"type": "done", "result": result})
@@ -196,6 +191,21 @@ async def chat_stream(
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/api/chat/stream")
+async def chat_stream(
+    request: Request,
+    access_token: Optional[str] = Cookie(None),
+):
+    """α.172.357 — Come /api/chat, ma risponde con eventi SSE mentre l'AI
+    lavora: `turn` (nuovo giro del modello), `tool` (strumento di lettura in
+    corso), `delta` (pezzo di testo), infine `done` con la stessa risposta
+    di /api/chat. Il loop gira in un thread: se il browser chiude la
+    connessione il turno arriva comunque in fondo e resta nella conversazione."""
+    data = await request.json()
+    return _sse_response(lambda db, emit: _chat_sync(data, access_token, db, on_event=emit),
+                         "/api/chat/stream")
 
 
 async def _chat_impl(request: Request, access_token, db: Session):
@@ -435,6 +445,20 @@ async def action_apply(
     access_token: Optional[str] = Cookie(None),
     db: Session = Depends(get_db),
 ):
+    return _apply_sync(action_id, access_token, db)
+
+
+@router.post("/api/actions/{action_id}/apply/stream")
+async def action_apply_stream(action_id: int, access_token: Optional[str] = Cookie(None)):
+    """α.172.369 — Come /apply, ma il seguito del modello arriva in SSE:
+    prima `applied` (esito dell'azione, per aggiornare subito la scheda),
+    poi i passi e il testo (`turn`/`tool`/`delta`), infine `done` con la
+    stessa risposta di /apply."""
+    return _sse_response(lambda db, emit: _apply_sync(action_id, access_token, db, on_event=emit),
+                         "/api/actions/apply/stream")
+
+
+def _apply_sync(action_id: int, access_token, db: Session, on_event=None) -> dict:
     u = _resolve_current_user(db, access_token)
     act = db.query(AIAction).filter(AIAction.id == action_id).first()
     if not act:
@@ -453,12 +477,20 @@ async def action_apply(
         act.status = "failed"
         act.result = json.dumps({"error": res.get("error")}, ensure_ascii=False)
 
+    if on_event is not None:
+        # Esito salvato prima del seguito: se il modello poi fallisce,
+        # l'azione resta comunque applicata e la scheda già aggiornata.
+        db.commit()
+        on_event({"type": "applied", "ok": bool(res.get("ok")), "status": act.status,
+                  "result": res.get("result"), "error": res.get("error")})
+
     # Resume del loop tool_use se la conversazione era in attesa.
     # Anche su Apply fallito riprendiamo il loop: il modello vedrà il
     # tool_result con `error: ...` e potrà proporre un'alternativa
     # (es. creare prima la quote che mancava).
     continuation = _maybe_resume_loop(db, act, action_result=res.get("result"),
-                                      rejected=False, applied_ok=res.get("ok"))
+                                      rejected=False, applied_ok=res.get("ok"),
+                                      on_event=on_event)
     db.commit()
 
     # Envelope 200 OK in entrambi i casi: un Apply fallito non è un errore
@@ -485,6 +517,17 @@ async def action_reject(
     access_token: Optional[str] = Cookie(None),
     db: Session = Depends(get_db),
 ):
+    return _reject_sync(action_id, access_token, db)
+
+
+@router.post("/api/actions/{action_id}/reject/stream")
+async def action_reject_stream(action_id: int, access_token: Optional[str] = Cookie(None)):
+    """α.172.369 — Come /reject, con il seguito del modello in SSE."""
+    return _sse_response(lambda db, emit: _reject_sync(action_id, access_token, db, on_event=emit),
+                         "/api/actions/reject/stream")
+
+
+def _reject_sync(action_id: int, access_token, db: Session, on_event=None) -> dict:
     u = _resolve_current_user(db, access_token)
     act = db.query(AIAction).filter(AIAction.id == action_id).first()
     if not act:
@@ -495,15 +538,18 @@ async def action_reject(
         raise HTTPException(400, f"Azione già in stato {act.status}")
     act.status = "rejected"
     act.applied_at = now_utc()
+    if on_event is not None:
+        db.commit()
+        on_event({"type": "applied", "ok": True, "status": "rejected"})
 
     continuation = _maybe_resume_loop(db, act, action_result=None,
-                                      rejected=True, applied_ok=False)
+                                      rejected=True, applied_ok=False, on_event=on_event)
     db.commit()
     return {"ok": True, "status": "rejected", "continuation": continuation}
 
 
 def _maybe_resume_loop(db: Session, act: AIAction, *,
-                       action_result, rejected: bool, applied_ok: bool):
+                       action_result, rejected: bool, applied_ok: bool, on_event=None):
     """Se la conversazione collegata all'action è un loop tool_use sospeso,
     chiama resume_after_action e ritorna la continuation (testo + nuove
     AIAction proposte). Altrimenti ritorna None.
@@ -527,14 +573,17 @@ def _maybe_resume_loop(db: Session, act: AIAction, *,
     # così che possa proporre un'alternativa.
     if rejected:
         result = resume_after_action(db, conv, provider, system, act,
-                                     action_result=None, rejected=True)
+                                     action_result=None, rejected=True,
+                                     on_event=on_event)
     elif applied_ok:
         result = resume_after_action(db, conv, provider, system, act,
-                                     action_result=action_result, rejected=False)
+                                     action_result=action_result, rejected=False,
+                                     on_event=on_event)
     else:
         # Apply fallito → tratta come rejected nel loop, il modello vedrà l'errore
         result = resume_after_action(db, conv, provider, system, act,
-                                     action_result={"error": "apply_failed"}, rejected=True)
+                                     action_result={"error": "apply_failed"}, rejected=True,
+                                     on_event=on_event)
 
     # Persisti il messaggio assistant aggiuntivo (display)
     if result.get("text"):

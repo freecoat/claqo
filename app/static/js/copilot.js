@@ -537,24 +537,30 @@
   // testo progressivo nel blocco "dal vivo"; alla fine la stessa risposta di
   // /ai/api/chat. Se il server non risponde in streaming (es. versione
   // vecchia in cache) si ricade sulla chiamata classica.
-  async function _chatStream(body, signal) {
-    const r = await fetch("/ai/api/chat/stream", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
-      body: JSON.stringify(body),
-      signal,
+  function _chatStream(body, signal) {
+    return _postStream("/ai/api/chat/stream", body, signal, async () => {
+      const r2 = await fetch("/ai/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body), signal,
+      });
+      const d2 = await r2.json();
+      if (!r2.ok) throw new Error(d2.detail || ("HTTP " + r2.status));
+      return d2;
     });
+  }
+
+  // α.172.369 — POST con risposta SSE: gli eventi vanno nel blocco dal vivo,
+  // il `done` finale è il risultato. `fallback` se l'endpoint non esiste (404).
+  async function _postStream(url, body, signal, fallback) {
+    const init = { method: "POST", headers: { "Accept": "text/event-stream" }, signal };
+    if (body != null) {
+      init.headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(body);
+    }
+    const r = await fetch(url, init);
     const ctype = r.headers.get("content-type") || "";
     if (!r.ok || !ctype.includes("text/event-stream") || !r.body) {
-      if (r.status === 404) {
-        const r2 = await fetch("/ai/api/chat", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body), signal,
-        });
-        const d2 = await r2.json();
-        if (!r2.ok) throw new Error(d2.detail || ("HTTP " + r2.status));
-        return d2;
-      }
+      if (r.status === 404 && fallback) return fallback();
       let detail = "HTTP " + r.status;
       try { const d = await r.json(); detail = d.detail || detail; } catch (e) {}
       throw new Error(detail);
@@ -590,6 +596,10 @@
   function _onLiveEvent(ev) {
     const L = state.live;
     if (!L) return;
+    if (ev.type === "applied") {          // esito dell'azione, prima del seguito
+      if (L.onApplied) L.onApplied(ev);
+      return;
+    }
     if (ev.type === "turn") {
       // Nuovo giro del modello: il testo del giro precedente era un commento
       // intermedio, la risposta finale è quella dell'ultimo giro.
@@ -1175,18 +1185,54 @@
   };
 
   // ── Apply / Reject ───────────────────────────────────────
-  window.copilotApply = async function (actionId) {
+  // α.172.369 — Applica/Rifiuta in streaming: la scheda si aggiorna appena
+  // l'azione è eseguita, poi il seguito del modello compare dal vivo (passi
+  // e testo) come per un messaggio normale.
+  async function _actionStream(actionId, kind, onApplied) {
+    state.abortCtrl = new AbortController();
+    state.live = { text: "", steps: [], onApplied };
+    setTyping(true);
     try {
-      const res = await api("POST", `/ai/api/actions/${actionId}/apply`);
+      return await _postStream(`/ai/api/actions/${actionId}/${kind}/stream`, null, state.abortCtrl.signal,
+                               () => api("POST", `/ai/api/actions/${actionId}/${kind}`));
+    } finally {
+      state.abortCtrl = null;
+      state.live = null;
+      setTyping(false);
+      render();
+    }
+  }
+
+  function _streamError(res) {
+    if (!res) return null;
+    if (res.error === "http_error") return res.detail || res.reply || ("HTTP " + res.status);
+    if (res.error === "internal_error") return res.reply || "Errore interno";
+    return null;
+  }
+
+  function _markApplied(actionId, res) {
+    if (res && res.ok === false) {
+      const msg = res.error || "Errore sconosciuto";
+      updateActionStatus(actionId, "failed", msg);
+      toast("Applicazione fallita: " + msg, "error");
+    } else {
+      updateActionStatus(actionId, "applied", res ? res.result : null);
+      toast("Azione applicata", "success");
+    }
+  }
+
+  window.copilotApply = async function (actionId) {
+    if (state.typing) return;            // un'azione o un messaggio alla volta
+    let marked = false;
+    try {
+      const res = await _actionStream(actionId, "apply", (ev) => { marked = true; _markApplied(actionId, ev); });
+      const err = _streamError(res);
+      if (err && !marked) throw new Error(err);
+      if (err) { toast(err, "error"); return; }
       // Il backend può ritornare 200 con {ok: false, error} per Apply
       // fallito ma processato (stato applicativo, non errore HTTP).
-      if (res && res.ok === false) {
-        const msg = res.error || "Errore sconosciuto";
-        updateActionStatus(actionId, "failed", msg);
-        toast("Applicazione fallita: " + msg, "error");
-      } else {
-        updateActionStatus(actionId, "applied", res.result);
-        toast("Azione applicata", "success");
+      if (!marked) _markApplied(actionId, res);
+      if (res && res.ok !== false) {
         // v3.5.0-alpha.13: notifica le pagine in ascolto in modo che possano
         // fare un refresh realtime (es. lista /quotes deve apparire la nuova
         // quote senza F5). I listener si registrano via:
@@ -1205,8 +1251,6 @@
             result: res.result || null,
             handled: false,
           };
-          // dispatchEvent è sincrono: i listener di pagina settano
-          // detail.handled prima che ritorni.
           // α.172.351: in finestra separata la pagina da aggiornare è la principale
           const mw = _mainWin();
           if (mw) mw.document.dispatchEvent(new mw.CustomEvent('mf:ai-action-applied', { detail }));
@@ -1222,7 +1266,11 @@
       }
       handleContinuation(res && res.continuation);
     } catch (e) {
-      updateActionStatus(actionId, "failed", e.message);
+      if (e.name === "AbortError") {
+        toast(_T("cpa.cont_stopped", "Seguito interrotto: l'azione resta fatta e la risposta finisce comunque nella conversazione."), "info");
+        return;
+      }
+      if (!marked) updateActionStatus(actionId, "failed", e.message);
       toast("Applicazione fallita: " + e.message, "error");
     }
   };
@@ -1238,11 +1286,22 @@
   }
 
   window.copilotReject = async function (actionId) {
+    if (state.typing) return;
+    let marked = false;
     try {
-      const res = await api("POST", `/ai/api/actions/${actionId}/reject`);
-      updateActionStatus(actionId, "rejected", null);
+      const res = await _actionStream(actionId, "reject", () => {
+        marked = true;
+        updateActionStatus(actionId, "rejected", null);
+      });
+      const err = _streamError(res);
+      if (err) throw new Error(err);
+      if (!marked) updateActionStatus(actionId, "rejected", null);
       handleContinuation(res && res.continuation);
     } catch (e) {
+      if (e.name === "AbortError") {
+        toast(_T("cpa.cont_stopped", "Seguito interrotto: l'azione resta fatta e la risposta finisce comunque nella conversazione."), "info");
+        return;
+      }
       toast(e.message, "error");
     }
   };
