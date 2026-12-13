@@ -98,6 +98,7 @@ def get_branding(db: Session, tenant_id: Optional[int] = None) -> dict:
         "brand_color": brand_hex({"brand_color": getattr(t, "brand_color", None)}),
         "show_powered_by": bool(getattr(t, "show_powered_by", True)),
         "document_header": getattr(t, "document_header", None) or "",
+        "pdf_font": _font_key(getattr(t, "pdf_font", None)),
         "info": "\n".join(info_lines),
         "info_html": "<br/>".join(info_lines),
     }
@@ -114,8 +115,15 @@ def _default_branding() -> dict:
         "brand_color": DEFAULT_BRAND_COLOR,
         "show_powered_by": True,
         "document_header": "",
+        "pdf_font": "helvetica",
         "info": "", "info_html": "",
     }
+
+
+def _font_key(v) -> str:
+    """Carattere PDF del tenant, validato (default Helvetica)."""
+    from app.services.pdf_style import FONTS, DEFAULT_FONT
+    return v if v in FONTS else DEFAULT_FONT
 
 
 def _resolve_logo_path(raw: Optional[str]) -> Optional[Path]:

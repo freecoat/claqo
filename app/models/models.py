@@ -722,6 +722,8 @@ class Tenant(Base):
     brand_color: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)      # hex es. #6272f5 — usato come accent nei PDF
     show_powered_by: Mapped[bool] = mapped_column(Boolean, default=True)              # toggle "Generato da Claqo" in footer PDF
     document_header: Mapped[Optional[str]] = mapped_column(Text, nullable=True)       # intestazione libera (HTML-light) sopra ogni doc
+    # v3.5.0-alpha.172.365 — carattere dei PDF (chiave di pdf_style.FONTS; NULL = Helvetica)
+    pdf_font: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     # v3.5.0-alpha.72.1 — Numerazione automatica asset fisici.
     # JSON: {"LTO": {"prefix":"LTO-", "counter":1, "pad":3},
     #        "HDD": {"prefix":"HDD-", "counter":1, "pad":3}, ...}

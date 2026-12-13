@@ -770,6 +770,17 @@
               </div>
               <div class="text-xs text-muted" style="margin-top:3px;">Usato come accent color (titoli, separatori, header tabelle) nei PDF.</div>
             </div>
+            <div class="form-group">
+              <label class="form-label" data-i18n="mr.font_company">Carattere dei documenti PDF</label>
+              <select class="form-select" id="cmp-pdf_font" data-no-search="true">
+                <option value="helvetica" data-i18n="mr.f_helvetica">Svizzero — Helvetica</option>
+                <option value="plex" data-i18n="mr.f_plex">Tecnico — IBM Plex Sans</option>
+                <option value="fira" data-i18n="mr.f_fira">Leggibile — Fira Sans</option>
+                <option value="lato" data-i18n="mr.f_lato">Morbido — Lato</option>
+                <option value="serif" data-i18n="mr.f_serif">Classico — IBM Plex Serif</option>
+              </select>
+              <div class="text-xs text-muted" style="margin-top:3px;" data-i18n="mr.font_company_hint">Usato da preventivi, fatture, bolle, report ed elenchi.</div>
+            </div>
             <div class="form-group" style="grid-column:1/-1;">
               <label class="form-label" data-i18n="settings.document_header_optional">Intestazione documento (opzionale)</label>
               <textarea class="form-input" id="cmp-document_header" rows="2" placeholder="Testo libero che appare sotto il logo, sopra il contenuto del documento."></textarea>
@@ -2374,7 +2385,7 @@ const CMP_FIELDS = [
   'email', 'phone', 'website', 'rea_number', 'fiscal_capital',
   'fiscal_regime', 'sdi_code', 'iban', 'payment_method_default',
   'payment_terms_default', 'default_vat_rate', 'default_currency', 'invoice_footer',
-  'tagline', 'brand_color', 'document_header',
+  'tagline', 'brand_color', 'document_header', 'pdf_font',
 ];
 // Boolean separati: serializzati come 'true'/'false' nel form
 const CMP_BOOL_FIELDS = ['show_powered_by'];

@@ -150,7 +150,7 @@
         closeModal('media-detail-modal'); mfMediaOpenAssociate();
       } else if (act === 'report') {
         const fd = new FormData();
-        fd.append('format', 'pdf'); fd.append('items', JSON.stringify(item)); fd.append('font', PREF.font || 'helvetica');
+        fd.append('format', 'pdf'); fd.append('items', JSON.stringify(item)); fd.append('font', PREF.font || '');
         fd.append('columns', 'name,path,volume,format,vcodec,res,fps,duration,audio,size,checksum,projects');
         fd.append('headers', JSON.stringify(MR_COLS.filter(c => ['name','path','volume','format','vcodec','res','fps','duration','audio','size','checksum','projects'].includes(c[0])).map(c => T(c[1]))));
         fd.append('labels', reportLabels());
@@ -183,7 +183,7 @@
   const KEY = 'mf_media_report_v1';
   let PREF;
   try { PREF = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { PREF = null; }
-  PREF = Object.assign({ format: 'pdf', group: 'folder', font: 'helvetica', cols: DEF }, PREF || {});
+  PREF = Object.assign({ format: 'pdf', group: 'folder', font: '', cols: DEF }, PREF || {});
 
   function drawCols() {
     document.getElementById('mr-cols').innerHTML = MR_COLS.map(([k, lk]) =>

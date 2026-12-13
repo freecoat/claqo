@@ -136,9 +136,11 @@ def usable_width(doc) -> float:
 
 
 def header_block(doc, brand: dict, *, kind: str, title: str, subtitle: str = "",
-                 meta: Sequence[tuple] = (), sty: Optional[dict] = None) -> list:
+                 meta: Sequence[tuple] = (), sty: Optional[dict] = None,
+                 title_html: Optional[str] = None) -> list:
     """Testata: logo (o nome azienda) a sinistra, tipo documento a destra;
-    titolo grande; una sola riga di colore; riga di dati chiave."""
+    titolo grande; una sola riga di colore; riga di dati chiave.
+    title_html: titolo già in markup ReportLab (testi già escapati)."""
     sty = sty or STY
     W = usable_width(doc)
     logo = (brand or {}).get("logo_path")
@@ -157,7 +159,7 @@ def header_block(doc, brand: dict, *, kind: str, title: str, subtitle: str = "",
     top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                              ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                              ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
-    out = [top, Spacer(1, 11 * mm), Paragraph(x(title), sty["title"])]
+    out = [top, Spacer(1, 11 * mm), Paragraph(title_html if title_html is not None else x(title), sty["title"])]
     if subtitle:
         out += [Spacer(1, 1.5 * mm), Paragraph(x(subtitle), sty["sub"])]
     bar = Table([[""]], colWidths=[22 * mm], rowHeights=[1.6])

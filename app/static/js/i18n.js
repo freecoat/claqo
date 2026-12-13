@@ -2257,6 +2257,9 @@ window.MF_I18N = {
 'mr.f_fira': {it: "Leggibile — Fira Sans", en: "Readable — Fira Sans", fr: "Lisible — Fira Sans", de: "Gut lesbar — Fira Sans", es: "Legible — Fira Sans"},
 'mr.f_lato': {it: "Morbido — Lato", en: "Soft — Lato", fr: "Doux — Lato", de: "Weich — Lato", es: "Suave — Lato"},
 'mr.f_serif': {it: "Classico — IBM Plex Serif", en: "Classic — IBM Plex Serif", fr: "Classique — IBM Plex Serif", de: "Klassisch — IBM Plex Serif", es: "Clásico — IBM Plex Serif"},
+'mr.f_company': {it: "Quello dell'azienda", en: "Company default", fr: "Celle de l'entreprise", de: "Firmenstandard", es: "El de la empresa"},
+'mr.font_company': {it: "Carattere dei documenti PDF", en: "PDF document typeface", fr: "Police des documents PDF", de: "Schrift der PDF-Dokumente", es: "Tipo de letra de los PDF"},
+'mr.font_company_hint': {it: "Usato da preventivi, fatture, bolle, report ed elenchi.", en: "Used by quotes, invoices, delivery notes, reports and lists.", fr: "Utilisée par devis, factures, bons, rapports et listes.", de: "Für Angebote, Rechnungen, Lieferscheine, Berichte und Listen.", es: "Usado en presupuestos, facturas, albaranes, informes y listas."},
 'media.ingest.mode.none': {it: "Nessuna consegna", en: "No delivery", fr: "Aucune livraison", de: "Keine Lieferung", es: "Sin entrega"},
 'media.ingest.confirm2': {it: "Aggiungi", en: "Add", fr: "Ajouter", de: "Hinzufügen", es: "Añadir"},
 // v3.5.0-alpha.172.363 — Cartelle osservate + scelta progetti multipla

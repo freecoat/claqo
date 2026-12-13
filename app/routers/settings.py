@@ -937,6 +937,7 @@ async def company_get(
         "brand_color": getattr(t, "brand_color", None) or "#6272f5",
         "show_powered_by": bool(getattr(t, "show_powered_by", True)),
         "document_header": getattr(t, "document_header", None),
+        "pdf_font": getattr(t, "pdf_font", None) or "helvetica",
     }
 
 
@@ -966,6 +967,7 @@ async def company_update(
     brand_color: Optional[str] = Form(None),
     document_header: Optional[str] = Form(None),
     show_powered_by: Optional[str] = Form(None),
+    pdf_font: Optional[str] = Form(None),
     access_token: Optional[str] = Cookie(None),
     db: Session = Depends(get_db),
 ):
@@ -1011,6 +1013,11 @@ async def company_update(
     # Boolean separato (Form invia 'true'/'false' string)
     if show_powered_by is not None:
         t.show_powered_by = (show_powered_by.strip().lower() == "true")
+    if pdf_font is not None:
+        from app.services.pdf_style import FONTS
+        if pdf_font not in FONTS:
+            raise HTTPException(400, "Carattere non valido")
+        t.pdf_font = pdf_font
     db.commit()
     db.refresh(t)
     return {"ok": True, "id": t.id}

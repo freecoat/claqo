@@ -398,6 +398,8 @@ def _auto_migrate_columns():
             ("brand_color",             "VARCHAR(7) NULL"),
             ("show_powered_by",         "BOOLEAN NOT NULL DEFAULT 1"),
             ("document_header",         "TEXT NULL"),
+            # v3.5.0-alpha.172.365 — carattere dei PDF
+            ("pdf_font",                "VARCHAR(20) NULL"),
             # v3.5.0-alpha.87 — Soglia auto-CAPEX per OverheadCost
             ("capex_threshold_eur",     "FLOAT NOT NULL DEFAULT 500.0"),
             # v3.5.0-alpha.96 — Filesystem scan whitelist path autorizzati
@@ -2767,7 +2769,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.364", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.365", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

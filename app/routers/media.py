@@ -338,14 +338,14 @@ async def media_report_endpoint(request: Request, user=_Gate, db: Session = Depe
                                 filters: str = Form(""), columns: str = Form(""),
                                 group: str = Form("none"), headers: str = Form(""),
                                 labels: str = Form(""), subtitle: str = Form(""),
-                                font: str = Form("helvetica")):
+                                font: str = Form("")):
     """Report asset (CSV o PDF) dei selezionati o di tutto il filtro corrente."""
     from datetime import date
     from app.services import media_actions, media_report
     if format not in ("csv", "pdf"):
         raise HTTPException(400, "format: csv o pdf")
     from app.services.pdf_style import FONTS
-    if font not in FONTS:
+    if font and font not in FONTS:
         raise HTTPException(400, "font non valido")
     if group not in media_report.GROUPS:
         raise HTTPException(400, "group non valido")
@@ -382,10 +382,11 @@ async def media_report_endpoint(request: Request, user=_Gate, db: Session = Depe
         return Response(csv_text.encode("utf-8"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="report_asset_{stamp}.csv"'})
     from app.services.branding import get_branding
-    pdf = media_report.to_pdf(data, cols, brand=get_branding(db), group=group,
+    brand = get_branding(db)
+    pdf = media_report.to_pdf(data, cols, brand=brand, group=group,
                               headers=[str(h) for h in hdrs] if hdrs else None,
                               subtitle=(subtitle or "")[:300],
                               labels={k: str(v) for k, v in lab.items()} if isinstance(lab, dict) else None,
-                              font=font)
+                              font=font or brand.get("pdf_font") or "helvetica")
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="report_asset_{stamp}.pdf"'})
