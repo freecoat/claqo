@@ -313,9 +313,11 @@ async def media_set_projects(asset_id: int, user=_Gate, db: Session = Depends(ge
             current.add(a.project_id)
         hidden = sorted(pid for pid in current if pid not in ok)
         if hidden:
+            # il principale resta sempre uno dei progetti scelti (visibili);
+            # senza progetti visibili l'asset finirebbe su uno nascosto
+            if not projects:
+                raise HTTPException(400, "L'asset è collegato anche a progetti che non vedi: lascia almeno un progetto")
             projects = projects + db.query(Project).filter(Project.id.in_(hidden)).order_by(Project.id).all()
-            if a.project_id in hidden:
-                projects.sort(key=lambda p: p.id != a.project_id)
     set_asset_projects(db, a, projects, replace=True)
     db.commit()
     return {"ok": True, "projects": visible}

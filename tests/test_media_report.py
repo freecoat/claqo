@@ -203,6 +203,10 @@ def test_tpn_hidden_projects_kept_and_not_shown(env):
     assert links == {p1.id, p2.id}
     s.refresh(a1)
     assert a1.project_id == p1.id
+    # svuotare i progetti visibili non può spostare l'asset su uno nascosto
+    assert c0.post(f"/media/api/asset/digital/{a1.id}/projects", headers=hdr, data={"project_ids": ""}).status_code == 400
+    s.refresh(a1)
+    assert a1.project_id == p1.id
     # import: a2 (senza progetto, di admin) non è visibile a op → non si ricollega
     root.joinpath("OUT", "mix.wav").write_bytes(b"m" * 2048)
     r = c0.post("/media/api/ingest", headers=hdr, data={"files": json.dumps([{"path": a2.file_path}]),
