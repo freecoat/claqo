@@ -5703,6 +5703,30 @@ class MailTriage(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
+class MailTodo(Base):
+    """α.172.370 — EMAIL SIMPLE F4: to-do personale nata dalla posta.
+
+    Fonti: `manual` (scritta a mano o da una richiesta di un argomento),
+    `sent` (impegno preso in una mail inviata, estratto dall'AI),
+    `received` (richiesta di una mail ricevuta, solo se l'opzione è attiva).
+    Personale: visibile solo a `user_id`. Soft delete con is_active."""
+    __tablename__ = "mail_todos"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, default=1, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    text: Mapped[str] = mapped_column(String(300))
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)
+    done: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    source: Mapped[str] = mapped_column(String(16), default="manual", nullable=False)
+    thread_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    message_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
 class ExtraProposalStatus(str, enum.Enum):
     """Fase 4b — coda extra billing. Terminale su applied/rejected: per
     correggere una proposta chiusa se ne rifiuta una e se ne ricrea una

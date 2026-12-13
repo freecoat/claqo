@@ -18,7 +18,7 @@ def test_migrazione_aggiunge_colonne():
     e = create_engine("sqlite:///:memory:", future=True)
     for t in ("users", "tenants", "clients", "projects"):
         Base.metadata.tables[t].create(e)
-    assert migrate(e)["tables_created"] == ["mail_triage"]
+    assert migrate(e)["tables_created"] == ["mail_triage", "mail_todos"]
     with e.begin() as c:
         c.execute(text("ALTER TABLE mail_triage DROP COLUMN label_ids"))
         c.execute(text("ALTER TABLE mail_triage DROP COLUMN sender_tz_min"))

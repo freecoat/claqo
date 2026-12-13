@@ -5,6 +5,8 @@
 // escapeHtml: mai HTML grezzo.
 // α.172.368 — F3 "rispondi entro" (calcolato dal server nel fuso del
 // mittente, mostrato nell'ora locale del browser) e F5 etichette Gmail.
+// α.172.370 — F4: "+ To-do" sulle richieste, impostazioni to-do; il pannello
+// della to-do sta in mail_todo.js.
 (function () {
   'use strict';
 
@@ -72,6 +74,7 @@
       fetch('/mail/api/prefs', {method: 'POST', body: fd}).catch(function () { /* best-effort */ });
     }
     clearInterval(_pollTimer);
+    if (window.mfTodoActivate) mfTodoActivate(_active);
     if (_active) {
       load();
       _pollTimer = setInterval(function () { if (!document.hidden && !_busy) load(); }, POLL_MS);
@@ -136,6 +139,8 @@
       (_showHandled ? ' checked' : '') + '> ' + esc(mfT('ms.showHandled')) + '</label>' +
       '<button class="btn btn-sm btn-secondary" data-ms-act="refresh"' + (_busy ? ' disabled' : '') + '>' +
       (_busy ? esc(mfT('ms.analyzing')) : '↻ ' + esc(mfT('ms.refresh'))) + '</button>' +
+      '<button class="btn btn-sm" data-ms-act="todo-toggle" id="ms-todo-btn">☑ ' + esc(mfT('ms.todo.title')) +
+      (window.mfTodoCount && mfTodoCount() ? ' <span class="ms-todo-n">' + mfTodoCount() + '</span>' : '') + '</button>' +
       '<button class="btn btn-sm" data-ms-act="labels">🏷 ' + esc(mfT('ms.labelsBtn')) + '</button>' +
       '<button class="btn btn-sm" data-ms-act="settings" title="' + esc(mfT('ms.settings')) + '">⚙</button>';
   }
@@ -208,7 +213,12 @@
   function card(it, g) {
     const tid = esc(it.thread_id);
     const nreq = (it.requests || []).length;
-    const reqs = nreq ? '<ul class="ms-reqs">' + it.requests.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' : '';
+    const reqs = nreq ? '<ul class="ms-reqs">' + it.requests.map(function (r, i) {
+      const has = window.mfTodoHas && mfTodoHas(it.thread_id, r);
+      return '<li><span>' + esc(r) + '</span><button class="ms-req-todo" data-ms-act="req-todo" data-tid="' + tid +
+        '" data-i="' + i + '" title="' + esc(mfT('ms.todo.addFromReq')) + '"' + (has ? ' disabled>✓ ' : '>+ ') +
+        esc(mfT('ms.todo.short')) + '</button></li>';
+    }).join('') + '</ul>' : '';
     const people = it.participants || it.last_from || '';
     const link = (!it.project_id || it.project_confirmed) && _editingProject !== it.thread_id
       ? '<button class="btn btn-sm ms-link" data-ms-act="proj-edit" data-tid="' + tid + '">' +
@@ -327,6 +337,13 @@
     } catch (e) { toastMsg(mfT('mail.sendError'), 'error'); }
   }
 
+  async function reqTodo(tid, i, btn) {
+    const e = allItems()[tid];
+    if (!e || !window.mfTodoAdd) return;
+    const ok = await mfTodoAdd({text: e.it.requests[i], thread_id: tid, due_date: e.it.due_date || ''});
+    if (ok && btn) { btn.disabled = true; btn.textContent = '✓ ' + mfT('ms.todo.short'); }
+  }
+
   async function labelThread(tid, add) {
     try {
       await post('/mail/api/triage/' + encodeURIComponent(tid) + '/label', {add: add ? '1' : '0'});
@@ -351,6 +368,9 @@
       $('ms-set-team').value = p.team || '';
       $('ms-set-labauto').checked = !!p.label_auto;
       $('ms-set-archive').checked = !!p.archive_on_handled;
+      $('ms-set-todosent').checked = !!p.todo_from_sent;
+      $('ms-set-todorecv').checked = !!p.todo_from_received;
+      $('ms-set-todoside').checked = !!p.todo_side;
     } catch (e) { toastMsg(mfT('mail.aiError'), 'error'); }
   }
 
@@ -361,13 +381,22 @@
       my_addresses: $('ms-set-addr').value, work_start: $('ms-set-ws').value, work_end: $('ms-set-we').value,
       internal_domains: $('ms-set-domains').value, team: $('ms-set-team').value,
       label_auto: $('ms-set-labauto').checked ? '1' : '0', archive_on_handled: $('ms-set-archive').checked ? '1' : '0',
+      todo_from_sent: $('ms-set-todosent').checked ? '1' : '0',
+      todo_from_received: $('ms-set-todorecv').checked ? '1' : '0',
+      todo_side: $('ms-set-todoside').checked ? '1' : '0',
     };
     const fd = new FormData();
+    // i campi vuoti non arrivano al server: quelli da svuotare vanno in "clear"
+    const clear = ['triage_query', 'my_addresses', 'team', 'internal_domains'].filter(function (k) {
+      return !String(data[k] || '').trim();
+    });
+    if (clear.length) fd.append('clear', clear.join(','));
     Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
     const r = await fetch('/mail/api/triage/prefs', {method: 'POST', body: fd});
     if (r.status === 400) { toastMsg(mfT('ms.set.badHours'), 'error'); return; }
     if (!r.ok) { toastMsg(mfT('mail.sendError'), 'error'); return; }
     toastMsg(mfT('ms.set.saved'), 'success');
+    if (window.mfTodoSetSide) mfTodoSetSide($('ms-set-todoside').checked);
     if (_active) load();
   }
 
@@ -532,6 +561,8 @@
     else if (act === 'reply') reply(tid);
     else if (act === 'ai-draft') { if (window.mfMailAiReply) mfMailAiReply(tid); }
     else if (act === 'handled') setHandled(tid, el.getAttribute('data-val'));
+    else if (act === 'req-todo') reqTodo(tid, +el.getAttribute('data-i'), el);
+    else if (act === 'todo-toggle') { if (window.mfTodoToggle) mfTodoToggle(); }
     else if (act === 'label-add') labelThread(tid, true);
     else if (act === 'label-del') labelThread(tid, false);
     else if (act === 'labels') openLabels();
@@ -568,4 +599,7 @@
   window.mfMsLoadSettings = loadSettings;
   window.mfMsSaveSettings = saveSettings;
   window.mfMsOpenLabels = openLabels;
+  window.mfMsOpenThread = openThread;
+  window.mfMsRenderHeader = renderHeader;
+  window.mfMsRender = function () { if (_active && _view) render(); };
 })();

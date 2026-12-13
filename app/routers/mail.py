@@ -402,6 +402,16 @@ async def mail_send(request: Request, db: Session = Depends(get_db),
                              attachments=atts or None)
     if not res:
         return {"ok": False}
+    # α.172.370 (EMAIL SIMPLE F4): impegni presi nella mail → to-do, in background
+    try:
+        from app.services import mail_todos, mail_triage
+        if mail_triage.get_prefs(_db_user(request, db)).get("todo_from_sent"):
+            mail_todos.from_sent_background(user.id, subject=subject, body_html=body, to=to,
+                                            thread_id=res.get("threadId") or thread_id,
+                                            message_id=res.get("id"))
+    except Exception:
+        import logging
+        logging.getLogger("mail_todos").exception("to-do da mail inviata: avvio fallito")
     return {"ok": True, "id": res.get("id"), "thread_id": res.get("threadId")}
 
 
@@ -536,8 +546,20 @@ async def mail_triage_set_prefs(request: Request, db: Session = Depends(get_db),
                                 team: Optional[str] = Form(None),
                                 internal_domains: Optional[str] = Form(None),
                                 label_auto: Optional[str] = Form(None),
-                                archive_on_handled: Optional[str] = Form(None)):
+                                archive_on_handled: Optional[str] = Form(None),
+                                todo_from_sent: Optional[str] = Form(None),
+                                todo_from_received: Optional[str] = Form(None),
+                                todo_side: Optional[str] = Form(None),
+                                clear: Optional[str] = Form(None)):
     from app.services import mail_triage
+    # i valori vuoti dei form arrivano come None (= invariato): i campi di
+    # testo da svuotare sono elencati in `clear`
+    blank = {f.strip() for f in (clear or "").split(",")} & {
+        "triage_query", "my_addresses", "team", "internal_domains"}
+    if "triage_query" in blank: triage_query = ""
+    if "my_addresses" in blank: my_addresses = ""
+    if "team" in blank: team = ""
+    if "internal_domains" in blank: internal_domains = ""
     try:
         prefs = mail_triage.save_prefs(db, _db_user(request, db), {
             "triage_enabled": triage_enabled, "triage_auto": triage_auto,
@@ -545,7 +567,8 @@ async def mail_triage_set_prefs(request: Request, db: Session = Depends(get_db),
             "triage_query": triage_query, "my_addresses": my_addresses,
             "work_start": work_start, "work_end": work_end, "team": team,
             "internal_domains": internal_domains, "label_auto": label_auto,
-            "archive_on_handled": archive_on_handled})
+            "archive_on_handled": archive_on_handled, "todo_from_sent": todo_from_sent,
+            "todo_from_received": todo_from_received, "todo_side": todo_side})
     except ValueError:
         db.rollback()
         raise HTTPException(400, "Orario di lavoro non valido")
@@ -596,3 +619,69 @@ async def mail_triage_label_thread(thread_id: str, request: Request, db: Session
     from app.services import mail_triage
     return _label_res(mail_triage.label_thread(db, _db_user(request, db), thread_id,
                                                str(add).lower() in ("1", "true", "on")))
+
+
+# ── EMAIL SIMPLE F4: to-do (α.172.370) ───────────────────────────────────────
+
+_TODO_ERR = {"not_found": 404, "forbidden_project": 403, "empty": 400}
+
+
+def _todo_res(res: dict) -> dict:
+    if not res.get("ok"):
+        raise HTTPException(_TODO_ERR.get(res.get("error"), 400), res.get("error") or "error")
+    return res
+
+
+def _opt_pid(v: Optional[str]):
+    """'' → None (nessun progetto), numero → int, altro → 400."""
+    v = (v or "").strip()
+    if not v:
+        return None
+    if not v.isdigit():
+        raise HTTPException(400, "bad_project")
+    return int(v)
+
+
+@router.get("/mail/api/todos")
+async def mail_todos_list(request: Request, db: Session = Depends(get_db)):
+    from app.services import mail_todos
+    return mail_todos.list_todos(db, _db_user(request, db))
+
+
+@router.post("/mail/api/todos")
+async def mail_todos_create(request: Request, db: Session = Depends(get_db),
+                            text: str = Form(...), due_date: str = Form(""),
+                            thread_id: str = Form(""), project_id: str = Form("")):
+    from app.services import mail_todos
+    return _todo_res(mail_todos.create(db, _db_user(request, db), text, due_date=due_date or None,
+                                       thread_id=thread_id.strip() or None,
+                                       project_id=_opt_pid(project_id)))
+
+
+@router.post("/mail/api/todos/{todo_id}")
+async def mail_todos_update(todo_id: int, request: Request, db: Session = Depends(get_db),
+                            text: Optional[str] = Form(None), due_date: Optional[str] = Form(None),
+                            done: Optional[str] = Form(None), project_id: Optional[str] = Form(None),
+                            clear: Optional[str] = Form(None)):
+    """Campi assenti = invariati. `clear` = campi da togliere, separati da
+    virgola ("due_date", "project_id"): i valori vuoti dei form non arrivano."""
+    from app.services import mail_todos
+    kw = {}
+    if text is not None:
+        kw["text"] = text
+    if due_date is not None:
+        kw["due_date"] = due_date or None
+    if done is not None:
+        kw["done"] = str(done).lower() in ("1", "true", "on")
+    if project_id is not None:
+        kw["project_id"] = _opt_pid(project_id)
+    for f in (clear or "").split(","):
+        if f.strip() in ("due_date", "project_id"):
+            kw[f.strip()] = None
+    return _todo_res(mail_todos.update(db, _db_user(request, db), todo_id, **kw))
+
+
+@router.delete("/mail/api/todos/{todo_id}")
+async def mail_todos_delete(todo_id: int, request: Request, db: Session = Depends(get_db)):
+    from app.services import mail_todos
+    return _todo_res(mail_todos.delete(db, _db_user(request, db), todo_id))

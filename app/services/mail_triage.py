@@ -59,6 +59,10 @@ TRIAGE_DEFAULTS = {
     "label_names": {},           # id etichetta → nome (per la vista, senza chiamare Gmail)
     "label_auto": False,         # etichetta da sola i thread dei progetti confermati
     "archive_on_handled": False, # "gestito" toglie anche dalla Posta in arrivo
+    # F4 — to-do
+    "todo_from_sent": True,      # impegni presi nelle mail che invio → to-do
+    "todo_from_received": False, # richieste delle mail ricevute → to-do (molte)
+    "todo_side": True,           # to-do sempre aperta di lato sugli schermi larghi
 }
 
 # "Rispondi entro": ore lavorative concesse per priorità (nel fuso del mittente)
@@ -97,7 +101,8 @@ def get_prefs(user) -> dict:
 def save_prefs(db: Session, user, data: dict) -> dict:
     """Aggiorna solo le chiavi note, con limiti. Ritorna le preferenze complete."""
     cur = dict(user.mail_prefs) if isinstance(user.mail_prefs, dict) else {}
-    for k in ("triage_enabled", "triage_auto", "label_auto", "archive_on_handled"):
+    for k in ("triage_enabled", "triage_auto", "label_auto", "archive_on_handled",
+              "todo_from_sent", "todo_from_received", "todo_side"):
         if data.get(k) is not None:
             cur[k] = str(data[k]).lower() in ("1", "true", "on", "yes")
     for k in ("work_start", "work_end"):
@@ -520,6 +525,7 @@ def _run(db: Session, user_id: int, *, force: bool) -> dict:
     model = getattr(provider, "model", None) or getattr(provider, "name", None)
 
     analyzed, errors = 0, 0
+    fresh = []                      # argomenti analizzati in questo giro (F4)
     items = [dict(thread_id=tid, subject=d["subject"], text=d["text"]) for tid, d in digests.items()]
     now = _utcnow()
     for i in range(0, len(items), batch):
@@ -557,12 +563,17 @@ def _run(db: Session, user_id: int, *, force: bool) -> dict:
                 r.handled = False
                 r.handled_at = None
             analyzed += 1
+            fresh.append(r)
         db.commit()
 
     labeled = auto_label(db, user, rows.values(), prefs) if prefs.get("label_auto") else 0
+    todos = 0
+    if prefs.get("todo_from_received") and fresh:
+        from app.services import mail_todos
+        todos = mail_todos.from_received(db, user, fresh)
     info = {"at": now.isoformat(timespec="seconds"), "threads": len(cands),
             "analyzed": analyzed, "errors": errors, "skipped": len(cands) - len(todo),
-            "labeled": labeled}
+            "labeled": labeled, "todos": todos}
     _set_last_run(db, user_id, info)
     return {"ok": True, **info}
 

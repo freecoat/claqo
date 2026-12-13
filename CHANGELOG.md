@@ -1,5 +1,17 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.370 — Posta vista Semplice: to-do (13 dic 2026)
+
+- **To-do nella vista Semplice di /mail.** Sugli schermi larghi (da 1600 px) è una colonna sempre aperta a destra; altrimenti si apre col pulsante "☑ To-do" (con il numero di cose aperte) e si chiude con ✕ o Esc. Divisa in In ritardo / Oggi / Prossime / Senza data, più le fatte negli ultimi 7 giorni.
+- Si aggiunge una voce scrivendola in alto (con data facoltativa) oppure con **"+ To-do"** accanto a una richiesta di un argomento: prende la scadenza dell'argomento e resta collegata alla mail (clic su ✉ per aprirla). Il pulsante diventa "✓ To-do" quando la voce c'è già.
+- Clic sul testo per modificarlo, sulla data per cambiarla, spunta per segnarla fatta, ✕ per eliminarla.
+- **Impegni presi nelle mail inviate** (attivo di base): dopo l'invio l'AI legge la mail, in background, e aggiunge alla to-do le cose che hai promesso di fare, con la scadenza se c'è ("↗ promesso"). Una sola volta per mail. L'invio non aspetta l'AI.
+- **Richieste delle mail ricevute** (spento di base, come nel concept): a ogni analisi le richieste degli argomenti che aspettano una tua risposta diventano to-do, senza doppioni.
+- Il progetto di una to-do è solo quello confermato da te sull'argomento, mai quello proposto dall'AI. Le to-do sono personali.
+- Le tre opzioni stanno in Impostazioni email → Vista Semplice → To-do.
+- Corretto: svuotando in Vista Semplice i campi team, domini interni, altri indirizzi o filtro Gmail il valore vecchio restava (i campi vuoti non arrivavano al server).
+- Tabella `mail_todos`, creata all'avvio. API `/mail/api/todos` (GET, POST), `/mail/api/todos/{id}` (POST, DELETE).
+
 ## v3.5.0-alpha.172.369 — Pannello AI: seguito dal vivo dopo Applica e Rifiuta (13 dic 2026)
 
 - Dopo **Applica** o **Rifiuta** su una proposta dell'AI, il seguito del modello compare dal vivo come per un messaggio normale: passi ("Cerco nel listino · …") e testo che si scrive man mano. Prima il pannello restava fermo finché il modello non aveva finito.

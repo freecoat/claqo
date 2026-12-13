@@ -127,7 +127,7 @@ def test_migrazione_idempotente():
     Base.metadata.tables["tenants"].create(e)
     Base.metadata.tables["clients"].create(e)
     Base.metadata.tables["projects"].create(e)
-    assert migrate(e)["tables_created"] == ["mail_triage"]
+    assert migrate(e)["tables_created"] == ["mail_triage", "mail_todos"]
     assert migrate(e)["tables_created"] == []
     cols = {c["name"] for c in inspect(e).get_columns("mail_triage")}
     for c in ("tenant_id", "user_id", "thread_id", "history_id", "project_id",

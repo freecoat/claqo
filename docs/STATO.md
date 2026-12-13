@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.369** — 13 dicembre 2026 — Pannello AI: seguito dal vivo dopo Applica e Rifiuta
+**v3.5.0-alpha.172.370** — 13 dicembre 2026 — Posta vista Semplice: to-do
+
+### α.172.370 ✅ (13 dic, main NON pushato)
+
+- EMAIL SIMPLE F4: modello `MailTodo` (`mail_todos`), servizio `app/services/mail_todos.py` (manuali, `from_received` nel giro del triage, `from_sent` dopo l'invio in thread con contesto copiato), rotte `/mail/api/todos*`, pannello `app/static/js/mail_todo.js`.
+- Prefs `todo_from_sent` (on), `todo_from_received` (off), `todo_side` (on). Campo `clear` sulle prefs per svuotare i testi.
+- Test `tests/test_mail_todos.py` (15).
+
+**Prossimo step**: Matteo prova la vista Semplice completa (F1–F5) sulla posta vera e il pannello AI con un modello vero. EMAIL SIMPLE chiusa salvo correzioni.
 
 ### α.172.369 ✅ (13 dic, main NON pushato)
 

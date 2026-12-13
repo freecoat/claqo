@@ -81,6 +81,7 @@
     <div id="ms-body" class="ms-body"></div>
   </section>
   <section id="mail-reading" class="mail-reading"></section>
+  <aside id="ms-todo" class="ms-todo" aria-label="To-do"></aside>
 </div>
 
 <div id="mail-ctxmenu" class="mail-ctxmenu" style="display:none;"></div>
@@ -191,6 +192,10 @@
       <label class="mail-set-row"><input type="checkbox" id="ms-set-labauto"> <span data-i18n="ms.lab.auto">A ogni aggiornamento, etichetta da sola le nuove mail dei progetti confermati</span></label>
       <label class="mail-set-row"><input type="checkbox" id="ms-set-archive"> <span data-i18n="ms.lab.archive">Quando segno un argomento come gestito, toglilo anche dalla Posta in arrivo (archivia)</span></label>
       <button class="btn btn-secondary btn-sm" style="align-self:flex-start" type="button" onclick="mfMsOpenLabels()" data-i18n="ms.set.openLabels">Organizza in etichette Gmail…</button>
+      <h4 data-i18n="ms.todo.title">To-do</h4>
+      <label class="mail-set-row"><input type="checkbox" id="ms-set-todosent"> <span data-i18n="ms.set.todoSent">Quando invio una risposta, aggiungi alla to-do gli impegni che prendo</span></label>
+      <label class="mail-set-row"><input type="checkbox" id="ms-set-todorecv"> <span data-i18n="ms.set.todoRecv">Crea to-do anche dalle mail ricevute (più numerose: di solito è meglio lasciarlo spento)</span></label>
+      <label class="mail-set-row"><input type="checkbox" id="ms-set-todoside"> <span data-i18n="ms.set.todoSide">Tieni la to-do sempre aperta di lato sugli schermi larghi</span></label>
       <div class="modal-actions" style="display:flex;gap:8px;justify-content:flex-end;">
         <button class="btn btn-primary" onclick="mfMsSaveSettings()" data-i18n="mail.save">Salva</button>
       </div>
@@ -402,6 +407,41 @@
   /* α.172.368 — F3 "rispondi entro", F5 etichette */
   .ms-reply { border-color: var(--accent, #6272f5); color: #c3caff; font-weight: 600; }
   .ms-reply-late { background: rgba(229,72,77,.15); border-color: #e5484d; color: #ff8a8d; font-weight: 600; }
+  /* α.172.370 — F4 to-do */
+  .ms-todo { display: none; }
+  .mail-layout.ms-on.ms-todo-side { grid-template-columns: 200px minmax(420px, 1.1fr) 1fr 300px; }
+  .mail-layout.ms-on.ms-todo-side .ms-todo,
+  .mail-layout.ms-on.ms-todo-open .ms-todo { display: flex; }
+  .mail-layout.ms-on.ms-todo-open:not(.ms-todo-side) .ms-todo {
+    position: fixed; top: 70px; right: 16px; bottom: 16px; width: 340px; z-index: 50;
+    box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+  .ms-todo { flex-direction: column; gap: 8px; overflow: auto; padding: 10px; border-radius: 10px;
+    background: var(--bg2, #161a24); border: 1px solid var(--border2, #2a2f3d); }
+  .ms-todo-head { display: flex; align-items: center; gap: 8px; }
+  .ms-todo-head h3 { margin: 0; font-size: 14px; flex: 1; }
+  .ms-todo-close { background: none; border: 0; color: var(--text3, #999); cursor: pointer; font-size: 14px; }
+  .ms-todo-add { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ms-todo-add input[type=text] { flex: 1 1 100%; min-width: 0; }
+  .ms-todo-add input[type=date] { flex: 1; min-width: 0; }
+  .ms-todo-sec { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text3, #888); margin: 8px 0 0; }
+  .ms-todo-sec.late { color: #ff8a8d; }
+  .ms-todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ms-todo-item { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: start; padding: 5px 4px; border-radius: 6px; font-size: 13px; }
+  .ms-todo-item:hover { background: rgba(255,255,255,.04); }
+  .ms-todo-item input[type=checkbox] { margin-top: 2px; }
+  .ms-todo-text { cursor: text; word-break: break-word; }
+  .ms-todo-item.done .ms-todo-text { text-decoration: line-through; color: var(--text3, #888); }
+  .ms-todo-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .ms-todo-chip { font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--border2, #444); color: var(--text2, #ccc); background: none; cursor: pointer; }
+  .ms-todo-chip.late { border-color: #e5484d; color: #ff8a8d; }
+  .ms-todo-chip.today { border-color: var(--accent, #6272f5); color: #c3caff; }
+  .ms-todo-del { visibility: hidden; background: none; border: 0; color: var(--text3, #888); cursor: pointer; }
+  .ms-todo-item:hover .ms-todo-del { visibility: visible; }
+  .ms-todo-empty { font-size: 12px; color: var(--text3, #888); padding: 6px 0; }
+  .ms-todo-n { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent, #6272f5); color: #fff; font-size: 11px; text-align: center; }
+  .ms-reqs li { display: flex; gap: 6px; align-items: baseline; }
+  .ms-req-todo { font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px dashed var(--border2, #555); background: none; color: var(--text3, #999); cursor: pointer; white-space: nowrap; }
+  .ms-req-todo:hover { color: var(--text, #eee); border-style: solid; }
   .ms-label-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 4px 1px 8px; border-radius: 10px; background: rgba(98,114,245,.15); color: #c3caff; }
   .ms-label-chip button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 3px; font-size: 12px; line-height: 1; }
   .ms-set h4 { margin: 10px 0 2px; font-size: 13px; }
@@ -436,6 +476,7 @@
   }
 </style>
 <script src="/static/js/mail.js?v={{ app_version }}"></script>
+<script src="/static/js/mail_todo.js?v={{ app_version }}"></script>
 <script src="/static/js/mail_simple.js?v={{ app_version }}"></script>
 <script>document.addEventListener('DOMContentLoaded', function(){ mfMailInit(); });</script>
 {% endblock %}
