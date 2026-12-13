@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.368 — Posta vista Semplice: "rispondi entro", team ed etichette Gmail (13 dic 2026)
+
+- **"Rispondi entro HH:MM"** sulle schede degli argomenti che aspettano una tua risposta. Il termine è calcolato in ore lavorative del mittente, nel suo fuso (preso dall'header Date del suo ultimo messaggio): urgente 1 ora, alta 3, normale 8, bassa 24, sollecito al massimo 1 ora. Una scadenza indicata nella mail accorcia il termine; fuori orario o nel weekend il conto parte alla ripresa del suo lavoro. Scaduto il termine la scheda mostra "In ritardo · in attesa da N h". "Rispondi per primo" ora è ordinato per questo termine.
+- **Impostazioni → scheda "Vista Semplice"** (dentro Impostazioni email): periodo e numero di argomenti analizzati, filtro Gmail, aggiornamento automatico, altri miei indirizzi, orario di lavoro dei mittenti, domini interni e team (una persona per riga: nome — ruolo — email). Team e domini entrano nel prompt dell'analisi AI.
+- **Etichette Gmail** (pulsante "🏷 Etichette Gmail" in vista Semplice): per ogni progetto o gruppo si sceglie un'etichetta esistente o se ne crea una nuova (proposta `_PROGETTI/CODICE Titolo` o `ufficio/Gruppo`, o un'etichetta esistente con il codice del progetto). "Applica a tutti" etichetta gli argomenti del gruppo; su ogni scheda si mette o toglie l'etichetta.
+- Opzioni (spente di base): etichettare da soli a ogni aggiornamento le nuove mail dei progetti **confermati** (mai quelli solo proposti dall'AI); "gestito" archivia anche fuori dalla Posta in arrivo (riaprendo torna dentro).
+- Colonne `mail_triage.sender_tz_min` e `label_ids`, auto-migrate all'avvio.
+- Corretto: in Impostazioni email le schede (Generali, Rubrica, Filtri, Risposta automatica) si vedevano tutte insieme; ora si vede solo quella scelta.
+
 ## v3.5.0-alpha.172.367 — Barra laterale: linea di inserimento durante il trascinamento (13 dic 2026)
 
 - Durante il trascinamento di una voce o di una sezione gli elementi non si spostano più (niente "buco" né sovrapposizioni): l'elemento trascinato resta sbiadito al suo posto e una linea colorata con un pallino indica il punto esatto fra due elementi in cui finirà. Lo spostamento avviene al rilascio.

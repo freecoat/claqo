@@ -530,9 +530,69 @@ async def mail_triage_set_prefs(request: Request, db: Session = Depends(get_db),
                                 triage_days: Optional[int] = Form(None),
                                 triage_max_threads: Optional[int] = Form(None),
                                 triage_query: Optional[str] = Form(None),
-                                my_addresses: Optional[str] = Form(None)):
+                                my_addresses: Optional[str] = Form(None),
+                                work_start: Optional[str] = Form(None),
+                                work_end: Optional[str] = Form(None),
+                                team: Optional[str] = Form(None),
+                                internal_domains: Optional[str] = Form(None),
+                                label_auto: Optional[str] = Form(None),
+                                archive_on_handled: Optional[str] = Form(None)):
     from app.services import mail_triage
-    return {"ok": True, "prefs": mail_triage.save_prefs(db, _db_user(request, db), {
-        "triage_enabled": triage_enabled, "triage_auto": triage_auto,
-        "triage_days": triage_days, "triage_max_threads": triage_max_threads,
-        "triage_query": triage_query, "my_addresses": my_addresses})}
+    try:
+        prefs = mail_triage.save_prefs(db, _db_user(request, db), {
+            "triage_enabled": triage_enabled, "triage_auto": triage_auto,
+            "triage_days": triage_days, "triage_max_threads": triage_max_threads,
+            "triage_query": triage_query, "my_addresses": my_addresses,
+            "work_start": work_start, "work_end": work_end, "team": team,
+            "internal_domains": internal_domains, "label_auto": label_auto,
+            "archive_on_handled": archive_on_handled})
+    except ValueError:
+        db.rollback()
+        raise HTTPException(400, "Orario di lavoro non valido")
+    return {"ok": True, "prefs": prefs}
+
+
+# ── EMAIL SIMPLE F5: etichette Gmail (α.172.368) ─────────────────────────────
+
+_LABEL_ERR = {"not_found": 404, "forbidden_project": 403, "bad_key": 400, "bad_label": 400,
+              "no_label": 409, "gmail_failed": 502}
+
+
+def _label_res(res: dict) -> dict:
+    if not res.get("ok"):
+        raise HTTPException(_LABEL_ERR.get(res.get("error"), 400), res.get("error") or "error")
+    return res
+
+
+@router.get("/mail/api/triage/labels")
+async def mail_triage_labels(request: Request, db: Session = Depends(get_db)):
+    """Quadro "Organizza in etichette Gmail": gruppi, abbinamenti, proposte."""
+    from app.services import mail_triage
+    return mail_triage.labels_overview(db, _db_user(request, db))
+
+
+@router.post("/mail/api/triage/labels/map")
+async def mail_triage_label_map(request: Request, db: Session = Depends(get_db),
+                                key: str = Form(...), label_id: str = Form(""),
+                                create_name: str = Form("")):
+    """Abbina un gruppo a un'etichetta esistente o nuova (vuoto = togli)."""
+    from app.services import mail_triage
+    return _label_res(mail_triage.set_label_map(db, _db_user(request, db), key,
+                                                label_id.strip() or None, create_name.strip() or None))
+
+
+@router.post("/mail/api/triage/labels/apply")
+async def mail_triage_label_apply(request: Request, db: Session = Depends(get_db),
+                                  key: str = Form(...)):
+    """Mette l'etichetta abbinata su tutti gli argomenti del gruppo."""
+    from app.services import mail_triage
+    return _label_res(mail_triage.apply_group_label(db, _db_user(request, db), key))
+
+
+@router.post("/mail/api/triage/{thread_id}/label")
+async def mail_triage_label_thread(thread_id: str, request: Request, db: Session = Depends(get_db),
+                                   add: str = Form("1")):
+    """Mette (add=1) o toglie (add=0) su un argomento l'etichetta del suo gruppo."""
+    from app.services import mail_triage
+    return _label_res(mail_triage.label_thread(db, _db_user(request, db), thread_id,
+                                               str(add).lower() in ("1", "true", "on")))

@@ -98,6 +98,7 @@
       <button class="mail-set-tab" data-set-tab="contacts" data-i18n="mail.tabContacts">Rubrica</button>
       <button class="mail-set-tab" data-set-tab="filters" data-i18n="mail.tabFilters">Filtri</button>
       <button class="mail-set-tab" data-set-tab="vacation" data-i18n="mail.tabVacation">Risposta automatica</button>
+      <button class="mail-set-tab" data-set-tab="simple" data-i18n="mail.tabSimple">Vista Semplice</button>
     </div>
 
     <div class="mail-set-panel" data-set-panel="general">
@@ -165,6 +166,47 @@
         <button class="btn btn-primary" onclick="mfMailSaveVacation()" data-i18n="mail.save">Salva</button>
       </div>
     </div>
+
+    <!-- α.172.368 — EMAIL SIMPLE F3/F5: impostazioni della vista Semplice -->
+    <div class="mail-set-panel ms-set" data-set-panel="simple" hidden>
+      <h4 data-i18n="ms.set.mail">Posta</h4>
+      <div class="ms-set-grid">
+        <label><span data-i18n="ms.set.days">Periodo analizzato (giorni)</span><input id="ms-set-days" type="number" min="1" max="60" class="form-input"></label>
+        <label><span data-i18n="ms.set.max">Argomenti per analisi</span><input id="ms-set-max" type="number" min="5" max="200" class="form-input"></label>
+      </div>
+      <label class="ms-set-full"><span data-i18n="ms.set.query">Filtro Gmail aggiuntivo</span><input id="ms-set-query" class="form-input" placeholder="-category:promotions"></label>
+      <label class="mail-set-row"><input type="checkbox" id="ms-set-auto"> <span data-i18n="ms.set.auto">Aggiornamento automatico ogni 30 minuti</span></label>
+      <label class="ms-set-full"><span data-i18n="ms.set.addresses">I miei altri indirizzi (separati da virgola)</span><input id="ms-set-addr" class="form-input"></label>
+
+      <h4 data-i18n="ms.set.hours">Orari e team</h4>
+      <span class="ms-set-lbl" data-i18n="ms.set.workHours">Orario di lavoro dei mittenti (loro ora locale)</span>
+      <div class="ms-set-hours"><span data-i18n="ms.set.from">dalle</span> <input id="ms-set-ws" type="time" class="form-input">
+        <span data-i18n="ms.set.to">alle</span> <input id="ms-set-we" type="time" class="form-input"></div>
+      <div class="text-xs text-muted" data-i18n="ms.set.hoursHint">Serve a calcolare «rispondi entro»: fuori orario il mittente non legge.</div>
+      <label class="ms-set-full"><span data-i18n="ms.set.domains">Domini interni (colleghi)</span><input id="ms-set-domains" class="form-input" placeholder="frame.it"></label>
+      <label class="ms-set-full"><span data-i18n="ms.set.team">Team (una persona per riga: nome — ruolo — email)</span>
+        <textarea id="ms-set-team" class="form-input" rows="4" placeholder="Giacomo Cappi — DIT — giacomo@azienda.it"></textarea></label>
+
+      <h4 data-i18n="ms.set.labels">Etichette Gmail</h4>
+      <label class="mail-set-row"><input type="checkbox" id="ms-set-labauto"> <span data-i18n="ms.lab.auto">A ogni aggiornamento, etichetta da sola le nuove mail dei progetti confermati</span></label>
+      <label class="mail-set-row"><input type="checkbox" id="ms-set-archive"> <span data-i18n="ms.lab.archive">Quando segno un argomento come gestito, toglilo anche dalla Posta in arrivo (archivia)</span></label>
+      <button class="btn btn-secondary btn-sm" style="align-self:flex-start" type="button" onclick="mfMsOpenLabels()" data-i18n="ms.set.openLabels">Organizza in etichette Gmail…</button>
+      <div class="modal-actions" style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn btn-primary" onclick="mfMsSaveSettings()" data-i18n="mail.save">Salva</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- α.172.368 — EMAIL SIMPLE F5: organizza in etichette Gmail -->
+<div id="ms-labels-modal" class="modal-overlay">
+  <div class="modal" style="display:flex;flex-direction:column;gap:10px;width:min(760px,95vw);max-height:90vh;">
+    <div class="mail-set-head">
+      <h3 style="margin:0" data-i18n="ms.lab.title">Organizza in etichette Gmail</h3>
+      <button class="mail-win-btn" onclick="closeModal('ms-labels-modal')" data-i18n-attr="title" data-i18n="mail.close" title="Chiudi">✕</button>
+    </div>
+    <div class="text-sm text-muted" data-i18n="ms.lab.intro">Abbina ogni progetto o gruppo a un'etichetta Gmail. Le proposte diventano abbinamenti solo se le confermi.</div>
+    <div id="ms-labels-body" class="ms-labels-body"></div>
   </div>
 </div>
 
@@ -259,6 +301,7 @@
   .mail-set-tab:hover { color: var(--text, #eee); }
   .mail-set-tab-active { color: var(--text, #eee); border-bottom-color: var(--accent, #6272f5); font-weight: 600; }
   .mail-set-panel { display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+  .mail-set-panel[hidden] { display: none; }
   .mail-contacts-list, .mail-filters-list { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; }
   .mail-contact-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 13px; }
   .mail-contact-row:hover { background: var(--bg3, #222); }
@@ -356,6 +399,26 @@
   .ms-proj-label { color: var(--text3, #999); }
   .ms-proj-edit select { flex: 1; min-width: 200px; height: 30px; padding: 2px 6px; font-size: 12px; }
   .ms-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  /* α.172.368 — F3 "rispondi entro", F5 etichette */
+  .ms-reply { border-color: var(--accent, #6272f5); color: #c3caff; font-weight: 600; }
+  .ms-reply-late { background: rgba(229,72,77,.15); border-color: #e5484d; color: #ff8a8d; font-weight: 600; }
+  .ms-label-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 4px 1px 8px; border-radius: 10px; background: rgba(98,114,245,.15); color: #c3caff; }
+  .ms-label-chip button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 3px; font-size: 12px; line-height: 1; }
+  .ms-set h4 { margin: 10px 0 2px; font-size: 13px; }
+  .ms-set { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+  .ms-set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ms-set label > span, .ms-set-full > span { display: block; font-size: 12px; color: var(--text3, #999); margin-bottom: 2px; }
+  .ms-set-hours { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text2, #ccc); }
+  .ms-set-hours input { width: 110px; }
+  .ms-set-lbl { font-size: 12px; color: var(--text3, #999); margin-bottom: -4px; }
+  .ms-labels-body { overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+  .ms-lab-opts { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--border2, #333); }
+  .ms-lab-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(200px, 1.4fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border2, #2a2a2a); }
+  .ms-lab-name b { display: block; font-size: 13px; }
+  .ms-lab-name span { font-size: 11px; color: var(--text3, #888); }
+  .ms-lab-row select { height: 30px; font-size: 12px; padding: 2px 6px; }
+  .ms-lab-sugg { font-size: 11px; margin-top: 3px; }
+  .ms-lab-act { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 11px; color: var(--text3, #888); }
   .ms-link { margin-left: auto; }
   @media (max-width: 768px) {
     .mail-mobile-bar { display: flex; }

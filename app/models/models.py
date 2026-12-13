@@ -5688,6 +5688,10 @@ class MailTriage(Base):
     priority: Mapped[str] = mapped_column(String(10), default="normale")  # urgente|alta|normale|bassa
     due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     requests: Mapped[Optional[list]] = mapped_column(JSON, nullable=True, default=None)
+    # α.172.368 (F3/F5): fuso del mittente (minuti da UTC, dall'header Date del
+    # suo ultimo messaggio) per "rispondi entro"; etichette Gmail del thread.
+    sender_tz_min: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    label_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True, default=None)
     # stato utente
     handled: Mapped[bool] = mapped_column(Boolean, default=False)
     handled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

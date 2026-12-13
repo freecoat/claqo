@@ -14,11 +14,21 @@ from sqlalchemy.engine import Engine
 
 def migrate(engine: Engine) -> dict:
     """Crea mail_triage se non esiste. Ritorna un riepilogo."""
+    from sqlalchemy import text
     from app.models.models import MailTriage
-    if "mail_triage" in inspect(engine).get_table_names():
-        return {"tables_created": []}
-    MailTriage.__table__.create(bind=engine)
-    return {"tables_created": ["mail_triage"]}
+    insp = inspect(engine)
+    if "mail_triage" not in insp.get_table_names():
+        MailTriage.__table__.create(bind=engine)
+        return {"tables_created": ["mail_triage"], "columns_added": []}
+    # α.172.368 (EMAIL SIMPLE F3/F5): colonne nuove su tabelle esistenti
+    have = {c["name"] for c in insp.get_columns("mail_triage")}
+    added = []
+    with engine.begin() as conn:
+        for col, ddl in (("sender_tz_min", "INTEGER NULL"), ("label_ids", "JSON NULL")):
+            if col not in have:
+                conn.execute(text(f"ALTER TABLE mail_triage ADD COLUMN {col} {ddl}"))
+                added.append(col)
+    return {"tables_created": [], "columns_added": added}
 
 
 if __name__ == "__main__":

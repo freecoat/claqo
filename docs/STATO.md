@@ -8,7 +8,16 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.367** — 13 dicembre 2026 — Barra laterale: linea di inserimento durante il trascinamento
+**v3.5.0-alpha.172.368** — 13 dicembre 2026 — Posta vista Semplice: "rispondi entro", team, etichette Gmail
+
+### α.172.368 ✅ (13 dic, main NON pushato)
+
+- EMAIL SIMPLE F3: `mail_triage.reply_by()` (ore lavorative nel fuso del mittente, `sender_tz_min` dal Date), prefs `work_start/work_end/team/internal_domains`, team nel prompt.
+- F5: `label_map` gruppo→etichetta, `labels_overview/set_label_map/apply_group_label/label_thread/auto_label`, `archive_on_handled`; rotte `/mail/api/triage/labels*`, `/{tid}/label`.
+- UI: scheda "Vista Semplice" in Impostazioni email, finestra "Organizza in etichette Gmail", badge "Rispondi entro".
+- Test: `tests/test_mail_triage_f3f5.py` (14).
+
+**Prossimo step**: Matteo prova su posta vera (etichette e "rispondi entro"); pannello AI (streaming dopo Applica).
 
 ### α.172.367 ✅ (13 dic, main NON pushato)
 

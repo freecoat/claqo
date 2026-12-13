@@ -725,6 +725,7 @@ function mfMailSettingsTab(name) {
   if (name === 'contacts') { if (!_mailContactsCache.length) mfMailLoadContacts().then(mfMailRenderContacts); else mfMailRenderContacts(); }
   else if (name === 'filters') mfMailLoadFilters();
   else if (name === 'vacation') mfMailLoadVacation();
+  else if (name === 'simple' && window.mfMsLoadSettings) mfMsLoadSettings();
 }
 
 document.addEventListener('click', function (ev) {

@@ -11,6 +11,14 @@ Flusso di `run_for_user`:
    l'elenco dei progetti Claqo che l'utente può vedere;
 4. salva riassunto, stato, priorità, scadenza, richieste e progetto proposto.
 
+α.172.368 (fasi F3 e F5):
+- F3 orari e team: fuso del mittente dall'header Date del suo ultimo messaggio,
+  "rispondi entro" calcolato in ore lavorative nel suo orario (preferenze
+  work_start/work_end), team e domini interni nel prompt.
+- F5 etichette Gmail: abbinamento gruppo (progetto o gruppo libero) →
+  etichetta, applicazione a mano o automatica per i progetti confermati,
+  archiviazione facoltativa quando un argomento è segnato gestito.
+
 Il testo delle email è dato non fidato: il prompt lo dichiara, e l'output
 dell'AI viene validato campo per campo (enum, id progetto ammessi, date) e
 mostrato sempre come testo, mai come HTML.
@@ -23,7 +31,7 @@ from __future__ import annotations
 import logging
 import threading
 from datetime import date, datetime, timedelta, timezone
-from email.utils import getaddresses
+from email.utils import getaddresses, parsedate_to_datetime
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -41,7 +49,21 @@ TRIAGE_DEFAULTS = {
     "triage_max_threads": 60,    # thread per analisi
     "triage_query": "",          # filtro Gmail aggiuntivo
     "my_addresses": "",          # altri miei indirizzi, separati da virgola
+    # F3 — orari e team
+    "work_start": "09:00",       # orario di lavoro dei mittenti (loro ora locale)
+    "work_end": "18:00",
+    "team": "",                  # una persona per riga: nome — ruolo — email
+    "internal_domains": "",      # domini dei colleghi, separati da virgola
+    # F5 — etichette Gmail
+    "label_map": {},             # chiave gruppo ("p12" | "g:Nome") → id etichetta Gmail
+    "label_names": {},           # id etichetta → nome (per la vista, senza chiamare Gmail)
+    "label_auto": False,         # etichetta da sola i thread dei progetti confermati
+    "archive_on_handled": False, # "gestito" toglie anche dalla Posta in arrivo
 }
+
+# "Rispondi entro": ore lavorative concesse per priorità (nel fuso del mittente)
+REPLY_SLA_HOURS = {"urgente": 1, "alta": 3, "normale": 8, "bassa": 24}
+SOLLECITO_SLA_HOURS = 1
 
 AI_BATCH = 6                 # thread per chiamata AI
 GMAIL_BATCH = 10             # thread scaricati per chiamata batch Gmail
@@ -75,19 +97,56 @@ def get_prefs(user) -> dict:
 def save_prefs(db: Session, user, data: dict) -> dict:
     """Aggiorna solo le chiavi note, con limiti. Ritorna le preferenze complete."""
     cur = dict(user.mail_prefs) if isinstance(user.mail_prefs, dict) else {}
-    for k in ("triage_enabled", "triage_auto"):
+    for k in ("triage_enabled", "triage_auto", "label_auto", "archive_on_handled"):
         if data.get(k) is not None:
             cur[k] = str(data[k]).lower() in ("1", "true", "on", "yes")
+    for k in ("work_start", "work_end"):
+        if data.get(k) is not None:
+            hm = _parse_hhmm(data[k])
+            if hm is None:
+                raise ValueError(k)
+            cur[k] = f"{hm[0]:02d}:{hm[1]:02d}"
+    ws, we = _parse_hhmm(cur.get("work_start", "09:00")), _parse_hhmm(cur.get("work_end", "18:00"))
+    if ws and we and ws >= we:
+        raise ValueError("work_hours")
     if data.get("triage_days") is not None:
         cur["triage_days"] = max(1, min(60, int(data["triage_days"])))
     if data.get("triage_max_threads") is not None:
         cur["triage_max_threads"] = max(5, min(200, int(data["triage_max_threads"])))
-    for k, n in (("triage_query", 300), ("my_addresses", 500)):
+    for k, n in (("triage_query", 300), ("my_addresses", 500), ("team", 3000),
+                 ("internal_domains", 500)):
         if data.get(k) is not None:
             cur[k] = str(data[k]).strip()[:n]
     user.mail_prefs = cur
     db.commit()
     return get_prefs(user)
+
+
+def _parse_hhmm(v) -> Optional[tuple]:
+    """'09:30' → (9, 30); None se non valido."""
+    try:
+        h, m = str(v).strip().split(":")
+        h, m = int(h), int(m)
+    except (ValueError, AttributeError):
+        return None
+    if 0 <= h <= 23 and 0 <= m <= 59:
+        return h, m
+    return None
+
+
+def parse_team(text: str) -> list:
+    """Righe 'nome — ruolo — email' (anche con '-' o '|') → [{name, role, email}]."""
+    import re
+    out = []
+    for line in (text or "").splitlines():
+        parts = [x.strip() for x in re.split(r"\s+[—–|-]\s+|\s*[—–|]\s*", line) if x.strip()]
+        if not parts:
+            continue
+        email = next((x.lower() for x in parts if "@" in x), "")
+        rest = [x for x in parts if "@" not in x]
+        out.append({"name": rest[0] if rest else email, "role": rest[1] if len(rest) > 1 else "",
+                    "email": email})
+    return out[:50]
 
 
 def _set_last_run(db: Session, user_id: int, info: dict) -> None:
@@ -202,6 +261,18 @@ def digest_thread(raw: dict, me: set) -> dict:
         if label and label not in people:
             people.append(label)
     _, last_email = _addr(last.get("from") or "")
+    # fuso del mittente: header Date del suo messaggio più recente
+    sender_tz = None
+    for m in reversed(msgs):
+        if _addr(m.get("from") or "")[1] in me:
+            continue
+        try:
+            off = parsedate_to_datetime(m.get("date") or "").utcoffset()
+        except (TypeError, ValueError, IndexError):
+            off = None
+        if off is not None:
+            sender_tz = int(off.total_seconds() // 60)
+        break
     parts, budget = [], CHARS_PER_THREAD
     for m in msgs[-MSGS_PER_THREAD:]:
         body = m.get("body_text") or html_to_text(m.get("body_html") or "")
@@ -221,6 +292,8 @@ def digest_thread(raw: dict, me: set) -> dict:
         "message_count": len(msgs),
         "unread": "UNREAD" in labels,
         "awaiting_reply": bool(last_email) and last_email not in me,
+        "sender_tz_min": sender_tz,
+        "label_ids": sorted(labels),
         "text": "\n\n---\n\n".join(parts),
     }
 
@@ -258,7 +331,21 @@ def _known_senders(db: Session, user) -> dict:
 
 # ── AI ──────────────────────────────────────────────────────────────────────
 
-def _system_prompt(user, me: set, today: date) -> str:
+def _team_block(prefs: dict) -> str:
+    team = parse_team(prefs.get("team") or "")
+    doms = [d.strip().lstrip("@").lower() for d in (prefs.get("internal_domains") or "").split(",") if d.strip()]
+    if not team and not doms:
+        return ""
+    lines = [f"- {t['name']}" + (f" ({t['role']})" if t["role"] else "") + (f" <{t['email']}>" if t["email"] else "")
+             for t in team]
+    return ("\n\nTEAM (colleghi dell'utente, stessa azienda):\n" + ("\n".join(lines) or "(nessuno)") +
+            (f"\nDomini interni: {', '.join(doms)}" if doms else "") +
+            "\nNei riassunti indica il ruolo dei colleghi quando aiuta. Una richiesta interna è "
+            "comunque una richiesta, ma una mail fra colleghi in copia all'utente senza domande "
+            "per lui è 'info'.")
+
+
+def _system_prompt(user, me: set, today: date, prefs: Optional[dict] = None) -> str:
     name = getattr(user, "full_name", "") or "l'utente"
     return (
         f"Sei l'assistente che fa il triage della posta di {name} ({', '.join(sorted(me)) or 'utente'}), "
@@ -289,7 +376,7 @@ def _system_prompt(user, me: set, today: date) -> str:
         'Formato: {"threads": [{"thread_id": "...", "project_id": null, "group": "...", '
         '"title": "...", "summary": "...", "status": "info", "priority": "normale", '
         '"due_date": null, "requests": []}]}'
-    )
+    ) + _team_block(prefs or {})
 
 
 def _user_prompt(items: list, projects: list, groups: list, senders: dict) -> str:
@@ -429,7 +516,7 @@ def _run(db: Session, user_id: int, *, force: bool) -> dict:
     allowed = {p["id"] for p in projects}
     senders = _known_senders(db, user)
     groups = sorted({r.group_name for r in rows.values() if r.group_name and r.is_active})
-    system = _system_prompt(user, me, date.today())
+    system = _system_prompt(user, me, date.today(), prefs)
     model = getattr(provider, "model", None) or getattr(provider, "name", None)
 
     analyzed, errors = 0, 0
@@ -448,7 +535,7 @@ def _run(db: Session, user_id: int, *, force: bool) -> dict:
                 rows[tid] = r
             was_handled = bool(r.handled)
             for k in ("subject", "participants", "last_from", "last_message_at",
-                      "message_count", "unread", "awaiting_reply"):
+                      "message_count", "unread", "awaiting_reply", "sender_tz_min", "label_ids"):
                 setattr(r, k, d[k])
             res = results.get(tid)
             if res is None:
@@ -472,8 +559,10 @@ def _run(db: Session, user_id: int, *, force: bool) -> dict:
             analyzed += 1
         db.commit()
 
+    labeled = auto_label(db, user, rows.values(), prefs) if prefs.get("label_auto") else 0
     info = {"at": now.isoformat(timespec="seconds"), "threads": len(cands),
-            "analyzed": analyzed, "errors": errors, "skipped": len(cands) - len(todo)}
+            "analyzed": analyzed, "errors": errors, "skipped": len(cands) - len(todo),
+            "labeled": labeled}
     _set_last_run(db, user_id, info)
     return {"ok": True, **info}
 
@@ -494,6 +583,13 @@ def set_handled(db: Session, user, thread_id: str, handled: bool) -> bool:
     r.handled = bool(handled)
     r.handled_at = _utcnow() if handled else None
     db.commit()
+    if get_prefs(user).get("archive_on_handled"):
+        # F5: gestito → fuori dalla Posta in arrivo; riaperto → di nuovo dentro
+        from app.services import gmail
+        if handled:
+            gmail.modify_thread(db, user.id, thread_id, remove_labels=["INBOX"])
+        else:
+            gmail.modify_thread(db, user.id, thread_id, add_labels=["INBOX"])
     return True
 
 
@@ -529,8 +625,67 @@ def score(r, today: date) -> float:
     return s
 
 
-def _item(r, projects: dict) -> dict:
+def _is_work_time(local: datetime, ws: tuple, we: tuple) -> bool:
+    if local.weekday() >= 5:
+        return False
+    return (ws[0], ws[1]) <= (local.hour, local.minute) < (we[0], we[1])
+
+
+def _next_work_start(local: datetime, ws: tuple, we: tuple) -> datetime:
+    """Prossimo inizio dell'orario di lavoro (lun-ven) a partire da `local`."""
+    d = local
+    start_today = d.replace(hour=ws[0], minute=ws[1], second=0, microsecond=0)
+    if d.weekday() < 5 and d < start_today:
+        return start_today
+    d = (d + timedelta(days=1)).replace(hour=ws[0], minute=ws[1], second=0, microsecond=0)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d
+
+
+def add_work_hours(start_local: datetime, hours: float, ws: tuple, we: tuple) -> datetime:
+    """Somma ore lavorative (lun-ven, ws-we) a un istante in ora locale."""
+    cur = start_local if _is_work_time(start_local, ws, we) else _next_work_start(start_local, ws, we)
+    left = timedelta(hours=hours)
+    for _ in range(400):
+        end_today = cur.replace(hour=we[0], minute=we[1], second=0, microsecond=0)
+        avail = end_today - cur
+        if left <= avail:
+            return cur + left
+        left -= avail
+        cur = _next_work_start(end_today, ws, we)
+    return cur
+
+
+def reply_by(r, prefs: dict, today: Optional[date] = None) -> Optional[datetime]:
+    """Entro quando rispondere (UTC naive) a un argomento aperto, oppure None.
+
+    Si parte dall'ultimo messaggio ricevuto e si sommano ore lavorative nel
+    fuso del mittente (margine per priorità; un sollecito al massimo 1 ora).
+    Una scadenza esplicita accorcia il termine (fine del suo orario quel
+    giorno). Fuori orario il mittente non legge: il termine scatta alla
+    ripresa del suo lavoro."""
+    if r.handled or r.status == "info" or not r.awaiting_reply or not r.last_message_at:
+        return None
+    ws = _parse_hhmm(prefs.get("work_start")) or (9, 0)
+    we = _parse_hhmm(prefs.get("work_end")) or (18, 0)
+    if ws >= we:
+        ws, we = (9, 0), (18, 0)
+    off = timedelta(minutes=r.sender_tz_min if r.sender_tz_min is not None else 0)
+    local = r.last_message_at + off
+    hours = REPLY_SLA_HOURS.get(r.priority, 8)
+    if r.status == "sollecito":
+        hours = min(hours, SOLLECITO_SLA_HOURS)
+    due_local = add_work_hours(local, hours, ws, we)
+    if r.due_date:
+        cap = datetime.combine(r.due_date, datetime.min.time()).replace(hour=we[0], minute=we[1])
+        due_local = min(due_local, max(cap, local))
+    return due_local - off
+
+
+def _item(r, projects: dict, prefs: Optional[dict] = None) -> dict:
     pid = r.project_id if r.project_confirmed else r.project_suggested_id
+    rb = reply_by(r, prefs or TRIAGE_DEFAULTS)
     return {
         "thread_id": r.thread_id, "subject": r.subject, "title": r.title or r.subject,
         "summary": r.summary, "participants": r.participants, "last_from": r.last_from,
@@ -542,6 +697,8 @@ def _item(r, projects: dict) -> dict:
         "project_id": pid if pid in projects else None,
         "project_confirmed": bool(r.project_confirmed and r.project_id),
         "group": r.group_name, "error": r.error,
+        "reply_by": rb.isoformat(timespec="minutes") + "Z" if rb else None,
+        "label_ids": r.label_ids or [],
     }
 
 
@@ -553,15 +710,20 @@ def build_view(db: Session, user) -> dict:
         MailTriage.tenant_id == (user.tenant_id or 1), MailTriage.user_id == user.id,
         MailTriage.is_active == True).all()  # noqa: E712
     projects = {p["id"]: p for p in project_catalog(db, user)}
-    items = [(_item(r, projects), r) for r in rows if r.analyzed_at or r.error]
+    prefs = get_prefs(user)
+    items = [(_item(r, projects, prefs), r) for r in rows if r.analyzed_at or r.error]
 
     open_ = [(it, r) for it, r in items if not r.handled and r.status != "info"]
-    open_.sort(key=lambda x: (-score(x[1], today), x[1].last_message_at or datetime.min))
+    # prima chi ha il termine "rispondi entro" più vicino (anche già scaduto),
+    # poi gli altri aperti per punteggio
+    open_.sort(key=lambda x: (x[0]["reply_by"] is None, x[0]["reply_by"] or "",
+                              -score(x[1], today), x[1].last_message_at or datetime.min))
     first = [it["thread_id"] for it, _ in open_[:FIRST_N]]
 
     groups: dict = {}
+    lmap = prefs.get("label_map") if isinstance(prefs.get("label_map"), dict) else {}
     for it, r in items:
-        key = f"p{it['project_id']}" if it["project_id"] else f"g:{it['group'] or 'Altro'}"
+        key = _group_key(it)
         g = groups.get(key)
         if g is None:
             p = projects.get(it["project_id"]) if it["project_id"] else None
@@ -569,6 +731,8 @@ def build_view(db: Session, user) -> dict:
                                "label": (p["title"] if p else (it["group"] or "Altro")),
                                "code": p["code"] if p else None,
                                "client": p["client"] if p else None,
+                               "label_id": lmap.get(key),
+                               "label_name": (prefs.get("label_names") or {}).get(lmap.get(key)),
                                "items": [], "_score": 0.0}
         g["items"].append(it)
         if not r.handled and r.status != "info":
@@ -592,7 +756,171 @@ def build_view(db: Session, user) -> dict:
     raw = getattr(user, "mail_prefs", None)
     last = raw.get("triage_last_run") if isinstance(raw, dict) else None
     return {"first": first, "groups": out, "last_run": last,
+            "label_prefs": {"label_auto": bool(prefs.get("label_auto")),
+                            "archive_on_handled": bool(prefs.get("archive_on_handled"))},
             "projects": sorted(projects.values(), key=lambda p: (p["title"] or "").lower())}
+
+
+def _group_key(it: dict) -> str:
+    return f"p{it['project_id']}" if it["project_id"] else f"g:{it['group'] or 'Altro'}"
+
+
+# ── F5: etichette Gmail ─────────────────────────────────────────────────────
+
+def _user_labels(db: Session, user) -> list:
+    from app.services import gmail
+    return [l for l in gmail.list_labels(db, user.id) if l.get("type") == "user" and l.get("id")]
+
+
+def suggest_label(key: str, label: str, code: Optional[str], labels: list) -> dict:
+    """Etichetta esistente adatta al gruppo (codice progetto o nome nel nome
+    dell'etichetta) oppure il nome da creare."""
+    low = [(l, (l.get("name") or "").lower()) for l in labels]
+    if code:
+        c = code.lower()
+        for l, n in low:
+            if c in n:
+                return {"label_id": l["id"], "name": l["name"]}
+        return {"create": f"_PROGETTI/{code} {label}".strip()[:200]}
+    g = (label or "").lower()
+    for l, n in low:
+        if n.split("/")[-1] == g:
+            return {"label_id": l["id"], "name": l["name"]}
+    return {"create": f"ufficio/{label}"[:200]}
+
+
+def labels_overview(db: Session, user) -> dict:
+    """Quadro per "Organizza in etichette Gmail": gruppi della vista, etichetta
+    abbinata, proposta, etichette utente disponibili."""
+    view = build_view(db, user)
+    labels = _user_labels(db, user)
+    names = {l["id"]: l["name"] for l in labels}
+    lmap = get_prefs(user).get("label_map") or {}
+    rows = []
+    for g in view["groups"]:
+        lid = lmap.get(g["key"])
+        n = len(g["items"])
+        done = sum(1 for it in g["items"] if lid and lid in (it.get("label_ids") or []))
+        rows.append({"key": g["key"], "label": g["label"], "code": g["code"], "client": g["client"],
+                     "label_id": lid if lid in names else None, "label_name": names.get(lid),
+                     "threads": n, "labeled": done,
+                     "suggest": None if lid in names else suggest_label(g["key"], g["label"], g["code"], labels)})
+    return {"groups": rows, "labels": sorted(labels, key=lambda l: (l["name"] or "").lower()),
+            "label_auto": bool(get_prefs(user).get("label_auto")),
+            "archive_on_handled": bool(get_prefs(user).get("archive_on_handled"))}
+
+
+def set_label_map(db: Session, user, key: str, label_id: Optional[str] = None,
+                  create_name: Optional[str] = None) -> dict:
+    """Abbina un gruppo a un'etichetta utente esistente o a una nuova (creata
+    ora in Gmail). label_id vuoto e niente nome = togli l'abbinamento."""
+    from app.services import gmail
+    if not key or not (key.startswith("p") or key.startswith("g:")) or len(key) > 140:
+        return {"ok": False, "error": "bad_key"}
+    if key.startswith("p") and not key.startswith("g:"):
+        from app.services.project_access import accessible_project_ids
+        try:
+            pid = int(key[1:])
+        except ValueError:
+            return {"ok": False, "error": "bad_key"}
+        if pid not in accessible_project_ids(user, db):
+            return {"ok": False, "error": "forbidden_project"}
+    if create_name:
+        name = str(create_name).strip()[:200]
+        labels = _user_labels(db, user)
+        found = next((l for l in labels if (l.get("name") or "").lower() == name.lower()), None)
+        lab = found or gmail.create_label(db, user.id, name)
+        if not lab or not lab.get("id"):
+            return {"ok": False, "error": "gmail_failed"}
+        label_id, label_name = lab["id"], lab.get("name") or name
+    elif label_id:
+        found = next((l for l in _user_labels(db, user) if l["id"] == label_id), None)
+        if not found:
+            return {"ok": False, "error": "bad_label"}
+        label_name = found.get("name") or label_id
+    cur = dict(user.mail_prefs) if isinstance(user.mail_prefs, dict) else {}
+    lmap = dict(cur.get("label_map") or {})
+    names = dict(cur.get("label_names") or {})
+    if label_id:
+        lmap[key] = label_id
+        names[label_id] = label_name
+    else:
+        lmap.pop(key, None)
+    cur["label_map"] = lmap
+    cur["label_names"] = {k: v for k, v in names.items() if k in lmap.values()}
+    user.mail_prefs = cur
+    db.commit()
+    return {"ok": True, "label_id": label_id}
+
+
+def _rows_of_group(db: Session, user, key: str) -> list:
+    from app.models.models import MailTriage
+    projects = {p["id"]: p for p in project_catalog(db, user)}
+    rows = db.query(MailTriage).filter(
+        MailTriage.tenant_id == (user.tenant_id or 1), MailTriage.user_id == user.id,
+        MailTriage.is_active == True).all()  # noqa: E712
+    return [r for r in rows if _group_key(_item(r, projects)) == key]
+
+
+def _label_thread(db: Session, user, r, label_id: str, add: bool = True) -> bool:
+    from app.services import gmail
+    ok = gmail.modify_thread(db, user.id, r.thread_id,
+                             add_labels=[label_id] if add else [],
+                             remove_labels=[] if add else [label_id])
+    if ok:
+        cur = set(r.label_ids or [])
+        if add:
+            cur.add(label_id)
+        else:
+            cur.discard(label_id)
+        r.label_ids = sorted(cur)
+    return ok
+
+
+def apply_group_label(db: Session, user, key: str) -> dict:
+    """Mette l'etichetta abbinata su tutti gli argomenti del gruppo che non l'hanno."""
+    lid = (get_prefs(user).get("label_map") or {}).get(key)
+    if not lid:
+        return {"ok": False, "error": "no_label"}
+    n = failed = 0
+    for r in _rows_of_group(db, user, key):
+        if lid in (r.label_ids or []):
+            continue
+        if _label_thread(db, user, r, lid):
+            n += 1
+        else:
+            failed += 1
+    db.commit()
+    return {"ok": True, "labeled": n, "failed": failed}
+
+
+def label_thread(db: Session, user, thread_id: str, add: bool) -> dict:
+    """Mette o toglie su un argomento l'etichetta abbinata al suo gruppo."""
+    r = _row(db, user, thread_id)
+    if not r:
+        return {"ok": False, "error": "not_found"}
+    projects = {p["id"]: p for p in project_catalog(db, user)}
+    lid = (get_prefs(user).get("label_map") or {}).get(_group_key(_item(r, projects)))
+    if not lid:
+        return {"ok": False, "error": "no_label"}
+    ok = _label_thread(db, user, r, lid, add)
+    db.commit()
+    return {"ok": ok} if ok else {"ok": False, "error": "gmail_failed"}
+
+
+def auto_label(db: Session, user, rows, prefs: dict) -> int:
+    """F5 automatico: solo argomenti con progetto CONFERMATO dall'utente
+    (l'AI propone, l'utente dispone) e gruppo abbinato a un'etichetta."""
+    lmap = prefs.get("label_map") or {}
+    n = 0
+    for r in rows:
+        if not (r.is_active and r.project_confirmed and r.project_id):
+            continue
+        lid = lmap.get(f"p{r.project_id}")
+        if lid and lid not in (r.label_ids or []) and _label_thread(db, user, r, lid):
+            n += 1
+    db.commit()
+    return n
 
 
 # ── job periodico ───────────────────────────────────────────────────────────

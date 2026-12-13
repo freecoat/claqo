@@ -3,6 +3,8 @@
 // (/mail/api/triage): "Rispondi per primo" + argomenti raggruppati per
 // progetto. Tutto il testo che arriva dalle email o dall'AI passa da
 // escapeHtml: mai HTML grezzo.
+// α.172.368 — F3 "rispondi entro" (calcolato dal server nel fuso del
+// mittente, mostrato nell'ora locale del browser) e F5 etichette Gmail.
 (function () {
   'use strict';
 
@@ -133,11 +135,30 @@
       '<label class="ms-head-opt"><input type="checkbox" data-ms-act="toggle-handled"' +
       (_showHandled ? ' checked' : '') + '> ' + esc(mfT('ms.showHandled')) + '</label>' +
       '<button class="btn btn-sm btn-secondary" data-ms-act="refresh"' + (_busy ? ' disabled' : '') + '>' +
-      (_busy ? esc(mfT('ms.analyzing')) : '↻ ' + esc(mfT('ms.refresh'))) + '</button>';
+      (_busy ? esc(mfT('ms.analyzing')) : '↻ ' + esc(mfT('ms.refresh'))) + '</button>' +
+      '<button class="btn btn-sm" data-ms-act="labels">🏷 ' + esc(mfT('ms.labelsBtn')) + '</button>' +
+      '<button class="btn btn-sm" data-ms-act="settings" title="' + esc(mfT('ms.settings')) + '">⚙</button>';
+  }
+
+  // F3 — "Rispondi entro 15:15" oppure "In ritardo · in attesa da 45 h"
+  function replyBadge(it) {
+    if (!it.reply_by) return '';
+    const by = new Date(it.reply_by), now = new Date();
+    if (by <= now) {
+      const h = it.last_message_at ? Math.max(1, Math.round((now - new Date(it.last_message_at)) / 3.6e6)) : 0;
+      return '<span class="ms-badge ms-reply-late">' + esc(t('ms.replyLate', {h: h})) + '</span>';
+    }
+    const sameDay = by.toDateString() === now.toDateString();
+    const hm = by.toLocaleTimeString(lang(), {hour: '2-digit', minute: '2-digit'});
+    const when = sameDay ? hm : by.toLocaleDateString(lang(), {weekday: 'short', day: 'numeric'}) + ', ' + hm;
+    return '<span class="ms-badge ms-reply" title="' + esc(fmtWhen(it.reply_by)) + '">' +
+      esc(t('ms.replyBy', {t: when})) + '</span>';
   }
 
   function badges(it) {
     const out = [];
+    const rb = replyBadge(it);
+    if (rb) out.push(rb);
     out.push('<span class="ms-badge ms-st-' + esc(it.status) + '">' + esc(mfT('ms.st.' + it.status)) + '</span>');
     if (it.priority && it.priority !== 'normale') {
       out.push('<span class="ms-badge ms-pr-' + esc(it.priority) + '">' + esc(mfT('ms.pr.' + it.priority)) + '</span>');
@@ -173,7 +194,18 @@
     return '';
   }
 
-  function card(it) {
+  function labelLine(it, g) {
+    if (!g || !g.label_id) return '';
+    const tid = esc(it.thread_id);
+    if ((it.label_ids || []).indexOf(g.label_id) >= 0) {
+      return '<span class="ms-label-chip">🏷 ' + esc(g.label_name || '') +
+        '<button data-ms-act="label-del" data-tid="' + tid + '" title="' + esc(mfT('ms.lab.remove')) + '">✕</button></span>';
+    }
+    return '<button class="btn btn-sm" data-ms-act="label-add" data-tid="' + tid + '" title="' + esc(g.label_name || '') + '">🏷 ' +
+      esc(mfT('ms.lab.add')) + '</button>';
+  }
+
+  function card(it, g) {
     const tid = esc(it.thread_id);
     const nreq = (it.requests || []).length;
     const reqs = nreq ? '<ul class="ms-reqs">' + it.requests.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' : '';
@@ -196,7 +228,7 @@
       '<button class="btn btn-sm mail-ai-btn" data-ms-act="ai-draft" data-tid="' + tid + '">✨ ' + esc(mfT('ms.aiDraft')) + '</button>' +
       '<button class="btn btn-sm" data-ms-act="handled" data-tid="' + tid + '" data-val="' + (it.handled ? '0' : '1') + '">' +
       (it.handled ? '↺ ' + esc(mfT('ms.reopen')) : '✓ ' + esc(mfT('ms.handled'))) + '</button>' + link +
-      '</div></article>';
+      labelLine(it, g) + '</div></article>';
   }
 
   function visible(it) { return _showHandled || !it.handled; }
@@ -246,7 +278,7 @@
         '<div><h3>' + esc(g.label) + (g.code ? ' <span class="ms-code">' + esc(g.code) + '</span>' : '') +
         (g.client ? ' <span class="ms-client">' + esc(g.client) + '</span>' : '') + '</h3>' +
         '<div class="ms-counts">' + esc(groupCounts(g)) + '</div></div></header>' +
-        (closed ? '' : '<div class="ms-cards">' + items.map(card).join('') + '</div>') + '</section>';
+        (closed ? '' : '<div class="ms-cards">' + items.map(function (it) { return card(it, g); }).join('') + '</div>') + '</section>';
     });
     box.innerHTML = html || '<div class="ms-empty">' + esc(mfT('ms.emptyNone')) + '</div>';
     renderIndex();
@@ -293,6 +325,154 @@
       toastMsg(mfT(pid ? 'ms.projectSaved' : 'ms.unlinked'), 'success');
       await load();
     } catch (e) { toastMsg(mfT('mail.sendError'), 'error'); }
+  }
+
+  async function labelThread(tid, add) {
+    try {
+      await post('/mail/api/triage/' + encodeURIComponent(tid) + '/label', {add: add ? '1' : '0'});
+      await load();
+    } catch (e) { toastMsg(mfT('ms.lab.error'), 'error'); }
+  }
+
+  // ── impostazioni della vista Semplice (scheda in Impostazioni email) ───
+  const $ = function (id) { return document.getElementById(id); };
+
+  async function loadSettings() {
+    try {
+      const p = (await (await fetch('/mail/api/triage/prefs')).json()).prefs || {};
+      $('ms-set-days').value = p.triage_days;
+      $('ms-set-max').value = p.triage_max_threads;
+      $('ms-set-query').value = p.triage_query || '';
+      $('ms-set-auto').checked = !!p.triage_auto;
+      $('ms-set-addr').value = p.my_addresses || '';
+      $('ms-set-ws').value = p.work_start || '09:00';
+      $('ms-set-we').value = p.work_end || '18:00';
+      $('ms-set-domains').value = p.internal_domains || '';
+      $('ms-set-team').value = p.team || '';
+      $('ms-set-labauto').checked = !!p.label_auto;
+      $('ms-set-archive').checked = !!p.archive_on_handled;
+    } catch (e) { toastMsg(mfT('mail.aiError'), 'error'); }
+  }
+
+  async function saveSettings() {
+    const data = {
+      triage_days: $('ms-set-days').value, triage_max_threads: $('ms-set-max').value,
+      triage_query: $('ms-set-query').value, triage_auto: $('ms-set-auto').checked ? '1' : '0',
+      my_addresses: $('ms-set-addr').value, work_start: $('ms-set-ws').value, work_end: $('ms-set-we').value,
+      internal_domains: $('ms-set-domains').value, team: $('ms-set-team').value,
+      label_auto: $('ms-set-labauto').checked ? '1' : '0', archive_on_handled: $('ms-set-archive').checked ? '1' : '0',
+    };
+    const fd = new FormData();
+    Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
+    const r = await fetch('/mail/api/triage/prefs', {method: 'POST', body: fd});
+    if (r.status === 400) { toastMsg(mfT('ms.set.badHours'), 'error'); return; }
+    if (!r.ok) { toastMsg(mfT('mail.sendError'), 'error'); return; }
+    toastMsg(mfT('ms.set.saved'), 'success');
+    if (_active) load();
+  }
+
+  function openSettings() {
+    if (window.mfMailOpenSettings) mfMailOpenSettings();
+    if (window.mfMailSettingsTab) mfMailSettingsTab('simple');
+  }
+
+  // ── F5: organizza in etichette Gmail ───────────────────────────────────
+  let _labView = null;
+
+  async function openLabels() {
+    if (window.openModal) openModal('ms-labels-modal');
+    const box = $('ms-labels-body');
+    box.innerHTML = '<div class="text-muted text-sm">' + esc(mfT('ms.lab.loading')) + '</div>';
+    try {
+      const r = await fetch('/mail/api/triage/labels');
+      if (!r.ok) throw new Error(r.status);
+      _labView = await r.json();
+    } catch (e) {
+      box.innerHTML = '<div class="ms-error">' + esc(mfT('ms.lab.error')) + '</div>';
+      return;
+    }
+    renderLabels();
+  }
+
+  function renderLabels() {
+    const box = $('ms-labels-body');
+    const v = _labView || {groups: [], labels: []};
+    let html = '<div class="ms-lab-opts">' +
+      '<label class="mail-set-row"><input type="checkbox" data-ms-labopt="label_auto"' + (v.label_auto ? ' checked' : '') + '> ' +
+      esc(mfT('ms.lab.auto')) + '</label>' +
+      '<label class="mail-set-row"><input type="checkbox" data-ms-labopt="archive_on_handled"' + (v.archive_on_handled ? ' checked' : '') + '> ' +
+      esc(mfT('ms.lab.archive')) + '</label></div>';
+    if (!v.groups.length) {
+      box.innerHTML = html + '<div class="text-muted text-sm">' + esc(mfT('ms.lab.empty')) + '</div>';
+      return;
+    }
+    v.groups.forEach(function (g) {
+      const key = esc(g.key);
+      const opts = '<option value="">' + esc(mfT('ms.lab.none')) + '</option>' + v.labels.map(function (l) {
+        return '<option value="' + esc(l.id) + '"' + (l.id === g.label_id ? ' selected' : '') + '>' + esc(l.name) + '</option>';
+      }).join('') + (g.suggest && g.suggest.create
+        ? '<option value="__create">' + esc(t('ms.lab.create', {name: g.suggest.create})) + '</option>' : '');
+      let sugg = '';
+      if (!g.label_id && g.suggest) {
+        const name = g.suggest.name || g.suggest.create;
+        sugg = '<div class="ms-lab-sugg"><button class="btn btn-sm" data-ms-labsugg="' + key + '">✨ ' +
+          esc(t('ms.lab.useSuggest', {name: name})) + '</button></div>';
+      }
+      html += '<div class="ms-lab-row">' +
+        '<div class="ms-lab-name"><b>' + esc(g.label) + (g.code ? ' · ' + esc(g.code) : '') + '</b>' +
+        (g.client ? '<span>' + esc(g.client) + '</span>' : '') + '</div>' +
+        '<div><select class="form-input" data-ms-labsel="' + key + '">' + opts + '</select>' + sugg + '</div>' +
+        '<div class="ms-lab-act">' + esc(t('ms.lab.count', {n: g.labeled, m: g.threads})) +
+        (g.label_id && g.labeled < g.threads
+          ? '<button class="btn btn-sm btn-primary" data-ms-labapply="' + key + '">' + esc(mfT('ms.lab.applyAll')) + '</button>' : '') +
+        '</div></div>';
+    });
+    box.innerHTML = html;
+  }
+
+  async function mapLabel(key, labelId, createName) {
+    try {
+      await post('/mail/api/triage/labels/map', {key: key, label_id: labelId || '', create_name: createName || ''});
+      toastMsg(mfT('ms.lab.saved'), 'success');
+    } catch (e) { toastMsg(mfT('ms.lab.error'), 'error'); }
+    await openLabels();
+    if (_active) load();
+  }
+
+  async function applyLabel(key) {
+    try {
+      const r = await post('/mail/api/triage/labels/apply', {key: key});
+      toastMsg(t('ms.lab.applied', {n: r.labeled || 0}), r.failed ? 'warning' : 'success');
+    } catch (e) { toastMsg(mfT('ms.lab.error'), 'error'); }
+    await openLabels();
+    if (_active) load();
+  }
+
+  function onLabelsEvent(ev) {
+    const box = ev.target.closest && ev.target.closest('#ms-labels-body');
+    if (!box) return;
+    const el = ev.target;
+    if (ev.type === 'change' && el.hasAttribute('data-ms-labsel')) {
+      const key = el.getAttribute('data-ms-labsel');
+      const g = (_labView.groups || []).find(function (x) { return x.key === key; });
+      if (el.value === '__create') mapLabel(key, '', g && g.suggest && g.suggest.create);
+      else mapLabel(key, el.value, '');
+    } else if (ev.type === 'change' && el.hasAttribute('data-ms-labopt')) {
+      const fd = new FormData();
+      fd.append(el.getAttribute('data-ms-labopt'), el.checked ? '1' : '0');
+      fetch('/mail/api/triage/prefs', {method: 'POST', body: fd}).then(function (r) {
+        toastMsg(mfT(r.ok ? 'ms.set.saved' : 'mail.sendError'), r.ok ? 'success' : 'error');
+      });
+    } else if (ev.type === 'click') {
+      const b = el.closest('[data-ms-labsugg],[data-ms-labapply]');
+      if (!b) return;
+      if (b.hasAttribute('data-ms-labapply')) { applyLabel(b.getAttribute('data-ms-labapply')); return; }
+      const key = b.getAttribute('data-ms-labsugg');
+      const g = (_labView.groups || []).find(function (x) { return x.key === key; });
+      if (!g || !g.suggest) return;
+      if (g.suggest.label_id) mapLabel(key, g.suggest.label_id, '');
+      else mapLabel(key, '', g.suggest.create);
+    }
   }
 
   async function openThread(tid) {
@@ -352,6 +532,10 @@
     else if (act === 'reply') reply(tid);
     else if (act === 'ai-draft') { if (window.mfMailAiReply) mfMailAiReply(tid); }
     else if (act === 'handled') setHandled(tid, el.getAttribute('data-val'));
+    else if (act === 'label-add') labelThread(tid, true);
+    else if (act === 'label-del') labelThread(tid, false);
+    else if (act === 'labels') openLabels();
+    else if (act === 'settings') openSettings();
     else if (act === 'proj-confirm') setProject(tid, el.getAttribute('data-pid'));
     else if (act === 'proj-edit') { _editingProject = tid; render(); }
     else if (act === 'proj-cancel') { _editingProject = null; render(); }
@@ -372,6 +556,8 @@
   function init(prefs) {
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
+    document.addEventListener('click', onLabelsEvent);
+    document.addEventListener('change', onLabelsEvent);
     setMode((prefs && prefs.view_mode) === 'simple' ? 'simple' : 'full', false);
   }
 
@@ -379,4 +565,7 @@
   window.mfMsSetMode = setMode;
   window.mfMsRefresh = refresh;
   window.mfMsIsActive = function () { return _active; };
+  window.mfMsLoadSettings = loadSettings;
+  window.mfMsSaveSettings = saveSettings;
+  window.mfMsOpenLabels = openLabels;
 })();

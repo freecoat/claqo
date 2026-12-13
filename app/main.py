@@ -1301,7 +1301,7 @@ def _auto_migrate_columns():
     try:
         from scripts.migrate_mail_triage import migrate as _mig_mail_triage
         _res = _mig_mail_triage(engine)
-        if _res.get("tables_created"):
+        if _res.get("tables_created") or _res.get("columns_added"):
             print(f"[auto-migrate] mail triage: {_res}")
     except Exception as e:
         print(f"[auto-migrate] mail triage FAILED: {e}")
@@ -2769,7 +2769,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.367", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.368", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
