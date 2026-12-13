@@ -69,6 +69,7 @@ DEFAULT_TEXT = {
     "photo_unreadable": "foto non leggibile",
     "unassigned": "Da assegnare",
     "page": "Pagina",
+    "of": "di",
 }
 DEFAULT_STATUS = {"in_archive": "In archivio", "to_return": "Da riconsegnare",
                   "in_use": "In uso", "out": "Uscito / riconsegnato"}
@@ -116,88 +117,61 @@ def render_assets_pdf(rows: list[dict], columns: list[tuple[str, str]], *,
                       label_overrides: Optional[dict] = None) -> bytes:
     """rows: supporti serializzati (con project_*/client_name), già nell'ordine voluto.
     columns: [(chiave, intestazione)] con chiavi di COLUMNS.
-    photos: {asset_id: [{"path", "note"}]} — None = senza foto."""
+    photos: {asset_id: [{"path", "note"}]} — None = senza foto.
+
+    v3.5.0-alpha.172.365 — stile comune "svizzero pulito" (pdf_style.py) con
+    il carattere e il colore dell'azienda; stessi contenuti di prima."""
     from xml.sax.saxutils import escape as x
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import (Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer,
-                                    Table, TableStyle)
+    from reportlab.platypus import Image, KeepTogether, Paragraph, Spacer, Table, TableStyle
+    from app.services.pdf_style import (INK, RULE, header_block, make_styles, numbered_canvas,
+                                        swiss_doc, usable_width)
 
     L = labels(label_overrides)
     T = L["text"]
-    brand = brand or {}
-    accent = colors.HexColor(brand.get("brand_color") or "#6272f5")
-    cols = [(k, h) for k, h in columns if k in COLUMNS] or [("id", "ID"), ("volume", "Volume")]
-    pagesize = landscape(A4) if len(cols) > 6 else A4
-    margin = 12 * mm
-    usable = pagesize[0] - 2 * margin
-
-    ss = getSampleStyleSheet()
-    base = ParagraphStyle("b", parent=ss["Normal"], fontName="Helvetica", fontSize=8, leading=10)
-    mono = ParagraphStyle("m", parent=base, fontName="Courier", fontSize=7.5)
-    head = ParagraphStyle("h", parent=base, fontName="Helvetica-Bold", fontSize=7, leading=9,
-                          textColor=colors.HexColor("#555555"))
-    small = ParagraphStyle("s", parent=base, fontSize=7.5, leading=10, textColor=colors.HexColor("#555555"))
-    title = ParagraphStyle("t", parent=base, fontName="Helvetica-Bold", fontSize=15, leading=19, textColor=accent)
-    h2 = ParagraphStyle("h2", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, spaceBefore=4)
-    h3 = ParagraphStyle("h3", parent=base, fontName="Helvetica-Bold", fontSize=9, leading=12)
-
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=pagesize, leftMargin=margin, rightMargin=margin,
-                            topMargin=margin, bottomMargin=14 * mm,
-                            title=T["title"], author=brand.get("name") or "Claqo")
-    el = []
-
-    # ── testata: logo (o nome) + titolo, filtri, data, conteggio ──
-    left = [Paragraph(x(T["title"]), title)]
+    brand = dict(brand or {})
     logo = brand.get("logo_path")
     if logo:
         try:
             from PIL import Image as _PIL
             with _PIL.open(logo) as _im:
                 _im.verify()
-            left.insert(0, Image(str(logo), width=38 * mm, height=14 * mm, kind="proportional", hAlign="LEFT"))
         except Exception:
-            pass  # logo illeggibile: il PDF esce senza
-    meta = [f"{x(T['generated'])} {datetime.now().strftime('%d/%m/%Y %H:%M')}",
-            x(T["count"].replace("{n}", str(len(rows))))]
-    if brand.get("name"):
-        meta.insert(0, f"<b>{x(brand['name'])}</b>")
-    el.append(Table([[left, Paragraph("<br/>".join(meta), ParagraphStyle("r", parent=small, alignment=2))]],
-                    colWidths=[usable * 0.65, usable * 0.35],
-                    style=[("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                           ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-    if subtitle:
-        el.append(Spacer(1, 1.5 * mm))
-        el.append(Paragraph(x(subtitle), small))
-    el.append(Spacer(1, 4 * mm))
+            brand["logo_path"] = None  # logo illeggibile: il PDF esce senza
+    sty = make_styles(brand.get("pdf_font") or "helvetica")
+    cols = [(k, h) for k, h in columns if k in COLUMNS] or [("id", "ID"), ("volume", "Volume")]
+
+    buf = io.BytesIO()
+    doc = swiss_doc(buf, title=T["title"], brand=brand, landscape_=len(cols) > 6)
+    usable = usable_width(doc)
+    sub = " · ".join(v for v in (T["count"].replace("{n}", str(len(rows))), subtitle) if v)
+    el = header_block(doc, brand, kind=f"{T['generated']} {datetime.now().strftime('%d/%m/%Y %H:%M')}",
+                      title=T["title"], subtitle=sub, sty=sty)
 
     # ── tabella ──
     # larghezze dal contenuto: parola più lunga (non va spezzata) e testo tipico
     # della colonna; i testi lunghi (contenuto, note) prendono lo spazio che resta
     def _need(k, h):
         vals = [str(COLUMNS[k](a, L)) for a in rows[:300]]
-        # intestazione in maiuscolo grassetto: conta un po' di più
+        # intestazione in maiuscolo: conta un po' di più
         longest_word = max([len(w) for v in vals for w in v.split()] + [len(w) * 1.15 for w in h.split()] + [4])
         typical = sorted(len(v) for v in vals)[int(len(vals) * 0.9)] if vals else 0
         n = max(longest_word, min(typical, 60 if k in WIDE else 22), 4)
         return n * (1.2 if k in MONO else 1.0) + 3   # +3 = margini interni della cella
     weights = [_need(k, h) for k, h in cols]
     widths = [usable * w / sum(weights) for w in weights]
-    data = [[Paragraph(x(h.upper()), head) for _, h in cols]]
+    data = [[Paragraph(x(h.upper()), sty["th"]) for _, h in cols]]
     for a in rows:
-        data.append([Paragraph(x(str(COLUMNS[k](a, L))).replace("\n", "<br/>"), mono if k in MONO else base)
+        data.append([Paragraph(x(str(COLUMNS[k](a, L))).replace("\n", "<br/>"), sty["mono"] if k in MONO else sty["td"])
                      for k, _ in cols])
     tbl = Table(data, colWidths=widths, repeatRows=1)
     tbl.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LINEBELOW", (0, 0), (-1, 0), 0.8, accent),
-        ("LINEBELOW", (0, 1), (-1, -1), 0.25, colors.HexColor("#dddddd")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f6f7fb")]),
-        ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.75, INK),
+        ("LINEBELOW", (0, 1), (-1, -1), 0.25, RULE),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (-1, 0), (-1, -1), 0),
     ]))
     el.append(tbl)
 
@@ -205,8 +179,8 @@ def render_assets_pdf(rows: list[dict], columns: list[tuple[str, str]], *,
     if photos is not None:
         with_photos = [a for a in rows if photos.get(a["id"])]
         if with_photos:
-            el.append(Spacer(1, 8 * mm))
-            photos_title = Paragraph(x(T["photos"]), h2)   # tenuto insieme al primo supporto
+            el.append(Spacer(1, 10 * mm))
+            photos_title = Paragraph(x(T["photos"]), sty["h2"])   # tenuto insieme al primo supporto
             cell = usable / PHOTOS_PER_ROW
             img_w = cell - 4 * mm
             for a in with_photos:
@@ -215,23 +189,28 @@ def render_assets_pdf(rows: list[dict], columns: list[tuple[str, str]], *,
                 for ph in photos[a["id"]]:
                     th = _thumb(ph["path"])
                     if th is None:
-                        cells.append(Paragraph(f"<font color='#999999'>{x(T['photo_unreadable'])}</font>", small))
+                        cells.append(Paragraph(x(T["photo_unreadable"]), sty["small"]))
                         continue
                     from reportlab.lib.utils import ImageReader
                     iw, ih = ImageReader(th).getSize()
                     th.seek(0)
                     h = min(img_w * ih / iw, 55 * mm)
                     w = h * iw / ih
-                    parts = [Image(th, width=w, height=h)]
+                    img = Image(th, width=w, height=h)
+                    img.hAlign = "LEFT"
+                    parts = [img]
                     if ph.get("note"):
-                        parts.append(Paragraph(x(ph["note"]), small))
+                        parts += [Spacer(1, 1 * mm), Paragraph(x(ph["note"]), sty["small"])]
                     cells.append(parts)
                 grid = [cells[i:i + PHOTOS_PER_ROW] for i in range(0, len(cells), PHOTOS_PER_ROW)]
                 grid[-1] += [""] * (PHOTOS_PER_ROW - len(grid[-1]))
                 g = Table(grid, colWidths=[cell] * PHOTOS_PER_ROW,
                           style=[("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                  ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * mm)])
-                block = [Paragraph(x(head_txt), h3), Spacer(1, 1.5 * mm), g]
+                rule = Table([[Paragraph(x(head_txt), sty["h3"])]], colWidths=[usable],
+                             style=[("LEFTPADDING", (0, 0), (-1, -1), 0), ("LINEABOVE", (0, 0), (-1, 0), 0.4, RULE),
+                                    ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)])
+                block = [rule, Spacer(1, 2.5 * mm), g]
                 el.append(Spacer(1, 3 * mm))
                 if photos_title is not None:   # titolo della sezione mai da solo a fondo pagina
                     block = [photos_title, Spacer(1, 2 * mm)] + block
@@ -239,13 +218,6 @@ def render_assets_pdf(rows: list[dict], columns: list[tuple[str, str]], *,
                 # blocco breve: titolo e foto sulla stessa pagina; lungo: può spezzarsi
                 el.extend([KeepTogether(block)] if len(grid) <= 2 else block)
 
-    def footer(canvas, _doc):
-        canvas.saveState()
-        canvas.setFont("Helvetica", 7)
-        canvas.setFillColor(colors.HexColor("#888888"))
-        canvas.drawString(margin, 8 * mm, f"{brand.get('name') or 'Claqo'} · {T['title']}")
-        canvas.drawRightString(pagesize[0] - margin, 8 * mm, f"{T['page']} {_doc.page}")
-        canvas.restoreState()
-
-    doc.build(el, onFirstPage=footer, onLaterPages=footer)
+    doc.build(el, canvasmaker=numbered_canvas(brand, T["title"], page_word=T["page"], of_word=T["of"],
+                                              font=sty["_font"]))
     return buf.getvalue()
