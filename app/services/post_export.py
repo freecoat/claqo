@@ -233,38 +233,25 @@ def views_xlsx(rooms: dict, people: dict, audio: dict) -> bytes:
 
 
 # ── PDF ──────────────────────────────────────────────────────
+# v3.5.0-alpha.172.365 — stile comune "svizzero pulito" (pdf_style.py) con il
+# carattere e il colore dell'azienda. I colori delle fasi restano: sono dati.
 
 def _p(text, style):
     from reportlab.platypus import Paragraph
     return Paragraph(escape(str(text or "")).replace("\n", "<br/>"), style)
 
 
-def _brand_header(brand: Optional[dict], width) -> list:
-    """α.172.352 — riga di intestazione con logo + nome dell'azienda del
-    tenant. Lista vuota senza branding; senza logo leggibile solo il nome."""
-    if not brand:
-        return []
-    from reportlab.lib import colors as rl
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.lib.units import mm
-    from reportlab.platypus import Image, Spacer, Table
-    from app.services.branding import brand_hex
-    name = _p(brand.get("name") or "", ParagraphStyle(
-        "bn", fontName="Helvetica-Bold", fontSize=9, leading=11, alignment=2,
-        textColor=rl.HexColor(brand_hex(brand))))
-    logo = ""
-    if brand.get("logo_path"):
+def _brand(brand: Optional[dict]) -> dict:
+    """Branding con logo verificato (un logo rovinato non deve far fallire il PDF)."""
+    b = dict(brand or {})
+    if b.get("logo_path"):
         try:
             from PIL import Image as _PIL
-            with _PIL.open(brand["logo_path"]) as _im:
+            with _PIL.open(b["logo_path"]) as _im:
                 _im.verify()
-            logo = Image(str(brand["logo_path"]), width=32 * mm, height=11 * mm, kind="proportional")
         except Exception:
-            logo = ""
-    t = Table([[logo, name]], colWidths=[width / 2, width / 2],
-              style=[("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                     ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("ALIGN", (0, 0), (0, 0), "LEFT")])
-    return [t, Spacer(1, 3 * mm)]
+            b["logo_path"] = None
+    return b
 
 
 def board_pdf(board: dict, *, title: str = "Post Monitor", per_page: int = 12,
@@ -274,48 +261,61 @@ def board_pdf(board: dict, *, title: str = "Post Monitor", per_page: int = 12,
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.platypus import PageBreak, SimpleDocTemplate, Table, TableStyle
+    from app.services.pdf_style import (INK, MARGIN, RULE, accent_of, header_block, make_styles,
+                                        numbered_canvas)
 
+    b = _brand(brand)
+    sty = make_styles(b.get("pdf_font") or "helvetica")
+    R, B = sty["_font"], sty["td_b"].fontName
+    acc = accent_of(b)
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A3), leftMargin=8 * mm, rightMargin=8 * mm,
-                            topMargin=10 * mm, bottomMargin=8 * mm, title=title)
-    cell = ParagraphStyle("c", fontName="Helvetica", fontSize=6, leading=7, alignment=1)
-    head = ParagraphStyle("h", fontName="Helvetica-Bold", fontSize=6.5, leading=7.5, alignment=1)
-    h1 = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=13, leading=16)
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A3), leftMargin=MARGIN - 6, rightMargin=MARGIN - 6,
+                            topMargin=12 * mm, bottomMargin=16 * mm, title=title, author=b.get("name") or "Claqo")
+    cell = ParagraphStyle("c", fontName=R, fontSize=6, leading=7.2, alignment=1)
+    head = ParagraphStyle("h", fontName=B, fontSize=6.5, leading=7.8, alignment=1)
+    wk_st = ParagraphStyle("w", fontName=B, fontSize=6.3, leading=7.5, textColor=rl.HexColor("#8a8a8a"))
+    today_st = ParagraphStyle("wt", parent=wk_st, textColor=acc)
     colors = _phase_colors(board)
     projects = board.get("projects", [])
     weeks = board.get("weeks", [])
     story = []
     chunks = [projects[i:i + per_page] for i in range(0, len(projects), per_page)] or [[]]
-    width = landscape(A3)[0] - 16 * mm
+    width = doc.pagesize[0] - doc.leftMargin - doc.rightMargin - 12
+    span = f"{_fmt_week(weeks[0]) if weeks else ''} → {_fmt_week(weeks[-1]) if weeks else ''}"
     for n, chunk in enumerate(chunks):
         if n:
             story.append(PageBreak())
-        story.extend(_brand_header(brand, width))
-        story.append(_p(f"{title} — {_fmt_week(weeks[0]) if weeks else ''} → "
-                        f"{_fmt_week(weeks[-1]) if weeks else ''}  ({n + 1}/{len(chunks)})", h1))
-        data = [[_p("Settimana", head)] + [_p(f"{p.get('code') or ''}\n{p.get('title') or ''}", head) for p in chunk],
+        sub = span + (f"  ·  {n + 1}/{len(chunks)}" if len(chunks) > 1 else "")
+        story.extend(header_block(doc, b, kind="Lavagna post-produzione", title=title, subtitle=sub, sty=sty))
+        data = [[_p("", head)] + [_p(f"{p.get('code') or ''}\n{p.get('title') or ''}", head) for p in chunk],
                 [_p("", cell)] + [_p(f"{p.get('client') or ''}\n{(p.get('sheet') or {}).get('work_type') or ''}", cell)
                                   for p in chunk]]
-        style = [("GRID", (0, 0), (-1, -1), 0.25, rl.HexColor("#C8C8C8")),
-                 ("BACKGROUND", (0, 0), (-1, 1), rl.HexColor("#E8EAF6")),
-                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]
+        style = [("LINEBELOW", (0, 1), (-1, 1), 0.75, INK),
+                 ("LINEBELOW", (0, 2), (-1, -1), 0.25, RULE),
+                 ("LINEAFTER", (0, 0), (-2, -1), 0.25, RULE),
+                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                 ("LEFTPADDING", (0, 0), (0, -1), 0),
+                 ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]
         for i, wk in enumerate(weeks):
-            row = [_p(_fmt_week(wk), head)]
+            is_today = wk == board.get("today_week")
+            row = [_p(_fmt_week(wk) + ("  ●" if is_today else ""), today_st if is_today else wk_st)]
             for j, p in enumerate(chunk, start=1):
                 c = (p.get("cells") or {}).get(wk)
                 row.append(_p(c.get("text") if c else "", cell))
                 col = _cell_color(c, colors) if c else None
                 if col:
                     style.append(("BACKGROUND", (j, i + 2), (j, i + 2), rl.HexColor("#" + _hex(col))))
-            if wk == board.get("today_week"):
-                style.append(("BACKGROUND", (0, i + 2), (0, i + 2), rl.HexColor("#FFF59D")))
+            if is_today:
+                style.append(("LINEABOVE", (0, i + 2), (-1, i + 2), 0.9, acc))
+                style.append(("LINEBELOW", (0, i + 2), (-1, i + 2), 0.9, acc))
             data.append(row)
-        first = 18 * mm
+        first = 20 * mm
         other = (width - first) / max(1, len(chunk)) if chunk else width - first
         t = Table(data, colWidths=[first] + [min(other, 40 * mm)] * len(chunk), repeatRows=2)
+        t.hAlign = "LEFT"
         t.setStyle(TableStyle(style))
         story.append(t)
-    doc.build(story)
+    doc.build(story, canvasmaker=numbered_canvas(b, title, font=R))
     return buf.getvalue()
 
 
@@ -323,67 +323,69 @@ def project_pdf(sheet: dict, project: dict, cells: dict, phases: list,
                 brand: Optional[dict] = None) -> bytes:
     """sheet: get_sheet(show_money=False); project: project_info; cells: {week: cell}."""
     from reportlab.lib import colors as rl
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Spacer, Table, TableStyle
+    from app.services.pdf_style import (INK, RULE, header_block, make_styles, numbered_canvas,
+                                        swiss_doc, usable_width)
 
+    b = _brand(brand)
+    sty = make_styles(b.get("pdf_font") or "helvetica")
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm,
-                            bottomMargin=15 * mm, title=f"{project.get('code') or ''} {project.get('title') or ''}")
-    body = ParagraphStyle("b", fontName="Helvetica", fontSize=9, leading=11)
-    bold = ParagraphStyle("bb", parent=body, fontName="Helvetica-Bold")
-    h1 = ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=16, leading=20)
-    h2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=11, leading=14, spaceBefore=8)
-    story = _brand_header(brand, A4[0] - 30 * mm) + [
-             _p(f"{project.get('code') or ''} — {project.get('title') or ''}", h1),
-             _p(project.get("client") or "", body), Spacer(1, 6)]
+    doc_title = f"{project.get('code') or ''} {project.get('title') or ''}".strip()
+    doc = swiss_doc(buf, title=doc_title, brand=b)
+    W = usable_width(doc)
+    shoot = " → ".join(x for x in (project.get("shoot_start"), project.get("shoot_end")) if x)
+    story = header_block(doc, b, kind="Scheda progetto", title=project.get("code") or "",
+                         subtitle=project.get("title") or "", sty=sty,
+                         meta=[("Cliente", project.get("client") or "—"),
+                               ("Inizio post", project.get("post_start") or "—"),
+                               ("Consegna", project.get("delivery_deadline") or "—")])
 
-    def row(lab, val):
-        return [_p(lab, bold), _p(val if val not in (None, "") else "—", body)]
+    def kv_table(rows):
+        t = Table([[_p(k.upper(), sty["label"]), _p(v if v not in (None, "") else "—", sty["value"])] for k, v in rows],
+                  colWidths=[W * 0.24, W * 0.76])
+        t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.25, RULE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                               ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+        return t
 
-    kv = [
-        row("Tipo lavorazione", sheet.get("work_type")),
-        row("Tipo progetto", sheet.get("project_type")),
-        row("Regia", sheet.get("director")), row("DOP", sheet.get("dop")),
-        row("Riprese", " → ".join(x for x in (project.get("shoot_start"), project.get("shoot_end")) if x)),
-        row("Inizio post", project.get("post_start")), row("Consegna", project.get("delivery_deadline")),
-        row("PO", f"{TRI.get(sheet.get('po_status'), '?')} {sheet.get('po_number') or ''}".strip()),
-        row("Accordo", f"{TRI.get(sheet.get('agreement_status'), '?')} {sheet.get('agreement_signed_at') or ''}".strip()),
-        row("PAWS", TRI.get(sheet.get("paws_status"), "?")),
-        row("Piano di post", TRI.get(sheet.get("post_plan_status"), "?")),
-    ]
-    t = Table(kv, colWidths=[40 * mm, 140 * mm])
-    t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.25, rl.HexColor("#DDDDDD")),
-                           ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    story.append(t)
+    story.append(kv_table([
+        ("Tipo lavorazione", sheet.get("work_type")),
+        ("Tipo progetto", sheet.get("project_type")),
+        ("Regia", sheet.get("director")), ("DOP", sheet.get("dop")),
+        ("Riprese", shoot),
+        ("PO", f"{TRI.get(sheet.get('po_status'), '?')} {sheet.get('po_number') or ''}".strip()),
+        ("Accordo", f"{TRI.get(sheet.get('agreement_status'), '?')} {sheet.get('agreement_signed_at') or ''}".strip()),
+        ("PAWS", TRI.get(sheet.get("paws_status"), "?")),
+        ("Piano di post", TRI.get(sheet.get("post_plan_status"), "?")),
+    ]))
     people = sheet.get("people") or {}
     if any(people.values()):
-        story.append(_p("Persone", h2))
-        pr = [row(ROLE_LABELS.get(r, r), ", ".join(x["label"] for x in people.get(r) or []))
-              for r in ROLE_LABELS if people.get(r)]
-        pt = Table(pr, colWidths=[40 * mm, 140 * mm])
-        pt.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.25, rl.HexColor("#DDDDDD"))]))
-        story.append(pt)
+        story += [Spacer(1, 7 * mm), _p("Persone", sty["h2"]),
+                  kv_table([(ROLE_LABELS.get(r, r), ", ".join(x["label"] for x in people.get(r) or []))
+                            for r in ROLE_LABELS if people.get(r)])]
     if sheet.get("notes"):
-        story.append(_p("Note", h2))
-        story.append(_p(sheet["notes"], body))
-    story.append(_p("Fasi per settimana", h2))
+        story += [Spacer(1, 7 * mm), _p("Note", sty["h2"]), _p(sheet["notes"], sty["value"])]
+    story += [Spacer(1, 7 * mm), _p("Fasi per settimana", sty["h2"])]
     colors = {p["name"]: p["color"] for p in phases}
     weeks = sorted(k for k, v in cells.items() if v.get("tokens"))
     if not weeks:
-        story.append(_p("Nessuna fase in lavagna.", body))
+        story.append(_p("Nessuna fase in lavagna.", sty["small"]))
     else:
-        rows, style = [], [("LINEBELOW", (0, 0), (-1, -1), 0.25, rl.HexColor("#DDDDDD"))]
-        for i, wk in enumerate(weeks):
+        rows = [[_p("SETTIMANA", sty["th"]), _p("FASI", sty["th"]), _p("ORIGINE", sty["th"])]]
+        style = [("LINEBELOW", (0, 0), (-1, 0), 0.75, INK), ("LINEBELOW", (0, 1), (-1, -1), 0.25, RULE),
+                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                 ("LEFTPADDING", (0, 0), (0, -1), 0), ("RIGHTPADDING", (-1, 0), (-1, -1), 0),
+                 ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
+        for i, wk in enumerate(weeks, start=1):
             c = cells[wk]
-            rows.append([_p(_fmt_week(wk), bold), _p(c.get("text"), body),
-                         _p("da pianificazione" if c.get("source") == "auto" else "scritta a mano", body)])
+            rows.append([_p(_fmt_week(wk), sty["td_b"]), _p(c.get("text"), sty["td"]),
+                         _p("da pianificazione" if c.get("source") == "auto" else "scritta a mano", sty["small"])])
             col = _cell_color(c, colors)
             if col:
                 style.append(("BACKGROUND", (1, i), (1, i), rl.HexColor("#" + _hex(col))))
-        ft = Table(rows, colWidths=[25 * mm, 110 * mm, 45 * mm], repeatRows=0)
+        ft = Table(rows, colWidths=[W * 0.16, W * 0.60, W * 0.24], repeatRows=1)
         ft.setStyle(TableStyle(style))
         story.append(ft)
-    doc.build(story)
+    doc.build(story, canvasmaker=numbered_canvas(b, doc_title or "Scheda progetto", font=sty["_font"]))
     return buf.getvalue()
