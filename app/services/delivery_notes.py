@@ -387,28 +387,39 @@ def cancel(db: Session, n: DeliveryNote, *, reason: str, user) -> DeliveryNote:
 
 def render_pdf(db: Session, n: DeliveryNote) -> bytes:
     """Documento A4: mittente/destinatario, riferimenti, righe, note, firme,
-    impronta. Tutto dai dati salvati (snapshot), mai dall'anagrafica attuale."""
+    impronta. Tutto dai dati salvati (snapshot), mai dall'anagrafica attuale.
+
+    v3.5.0-alpha.172.365 — stile comune "svizzero pulito" (pdf_style.py),
+    stessi contenuti. Logo, colore e carattere dell'azienda sono solo grafica.
+    """
     from xml.sax.saxutils import escape as x
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer, Table,
-                                    TableStyle)
+    from reportlab.platypus import Image, Paragraph, Spacer, Table, TableStyle
+    from app.services.branding import get_branding
+    from app.services.pdf_style import (INK, RULE, header_block, make_styles, numbered_canvas,
+                                        swiss_doc, upper, usable_width)
 
     d = note_dict(db, n)
     out = n.direction == "out"
     S, R = d["sender"], d["recipient"]
-    ss = getSampleStyleSheet()
-    base = ParagraphStyle("b", parent=ss["Normal"], fontName="Helvetica", fontSize=9, leading=12)
-    small = ParagraphStyle("s", parent=base, fontSize=7.5, leading=10, textColor=colors.HexColor("#555555"))
-    bold = ParagraphStyle("bd", parent=base, fontName="Helvetica-Bold")
-    # α.172.352 — logo e colore del tenant (solo grafica: i dati di
-    # mittente/destinatario restano quelli fotografati sulla bolla)
-    from app.services.branding import brand_hex, get_branding
     brand = get_branding(db, getattr(n, "tenant_id", None))
-    title = ParagraphStyle("t", parent=base, fontName="Helvetica-Bold", fontSize=14, leading=18,
-                           textColor=colors.HexColor(brand_hex(brand)))
+    logo = brand.get("logo_path")
+    if logo:
+        try:
+            from PIL import Image as _PIL
+            with _PIL.open(logo) as _im:
+                _im.verify()
+        except Exception:
+            logo = None  # logo illeggibile: la bolla esce comunque, senza logo
+    head_brand = {"name": S.get("name") or brand.get("name"), "logo_path": logo,
+                  "brand_color": brand.get("brand_color")}
+    sty = make_styles(brand.get("pdf_font") or "helvetica")
+    Bf = sty["td_b"].fontName
+
+    def P(text, style="td", **kw):
+        return Paragraph(text, sty[style] if not kw else ParagraphStyle("d", parent=sty[style], **kw))
 
     def addr(o):
         return "<br/>".join(x(str(v)) for v in (o.get("address"), o.get("zip_city"),
@@ -416,70 +427,67 @@ def render_pdf(db: Session, n: DeliveryNote) -> bytes:
                             if v)
 
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm,
-                            topMargin=14 * mm, bottomMargin=14 * mm,
-                            title=f"Bolla {n.number}", author=S.get("name") or "")
-    el = []
-    state = ("ANNULLATA" if n.is_cancelled else "FIRMATA ELETTRONICAMENTE" if n.is_signed
-             else "IN ATTESA DI FIRMA")
-    head_left = Paragraph(x(S.get("name") or ""), title)
-    logo = brand.get("logo_path")
-    if logo:
-        try:
-            from PIL import Image as _PIL
-            with _PIL.open(logo) as _im:
-                _im.verify()
-            head_left = Table([[Image(str(logo), width=40 * mm, height=16 * mm, kind="proportional")],
-                               [head_left]], colWidths=[120 * mm], hAlign="LEFT",
-                              style=[("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
-                                     ("ALIGN", (0, 0), (0, 0), "LEFT"),
-                                     ("BOTTOMPADDING", (0, 0), (0, 0), 2 * mm)])
-        except Exception:
-            pass  # logo illeggibile: la bolla esce comunque, senza logo
-    el.append(Table([[head_left,
-                      Paragraph(f"<b>{x(state)}</b>", ParagraphStyle("st", parent=base, alignment=2,
-                                textColor=colors.HexColor("#b91c1c" if n.is_cancelled else "#15803d" if n.is_signed else "#b45309")))]],
-                    colWidths=[120 * mm, 58 * mm],
-                    style=[("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
+    kind = f"Bolla di {'consegna' if out else 'ricezione'}"
+    doc = swiss_doc(buf, title=f"Bolla {n.number}", brand=head_brand)
+    W = usable_width(doc)
+    state = ("Annullata" if n.is_cancelled else "Firmata elettronicamente" if n.is_signed
+             else "In attesa di firma")
+    state_col = "#b91c1c" if n.is_cancelled else "#15803d" if n.is_signed else "#b45309"
     when = n.note_date.strftime("%d/%m/%Y %H:%M") if n.note_date else ""
-    el.append(Paragraph(f"{x(S.get('city') or '')}{', ' if S.get('city') else ''}{when}", small))
-    el.append(Spacer(1, 6 * mm))
-    frm, to = (S, R) if out else (R, S)
-    el.append(Table([[Paragraph(f"<b>Mittente</b><br/>{x(frm.get('name') or '')}<br/>{addr(frm)}", base),
-                      Paragraph(f"<b>Destinatario</b><br/>Spett.le {x(to.get('name') or '')}<br/>{addr(to)}"
-                                + (f"<br/>C.a. {x(R.get('attn'))}" if out and R.get("attn") else ""), base)]],
-                    colWidths=[89 * mm, 89 * mm], style=[("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    el.append(Spacer(1, 5 * mm))
-    refs = [f"Bolla di {'consegna' if out else 'ricezione'}: <b>{x(n.number)}</b>"]
+    state_p = P(f"<font name='{Bf}' color='{state_col}'>{x(state)}</font>", "value")
+    meta = [("Data", f"{S.get('city') + ', ' if S.get('city') else ''}{when}"), ("Stato", state_p)]
     if d.get("project_code"):
-        refs.append(f"Progetto: <b>{x(d['project_code'])}</b> — {x(d.get('project_title') or '')}")
+        meta.append(("Progetto", f"{d['project_code']} — {d.get('project_title') or ''}"))
+    el = header_block(doc, head_brand, kind=kind, title="", title_html=x(n.number), sty=sty, meta=meta)
+
+    frm, to = (S, R) if out else (R, S)
+    parties = Table([
+        [P(upper("Mittente"), "label"), P(upper("Destinatario"), "label")],
+        [P(f"<font name='{Bf}'>{x(frm.get('name') or '')}</font><br/>{addr(frm)}", "value"),
+         P(f"Spett.le <font name='{Bf}'>{x(to.get('name') or '')}</font><br/>{addr(to)}"
+           + (f"<br/>C.a. {x(R.get('attn'))}" if out and R.get("attn") else ""), "value")],
+    ], colWidths=[W * 0.5, W * 0.5])
+    parties.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                 ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                                 ("TOPPADDING", (0, 0), (-1, 0), 0), ("BOTTOMPADDING", (0, 0), (-1, 0), 3)]))
+    el += [parties, Spacer(1, 6 * mm)]
+
+    refs = []
     if n.po:
-        refs.append(f"Preventivo / PO: <b>{x(n.po)}</b>")
+        refs.append(("Preventivo / PO", x(n.po)))
     if n.referent:
-        refs.append(f"Referente che {'ritira' if out else 'consegna'}: <b>{x(n.referent)}</b>")
-    el.append(Paragraph("<br/>".join(refs), base))
-    el.append(Spacer(1, 4 * mm))
-    rows = [[Paragraph("<b>#</b>", base), Paragraph("<b>Materiale</b>", base), Paragraph("<b>Contenuto</b>", base)]]
+        refs.append((f"Referente che {'ritira' if out else 'consegna'}", x(n.referent)))
+    refs.append(("Operatore", x(n.operator_name or "—")))
+    rt = Table([[P(upper(k), "label") for k, _ in refs], [P(v, "value") for _, v in refs]],
+               colWidths=[W / len(refs)] * len(refs))
+    rt.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                            ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                            ("LINEABOVE", (0, 0), (-1, 0), 0.4, RULE), ("TOPPADDING", (0, 0), (-1, 0), 5)]))
+    el += [rt, Spacer(1, 8 * mm)]
+
+    rows = [[P("#", "th"), P(upper("Materiale"), "th"), P(upper("Contenuto"), "th")]]
     for l in d["lines"]:
         sub = " · ".join(v for v in (l.get("asset_label"), (l.get("asset_kind") or "").upper(),
                                       f"S/N {l['asset_serial']}" if l.get("asset_serial") else None) if v)
-        rows.append([Paragraph(str(l["pos"]), base),
-                     Paragraph(f"<b>{x(l['item_label'])}</b>" + (f"<br/><font size=7.5 color='#555555'>{x(sub)}</font>" if sub else ""), base),
-                     Paragraph(x(l.get("contents") or "").replace("\n", "<br/>"), base)])
-    el.append(Table(rows, colWidths=[10 * mm, 70 * mm, 98 * mm], repeatRows=1, style=TableStyle([
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#bbbbbb")),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f1f4")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-    ])))
+        rows.append([P(str(l["pos"]), "small"),
+                     P(f"<font name='{Bf}'>{x(l['item_label'])}</font>"
+                       + (f"<br/><font size=7 color='#8a8a8a'>{x(sub)}</font>" if sub else "")),
+                     P(x(l.get("contents") or "").replace("\n", "<br/>"))])
+    lt = Table(rows, colWidths=[W * 0.06, W * 0.38, W * 0.56], repeatRows=1)
+    lt.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                            ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                            ("LINEBELOW", (0, 0), (-1, 0), 0.75, INK), ("LINEBELOW", (0, 1), (-1, -1), 0.25, RULE)]))
+    el.append(lt)
     if n.notes:
-        el.append(Spacer(1, 3 * mm))
-        el.append(Paragraph(f"<b>Note:</b> {x(n.notes)}".replace("\n", "<br/>"), base))
+        el += [Spacer(1, 6 * mm), P(upper("Note"), "label"), Spacer(1, 1.5 * mm),
+               P(x(n.notes).replace("\n", "<br/>"), "value")]
     if n.is_cancelled:
-        el.append(Spacer(1, 3 * mm))
-        el.append(Paragraph(f"<b>Annullata</b> il {n.cancelled_at.strftime('%d/%m/%Y %H:%M') if n.cancelled_at else ''}"
-                            f" da {x(n.cancelled_by_name or '')}: {x(n.cancel_reason or '')}", base))
-    el.append(Paragraph(f"Operatore: {x(n.operator_name or '')}", small))
-    el.append(Spacer(1, 6 * mm))
+        el += [Spacer(1, 6 * mm), P(
+            f"<font color='#b91c1c' name='{Bf}'>Annullata</font> il "
+            f"{n.cancelled_at.strftime('%d/%m/%Y %H:%M') if n.cancelled_at else ''}"
+            f" da {x(n.cancelled_by_name or '')}: {x(n.cancel_reason or '')}", "value")]
+    el.append(Spacer(1, 12 * mm))
 
     sigs = {s["party"]: s for s in d["signatures"]}
     roles = ([("company", "Consegna", S.get("name")), ("client", "Riceve", R.get("name"))] if out
@@ -487,7 +495,7 @@ def render_pdf(db: Session, n: DeliveryNote) -> bytes:
     cells = []
     for party, lab, ent in roles:
         s = sigs.get(party)
-        parts = [Paragraph(f"<b>{lab}</b> — {x(ent or '')}", base)]
+        parts = [P(upper(lab), "label"), P(x(ent or ""), "value"), Spacer(1, 2 * mm)]
         if s:
             # Immagine verificata qui (Image di ReportLab la legge solo in build():
             # un PNG rovinato farebbe fallire l'intero PDF).
@@ -496,30 +504,30 @@ def render_pdf(db: Session, n: DeliveryNote) -> bytes:
                 raw = base64.b64decode(s["image_png"].split(",", 1)[1])
                 with _PIL.open(io.BytesIO(raw)) as im:
                     im.load()
-                parts.append(Image(io.BytesIO(raw), width=60 * mm, height=22 * mm, kind="proportional"))
+                img = Image(io.BytesIO(raw), width=60 * mm, height=22 * mm, kind="proportional")
+                img.hAlign = "LEFT"
+                parts.append(img)
             except Exception:
-                parts.append(Paragraph("<font color='#b91c1c'>[immagine della firma illeggibile]</font>", base))
+                parts.append(P("<font color='#b91c1c'>[immagine della firma illeggibile]</font>"))
             signed = s["signed_at"][:16].replace("T", " ") if s.get("signed_at") else ""
-            parts.append(Paragraph(f"{x(s['signer_name'])}<br/><font size=7.5 color='#555555'>firmato il {x(signed)} UTC</font>", base))
+            parts.append(P(f"{x(s['signer_name'])}<br/><font size=7 color='#8a8a8a'>firmato il {x(signed)} UTC</font>"))
         else:
-            parts.append(Spacer(1, 22 * mm))
-            parts.append(Paragraph("<font color='#999999'>in attesa di firma</font>", base))
+            parts += [Spacer(1, 22 * mm), P("in attesa di firma", "small")]
         cells.append(parts)
-    el.append(Table([cells], colWidths=[89 * mm, 89 * mm], style=[
-        ("BOX", (0, 0), (0, 0), 0.4, colors.HexColor("#bbbbbb")),
-        ("BOX", (1, 0), (1, 0), 0.4, colors.HexColor("#bbbbbb")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-    ]))
+    st = Table([[cells[0], "", cells[1]]], colWidths=[W * 0.45, W * 0.10, W * 0.45])
+    st.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                            ("LINEABOVE", (0, 0), (0, 0), 0.75, INK), ("LINEABOVE", (2, 0), (2, 0), 0.75, INK),
+                            ("TOPPADDING", (0, 0), (-1, -1), 5)]))
+    el.append(st)
     if n.is_signed:
-        el.append(Spacer(1, 4 * mm))
-        el.append(Paragraph(
+        el += [Spacer(1, 6 * mm), P(
             f"Documento firmato elettronicamente il {n.signed_at.strftime('%d/%m/%Y %H:%M') if n.signed_at else ''} UTC "
             f"con firma grafometrica acquisita su dispositivo. Impronta di integrità SHA-256: "
-            f"<font face='Courier'>{x(n.hash_sha256 or '')}</font>. Qualsiasi modifica ai dati renderebbe l'impronta non valida.",
-            small))
+            f"<font name='{sty['mono'].fontName}'>{x(n.hash_sha256 or '')}</font>. "
+            f"Qualsiasi modifica ai dati renderebbe l'impronta non valida.", "small")]
     foot = " · ".join(v for v in (S.get("name"), S.get("vat_number") and f"P.IVA {S['vat_number']}",
                                    S.get("website"), S.get("email"), S.get("phone")) if v)
-    el.append(Spacer(1, 6 * mm))
-    el.append(Paragraph(x(foot), small))
-    doc.build(el)
+    el += [Spacer(1, 6 * mm), P(x(foot), "small")]
+    doc.build(el, canvasmaker=numbered_canvas(head_brand, f"Bolla {n.number}", font=sty["_font"]))
     return buf.getvalue()

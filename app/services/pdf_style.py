@@ -169,7 +169,7 @@ def header_block(doc, brand: dict, *, kind: str, title: str, subtitle: str = "",
     out += [Spacer(1, 4 * mm), bar, Spacer(1, 6 * mm)]
     if meta:
         cells = [[Paragraph(upper(k), sty["label"]) for k, _ in meta],
-                 [Paragraph(x(v), sty["value"]) for _, v in meta]]
+                 [v if hasattr(v, "wrap") else Paragraph(x(v), sty["value"]) for _, v in meta]]
         n = len(meta)
         mt = Table(cells, colWidths=[W / n] * n)
         mt.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
