@@ -1,5 +1,19 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.365 — Stile PDF "svizzero pulito" su tutti i documenti + carattere dell'azienda (13 dic 2026)
+
+- **Carattere dei PDF come impostazione dell'azienda.** In Impostazioni → Azienda c'è il menu "Carattere dei documenti PDF" con i cinque caratteri della α.364 (colonna `tenants.pdf_font`, auto-migrata). Lo usano tutti i PDF. Nel report asset la scelta "Quello dell'azienda" è il valore predefinito.
+- **Tutti i PDF nello stesso stile** (`app/services/pdf_style.py`): stessa testata (logo o nome, tipo di documento, titolo grande, una riga nel colore aziendale, riga di dati chiave), filetti sottili, niente fondi colorati, piè di pagina "Azienda · Documento" con "Pagina N di M". Contenuti e calcoli invariati:
+  - **Preventivo** (`quote_pdf.py`): premesse tecniche, sezioni e categorie con subtotali e sconti, totali con barra d'accento, opzionali, condizioni.
+  - **Fattura** (`invoice_pdf.py`): cedente e cessionario dagli snapshot, SDI o PEC, riepilogo IVA per aliquota, bollo virtuale, pagamento con IBAN, nota di credito TD04 con riga unica di storno.
+  - **Fattura della sezione Finanza** (`pdf_export.generate_invoice_pdf`): valuta estera con avviso, riepilogo della fattura di chiusura progetto.
+  - **Bolla firmata** (`delivery_notes.render_pdf`): stato colorato (è un'informazione), mittente/destinatario, PO/referente/operatore, righe, firme, impronta SHA-256.
+  - **Rendicontazione per il cliente** (`pdf_export.generate_client_cost_report_pdf`): le due modalità (stato lavorazioni / quotato-maturato-stimato), extra, ore lavorate. Sempre senza costi interni.
+  - **Elenco supporti dell'Archivio** (`archive_pdf.py`): colonne e foto come prima; "di" di "Pagina N di M" tradotto (etichetta nuova inviata dalla pagina).
+  - **Post Monitor**: lavagna A3 (colori delle fasi mantenuti, settimana corrente segnata col colore aziendale) e scheda progetto.
+- **Testi escapati ovunque.** Descrizioni, note, nomi e indirizzi non vengono più interpretati come markup nei PDF: un "<" o un "&" nel testo non rompe più il documento.
+- Restano come erano le etichette fisiche (QR) e la vecchia bolla A5 legata ai movimenti.
+
 ## v3.5.0-alpha.172.364 — Media Library: report asset tipo YoYotta, scheda leggibile, nomi interi (13 dic 2026)
 
 - **Report asset in CSV o PDF.** Il bottone "Esporta report" è sempre visibile nella Media Library. Esporta gli asset selezionati oppure, senza selezione, tutto il filtro corrente.

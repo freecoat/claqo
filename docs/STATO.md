@@ -8,7 +8,17 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.364** — 13 dicembre 2026 — Media Library: report asset tipo YoYotta, scheda leggibile, nomi interi
+**v3.5.0-alpha.172.365** — 13 dicembre 2026 — Stile PDF "svizzero pulito" su tutti i documenti + carattere dell'azienda
+
+### α.172.365 ✅ (13 dic, main NON pushato)
+
+Passo 3 del piano `assets-watch-export-plan`:
+- `tenants.pdf_font` (auto-migrata), in branding e in Impostazioni → Azienda.
+- Rifatti su `pdf_style.py`: `quote_pdf`, `invoice_pdf`, `pdf_export` (fattura Finanza + rendicontazione cliente), `delivery_notes.render_pdf`, `archive_pdf`, `post_export` (lavagna + scheda). Stessi dati e calcoli; testi escapati.
+- `header_block` accetta `title_html` e valori meta già pronti (flowable).
+- Esclusi: etichette QR fisiche, bolla A5 di `asset_qr`.
+
+**Prossimo step**: Matteo guarda i PDF veri (preventivo, fattura, bolla, rendicontazione, elenco archivio, Post Monitor) e sceglie il carattere in Impostazioni → Azienda. Passo 4: report YoYotta preciso se Matteo manda un esempio.
 
 ### α.172.364 ✅ (13 dic, main NON pushato)
 
