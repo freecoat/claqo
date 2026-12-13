@@ -1911,7 +1911,8 @@ function renderNavReorder() {
     const items = [...sec.querySelectorAll('.nav-item[data-nav-id]')];
     if (!items.length) continue;
 
-    const savedIds = orderMap[sectionName] || [];
+    const sectionKey = (typeof mfNavSectionKey === 'function' && mfNavSectionKey(sec)) || sectionName;
+    const savedIds = (typeof _mfNavLookup === 'function' ? _mfNavLookup(orderMap, sec) : orderMap[sectionName]) || [];
     const itemMap = {};
     items.forEach(it => itemMap[it.dataset.navId] = it);
     const ordered = [];
@@ -1919,6 +1920,7 @@ function renderNavReorder() {
     for (const it of items) { if (itemMap[it.dataset.navId]) ordered.push(it); }
 
     const safeName = sectionName.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+    const safeKey = sectionKey.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
     let body = '';
     for (const it of ordered) {
       const id = it.dataset.navId;
@@ -1931,9 +1933,9 @@ function renderNavReorder() {
         <span class="label">${label.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</span>
       </div>`;
     }
-    html += `<div class="nav-reorder-section-block" data-section-name="${safeName}">
+    html += `<div class="nav-reorder-section-block" data-section-name="${safeKey}">
       <div class="nav-reorder-section-label"><span class="handle section-handle">⠿</span> ${safeName}</div>
-      <div class="nav-reorder-section" data-section="${safeName}">${body}</div>
+      <div class="nav-reorder-section" data-section="${safeKey}">${body}</div>
     </div>`;
   }
   list.innerHTML = html;

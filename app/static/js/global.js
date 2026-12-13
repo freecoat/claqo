@@ -262,6 +262,20 @@ function setFont(font) {
 // - `mf_sidebar_order` (v3.4.28): mappa {sectionName: [navId, navId, …]}.
 //   Riordina le voci DENTRO ciascuna sezione. Il vecchio formato array
 //   piatto viene ignorato (utente vede default e può ripersonalizzare).
+// Chiave stabile di una sezione: l'attributo data-i18n del titolo (non cambia
+// con la lingua); in mancanza, il testo. I salvataggi vecchi usano il testo
+// italiano: vengono ancora riconosciuti (vedi _mfNavLookup).
+function mfNavSectionKey(sec) {
+  const l = sec && sec.querySelector('.nav-section-label');
+  if (!l) return null;
+  return l.dataset.i18n || l.textContent.trim();
+}
+function _mfNavLookup(map, sec) {
+  const l = sec.querySelector('.nav-section-label');
+  if (!l || !map) return null;
+  return map[l.dataset.i18n] || map[l.textContent.trim()] || null;
+}
+
 function applySidebarOrder() {
   const sidebar = document.querySelector('.sidebar-nav');
   if (!sidebar) return;
@@ -272,51 +286,137 @@ function applySidebarOrder() {
   catch (e) { secOrder = null; }
   if (Array.isArray(secOrder) && secOrder.length) {
     const sections = [...sidebar.querySelectorAll('.nav-section')];
-    const byName = {};
-    for (const sec of sections) {
-      const labelEl = sec.querySelector('.nav-section-label');
-      if (!labelEl) continue;
-      byName[labelEl.textContent.trim()] = sec;
-    }
-    sections.forEach(sec => sec.remove());
-    for (const name of secOrder) {
-      if (byName[name]) { sidebar.appendChild(byName[name]); delete byName[name]; }
-    }
-    // Sezioni rimaste (non presenti nel saved order) tornano in coda nell'ordine originale.
-    for (const sec of sections) {
-      const labelEl = sec.querySelector('.nav-section-label');
-      const name = labelEl ? labelEl.textContent.trim() : null;
-      if (name && byName[name]) sidebar.appendChild(byName[name]);
-    }
+    const rank = sec => {
+      const l = sec.querySelector('.nav-section-label');
+      if (!l) return -1;
+      let i = secOrder.indexOf(l.dataset.i18n);
+      if (i < 0) i = secOrder.indexOf(l.textContent.trim());
+      return i;
+    };
+    // ordinate quelle salvate; le altre (nuove) in coda nell'ordine di base.html
+    const known = sections.filter(s => rank(s) >= 0).sort((a, b) => rank(a) - rank(b));
+    const rest = sections.filter(s => rank(s) < 0);
+    [...known, ...rest].forEach(sec => sidebar.appendChild(sec));
   }
 
-  // 2) Riordino voci dentro ciascuna sezione
+  // 2) Voci: ogni sezione elenca i suoi id. Dalla α.172.366 una voce può
+  //    essere spostata in un'altra sezione (trascinamento nella barra).
   let saved;
   try { saved = JSON.parse(localStorage.getItem('mf_sidebar_order') || 'null'); }
   catch (e) { saved = null; }
   if (!saved || Array.isArray(saved) || typeof saved !== 'object') return;
 
-  const sections = [...sidebar.querySelectorAll('.nav-section')];
-  for (const sec of sections) {
-    const labelEl = sec.querySelector('.nav-section-label');
-    if (!labelEl) continue;
-    const sectionName = labelEl.textContent.trim();
-    const order = saved[sectionName];
-    if (!order || !Array.isArray(order) || !order.length) continue;
+  const allItems = {};
+  sidebar.querySelectorAll('.nav-item[data-nav-id]').forEach(it => { allItems[it.dataset.navId] = it; });
+  for (const sec of sidebar.querySelectorAll('.nav-section')) {
+    const order = _mfNavLookup(saved, sec);
+    if (!Array.isArray(order) || !order.length) continue;
+    const own = [...sec.querySelectorAll('.nav-item[data-nav-id]')];
+    const listed = order.map(id => allItems[id]).filter(Boolean);
+    // le voci della sezione non elencate (nuove) restano in coda
+    const extra = own.filter(it => !order.includes(it.dataset.navId));
+    [...listed, ...extra].forEach(it => sec.appendChild(it));
+  }
+}
 
-    const items = [...sec.querySelectorAll('.nav-item[data-nav-id]')];
-    if (!items.length) continue;
-    const itemMap = {};
-    items.forEach(it => itemMap[it.dataset.navId] = it);
+function mfPersistSidebarFromDom() {
+  const sidebar = document.querySelector('.sidebar-nav');
+  if (!sidebar) return;
+  const secs = [...sidebar.querySelectorAll('.nav-section')].filter(s => s.querySelector('.nav-section-label'));
+  const map = {};
+  secs.forEach(sec => {
+    map[mfNavSectionKey(sec)] = [...sec.querySelectorAll('.nav-item[data-nav-id]')].map(it => it.dataset.navId);
+  });
+  localStorage.setItem('mf_sidebar_order', JSON.stringify(map));
+  localStorage.setItem('mf_sidebar_section_order', JSON.stringify(secs.map(mfNavSectionKey)));
+}
 
-    items.forEach(it => it.remove());
-    for (const id of order) {
-      if (itemMap[id]) { sec.appendChild(itemMap[id]); delete itemMap[id]; }
+// v3.5.0-alpha.172.366 — riordino diretto nella barra laterale per
+// trascinamento: voci (anche tra sezioni) e sezioni intere (dal titolo).
+// Solo mouse/penna; parte dopo 6px di movimento, così un clic resta un clic.
+function _mfInitSidebarDrag() {
+  const nav = document.querySelector('.sidebar-nav');
+  if (!nav) return;
+  nav.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.nav-item')) e.preventDefault(); });
+  let st = null;   // {el, kind, x, y, active}
+
+  const sectionsNow = () => [...nav.querySelectorAll('.nav-section')].filter(s => s.querySelector('.nav-section-label'));
+  const visible = el => el.offsetParent !== null;
+
+  function onMove(e) {
+    if (!st) return;
+    if (!st.active) {
+      if (Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) < 6) return;
+      st.active = true;
+      st.el.classList.add('nav-drag-src');
+      document.body.classList.add('nav-dragging');
     }
+    e.preventDefault();
+    const y = e.clientY;
+    // scorrimento automatico vicino ai bordi della barra
+    const r = nav.getBoundingClientRect();
+    if (y < r.top + 30) nav.scrollTop -= 8; else if (y > r.bottom - 30) nav.scrollTop += 8;
+
+    if (st.kind === 'section') {
+      for (const sec of sectionsNow()) {
+        if (sec === st.el) continue;
+        const b = sec.getBoundingClientRect();
+        if (y >= b.top && y <= b.bottom) {
+          const before = y < b.top + b.height / 2;
+          if (before && sec.previousElementSibling !== st.el) sec.before(st.el);
+          else if (!before && sec.nextElementSibling !== st.el) sec.after(st.el);
+          break;
+        }
+      }
+      return;
+    }
+    // voce: sopra un'altra voce visibile → prima/dopo; sopra un titolo → in testa alla sezione
+    const items = [...nav.querySelectorAll('.nav-item[data-nav-id]')].filter(it => it !== st.el && visible(it));
     for (const it of items) {
-      if (itemMap[it.dataset.navId]) sec.appendChild(it);
+      const b = it.getBoundingClientRect();
+      if (y >= b.top && y <= b.bottom) {
+        if (y < b.top + b.height / 2) { if (it.previousElementSibling !== st.el) it.before(st.el); }
+        else if (it.nextElementSibling !== st.el) it.after(st.el);
+        return;
+      }
+    }
+    for (const sec of sectionsNow()) {
+      const label = sec.querySelector('.nav-section-label');
+      const b = label.getBoundingClientRect();
+      if (y >= b.top && y <= b.bottom) {
+        if (sec.classList.contains('nav-closed')) label.click();   // apre la sezione di arrivo
+        if (label.nextElementSibling !== st.el) label.after(st.el);
+        return;
+      }
     }
   }
+
+  function onUp() {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    if (!st) return;
+    const was = st;
+    st = null;
+    if (!was.active) return;
+    was.el.classList.remove('nav-drag-src');
+    document.body.classList.remove('nav-dragging');
+    // il clic che segue il rilascio non deve aprire la pagina né chiudere la sezione
+    const stop = ev => { ev.preventDefault(); ev.stopPropagation(); };
+    window.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0);
+    mfPersistSidebarFromDom();
+  }
+
+  nav.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.pointerType === 'touch') return;
+    const item = e.target.closest('.nav-item[data-nav-id]');
+    const label = !item && e.target.closest('.nav-section-label');
+    const sec = label && label.closest('.nav-section');
+    if (!item && !sec) return;
+    st = { el: item || sec, kind: item ? 'item' : 'section', x: e.clientX, y: e.clientY, active: false };
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+  });
 }
 
 // Applica subito (prima del rendering completo) per evitare flash di stile
@@ -383,6 +483,8 @@ function _mfInitSidebarSections() {
 }
 // dopo il riordino delle voci e prima del ripristino dello scorrimento
 document.addEventListener('DOMContentLoaded', _mfInitSidebarSections);
+// trascinamento: dopo le sezioni richiudibili (usa i loro clic per aprire)
+document.addEventListener('DOMContentLoaded', _mfInitSidebarDrag);
 // dopo applySidebarOrder (registrato prima): l'ordine delle voci cambia l'altezza
 document.addEventListener('DOMContentLoaded', _mfRestoreSidebarScroll);
 

@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.365** — 13 dicembre 2026 — Stile PDF "svizzero pulito" su tutti i documenti + carattere dell'azienda
+**v3.5.0-alpha.172.366** — 13 dicembre 2026 — Barra laterale riordinabile trascinando
+
+### α.172.366 ✅ (13 dic, main NON pushato)
+
+- `static/js/global.js`: `_mfInitSidebarDrag` (pointer events, soglia 6px, voci anche tra sezioni, sezioni dal titolo), `applySidebarOrder` con chiave sezione `data-i18n` (`mfNavSectionKey`, compatibile con i vecchi nomi), `mfPersistSidebarFromDom`. Pannello in Impostazioni allineato alle chiavi.
+
+**Prossimo step**: parere di Matteo su barra e PDF. Passo 4 YoYotta se manda un esempio.
 
 ### α.172.365 ✅ (13 dic, main NON pushato)
 

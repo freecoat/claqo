@@ -1,5 +1,12 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.366 — Barra laterale riordinabile trascinando (13 dic 2026)
+
+- **Voci e sezioni del menu si spostano col mouse direttamente nella barra laterale** (prima solo da Impostazioni). Una voce si può portare anche in un'altra sezione: passando sul titolo di una sezione chiusa, la sezione si apre. Le sezioni intere si spostano trascinandone il titolo.
+- Il trascinamento parte dopo qualche pixel di movimento: un clic normale apre la pagina come prima e, dopo un trascinamento, il rilascio non apre la pagina né chiude la sezione.
+- L'ordine resta salvato nel browser (stesse chiavi di prima). Le sezioni ora sono riconosciute da una chiave fissa e non dal titolo tradotto: l'ordine non si perde più cambiando lingua. Gli ordini salvati prima restano validi. "Ripristina" in Impostazioni riporta l'ordine originale.
+- Senza librerie esterne (funziona anche offline).
+
 ## v3.5.0-alpha.172.365 — Stile PDF "svizzero pulito" su tutti i documenti + carattere dell'azienda (13 dic 2026)
 
 - **Carattere dei PDF come impostazione dell'azienda.** In Impostazioni → Azienda c'è il menu "Carattere dei documenti PDF" con i cinque caratteri della α.364 (colonna `tenants.pdf_font`, auto-migrata). Lo usano tutti i PDF. Nel report asset la scelta "Quello dell'azienda" è il valore predefinito.
