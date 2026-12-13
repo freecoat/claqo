@@ -501,6 +501,12 @@ def proposals_bulk(request: Request, ids: str = Form(...), action: str = Form(..
     if len(projects) != len(set(proj_ids)):
         raise HTTPException(404, "progetto non trovato")
     user = current_user_optional(request)
+    # TPN: come fs-import, si collegano solo progetti a cui l'utente ha accesso
+    from app.services.project_access import user_can_access_project
+    from app.services.rbac import is_admin
+    for p in projects:
+        if not is_admin(user) and not user_can_access_project(user, p.id, db):
+            raise HTTPException(403, "Non hai accesso al progetto (TPN)")
     rows = db.execute(select(Asset).where(
         Asset.tenant_id == CURRENT_TENANT, Asset.id.in_(asset_ids),
         Asset.proposed_state == AssetProposedState.pending_review)).scalars().all()

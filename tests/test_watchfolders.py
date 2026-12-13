@@ -184,6 +184,29 @@ def test_bulk_confirm_without_projects_and_discard(c):
     assert c.post("/storage/api/proposals/bulk", data={"ids": "1", "action": "boh"}).status_code == 400
 
 
+def test_bulk_confirm_tpn_project_access(c):
+    """Utente non admin senza accesso al progetto: non può collegarvi asset."""
+    from app.services.auth import create_access_token
+    s = c.s
+    role = Role(tenant_id=1, code="op", name="Operatore", permissions=["edit_planning_all"], is_system=False, is_active=True)
+    s.add(role); s.flush()
+    s.add(User(tenant_id=1, email="op@test.local", full_name="Op", hashed_password="x",
+               role=UserRole.staff, role_id=role.id, is_active=True))
+    s.commit()
+    v = _vol(s)
+    a = _proposal(s, v, "a.mov")
+    p1, _, _ = _projects(s)
+    hdr = {"Cookie": f"access_token={create_access_token({'sub': 'op@test.local', 'tid': 1})}"}
+    r = c.post("/storage/api/proposals/bulk", headers=hdr,
+               data={"ids": str(a.id), "action": "confirm", "project_ids": str(p1.id)})
+    assert r.status_code == 403
+    s.refresh(a)
+    assert a.proposed_state == AssetProposedState.pending_review
+    # senza progetti può confermare
+    r = c.post("/storage/api/proposals/bulk", headers=hdr, data={"ids": str(a.id), "action": "confirm"})
+    assert r.status_code == 200 and r.json()["done"] == 1
+
+
 def test_parse_ids():
     assert parse_ids(" 3, 5,,7 ") == [3, 5, 7]
     with pytest.raises(ValueError):
