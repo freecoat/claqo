@@ -124,6 +124,15 @@
 .ar-files li { display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px solid var(--tint-medium); }
 .ar-files li span:last-child { color:var(--text3); white-space:nowrap; font-size:12px; }
 
+/* ── Finestra export PDF (α.172.362) ── */
+.ar-pdf-info { font-size:13px; color:var(--text2); margin:0 0 14px; }
+.ar-pdf-h { display:flex; justify-content:space-between; align-items:center; font-size:10.5px; text-transform:uppercase; letter-spacing:.12em; color:var(--text3); font-weight:600; margin-bottom:8px; }
+.ar-pdf-h .ar-link { height:auto; text-transform:none; letter-spacing:0; font-size:12px; padding:0 2px; }
+.ar-pdf-cols { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px 12px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); font-size:13px; }
+.ar-pdf-cols label, .ar-pdf-photos { display:flex; align-items:center; gap:7px; cursor:pointer; }
+.ar-pdf-cols input, .ar-pdf-photos input { accent-color:var(--indigo); }
+.ar-pdf-photos { margin-top:14px; font-size:13.5px; font-weight:500; }
+
 /* ── Etichette QR ── */
 .ar-info { display:flex; gap:10px; align-items:flex-start; padding:11px 14px; margin-bottom:16px; border-radius:10px;
   background:var(--indigo-bg); border:1px solid var(--indigo-border); color:var(--text); font-size:13px; }

@@ -18,6 +18,7 @@
     <button class="ar-btn" id="ls-qr"><i data-lucide="qr-code"></i><span data-i18n="arc.ls.qr_filtered">Etichette QR filtrate</span></button>
     <button class="ar-btn primary" onclick="openNewPhysicalAsset()"><i data-lucide="plus"></i><span data-i18n="arc.ls.new">Nuovo supporto</span></button>
     <button class="ar-btn" id="ls-csv"><i data-lucide="download"></i>CSV</button>
+    <button class="ar-btn" id="ls-pdf"><i data-lucide="file-text"></i>PDF</button>
     <div class="ar-more">
       <button class="ar-btn icon" id="ls-more" data-i18n="arc.ls.more" data-i18n-attr="title" title="Altro"><i data-lucide="ellipsis"></i></button>
       <div class="ar-menu" id="ls-menu" hidden>
@@ -55,6 +56,26 @@
   <div class="ar-more-rows" id="ls-morerows" hidden><button class="ar-btn" id="ls-showmore"></button></div>
 </div>
 
+{# v3.5.0-alpha.172.362 — export PDF con colonne a scelta e foto #}
+<div class="modal-overlay" id="modal-ls-pdf">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header"><span class="modal-title" data-i18n="arc.pdf.title">Esporta PDF</span>
+      <button class="modal-close" onclick="closeModal('modal-ls-pdf')">&times;</button></div>
+    <div class="modal-body">
+      <p class="ar-pdf-info" id="pdf-info"></p>
+      <div class="ar-pdf-h"><span data-i18n="arc.pdf.columns">Colonne da includere</span>
+        <span><button class="ar-link" id="pdf-all" data-i18n="arc.pdf.all">Tutte</button> · <button class="ar-link" id="pdf-screen" data-i18n="arc.pdf.as_screen">Come a schermo</button></span></div>
+      <div class="ar-pdf-cols" id="pdf-cols"></div>
+      <label class="ar-pdf-photos"><input type="checkbox" id="pdf-photos"> <span data-i18n="arc.pdf.photos">Includi le foto dei supporti (se presenti)</span></label>
+      <p class="ar-muted ar-small" data-i18n="arc.pdf.photos_hint">Le foto vanno sotto la tabella, raggruppate per supporto.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-ls-pdf')" data-i18n="pa.arch.cancel">Annulla</button>
+      <button class="btn btn-primary" id="pdf-go"><span data-i18n="arc.pdf.download">Scarica PDF</span></button>
+    </div>
+  </div>
+</div>
+
 {% include "components/pa_modals.html" %}
 {% endblock %}
 
@@ -85,7 +106,11 @@
     { k: 'brand',   l: 'arc.ls.c_brand',   opt: 1, v: a => a.manufacturer },
     { k: 'master',  l: 'arc.ls.c_master',  opt: 1, v: a => a.master },
     { k: 'box',     l: 'arc.ls.c_box',     opt: 1, v: a => a.box },
+    { k: 'library', l: 'arc.ls.c_library', opt: 1, v: a => a.library },
+    { k: 'shelf',   l: 'arc.ls.c_shelf',   opt: 1, v: a => a.shelf },
+    { k: 'capacity', l: 'arc.ls.c_capacity', opt: 1, v: a => a.capacity_gb, html: a => E(a.capacity_gb ? (a.capacity_gb >= 1000 ? (a.capacity_gb / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' TB' : a.capacity_gb + ' GB') : '') },
     { k: 'dep',     l: 'arc.ls.c_dep',     opt: 1, v: a => a.deposited_at, html: a => E(a.deposited_at ? new Date(a.deposited_at).toLocaleDateString('it-IT') : '') },
+    { k: 'dep_by',  l: 'arc.ls.c_dep_by',  opt: 1, v: a => a.deposited_by },
     { k: 'loc',     l: 'arc.ls.c_loc',     opt: 1, v: a => a.location_name, html: a => ArcUI.locationChip(a) },
     { k: 'status',  l: 'arc.ls.c_status',  opt: 1, v: a => a.archive_status, html: a => ArcUI.statusChip(a.archive_status) },
   ];
@@ -210,6 +235,77 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
   }
 
+  // ── v3.5.0-alpha.172.362 — export PDF: colonne a scelta + foto ──
+  const PDF_KEY = 'mf_pa_pdf_v1';
+  function pdfPrefs() { try { return JSON.parse(localStorage.getItem(PDF_KEY) || 'null'); } catch (e) { return null; } }
+  function renderPdfCols(keys) {
+    document.getElementById('pdf-cols').innerHTML = COLS.map(c =>
+      `<label><input type="checkbox" value="${c.k}" ${keys.includes(c.k) ? 'checked' : ''}> ${E(T(c.l))}</label>`).join('');
+  }
+  const FILTER_LABEL = { status: 'arc.ls.f_status', kind: 'arc.ls.f_kind', prod: 'arc.ls.f_prod', project: 'arc.ls.f_project',
+    library: 'arc.ls.f_library', location: 'arc.ls.f_location', shelf: 'arc.ls.f_shelf' };
+  function filterSummary() {
+    const parts = [];
+    if (S.f.q) parts.push(`${T('arc.ls.f_search')}: “${S.f.q}”`);
+    ['status', 'kind', 'prod', 'project', 'library', 'location', 'shelf'].forEach(k => {
+      if (!S.f[k]) return;
+      const el = document.getElementById('f-' + k);
+      const opt = el && [...el.options].find(o => o.value === String(S.f[k]));
+      parts.push(`${T(FILTER_LABEL[k])}: ${opt ? opt.textContent : S.f[k]}`);
+    });
+    return parts.join(' · ');
+  }
+  function openPdf() {
+    if (!VIEW.length) { toast(T('arc.ls.none'), 'info'); return; }
+    const p = pdfPrefs();
+    renderPdfCols(p && p.cols && p.cols.length ? p.cols : visibleCols().map(c => c.k));
+    document.getElementById('pdf-photos').checked = !!(p && p.photos);
+    const f = filterSummary();
+    document.getElementById('pdf-info').textContent =
+      T('arc.pdf.info').replace('{n}', VIEW.length) + (f ? ' — ' + f : '');
+    openModal('modal-ls-pdf');
+  }
+  async function downloadPdf() {
+    const keys = [...document.querySelectorAll('#pdf-cols input:checked')].map(i => i.value);
+    if (!keys.length) { toast(T('arc.pdf.no_cols'), 'error'); return; }
+    const photos = document.getElementById('pdf-photos').checked;
+    try { localStorage.setItem(PDF_KEY, JSON.stringify({ cols: keys, photos })); } catch (e) {}
+    const kinds = {};
+    ALL.forEach(a => { if (a.kind) kinds[a.kind] = ArcUI.kindLabel(a.kind); });
+    const fd = new FormData();
+    fd.append('ids', VIEW.map(a => a.id).join(','));
+    fd.append('columns', keys.join(','));
+    fd.append('headers', JSON.stringify(keys.map(k => T(COLS.find(c => c.k === k).l))));
+    fd.append('photos', photos ? 'true' : 'false');
+    fd.append('subtitle', filterSummary());
+    fd.append('labels', JSON.stringify({
+      text: { title: T('arc.ls.title'), generated: T('arc.pdf.generated'), count: T('arc.pdf.count'),
+              photos: T('arc.pdf.photos_h'), photo_unreadable: T('arc.pdf.photo_bad'),
+              unassigned: T('pa.arch.unassigned'), page: T('arc.pdf.page') },
+      status: { in_archive: T('pa.arch.st.in_archive'), to_return: T('pa.arch.st.to_return'),
+                in_use: T('pa.arch.st.in_use'), out: T('arc.it.st_out') },
+      kind: kinds,
+    }));
+    const btn = document.getElementById('pdf-go');
+    btn.disabled = true; btn.classList.add('loading');
+    try {
+      const r = await fetch('/physical-assets/archive/api/export.pdf', { method: 'POST', body: fd, credentials: 'same-origin' });
+      if (!r.ok) {
+        let msg = T('arc.pdf.err');
+        try { msg = (await r.json()).detail || msg; } catch (e) {}
+        throw new Error(msg);
+      }
+      const blob = await r.blob();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `archivio_supporti_${new Date().toISOString().slice(0, 10)}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      closeModal('modal-ls-pdf');
+    } catch (e) { toast(e.message || T('arc.pdf.err'), 'error'); }
+    finally { btn.disabled = false; btn.classList.remove('loading'); }
+  }
+
   function init() {
     const qs = new URLSearchParams(location.search);
     const openId = parseInt(qs.get('open') || '');
@@ -246,6 +342,10 @@
     });
     document.getElementById('ls-showmore').addEventListener('click', () => { shown += PAGE; renderBody(); });
     document.getElementById('ls-csv').addEventListener('click', csv);
+    document.getElementById('ls-pdf').addEventListener('click', openPdf);
+    document.getElementById('pdf-go').addEventListener('click', downloadPdf);
+    document.getElementById('pdf-all').addEventListener('click', () => renderPdfCols(COLS.map(c => c.k)));
+    document.getElementById('pdf-screen').addEventListener('click', () => renderPdfCols(visibleCols().map(c => c.k)));
     document.getElementById('ls-qr').addEventListener('click', () => {
       const ids = VIEW.filter(a => !a.deleted_at).map(a => a.id);
       if (!ids.length) { toast(T('arc.ls.qr_none'), 'info'); return; }

@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.362** — 13 dicembre 2026 — Export PDF dei supporti con foto; niente lampo di colori
+
+### α.172.362 ✅ (13 dic, main NON pushato)
+
+Matteo su α.361: "Molto meglio con la GUI". Chiede: (1) lampo di colori cliccando il menu a sinistra → tema/font/zoom, barra ridotta e sezioni del menu ora applicati prima del primo paint (`base.html` head + CSS `.sidebar-nav:not(.nav-ready)`); (2) export PDF della lista con contenuto a scelta e foto → `POST /physical-assets/archive/api/export.pdf` (`services/archive_pdf.py`), finestra "PDF" nell'elenco.
+
+**Prossimo step**: parere di Matteo su PDF ed elenco/scheda/etichette. Poi, copiando il MAM: movimenti I/O (registro + ingresso a 3 passi), bolle (schede Tutte/Da firmare/Firmate/Annullate), location interne, home.
+
 **v3.5.0-alpha.172.361** — 13 dicembre 2026 — Archivio come il MAM: elenco, scheda supporto con QR, etichette QR
 
 ### α.172.361 ✅ (13 dic, main NON pushato)

@@ -1,5 +1,16 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.362 — Export PDF dei supporti con foto; niente lampo di colori al cambio pagina (13 dic 2026)
+
+- **Export PDF dell'elenco supporti** (pulsante "PDF" accanto a CSV). Esporta i supporti dell'elenco con i filtri attuali, nello stesso ordine. Si scelgono le colonne (scorciatoie "Tutte" e "Come a schermo"). Con "Includi le foto" le foto di ogni supporto finiscono sotto la tabella, in miniatura, raggruppate per supporto e con la loro nota.
+  - Il PDF ha logo e nome dell'azienda, i filtri usati, data, numero di supporti e pagine numerate. Diventa orizzontale oltre 6 colonne.
+  - Le colonne prendono larghezza in base al contenuto.
+  - Le foto illeggibili (es. HEIC senza supporto) sono segnalate e non bloccano l'export.
+  - Le scelte restano memorizzate per il prossimo export. Testi nella lingua dell'interfaccia.
+- **Nuove colonne** in "Mostra anche" (e nel PDF): Libreria, Scaffale, Capacità, Depositato da.
+- **Niente più lampo di colori cliccando sul menu a sinistra.** Tema, font e zoom si applicavano solo a pagina caricata (da `global.js`, in fondo): per un attimo si vedevano i colori predefiniti. Ora si applicano prima che la pagina venga disegnata. Stesso rimedio per la barra ridotta a icone e per le sezioni del menu, che non si aprono più tutte per poi richiudersi.
+- Test: 8 nuovi in `tests/test_archive_pdf.py`. Provato nel browser su una copia del DB.
+
 ## v3.5.0-alpha.172.361 — Archivio come il MAM: elenco, scheda supporto con QR, etichette QR (13 dic 2026)
 
 - **Elenco supporti rifatto sul modello del MAM.** Titolo e sottotitolo, tre pulsanti (Etichette QR filtrate, Nuovo supporto, CSV) e un menu "…" per import, numerazione e cestino. I filtri stanno in una griglia con etichetta: Cerca, Stato, Tipo, Produzione, Progetto, Libreria, Location, Scaffale, più Azzera. Le colonne sono quelle del MAM: ID, Tipo, Produzione, Progetto, Cod. prog., Volume, Codice. Altre colonne si aggiungono da "Mostra anche" (Contenuto, Note, S/N, Marca, N° master, N° scatola, Data deposito, Location, Stato). Ordinamento con un clic sull'intestazione; filtri e colonne restano memorizzati. Tolti il riquadro descrittivo e i 7 pulsanti in testata.

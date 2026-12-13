@@ -25,6 +25,23 @@
         if (v !== '0') document.documentElement.classList.add('sleek-pre');
       } catch(e) {}
     })();
+    // v3.5.0-alpha.172.362 — tema, font e zoom applicati PRIMA del primo paint.
+    // Prima li applicava solo global.js (in fondo al body): a ogni cambio pagina
+    // il browser disegnava per un attimo i colori predefiniti. Liste allineate a
+    // MF_THEMES / MF_FONTS in global.js (che poi li riapplica, senza effetti).
+    (function() {
+      try {
+        var d = document.documentElement, ls = localStorage;
+        var themes = ['indigo','claqo','claqo-light','slate','forest','sand','paper','linen','sage','midnight','copper','plum','teal','mono','broadcast'];
+        var fonts = ['dmsans','inter','roboto','ibmplex','source','system'];
+        var t = ls.getItem('mf_theme') || 'indigo';
+        d.classList.add('theme-' + (themes.indexOf(t) >= 0 ? t : 'indigo'));
+        var f = ls.getItem('mf_font') || 'dmsans';
+        d.classList.add('font-' + (fonts.indexOf(f) >= 0 ? f : 'dmsans'));
+        var s = parseFloat(ls.getItem('mf_font_scale') || '1');
+        if (s >= 1 && s <= 1.5) d.style.setProperty('--font-scale', String(s));
+      } catch(e) {}
+    })();
     // v3.5.0-alpha.172.316 — Modalità mobile (auto ≤820px | sempre | mai),
     // applicata prima del primo paint. Logica completa in global.js.
     (function() {
@@ -299,6 +316,18 @@
       </a>
     </div>
   </aside>
+  <script>
+    // v3.5.0-alpha.172.362 — barra ridotta a icone applicata subito (prima la
+    // applicava global.js a fine pagina: la barra si apriva e poi si richiudeva).
+    (function() {
+      try {
+        if (localStorage.getItem('mf_sidebar_collapsed') === '1') {   // come _mfInitSidebarFromStorage
+          document.getElementById('sidebar').classList.add('collapsed');
+          document.body.classList.add('sidebar-collapsed');
+        }
+      } catch(e) {}
+    })();
+  </script>
   <div class="mf-sidebar-backdrop" id="mf-sidebar-backdrop" onclick="mfCloseSidebarMobile()" aria-hidden="true"></div>
   {% endif %}
 

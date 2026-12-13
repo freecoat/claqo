@@ -357,7 +357,7 @@ function _mfInitSidebarSections() {
   if (!nav) return;
   const sections = [...nav.querySelectorAll('.nav-section')]
     .filter(sec => sec.querySelector('.nav-section-label') && sec.querySelector('.nav-item'));
-  if (!sections.length) return;
+  if (!sections.length) { nav.classList.add('nav-ready'); return; }
   const current = sections.find(sec => sec.querySelector('.nav-item.active')) || sections[0];
   const setOpen = (sec, open) => {
     sec.classList.toggle('nav-closed', !open);
@@ -379,6 +379,7 @@ function _mfInitSidebarSections() {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
     });
   });
+  nav.classList.add('nav-ready');   // da qui decidono le classi nav-closed (vedi main.css)
 }
 // dopo il riordino delle voci e prima del ripristino dello scorrimento
 document.addEventListener('DOMContentLoaded', _mfInitSidebarSections);

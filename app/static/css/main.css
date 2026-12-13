@@ -608,6 +608,9 @@ a:hover { text-decoration: underline; }
 .nav-section.nav-closed .nav-section-label.nav-toggle::after { transform: rotate(-45deg); }
 .sidebar:not(.collapsed) .nav-section.nav-closed { margin-bottom: 4px; }
 .sidebar:not(.collapsed) .nav-section.nav-closed > :not(.nav-section-label) { display: none; }
+/* v3.5.0-alpha.172.362 — prima che global.js prepari il menu (nav-ready), già chiuse le
+   sezioni senza la voce attiva: niente menu che si apre tutto e poi si richiude. */
+.sidebar:not(.collapsed) .sidebar-nav:not(.nav-ready) .nav-section:not(:has(.nav-item.active)) > :not(.nav-section-label) { display: none; }
 
 .nav-item {
   display: flex;

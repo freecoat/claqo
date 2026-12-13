@@ -710,5 +710,68 @@ async def delete_photo(photo_id: int, request: Request, db: Session = Depends(ge
     return {"ok": True, "id": photo_id}
 
 
+# ── Export PDF dell'elenco supporti (v3.5.0-alpha.172.362) ──
+
+EXPORT_MAX = 5000
+
+
+@router.post("/archive/api/export.pdf")
+async def export_assets_pdf(
+    ids: str = Form(...),                 # id separati da virgola, nell'ordine dell'elenco
+    columns: str = Form(...),             # chiavi colonna separate da virgola
+    headers: Optional[str] = Form(None),  # JSON: intestazioni tradotte, stesso ordine
+    photos: bool = Form(False),
+    subtitle: Optional[str] = Form(None),
+    labels: Optional[str] = Form(None),   # JSON: {text, status, kind} tradotti
+    db: Session = Depends(get_db),
+):
+    import json
+    from fastapi.responses import Response
+    from app.routers.physical_assets import _attach_projects, _serialize
+    from app.services.archive_pdf import COLUMNS, render_assets_pdf
+    from app.services.branding import get_branding
+
+    try:
+        id_list = [int(v) for v in ids.split(",") if v.strip()]
+    except ValueError:
+        raise HTTPException(400, "Elenco supporti non valido")
+    if not id_list:
+        raise HTTPException(400, "Nessun supporto da esportare")
+    if len(id_list) > EXPORT_MAX:
+        raise HTTPException(400, f"Troppi supporti (massimo {EXPORT_MAX}): restringi i filtri")
+    keys = [k.strip() for k in columns.split(",") if k.strip()]
+    bad = [k for k in keys if k not in COLUMNS]
+    if bad or not keys:
+        raise HTTPException(400, f"Colonne non valide: {', '.join(bad) or '—'}")
+    try:
+        hdr = json.loads(headers) if headers else []
+        lab = json.loads(labels) if labels else None
+    except json.JSONDecodeError:
+        raise HTTPException(400, "Etichette non valide")
+    if not isinstance(hdr, list):
+        hdr = []
+    cols = [(k, str(hdr[i]) if i < len(hdr) and hdr[i] else k) for i, k in enumerate(keys)]
+
+    found = {a.id: a for a in db.query(PhysicalAsset).filter(
+        PhysicalAsset.tenant_id == current_tenant_id(),
+        PhysicalAsset.id.in_(id_list)).all()}
+    order = [i for i in dict.fromkeys(id_list) if i in found]   # ordine dell'elenco, senza doppioni
+    rows = _attach_projects(db, [_serialize(found[i]) for i in order])
+
+    photo_map = None
+    if photos and order:
+        photo_map = {}
+        for p in db.query(PhysicalAssetPhoto).filter(
+                PhysicalAssetPhoto.tenant_id == current_tenant_id(),
+                PhysicalAssetPhoto.physical_asset_id.in_(order)).order_by(PhysicalAssetPhoto.taken_at).all():
+            photo_map.setdefault(p.physical_asset_id, []).append({"path": p.file_path, "note": p.note})
+
+    pdf = render_assets_pdf(rows, cols, photos=photo_map, brand=get_branding(db),
+                            subtitle=(subtitle or "")[:500], label_overrides=lab if isinstance(lab, dict) else None)
+    name = f"archivio_supporti_{now_utc().strftime('%Y-%m-%d')}.pdf"
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 # Esportati per i test / per altri router.
 __all__ = ["router", "ARCHIVE_STATUSES"]
