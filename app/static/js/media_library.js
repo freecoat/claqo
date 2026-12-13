@@ -200,12 +200,12 @@ function _mediaRenderRows(rows, reset) {
     const checked = _mediaSel.has(key) ? 'checked' : '';
     return `<tr data-key="${escapeHtml(key)}" style="cursor:pointer;">
       <td><input type="checkbox" ${checked} onclick="event.stopPropagation();mfMediaToggleRow('${escapeHtml(key)}',this.checked)"></td>
-      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(r.name || '')}</td>
+      <td class="ml-wrap ml-name" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(r.name || '')}</td>
       <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${natIcon} ${escapeHtml(natLabel)}</td>
       <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(type)}</td>
       <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${projCli}</td>
       <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaStatusBadge(r)}</td>
-      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${storage}</td>
+      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')" class="ml-wrap ml-path">${storage}</td>
       <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')"><code style="font-size:11px;">${cks}</code></td>
       <td class="text-right" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaFmtSize(r.size_bytes)}</td>
     </tr>`;
@@ -231,12 +231,12 @@ function _mediaGroupRowHtml(r) {
   const checked = _mediaSel.has(key) ? 'checked' : '';
   return `<tr data-key="${escapeHtml(key)}" style="cursor:pointer;">
     <td><input type="checkbox" ${checked} onclick="event.stopPropagation();mfMediaToggleRow('${escapeHtml(key)}',this.checked)"></td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(r.name || '')}</td>
+    <td class="ml-wrap ml-name" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(r.name || '')}</td>
     <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${natIcon} ${escapeHtml(natLabel)}</td>
     <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(type)}</td>
     <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${projCli}</td>
     <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaStatusBadge(r)}</td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${storage}</td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')" class="ml-wrap ml-path">${storage}</td>
     <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')"><code style="font-size:11px;">${cks}</code></td>
     <td class="text-right" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaFmtSize(r.size_bytes)}</td>
   </tr>`;

@@ -149,15 +149,18 @@ def _get_deliverable_for_ingest(db: Session, deliverable_id: int) -> JobDelivera
     return jd
 
 
-def ingest(db: Session, user, *, deliverable_id: int, files: list[dict],
-           compute_checksum: bool) -> dict:
+def ingest(db: Session, user, *, deliverable_id: Optional[int], files: list[dict],
+           compute_checksum: bool, projects: Optional[list] = None) -> dict:
     """Associa file già presenti su disco (whitelisted) a una JobDeliverable
     ESISTENTE. Crea/riusa Asset (dedup per checksum se calcolato, altrimenti
     per file_path+file_size), poi link_asset(). NON committa."""
+    # α.364 — consegna facoltativa: si può registrare l'asset solo coi
+    # progetti (anche più d'uno) o senza niente.
     tid = current_tenant_id()
-    jd = _get_deliverable_for_ingest(db, deliverable_id)
-    job = db.get(Job, jd.job_id) if jd.job_id else None
-    project_id = job.project_id if job else None
+    projects = list(projects or [])
+    jd = _get_deliverable_for_ingest(db, deliverable_id) if deliverable_id else None
+    job = db.get(Job, jd.job_id) if (jd and jd.job_id) else None
+    project_id = job.project_id if job else (projects[0].id if projects else None)
 
     created = linked = skipped = 0
     for item in files or []:
@@ -204,7 +207,7 @@ def ingest(db: Session, user, *, deliverable_id: int, files: list[dict],
                 asset_type=_asset_type_from_mime(mime),
                 uploaded_by=user.id,
                 project_id=project_id,
-                job_id=jd.job_id,
+                job_id=jd.job_id if jd else None,
                 proposed_state=AssetProposedState.confirmed,
                 storage_volume_id=vol.id,
                 checksum_xxhash=checksum,
@@ -214,17 +217,21 @@ def ingest(db: Session, user, *, deliverable_id: int, files: list[dict],
             db.flush()
             created += 1
 
-        link_asset(db, jd, asset_id=asset.id, source="ingest", user_id=user.id)
-        linked += 1
+        if projects:
+            from app.services.watchfolders import set_asset_projects
+            set_asset_projects(db, asset, projects)
+        if jd is not None:
+            link_asset(db, jd, asset_id=asset.id, source="ingest", user_id=user.id)
+            linked += 1
 
     db.flush()
     return {"created": created, "linked": linked, "skipped_duplicates": skipped,
-            "deliverable_id": jd.id}
+            "deliverable_id": jd.id if jd else None}
 
 
 def create_deliverable_and_ingest(db: Session, user, *, job_id: int, name: str,
                                   nature: str, files: list[dict],
-                                  compute_checksum: bool) -> dict:
+                                  compute_checksum: bool, projects: Optional[list] = None) -> dict:
     """Fase 4b — crea una JobDeliverable nuova (status=planned) e associa i
     file selezionati nella STESSA funzione di ingest() (Fase 4a). Nessuno
     stato intermedio: se un file fallisce validazione, la JobDeliverable
@@ -253,4 +260,4 @@ def create_deliverable_and_ingest(db: Session, user, *, job_id: int, name: str,
     db.flush()
 
     return ingest(db, user, deliverable_id=jd.id, files=files,
-                  compute_checksum=compute_checksum)
+                  compute_checksum=compute_checksum, projects=projects)

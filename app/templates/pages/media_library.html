@@ -20,6 +20,7 @@
              placeholder="Nome · path · serial" oninput="mfMediaDebouncedLoad()">
     </div>
     <button type="button" class="btn btn-secondary btn-sm" onclick="mfMediaResetFilters()" data-i18n="media.reset">Azzera</button>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="mfMediaReportOpen()"><i data-lucide="file-down"></i> <span data-i18n="mr.btn">Esporta report</span></button>
     <button type="button" class="btn btn-primary btn-sm" onclick="mfMediaIngestOpen()" data-i18n="media.ingest.btn">+ Aggiungi asset</button>
     <span id="media-count" class="text-sm text-muted"></span>
   </div>
@@ -104,7 +105,7 @@
     <button class="btn btn-secondary btn-sm" onclick="mfMediaArchive(true)" data-i18n="media.archiveBtn">Archivia</button>
     <button class="btn btn-secondary btn-sm" onclick="mfMediaArchive(false)" data-i18n="media.unarchiveBtn">Smarca archivio</button>
     <button class="btn btn-secondary btn-sm" onclick="mfMediaUnlinkPrompt()" data-i18n="media.unlinkBtn">Scollega</button>
-    <button class="btn btn-secondary btn-sm" onclick="mfMediaExport()" data-i18n="media.exportBtn">Esporta CSV</button>
+    <button class="btn btn-secondary btn-sm" onclick="mfMediaReportOpen()" data-i18n="mr.btn_sel">Esporta selezionati</button>
   </div>
 </div>
 
@@ -152,14 +153,55 @@
 
 <!-- Modal dettaglio ampio (Fase 3 redesign — sostituisce il pannello 360px) -->
 <div id="media-detail-modal" class="modal-overlay">
-  <div class="modal" style="max-width:760px;width:92vw;">
+  <div class="modal mld-modal">
     <div class="modal-header">
-      <strong id="media-detail-title" data-i18n="media.detail">Dettaglio</strong>
+      <strong id="media-detail-title" class="mld-title" data-i18n="media.detail">Dettaglio</strong>
       <button class="btn btn-ghost btn-icon" onclick="closeModal('media-detail-modal')">✕</button>
     </div>
-    <div class="modal-body" id="media-detail-body" style="max-height:70vh;overflow-y:auto;"></div>
+    <div class="modal-body" id="media-detail-body" style="max-height:74vh;overflow-y:auto;"></div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('media-detail-modal')" data-i18n="media.close">Chiudi</button>
+    </div>
+  </div>
+</div>
+
+<!-- α.364 — Esporta report (CSV o PDF tipo YoYotta) -->
+<div id="modal-media-report" class="modal-overlay">
+  <div class="modal" style="max-width:640px;width:92vw;">
+    <div class="modal-header">
+      <strong data-i18n="mr.title_modal">Esporta report asset</strong>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-media-report')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="mr-info" class="text-sm text-muted" style="margin:0 0 12px;"></p>
+      <div class="mr-row">
+        <span class="mr-lbl" data-i18n="mr.format">Formato</span>
+        <label><input type="radio" name="mr-format" value="pdf" checked> <span data-i18n="mr.pdf">PDF (report)</span></label>
+        <label><input type="radio" name="mr-format" value="csv"> <span data-i18n="mr.csv">CSV (Excel)</span></label>
+      </div>
+      <div class="mr-row" id="mr-group-row">
+        <span class="mr-lbl" data-i18n="mr.group">Raggruppa per</span>
+        <select id="mr-group" class="form-select" style="max-width:220px;">
+          <option value="none" data-i18n="media.group.none">Nessuno</option>
+          <option value="folder" data-i18n="mr.g_folder">Cartella</option>
+          <option value="project" data-i18n="media.group.project">Progetto</option>
+          <option value="volume" data-i18n="mr.c_volume">Volume</option>
+        </select>
+      </div>
+      <div class="mr-row" style="align-items:flex-start;">
+        <span class="mr-lbl" data-i18n="mr.cols">Colonne</span>
+        <div style="flex:1;">
+          <div id="mr-cols" class="mr-cols"></div>
+          <div style="margin-top:6px;display:flex;gap:10px;">
+            <button type="button" class="mld-link" id="mr-def" data-i18n="mr.def">Predefinite</button>
+            <button type="button" class="mld-link" id="mr-all" data-i18n="mr.all">Tutte</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-media-report')" data-i18n="media.close">Chiudi</button>
+      <button class="btn btn-primary" id="mr-go" data-i18n="mr.go">Scarica</button>
     </div>
   </div>
 </div>
@@ -215,9 +257,16 @@
           <div id="media-ingest-selected-count" class="text-sm text-muted" style="margin-top:6px;"></div>
         </div>
         <div style="width:280px;flex-shrink:0;">
-          <div style="display:flex;gap:12px;margin-bottom:10px;">
+          {# α.364 — progetti facoltativi (anche più d'uno) e consegna facoltativa #}
+          <div id="media-ingest-pm-block" style="margin-bottom:12px;">
+            <label class="text-sm" data-i18n="wf.projects">Progetti (facoltativi)</label>
+            <div id="media-ingest-pm"></div>
+          </div>
+          <div style="display:flex;gap:12px;margin-bottom:10px;flex-wrap:wrap;">
+            <label class="text-sm"><input type="radio" name="media-ingest-mode" id="media-ingest-mode-none"
+                   checked onchange="mfMediaIngestModeChange()"> <span data-i18n="media.ingest.mode.none">Nessuna consegna</span></label>
             <label class="text-sm"><input type="radio" name="media-ingest-mode" id="media-ingest-mode-existing"
-                   checked onchange="mfMediaIngestModeChange()"> <span data-i18n="media.ingest.mode.existing">Consegna esistente</span></label>
+                   onchange="mfMediaIngestModeChange()"> <span data-i18n="media.ingest.mode.existing">Consegna esistente</span></label>
             <label class="text-sm"><input type="radio" name="media-ingest-mode" id="media-ingest-mode-new"
                    onchange="mfMediaIngestModeChange()"> <span data-i18n="media.ingest.mode.new">Nuova consegna</span></label>
           </div>
@@ -246,7 +295,7 @@
           </div>
 
           <!-- Segnala extra: disponibile in ENTRAMBE le modalità -->
-          <div style="margin-top:14px;border-top:1px solid var(--border-1,#333);padding-top:10px;">
+          <div id="media-ingest-extra-wrap" style="margin-top:14px;border-top:1px solid var(--border-1,#333);padding-top:10px;">
             <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
               <input type="checkbox" id="media-ingest-extra-toggle" onchange="mfMediaIngestExtraToggle()">
               <span data-i18n="media.ingest.extra.toggle">Segnala extra da fatturare</span>
@@ -263,14 +312,16 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('media-ingest-modal')" data-i18n="media.cancel">Annulla</button>
-      <button id="media-ingest-confirm-btn" class="btn btn-primary" onclick="mfMediaIngestConfirm()" data-i18n="media.ingest.confirm">Aggiungi e associa</button>
+      <button id="media-ingest-confirm-btn" class="btn btn-primary" onclick="mfMediaIngestConfirm()" data-i18n="media.ingest.confirm2">Aggiungi</button>
     </div>
   </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/project_multi.js?v={{ app_version }}"></script>
 <script src="/static/js/media_library.js?v={{ app_version }}"></script>
+<script src="/static/js/media_detail.js?v={{ app_version }}"></script>
 <script src="/static/js/media_ingest.js?v={{ app_version }}"></script>
 <script>document.addEventListener('DOMContentLoaded', mfMediaInit);</script>
 {% endblock %}

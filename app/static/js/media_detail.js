@@ -1,0 +1,240 @@
+/* v3.5.0-alpha.172.364 — Media Library: scheda asset leggibile e report.
+ *
+ * Matteo: "Quando clicco su un asset il nome viene troncato, la leggibilità è
+ * bassissima. Dammi più funzioni e fammi esportare anche un CSV o un documento
+ * simile a un report yoyotta". Sostituisce mfMediaOpenDetail di
+ * media_library.js (caricato prima) e aggiunge la finestra "Esporta report".
+ */
+(function () {
+  const T = k => mfT(k);
+  const E = s => escapeHtml(s == null ? '' : String(s));
+  let CUR = null;          // dettaglio aperto
+  let PM = null;           // scelta progetti nella scheda
+
+  const fmtDur = s => { if (!s) return ''; s = Math.round(s); const p = n => String(n).padStart(2, '0'); return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s % 3600 / 60)) + ':' + p(s % 60); };
+  const fmtDate = s => s ? new Date(s.endsWith('Z') || s.includes('+') ? s : s + 'Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+
+  function techRows(d) {
+    const t = d.tech_specs_json || {}, c = t.container || {}, v = t.video || {}, au = t.audio || [];
+    const rows = [
+      ['mr.c_format', (c.format || '').split(',')[0].toUpperCase()],
+      ['mr.c_vcodec', (v.codec || '').toUpperCase()],
+      ['mr.c_res', v.width && v.height ? v.width + '×' + v.height : ''],
+      ['mr.c_fps', v.framerate || ''],
+      ['mr.c_duration', fmtDur(c.duration_sec || v.duration_sec)],
+      ['mld.pixfmt', v.pixel_format || ''],
+      ['mld.bitrate', c.bitrate_kbps ? (c.bitrate_kbps / 1000).toFixed(1).replace('.', ',') + ' Mb/s' : ''],
+    ];
+    au.forEach((a, i) => rows.push([i ? '' : 'mr.c_audio',
+      [String(a.codec || '').toUpperCase(), a.channels ? a.channels + 'ch' : '', a.sample_rate ? (a.sample_rate / 1000) + ' kHz' : ''].filter(Boolean).join(' · ')]));
+    return rows.filter(r => r[1]);
+  }
+
+  function kv(label, html) { return html ? `<dt>${E(label)}</dt><dd>${html}</dd>` : ''; }
+
+  window.mfMediaOpenDetail = async function (key) {
+    const r = _mediaRowIndex[key];
+    if (!r) return;
+    let d;
+    try { d = await api('GET', `/media/api/asset/${r.nature}/${r.id}`); }
+    catch (e) { toast(T('media.loadError'), 'error'); return; }
+    CUR = Object.assign({ key }, d);
+    const dig = d.nature === 'digital';
+    const type = dig ? (d.asset_type || '') : (d.physical_kind || '').toUpperCase();
+    document.getElementById('media-detail-title').textContent = d.name || '';
+
+    const path = d.rel_path || (d.storage && d.storage.path) || '';
+    const tech = techRows(d);
+    const deliv = (d.deliverables || []).length ? `<table class="mld-table"><tbody>${d.deliverables.map(x => `
+        <tr class="${x.superseded ? 'sup' : ''}"><td><b>${E(x.job || '')}</b></td><td>${E(x.status || '')}</td>
+        <td>${E(x.section_label || '—')}</td><td>${E(x.broadcaster || '—')}</td>
+        <td>${x.superseded ? '<span class="badge">' + E(T('media.superseded')) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>`
+      : `<p class="mld-none">${E(T('mld.no_deliv'))}</p>`;
+    const flags = d.flags || {};
+
+    document.getElementById('media-detail-body').innerHTML = `
+      <div class="mld-chips">
+        <span class="mld-chip">${dig ? '🎞️' : '📦'} ${E(T(dig ? 'media.digital' : 'media.physical'))}${type ? ' · ' + E(type) : ''}</span>
+        <span class="mld-chip">${E(_mediaFmtSize(d.size_bytes))}</span>
+        ${flags.internal_archive ? `<span class="mld-chip on">${E(T('media.fltArchive'))}</span>` : ''}
+        ${flags.delivered_external ? `<span class="mld-chip on">${E(T('media.fltDelivered'))}</span>` : ''}
+        ${d.linked_to_delivery ? `<span class="mld-chip">${E(T('mld.linked'))}</span>` : ''}
+      </div>
+      <div class="mld-actions">
+        ${path ? `<button class="btn btn-secondary btn-sm" data-act="copy-path"><i data-lucide="copy"></i> ${E(T('mld.copy_path'))}</button>` : ''}
+        ${d.checksum ? `<button class="btn btn-secondary btn-sm" data-act="copy-ck"><i data-lucide="fingerprint"></i> ${E(T('mld.copy_ck'))}</button>` : ''}
+        ${d.sheet_url ? `<a class="btn btn-secondary btn-sm" href="${E(d.sheet_url)}"><i data-lucide="external-link"></i> ${E(T('mld.open_sheet'))}</a>` : ''}
+        <button class="btn btn-secondary btn-sm" data-act="archive"><i data-lucide="archive"></i> ${E(T(flags.internal_archive ? 'media.unarchiveBtn' : 'media.archiveBtn'))}</button>
+        <button class="btn btn-secondary btn-sm" data-act="assoc"><i data-lucide="link"></i> ${E(T('media.assocBtn'))}</button>
+        <button class="btn btn-secondary btn-sm" data-act="report"><i data-lucide="file-text"></i> ${E(T('mld.report_one'))}</button>
+      </div>
+      <div class="mld-grid">
+        <section>
+          <h4>${E(T('media.detail.section_anagrafica'))}</h4>
+          <dl class="mld-dl">
+            ${kv(T('media.colName'), `<span class="mld-name">${E(d.name)}</span>`)}
+            ${dig && d.file_path && !d.file_path.endsWith(d.name) ? kv(T('mld.on_disk'), E(d.file_path.split(/[\\/]/).pop())) : ''}
+            ${kv(T('media.type'), E([type, d.mime_type].filter(Boolean).join(' · ')))}
+            ${kv(T('media.size'), E(_mediaFmtSize(d.size_bytes)) + (d.size_bytes ? ` <span class="mld-muted">(${Number(d.size_bytes).toLocaleString()} byte)</span>` : ''))}
+            ${kv(T('media.fltClient'), d.client ? E(d.client.name) : '')}
+            ${kv(T('media.fltDepartment'), d.department ? E(d.department.name) : '')}
+            ${kv(T('media.detail.created_at'), E(fmtDate(d.created_at)))}
+          </dl>
+          <h4>${E(T('media.detail.section_storage'))}</h4>
+          <dl class="mld-dl">
+            ${kv(T('mr.c_volume'), d.storage && d.storage.volume_name ? E(d.storage.volume_name) : '')}
+            ${kv(T('mr.c_path'), path ? `<code class="mld-mono">${E(path)}</code>` : '')}
+            ${dig && d.file_path && d.file_path !== path ? kv(T('mld.full_path'), `<code class="mld-mono">${E(d.file_path)}</code>`) : ''}
+            ${kv(T('media.checksum'), d.checksum ? `<code class="mld-mono">${E(d.checksum)}</code>` : `<span class="mld-muted">${E(T('mld.no_ck'))}</span>`)}
+          </dl>
+        </section>
+        <section>
+          <h4>${E(T('mld.projects'))} ${dig ? `<button class="mld-link" data-act="edit-proj">${E(T('mld.edit'))}</button>` : ''}</h4>
+          <div id="mld-proj">${(d.projects || []).length ? d.projects.map((p, i) => `<span class="mld-chip ${i ? '' : 'on'}">${E((p.code ? p.code + ' · ' : '') + (p.title || ''))}</span>`).join(' ') : `<p class="mld-none">${E(T('mld.no_proj'))}</p>`}</div>
+          <div id="mld-proj-edit" hidden><div id="mld-pm"></div>
+            <div class="mld-row"><button class="btn btn-primary btn-sm" data-act="save-proj">${E(T('mld.save'))}</button>
+            <span class="mld-muted">${E(T('mld.first_main'))}</span></div></div>
+          ${dig ? `<h4>${E(T('mld.description'))}</h4>
+          <textarea id="mld-desc" class="form-input" rows="3" placeholder="${E(T('mld.desc_ph'))}">${E(d.description || '')}</textarea>
+          <div class="mld-row"><button class="btn btn-secondary btn-sm" data-act="save-desc">${E(T('mld.save'))}</button></div>` : ''}
+          <h4>${E(T('media.detail.section_tech'))}</h4>
+          ${tech.length ? `<dl class="mld-dl">${tech.map(([k, v]) => `<dt>${k ? E(T(k)) : ''}</dt><dd>${E(v)}</dd>`).join('')}</dl>`
+            : `<p class="mld-none">${E(T('mld.no_tech'))}</p>`}
+        </section>
+      </div>
+      <h4>${E(T('media.detail.section_deliveries'))}</h4>
+      ${deliv}`;
+    if (window.lucide) lucide.createIcons();
+    openModal('media-detail-modal');
+  };
+
+  async function downloadReport(fd, fallbackName) {
+    const res = await fetch('/media/api/report', { method: 'POST', body: fd, credentials: 'same-origin' });
+    if (!res.ok) {
+      let msg = T('mr.err');
+      try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (e) { /* non JSON */ }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get('content-disposition') || '';
+    const m = cd.match(/filename="?([^"]+)"?/);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = m ? m[1] : fallbackName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  function reportLabels() {
+    return JSON.stringify({ kind: T('mr.kind'), title: T('mr.title'), date: T('mr.date'), count: T('mr.count'),
+      total: T('mr.total'), checksum: T('mr.with_ck'), files: T('mr.files'), page: T('arc.pdf.page'), of: T('mr.of'), none: '—' });
+  }
+
+  document.getElementById('media-detail-body').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b || !CUR) return;
+    const act = b.dataset.act;
+    const item = [{ nature: CUR.nature, id: CUR.id }];
+    try {
+      if (act === 'copy-path' || act === 'copy-ck') {
+        const txt = act === 'copy-ck' ? CUR.checksum : (CUR.file_path || CUR.rel_path || (CUR.storage && CUR.storage.path) || '');
+        await navigator.clipboard.writeText(txt);
+        toast(T('mld.copied'), 'success');
+      } else if (act === 'archive') {
+        const fd = new FormData();
+        fd.append('items', JSON.stringify(item));
+        fd.append('internal_archive', CUR.flags && CUR.flags.internal_archive ? '0' : '1');
+        await api('POST', '/media/api/flags', fd);
+        toast(T('wf.saved'), 'success');
+        mfMediaLoad(true); mfMediaOpenDetail(CUR.key);
+      } else if (act === 'assoc') {
+        _mediaSel.clear(); _mediaSel.add(CUR.key); mfMediaSyncBar();
+        closeModal('media-detail-modal'); mfMediaOpenAssociate();
+      } else if (act === 'report') {
+        const fd = new FormData();
+        fd.append('format', 'pdf'); fd.append('items', JSON.stringify(item));
+        fd.append('columns', 'name,path,volume,format,vcodec,res,fps,duration,audio,size,checksum,projects');
+        fd.append('headers', JSON.stringify(MR_COLS.filter(c => ['name','path','volume','format','vcodec','res','fps','duration','audio','size','checksum','projects'].includes(c[0])).map(c => T(c[1]))));
+        fd.append('labels', reportLabels());
+        await downloadReport(fd, 'report_asset.pdf');
+      } else if (act === 'edit-proj') {
+        document.getElementById('mld-proj-edit').hidden = false;
+        PM = ProjectMulti(document.getElementById('mld-pm'));
+        PM.set((CUR.projects || []).map(p => p.id));
+      } else if (act === 'save-proj') {
+        const fd = new FormData(); fd.append('project_ids', PM.get().join(','));
+        await api('POST', `/media/api/asset/digital/${CUR.id}/projects`, fd);
+        toast(T('wf.saved'), 'success');
+        PM = null; mfMediaLoad(true); mfMediaOpenDetail(CUR.key);
+      } else if (act === 'save-desc') {
+        const fd = new FormData(); fd.append('description', document.getElementById('mld-desc').value);
+        await api('POST', `/media/api/asset/digital/${CUR.id}/description`, fd);
+        toast(T('wf.saved'), 'success');
+      }
+    } catch (err) { toast(err.message || T('media.actionError'), 'error'); }
+  });
+
+  // ── Finestra "Esporta report" ────────────────────────────────────
+  const MR_COLS = [
+    ['name', 'mr.c_name'], ['path', 'mr.c_path'], ['volume', 'mr.c_volume'], ['type', 'mr.c_type'],
+    ['format', 'mr.c_format'], ['vcodec', 'mr.c_vcodec'], ['res', 'mr.c_res'], ['fps', 'mr.c_fps'],
+    ['duration', 'mr.c_duration'], ['audio', 'mr.c_audio'], ['size', 'mr.c_size'], ['checksum', 'mr.c_checksum'],
+    ['projects', 'mr.c_projects'], ['client', 'mr.c_client'], ['created', 'mr.c_created'],
+  ];
+  const DEF = ['name', 'path', 'volume', 'format', 'vcodec', 'res', 'fps', 'duration', 'audio', 'size', 'checksum', 'projects'];
+  const KEY = 'mf_media_report_v1';
+  let PREF;
+  try { PREF = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { PREF = null; }
+  PREF = Object.assign({ format: 'pdf', group: 'folder', cols: DEF }, PREF || {});
+
+  function drawCols() {
+    document.getElementById('mr-cols').innerHTML = MR_COLS.map(([k, lk]) =>
+      `<label><input type="checkbox" value="${k}" ${PREF.cols.includes(k) ? 'checked' : ''}> ${E(T(lk))}</label>`).join('');
+  }
+  function filterSummary() {
+    const parts = [];
+    document.querySelectorAll('.media-filters select').forEach(s => {
+      if (s.value && s.selectedOptions[0]) parts.push(s.selectedOptions[0].textContent.trim());
+    });
+    const q = document.getElementById('media-q');
+    if (q && q.value.trim()) parts.push('"' + q.value.trim() + '"');
+    return parts.join(' · ');
+  }
+  window.mfMediaReportOpen = function () {
+    const n = _mediaSel.size;
+    document.getElementById('mr-info').textContent = n ? T('mr.info_sel').replace('{n}', n) : T('mr.info_all');
+    document.querySelector(`input[name="mr-format"][value="${PREF.format}"]`).checked = true;
+    document.getElementById('mr-group').value = PREF.group;
+    drawCols(); syncFormat();
+    openModal('modal-media-report');
+  };
+  function syncFormat() {
+    const pdf = document.querySelector('input[name="mr-format"]:checked').value === 'pdf';
+    document.getElementById('mr-group-row').style.display = pdf ? '' : 'none';
+  }
+  document.querySelectorAll('input[name="mr-format"]').forEach(r => r.addEventListener('change', syncFormat));
+  document.getElementById('mr-def').addEventListener('click', () => { PREF.cols = DEF.slice(); drawCols(); });
+  document.getElementById('mr-all').addEventListener('click', () => { PREF.cols = MR_COLS.map(c => c[0]); drawCols(); });
+  document.getElementById('mr-go').addEventListener('click', async () => {
+    const cols = [...document.querySelectorAll('#mr-cols input:checked')].map(i => i.value);
+    if (!cols.length) { toast(T('arc.pdf.no_cols'), 'error'); return; }
+    const format = document.querySelector('input[name="mr-format"]:checked').value;
+    const group = document.getElementById('mr-group').value;
+    PREF = { format, group, cols };
+    localStorage.setItem(KEY, JSON.stringify(PREF));
+    const fd = new FormData();
+    fd.append('format', format); fd.append('group', group); fd.append('columns', cols.join(','));
+    fd.append('headers', JSON.stringify(cols.map(k => T(MR_COLS.find(c => c[0] === k)[1]))));
+    fd.append('labels', reportLabels());
+    if (_mediaSel.size) {
+      fd.append('items', JSON.stringify(_mediaSelItems()));
+      fd.append('subtitle', T('mr.info_sel').replace('{n}', _mediaSel.size));
+    } else {
+      fd.append('filters', JSON.stringify(mfMediaCollectFilters()));
+      const fs = filterSummary();
+      fd.append('subtitle', fs ? T('mr.filters') + ': ' + fs : T('mr.all_assets'));
+    }
+    const btn = document.getElementById('mr-go'); btn.disabled = true;
+    try { await downloadReport(fd, 'report_asset.' + format); closeModal('modal-media-report'); }
+    catch (err) { toast(err.message || T('mr.err'), 'error'); }
+    finally { btn.disabled = false; }
+  });
+})();

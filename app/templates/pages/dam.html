@@ -279,7 +279,7 @@ async function loadAssets() {
           : `<span style="font-size:32px;">${assetIcon(a.asset_type)}</span>`}
       </div>
       <div class="asset-info">
-        <div class="asset-name" title="${a.original_name}">${a.original_name}</div>
+        <div class="asset-name" title="${escapeHtml(a.original_name)}">${escapeHtml(a.original_name)}</div>
         <div class="asset-meta">${fmtSize(a.file_size)} · ${a.asset_type}</div>
         ${a.tags.length ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
           ${a.tags.map(t=>`<span style="font-size:10px;background:var(--indigo-bg);color:var(--indigo2);border-radius:3px;padding:1px 5px;">#${t}</span>`).join('')}
@@ -416,7 +416,7 @@ function handleFiles(files) {
   list.innerHTML = pendingFiles.map((f, i) => `
     <div class="flex items-center gap-2 mb-1 text-sm">
       <span>${assetIcon(f.type.split('/')[0])}</span>
-      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(f.name)}</span>
+      <span style="flex:1;min-width:0;overflow-wrap:anywhere;">${escapeHtml(f.name)}</span>
       <span class="text-muted">${fmtSize(f.size)}</span>
     </div>`).join('');
 }

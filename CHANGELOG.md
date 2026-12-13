@@ -1,5 +1,28 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.364 — Media Library: report asset tipo YoYotta, scheda leggibile, nomi interi (13 dic 2026)
+
+- **Report asset in CSV o PDF.** Il bottone "Esporta report" è sempre visibile nella Media Library. Esporta gli asset selezionati oppure, senza selezione, tutto il filtro corrente.
+  - Colonne a scelta: nome file, percorso, volume, tipo, formato, codec, risoluzione, fps, durata, audio, dimensione, checksum xxHash, progetti, cliente, data di registrazione.
+  - Nel PDF si può raggruppare per cartella, progetto o volume.
+  - Il CSV è in UTF-8 con BOM (si apre bene in Excel) e ha una colonna in byte.
+  - Endpoint: `POST /media/api/report`.
+- **Stile PDF "svizzero pulito"** (`app/services/pdf_style.py`): un solo carattere, filetti sottili, colore aziendale solo come accento, totali in testa, "Pagina N di M". Lo usa per primo il report asset; servirà a tutti i PDF.
+- **Scheda asset ridisegnata.**
+  - Più larga, con nome e percorso interi.
+  - Nuove azioni: copia percorso, copia checksum, archivia/smarca, associa a consegna, report PDF del singolo asset, link alla scheda del supporto fisico.
+  - Progetti multipli modificabili, descrizione modificabile, dati tecnici completi (pixel format, bitrate, tutte le tracce audio).
+- **Importazione senza consegna.** La nuova modalità "Nessuna consegna" è quella predefinita. Si possono indicare uno o più progetti in ogni modalità.
+- **Nomi non più tagliati.**
+  - Media Library: nome e percorso vanno a capo.
+  - Asset Library: il nome nelle schede occupa fino a 3 righe, e il nome intero compare al passaggio del mouse.
+  - Archivio supporti: contenuto e note vanno a capo.
+  - Titoli delle finestre.
+- **Sicurezza**
+  - Le scelte di progetto passano dal controllo TPN e dal controllo dell'azienda (tenant).
+  - Nell'Asset Library il nome del file è ora escapato nell'HTML.
+- Test: `tests/test_media_report.py` (6).
+
 ## v3.5.0-alpha.172.363 — Cartelle osservate, scansione senza percorsi a mano, asset su più progetti (13 dic 2026)
 
 - **Cartelle osservate** (nuova voce di menu nella sezione Archivio, `/storage/watch`). Funzionano tramite l'agente installato sul computer che ha i dischi.

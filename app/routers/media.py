@@ -5,8 +5,9 @@ associazioni/azioni bulk arrivano nelle fasi B/C/D.
 Gate RBAC: manage_assets (retrocompat edit_planning_all) via media_gate.
 Tenant-scope + visibilità TPN sono applicati dentro media_library."""
 import json
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Form
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -178,13 +179,15 @@ async def media_browse(path: str = "", user=_Gate, db: Session = Depends(get_db)
 @router.post("/api/ingest")
 async def media_ingest_endpoint(
     user=_Gate, db: Session = Depends(get_db),
-    deliverable_id: int = Form(...), files: str = Form(...),
-    compute_checksum: bool = Form(False),
+    deliverable_id: Optional[int] = Form(None), files: str = Form(...),
+    compute_checksum: bool = Form(False), project_ids: str = Form(""),
 ):
     parsed = _parse_items(files)
+    projects = _projects_for(db, user, project_ids)
     try:
         out = media_ingest.ingest(db, user, deliverable_id=deliverable_id,
-                                  files=parsed, compute_checksum=compute_checksum)
+                                  files=parsed, compute_checksum=compute_checksum,
+                                  projects=projects)
         db.commit()
     except media_ingest.MediaIngestError as e:
         db.rollback()
@@ -209,12 +212,14 @@ async def media_create_deliverable(
     user=_Gate, db: Session = Depends(get_db),
     job_id: int = Form(...), name: str = Form(...), nature: str = Form("digital"),
     files: str = Form(...), compute_checksum: bool = Form(False),
+    project_ids: str = Form(""),
 ):
     parsed = _parse_items(files)
+    projects = _projects_for(db, user, project_ids)
     try:
         out = media_ingest.create_deliverable_and_ingest(
             db, user, job_id=job_id, name=name, nature=nature,
-            files=parsed, compute_checksum=compute_checksum,
+            files=parsed, compute_checksum=compute_checksum, projects=projects,
         )
         db.commit()
     except media_ingest.MediaIngestError as e:
@@ -256,3 +261,108 @@ async def media_create_extra_proposal(
         db.rollback()
         raise HTTPException(400, str(e))
     return _serialize_proposal(p)
+
+
+# ── α.364 — progetti multipli, descrizione, report tipo YoYotta ──────
+
+def _projects_for(db, user, raw: str):
+    """Progetti del tenant tra gli id dati, solo se l'utente vi ha accesso (TPN)."""
+    from app.context import current_tenant_id
+    from app.services.watchfolders import parse_ids, tenant_projects
+    from app.services.project_access import user_can_access_project
+    from app.services.rbac import is_admin
+    try:
+        ids = parse_ids(raw)
+    except ValueError as e:
+        raise HTTPException(400, f"project_ids non valido: {e}")
+    projects = tenant_projects(db, current_tenant_id(), ids)
+    if len(projects) != len(set(ids)):
+        raise HTTPException(404, "Progetto non trovato")
+    for p in projects:
+        if not is_admin(user) and not user_can_access_project(user, p.id, db):
+            raise HTTPException(403, "Non hai accesso al progetto (TPN)")
+    return projects
+
+
+def _digital_for_edit(db, user, asset_id: int):
+    from app.context import current_tenant_id
+    from app.models.models import Asset
+    a = db.query(Asset).filter(Asset.id == asset_id, Asset.tenant_id == current_tenant_id()).first()
+    if a is None or not media_library._digital_accessible(a, user, db):
+        raise HTTPException(404, "Asset non trovato o non accessibile")
+    return a
+
+
+@router.post("/api/asset/digital/{asset_id}/projects")
+async def media_set_projects(asset_id: int, user=_Gate, db: Session = Depends(get_db),
+                             project_ids: str = Form("")):
+    """Sostituisce i progetti dell'asset; il primo diventa il principale."""
+    from app.services.watchfolders import set_asset_projects
+    a = _digital_for_edit(db, user, asset_id)
+    projects = _projects_for(db, user, project_ids)
+    set_asset_projects(db, a, projects, replace=True)
+    db.commit()
+    return {"ok": True, "projects": [{"id": p.id, "code": p.code, "title": p.title} for p in projects]}
+
+
+@router.post("/api/asset/digital/{asset_id}/description")
+async def media_set_description(asset_id: int, user=_Gate, db: Session = Depends(get_db),
+                                description: str = Form("")):
+    a = _digital_for_edit(db, user, asset_id)
+    a.description = (description or "").strip()[:4000] or None
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/report")
+async def media_report_endpoint(request: Request, user=_Gate, db: Session = Depends(get_db),
+                                format: str = Form("pdf"), items: str = Form(""),
+                                filters: str = Form(""), columns: str = Form(""),
+                                group: str = Form("none"), headers: str = Form(""),
+                                labels: str = Form(""), subtitle: str = Form("")):
+    """Report asset (CSV o PDF) dei selezionati o di tutto il filtro corrente."""
+    from datetime import date
+    from app.services import media_actions, media_report
+    if format not in ("csv", "pdf"):
+        raise HTTPException(400, "format: csv o pdf")
+    if group not in media_report.GROUPS:
+        raise HTTPException(400, "group non valido")
+    cols = [c for c in (columns or "").split(",") if c] or list(media_report.DEFAULT_COLUMNS)
+    bad = [c for c in cols if c not in media_report.COLUMNS]
+    if bad:
+        raise HTTPException(400, f"colonne non valide: {bad}")
+
+    def _json(raw, kind):
+        if not raw:
+            return None
+        try:
+            v = json.loads(raw)
+        except ValueError:
+            raise HTTPException(400, f"{kind}: JSON non valido")
+        return v
+
+    hdrs = _json(headers, "headers")
+    if hdrs is not None and (not isinstance(hdrs, list) or len(hdrs) != len(cols)):
+        raise HTTPException(400, "headers: una etichetta per colonna")
+    lab = _json(labels, "labels") or {}
+    if items:
+        rows = media_actions.collect_rows(db, user, items=_parse_items(items))
+    else:
+        f = _json(filters, "filters") or {}
+        f = {k: v for k, v in f.items() if k in _FILTER_KEYS and v} if isinstance(f, dict) else {}
+        rows = media_actions.collect_rows(db, user, filters=f)
+    if not rows:
+        raise HTTPException(400, "nessun asset da esportare")
+    data = media_report.build_rows(db, rows)
+    stamp = date.today().isoformat()
+    if format == "csv":
+        csv_text = media_report.to_csv(data, cols, [str(h) for h in hdrs] if hdrs else None)
+        return Response(csv_text.encode("utf-8"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="report_asset_{stamp}.csv"'})
+    from app.services.branding import get_branding
+    pdf = media_report.to_pdf(data, cols, brand=get_branding(db), group=group,
+                              headers=[str(h) for h in hdrs] if hdrs else None,
+                              subtitle=(subtitle or "")[:300],
+                              labels={k: str(v) for k, v in lab.items()} if isinstance(lab, dict) else None)
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="report_asset_{stamp}.pdf"'})

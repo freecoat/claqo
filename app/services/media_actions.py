@@ -178,10 +178,21 @@ def _row_to_csv_dict(r: dict) -> dict:
 
 def export_manifest_csv(db: Session, user, *, items=None, filters=None, cap: int = 5000) -> str:
     """Manifest CSV degli asset. `items` = elenco esplicito; altrimenti esporta
-    tutti i risultati di `filters` fino a `cap` righe. `list_assets` clampa
-    `limit` a 200, quindi si pagina in loop (dedup su (nature,id)) fino a `cap`
-    o esaurimento; se si tocca `cap` con altri risultati disponibili, si logga
-    il troncamento (no silent truncation)."""
+    tutti i risultati di `filters` fino a `cap` righe."""
+    rows = collect_rows(db, user, items=items, filters=filters, cap=cap)
+    buf = io.StringIO()
+    w = _csv_safe.DictWriter(buf, fieldnames=_CSV_COLUMNS, extrasaction="ignore")
+    w.writeheader()
+    for r in rows:
+        w.writerow(_row_to_csv_dict(r))
+    return buf.getvalue()
+
+
+def collect_rows(db: Session, user, *, items=None, filters=None, cap: int = 5000) -> list:
+    """Righe unificate da esportare. `items` = elenco esplicito (ordine
+    mantenuto); altrimenti tutti i risultati di `filters` fino a `cap`.
+    `list_assets` clampa `limit` a 200, quindi si pagina in loop (dedup su
+    (nature,id)); se si tocca `cap` con altri risultati, si logga."""
     import logging
     from app.services import media_library
     rows = []
@@ -220,12 +231,7 @@ def export_manifest_csv(db: Session, user, *, items=None, filters=None, cap: int
         if truncated:
             logging.getLogger(__name__).warning(
                 "export_manifest_csv: troncato a cap=%d righe (altri risultati disponibili)", cap)
-    buf = io.StringIO()
-    w = _csv_safe.DictWriter(buf, fieldnames=_CSV_COLUMNS, extrasaction="ignore")
-    w.writeheader()
-    for r in rows:
-        w.writerow(_row_to_csv_dict(r))
-    return buf.getvalue()
+    return rows
 
 
 def _notify_reopen(db, jd, user, reason):

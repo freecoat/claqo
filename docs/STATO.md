@@ -8,6 +8,21 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.364** — 13 dicembre 2026 — Media Library: report asset tipo YoYotta, scheda leggibile, nomi interi
+
+### α.172.364 ✅ (13 dic, main NON pushato)
+
+Passo 2 del piano `assets-watch-export-plan`:
+- Report asset CSV/PDF: `services/media_report.py` + `POST /media/api/report`; raccolta righe condivisa `media_actions.collect_rows`. Finestra "Esporta report" in `static/js/media_detail.js`.
+- Base stile PDF comune: `services/pdf_style.py` (svizzero pulito: header_block, swiss_table, numbered_canvas).
+- Scheda asset: `media_detail.js` sostituisce `mfMediaOpenDetail`; endpoint `POST /media/api/asset/digital/{id}/projects` e `/description`.
+- Ingest: `deliverable_id` facoltativo + `project_ids` (anche `/media/api/deliverables`).
+- Nomi non troncati: Media Library, Asset Library (`.asset-name` su 3 righe), Archivio (`.ar-clip`), titoli modali.
+
+**Prossimo step** (passo 3): far vedere a Matteo il report asset come esempio di stile PDF; se approvato, portare `pdf_style.py` su tutti i PDF (preventivi, DDT, cost report, archivio). Passo 4: report YoYotta preciso se Matteo manda un esempio.
+
+---
+
 **v3.5.0-alpha.172.363** — 13 dicembre 2026 — Cartelle osservate, scan senza percorsi a mano, asset su più progetti
 
 ### α.172.363 ✅ (13 dic, main NON pushato)

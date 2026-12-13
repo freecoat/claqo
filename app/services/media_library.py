@@ -481,6 +481,23 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
          row["section_label"], row["broadcaster"]) = _delivery_info(db, asset_id=a.id)
         row["tech_specs_json"] = a.tech_specs_json
         row["deliverables"] = _deliverables_list(db, asset_id=a.id)
+        # α.364 — scheda leggibile: tutti i progetti, descrizione, percorso completo
+        from app.services.watchfolders import asset_project_ids
+        pids = asset_project_ids(db, [a.id]).get(a.id) or []
+        if a.project_id:
+            pids = [a.project_id] + [p for p in pids if p != a.project_id]
+        projs = {p.id: p for p in db.query(Project).filter(Project.id.in_(pids)).all()} if pids else {}
+        row["projects"] = [{"id": p.id, "code": p.code, "title": p.title}
+                           for p in (projs.get(i) for i in pids) if p]
+        row["description"] = a.description or ""
+        row["file_path"] = a.file_path or ""
+        row["rel_path"] = a.rel_path or ""
+        row["mime_type"] = a.mime_type or ""
+        row["registered_via"] = getattr(a, "registered_via", None) or ""
+        if a.storage_volume_id:
+            from app.models.models import StorageVolume
+            v = db.get(StorageVolume, a.storage_volume_id)
+            row["storage"]["volume_name"] = v.name if v else None
         row["memberships"] = []   # bundle/membership: fase successiva
         row["history"] = []       # audit log asset: fase successiva
         return row
@@ -497,6 +514,9 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
          row["section_label"], row["broadcaster"]) = _delivery_info(db, physical_asset_id=pa.id)
         row["tech_specs_json"] = None
         row["deliverables"] = _deliverables_list(db, physical_asset_id=pa.id)
+        row["projects"] = [row["project"]] if row.get("project") else []
+        row["description"] = getattr(pa, "description", None) or ""
+        row["sheet_url"] = f"/physical-assets/{pa.id}"
         row["memberships"] = []
         row["history"] = []
         return row

@@ -56,7 +56,7 @@
       if (e.key === 'Backspace' && !q.value && SEL.length) { SEL.pop(); drawChips(); changed(); }
       if (e.key === 'Enter') { e.preventDefault(); const li = list.querySelector('li[data-id]'); if (li) { SEL.push(+li.dataset.id); q.value = ''; drawChips(); drawList(); changed(); } }
     });
-    loadProjects().then(rows => { ALL = rows; drawChips(); });
+    loadProjects().then(rows => { ALL = rows; drawChips(); if (!list.hidden || document.activeElement === q) drawList(); });
     return {
       get: () => SEL.slice(),
       set: ids => { SEL = (ids || []).map(Number); drawChips(); },
