@@ -9,10 +9,19 @@
 <body>
 <div class="login-page">
   <div class="login-card">
+    {% set _brand = ui_branding() %}
+    {% if _brand.branded %}
+    {# v3.5.0-alpha.172.356 — logo dell'azienda + "powered by Claqo" #}
+    <div class="login-logo" style="flex-direction:column;align-items:flex-start;gap:6px;">
+      <img src="{{ _brand.logo_url }}" alt="{{ _brand.name }}" style="max-height:56px;max-width:260px;object-fit:contain;">
+      <span style="font-size:11px;color:var(--text3);letter-spacing:.02em;" data-i18n="brand.powered_by">powered by Claqo</span>
+    </div>
+    {% else %}
     <div class="login-logo">
       <img src="/static/img/claqo-app-icon.svg" alt="Claqo" style="width:46px;height:46px;border-radius:11px;">
       <span style="font-size:22px;font-weight:500;letter-spacing:-0.5px;">claqo</span>
     </div>
+    {% endif %}
 
     <p style="font-size:14px;color:var(--text2);margin-bottom:28px;" data-i18n="auth.title">Accedi alla piattaforma</p>
 

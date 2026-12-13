@@ -2484,6 +2484,8 @@ window.MF_I18N = {
   'doc.added':         {it: 'Documento collegato', en: 'Document linked', fr: 'Document lie', de: 'Dokument verknupft', es: 'Documento vinculado'},
   'doc.error':         {it: 'Errore documento', en: 'Document error', fr: 'Erreur document', de: 'Dokumentfehler', es: 'Error de documento'},
   'doc.invalidUrl':    {it: 'Link Drive non valido', en: 'Invalid Drive link', fr: 'Lien Drive invalide', de: 'Ungultiger Drive-Link', es: 'Enlace de Drive no valido'},
+// v3.5.0-alpha.172.356 — branding del tenant nell'interfaccia
+'brand.powered_by': {it: "powered by Claqo", en: "powered by Claqo", fr: "propulsé par Claqo", de: "powered by Claqo", es: "con tecnología de Claqo"},
 // v3.5.0-alpha.172.319 — postazione firma (fase 8)
 'ss.title': {it: "Postazione firma", en: "Signing station", fr: "Poste de signature", de: "Unterschriftsstation", es: "Puesto de firma"},
 'ss.pair_title': {it: "Abbina questo tablet", en: "Pair this tablet", fr: "Associer cette tablette", de: "Dieses Tablet koppeln", es: "Vincular esta tableta"},

@@ -137,6 +137,15 @@ def new_pair_code(station: SignStation) -> str:
 def station_dict(s: SignStation, *, admin: bool = False) -> dict:
     d = {"id": s.id, "name": s.name, "is_active": s.is_active,
          "paired": bool(s.token_hash), "push_ok": bool(s.push_subscription) and not s.push_error}
+    if not admin:
+        # α.172.356 — logo dell'azienda a cui appartiene la postazione (il tablet
+        # non ha sessione: il tenant giusto è quello della postazione).
+        from sqlalchemy.orm import object_session
+        from app.services.branding import ui_branding
+        sess = object_session(s)
+        if sess is not None:
+            b = ui_branding(sess, s.tenant_id)
+            d["brand"] = {"name": b["name"], "logo_url": b["logo_url"]}
     if admin:
         d.update({
             "push_error": s.push_error, "device": s.device,

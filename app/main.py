@@ -2735,7 +2735,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.355", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.356", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -2844,6 +2844,9 @@ templates.env.globals["has_permission"] = _rbac.has_permission
 # Bump app version una volta = invalida TUTTI gli static in un colpo.
 templates.env.globals["app_version"] = app.version
 templates.env.globals["app_env"] = settings.app_env  # v3.5.0-alpha.172.318 — es. credenziali demo solo in sviluppo
+# v3.5.0-alpha.172.356 — branding del tenant nell'interfaccia (logo + "powered by Claqo")
+from app.services.branding import ui_branding as _ui_branding
+templates.env.globals["ui_branding"] = _ui_branding
 
 # v3.5.0-alpha.172.40 (Sprint 5.A BLOCCO 6) — JCLBilledSlice immutability
 # event listener model-level. Defense-in-depth: nessuna modifica ORM ai
@@ -3410,6 +3413,9 @@ app.include_router(physical_scan_router.router)
 from app.routers import sign_station as sign_station_router
 app.include_router(sign_station_router.router)
 app.include_router(sign_station_router.public_router)
+# v3.5.0-alpha.172.356 — logo aziendale senza login (login, portale, tablet)
+from app.routers import branding_public as branding_public_router
+app.include_router(branding_public_router.router)
 app.include_router(help_router.router)
 app.include_router(suppliers_router.router)
 app.include_router(overhead.router)  # v3.5.0-alpha.87 — Pozzo costi / Spese aziendali

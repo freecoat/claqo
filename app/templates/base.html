@@ -63,10 +63,19 @@
   {% if not full_screen %}
   <!-- ── Sidebar ──────────────────────────────────────────── -->
   <aside class="sidebar" id="sidebar">
+    {% set _brand = ui_branding() %}
+    {% if _brand.branded %}
+    {# v3.5.0-alpha.172.356 — logo dell'azienda + "powered by Claqo" (branding passo C) #}
+    <div class="sidebar-logo sidebar-logo--tenant" onclick="showAboutModal()" style="cursor:pointer;" title="{{ _brand.name }}">
+      <img src="{{ _brand.logo_url }}" alt="{{ _brand.name }}" class="tenant-logo">
+      <span class="logo-text brand-powered" data-i18n="brand.powered_by">powered by Claqo</span>
+    </div>
+    {% else %}
     <div class="sidebar-logo" onclick="showAboutModal()" style="cursor:pointer;" title="Info versione">
       <img src="/static/img/claqo-app-icon.svg?v={{ app_version }}" alt="" class="logo-mark" style="width:32px;height:32px;border-radius:8px;">
       <span class="logo-text" style="font-weight:500;letter-spacing:-0.3px;">claqo</span>
     </div>
+    {% endif %}
 
     <nav class="sidebar-nav">
       <div class="nav-section">

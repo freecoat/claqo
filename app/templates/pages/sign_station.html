@@ -26,6 +26,8 @@
   .clock { margin-top:26px; font-size:15px; color:#94a3b8; }
   .logo { font-size:22px; font-weight:800; letter-spacing:.06em; color:#fff; }
   .logo span { color:#818cf8; }
+  .tlogo { max-height:64px; max-width:280px; object-fit:contain; display:block; margin:0 auto; }
+  .pby { font-size:12px; color:#64748b; margin-top:6px; letter-spacing:.02em; }
   .pill { display:inline-block; margin-top:18px; padding:8px 14px; border-radius:999px; font-size:14px; line-height:1.4; }
   .pill.ok { background:rgba(34,197,94,.15); color:#86efac; }
   .pill.ko { background:rgba(245,158,11,.15); color:#fcd34d; }
@@ -83,6 +85,14 @@
   const TOKEN_KEY = 'claqo_sign_station_token';
   const $ = id => document.getElementById(id);
   const S = { token: localStorage.getItem(TOKEN_KEY), station: null, cur: null, busy: false, timer: null, done: false, lock: null };
+  // α.172.356 — logo dell'azienda: prima dell'abbinamento quello del tenant della
+  // pagina, dopo quello della postazione. Senza logo resta la scritta Claqo.
+  const BRAND0 = {{ {"name": ui_branding().name, "logo_url": ui_branding().logo_url} | tojson }};
+  function logoHtml() {
+    const b = (S.station && S.station.brand) || BRAND0;
+    if (!b || !b.logo_url) return '<div class="logo">CLAQO<span>·</span></div>';
+    return `<img class="tlogo" src="${E(b.logo_url)}" alt="${E(b.name)}"><div class="pby">${E(T('brand.powered_by'))}</div>`;
+  }
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -136,7 +146,7 @@
     stopPoll(); S.cur = null;
     $('foot').style.display = 'none';
     $('main').innerHTML = `<div class="center" style="max-width:520px;width:100%;">
-      <div class="logo">CLAQO<span>·</span></div>
+      ${logoHtml()}
       <div class="t">${E(T('ss.pair_title'))}</div>
       <div class="card" style="margin-top:18px;">
         <ol>${isIOS ? `<li>${E(T('ss.pair_step1'))}</li>` : ''}<li>${E(T('ss.pair_step2'))}</li></ol>
@@ -171,7 +181,7 @@
       : `<div class="pill ko">🔕 ${E(T(ns === 'ios' ? 'ss.notif_ios' : ns === 'denied' ? 'ss.notif_denied' : 'ss.notif_off'))}</div>
          ${ns === 'off' ? `<div style="margin-top:12px;"><button class="btn sec" id="notif">${E(T('ss.notif_btn'))}</button></div>` : ''}`;
     $('main').innerHTML = `<div class="center">
-      <div class="logo">CLAQO<span>·</span></div>
+      ${logoHtml()}
       <div class="t">${E(T('ss.title'))}</div>
       <div class="s">${E(msg || T('ss.waiting'))}</div>
       ${pill}

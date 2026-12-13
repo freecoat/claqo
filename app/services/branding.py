@@ -129,3 +129,51 @@ def _resolve_logo_path(raw: Optional[str]) -> Optional[Path]:
     if p.exists() and p.is_file() and p.stat().st_size < 5_000_000:
         return p
     return None
+
+
+def logo_url(tenant_id: int, logo_path: Optional[Path]) -> Optional[str]:
+    """URL pubblico del logo (α.172.356): /public/branding/{id}/logo, con la
+    data di modifica come cache-buster (un nuovo logo si vede subito)."""
+    if not logo_path:
+        return None
+    try:
+        v = int(logo_path.stat().st_mtime)
+    except OSError:
+        return None
+    return f"/public/branding/{int(tenant_id)}/logo?v={v}"
+
+
+def ui_branding(db: Optional[Session] = None, tenant_id: Optional[int] = None) -> dict:
+    """Branding per l'interfaccia (α.172.356, passo C).
+
+    Decisioni di Matteo: logo dell'azienda + "powered by Claqo" piccolo; il
+    colore del tenant NON cambia l'accento dell'interfaccia interna (solo PDF
+    e portale cliente). `branded` è vero solo se l'azienda ha caricato un logo:
+    senza logo l'interfaccia resta quella di Claqo.
+    """
+    own = db is None
+    if own:
+        from app.database import SessionLocal
+        db = SessionLocal()
+    try:
+        if tenant_id is None:
+            from app.context import current_tenant_id
+            tenant_id = current_tenant_id()
+        try:
+            b = get_branding(db, tenant_id)
+        except Exception:
+            b = _default_branding()
+        short = (b.get("short_name") or "").strip()
+        # "Default" è il nome tecnico del tenant di partenza: meglio la ragione sociale.
+        display = b["name"] if short.lower() in ("", "default") else short
+        url = logo_url(tenant_id, b.get("logo_path"))
+        return {
+            "branded": bool(url),
+            "name": display or "Claqo",
+            "legal_name": b.get("name") or "Claqo",
+            "logo_url": url,
+            "brand_color": b.get("brand_color") or DEFAULT_BRAND_COLOR,
+        }
+    finally:
+        if own:
+            db.close()

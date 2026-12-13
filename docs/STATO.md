@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.356** — 13 dicembre 2026 — Branding aziendale nell'interfaccia (passo C)
+
+### α.172.356 ✅ (13 dic, main NON pushato)
+
+Ordine deciso da Matteo il 13/12: branding passo C, poi pannello AI passo 2 (streaming), poi server MCP. `ui_branding()` (global Jinja) + `GET /public/branding/{tenant}/logo`. Logo dell'azienda + "powered by Claqo" in barra laterale, login, portale cliente (qui anche il colore come accento) e stazione firma; senza logo resta tutto com'era. Corretto il portale largo metà pagina. 6 test nuovi + 196 di regressione ok; controllo a vista in Playwright su una copia del DB. Limite noto: un logo scuro su sfondo trasparente si legge male sul tema scuro (eventuale "logo per tema scuro" da decidere con Matteo).
+
+**Prossimo step**: pannello AI passo 2 (risposte progressive in streaming). Poi server MCP: esiste già dalla α.172.334 (`app/routers/mcp.py`, OAuth, estensione .mcpb), quindi da verificare con Matteo cosa manca per usarlo in Claude Desktop.
+
 **v3.5.0-alpha.172.355** — 12 dicembre 2026 — Ollama locale utilizzabile per le funzioni AI
 
 ### α.172.355 ✅ (12 dic, main NON pushato)

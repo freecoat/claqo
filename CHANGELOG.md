@@ -1,5 +1,16 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.356 — Branding aziendale nell'interfaccia, passo C (13 dic 2026)
+
+Decisioni di Matteo (2 dic): logo dell'azienda + "powered by Claqo" in piccolo; il colore dell'azienda non cambia l'accento dell'interfaccia interna, che resta indaco (solo PDF e portale cliente).
+
+- **Logo senza login**: `GET /public/branding/{tenant}/logo` (`app/routers/branding_public.py`). Serve solo file dentro `uploads/tenant/{id}/`. Nell'URL c'è la data del file, così un logo nuovo si vede subito.
+- **`ui_branding()`** in `app/services/branding.py`, disponibile in tutti i template. Senza logo caricato l'interfaccia resta quella di Claqo. Al posto del nome tecnico "Default" del tenant si usa la ragione sociale.
+- **Barra laterale e login**: logo dell'azienda e sotto "powered by Claqo" (chiave i18n `brand.powered_by`, 5 lingue). Con la barra chiusa resta il logo rimpicciolito.
+- **Portale cliente**: logo o nome dell'azienda in alto, colore dell'azienda come accento, in fondo ragione sociale e "powered by Claqo". Corretto un difetto: il portale occupava solo metà della larghezza della pagina.
+- **Stazione firma del tablet**: logo dell'azienda al posto della scritta CLAQO. Prima dell'abbinamento usa il tenant della pagina, dopo quello della postazione (`station_dict` ora contiene `brand`).
+- Test: 6 nuovi in `tests/test_tenant_branding_ui.py`, più 196 di regressione (branding, portale, stazione firma, login, pagine, i18n). Controllo a vista in Playwright su una copia del DB con un logo di prova: login, dashboard (barra aperta e chiusa), portale, tablet.
+
 ## v3.5.0-alpha.172.355 — Ollama locale utilizzabile (12 dic 2026)
 
 - **Finestra di contesto per Ollama.** Il provider ora manda `num_ctx` (16384 di default, regolabile con `OLLAMA_NUM_CTX` nel `.env`). Prima Ollama usava il suo default, piccolo, e tagliava senza errore l'inizio dei prompt lunghi, per esempio l'analisi della posta.

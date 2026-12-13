@@ -4,11 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <title>{% block title %}Portale Cliente — Claqo{% endblock %}</title>
+  {% set _brand = ui_branding() %}
+  <title>{% block title %}Portale Cliente — {{ ui_branding().name }}{% endblock %}</title>
   <link rel="stylesheet" href="/static/css/main.css?v={{ app_version }}">
   <style>
+    /* v3.5.0-alpha.172.356 — colore dell'azienda come accento del portale
+       (solo qui e nei PDF: l'interfaccia interna resta indaco). La variante
+       chiara schiarisce verso il bianco per restare leggibile sul fondo scuro. */
+    :root {
+      --indigo: {{ _brand.brand_color }};
+      --indigo2: color-mix(in srgb, {{ _brand.brand_color }} 55%, #ffffff);
+      --indigo-bg: color-mix(in srgb, {{ _brand.brand_color }} 12%, transparent);
+      --indigo-border: color-mix(in srgb, {{ _brand.brand_color }} 35%, transparent);
+    }
+    .portal-brand { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+    .portal-brand img { max-height: 34px; max-width: 180px; object-fit: contain; display: block; }
+    .portal-brand .portal-brand-name { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .portal-brand .portal-brand-sub { font-size: 13px; color: var(--text2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* Portale: layout pulito, palette ridotta. No sidebar admin. */
     .portal-shell {
+      flex: 1; width: 100%;   /* body è flex in main.css: senza, il portale restava stretto */
       min-height: 100vh;
       display: flex; flex-direction: column;
       background: var(--bg);
@@ -60,9 +75,14 @@
 <body>
 <div class="portal-shell">
   <header class="portal-topbar">
-    <h1>📂 Portale Cliente
-      {% if client %}— <span style="color:var(--text2);font-weight:400;">{{ client.name }}</span>{% endif %}
-    </h1>
+    <div class="portal-brand">
+      {% if _brand.branded %}
+      <img src="{{ _brand.logo_url }}" alt="{{ _brand.name }}">
+      {% else %}
+      <span class="portal-brand-name">{{ _brand.name }}</span>
+      {% endif %}
+      <span class="portal-brand-sub">Portale clienti{% if client %} — {{ client.name }}{% endif %}</span>
+    </div>
     {% if access %}
     <div class="portal-user">
       <span>👤 {{ access.full_name or access.email }}</span>
@@ -76,7 +96,7 @@
     {% block content %}{% endblock %}
   </main>
   <footer class="portal-footer">
-    Portale fornito da Claqo. I dati sono di proprietà del produttore.
+    {{ _brand.legal_name }} · I dati sono di proprietà del produttore · powered by Claqo
   </footer>
 </div>
 </body>
