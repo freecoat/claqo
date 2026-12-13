@@ -16,25 +16,10 @@ from pathlib import Path
 from typing import Optional
 from xml.sax.saxutils import escape as _xml_escape
 
-from reportlab.lib.pagesizes import A4
-from reportlab.lib import colors
-from reportlab.lib.units import mm
-from reportlab.platypus import (
-    SimpleDocTemplate, Table, TableStyle, Paragraph,
-    Spacer, HRFlowable, Image as RLImage,
-)
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.enums import TA_RIGHT, TA_LEFT, TA_CENTER
-
-# Palette Claqo
-INDIGO = colors.HexColor("#6272f5")
-INDIGO_DK = colors.HexColor("#4853c8")
-DARK = colors.HexColor("#1a1a2e")
-GRAY = colors.HexColor("#7a8198")
-GRAY_LT = colors.HexColor("#c5cad8")
-LIGHT = colors.HexColor("#f5f6fa")
-BAND = colors.HexColor("#eef1ff")
-WHITE = colors.white
+from reportlab.lib.units import mm
+from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
 # Codici tipo documento più comuni (per visualizzazione human-readable)
 DOC_TYPE_LABELS = {
@@ -78,16 +63,6 @@ def _fmt_date(d) -> str:
         return d.strftime("%d/%m/%Y")
     except AttributeError:
         return str(d)
-
-
-def _p(text, size=9, color=DARK, bold=False, align=TA_LEFT, leading=None):
-    if text in (None, ""):
-        text = "—"
-    return Paragraph(str(text), ParagraphStyle(
-        "x", fontSize=size, textColor=color,
-        fontName="Helvetica-Bold" if bold else "Helvetica",
-        alignment=align, leading=leading or (size + 3),
-    ))
 
 
 def _resolve_field(invoice, snapshot_attr: str, fallback_obj, fallback_attr: str):
@@ -134,32 +109,21 @@ def generate_invoice_pdf(
         tenant: opzionale, Tenant corrente (fallback se snapshot missing).
         client: opzionale, Client corrente (fallback se snapshot missing).
         project: v3.5.0-alpha.120 (F15) — opzionale, Project per intestazione.
-            Stampato come banner sotto il destinatario. Risolto dal caller
-            via invoice.job.project (se job_id presente).
         bollo_virtuale: se True, aggiunge la voce "Bollo virtuale 2€".
             Default False — il bollo è obbligatorio solo per fatture esenti
             con imponibile > 77.47€ (es. forfettari).
 
-    Returns:
-        bytes del PDF.
+    v3.5.0-alpha.172.365 — stile comune "svizzero pulito" (pdf_style.py).
+    Stessi dati e stessi calcoli di prima; cambia solo l'impaginazione. Il
+    colore e il carattere sono solo grafica: i dati fiscali restano quelli
+    fotografati all'emissione.
     """
-    buf = BytesIO()
-    doc = SimpleDocTemplate(
-        buf, pagesize=A4,
-        leftMargin=14 * mm, rightMargin=14 * mm,
-        topMargin=14 * mm, bottomMargin=14 * mm,
-    )
-    story = []
+    from app.services.branding import _resolve_logo_path, brand_hex
+    from app.services.pdf_style import (INK, INK2, RULE, accent_of, header_block, make_styles,
+                                        numbered_canvas, swiss_doc, upper, usable_width)
+    from app.services.pdf_style import x as _x
 
-    # α.172.352 — colore del tenant (variabili locali: il resto della
-    # funzione usa INDIGO/BAND senza modifiche). È solo grafica: i dati
-    # fiscali restano quelli fotografati all'emissione.
-    from app.services.branding import brand_hex, tint
-    accent_hex = brand_hex({"brand_color": getattr(tenant, "brand_color", None)})
-    INDIGO = colors.HexColor(accent_hex)
-    BAND = colors.HexColor(tint(accent_hex, 0.9))
-
-    # ── 1) Header: Cedente + Tipo doc/N°/Data ─────────────────
+    # ── Dati: cedente ──
     cedente_name = _resolve_field(invoice, "tenant_legal_name_snap", tenant, "legal_name") \
         or _xml_escape(tenant.name if tenant and tenant.name else "Claqo")
     cedente_vat = _resolve_field(invoice, "tenant_vat_snap", tenant, "vat_number")
@@ -170,22 +134,9 @@ def generate_invoice_pdf(
     cedente_rea = _resolve_field(invoice, "tenant_rea_snap", tenant, "rea_number")
     cedente_capital = _resolve_field(invoice, "tenant_fiscal_capital_snap", tenant, "fiscal_capital")
     cedente_regime = _resolve_field(invoice, "tenant_fiscal_regime_snap", tenant, "fiscal_regime")
-    cedente_sdi = _resolve_field(invoice, "tenant_sdi_snap", tenant, "sdi_code")
+    cedente_sdi = _resolve_field(invoice, "tenant_sdi_snap", tenant, "sdi_code")  # noqa: F841 (in XML SDI)
 
-    # Logo opzionale
-    logo_path = getattr(tenant, "logo_path", None) if tenant else None
-    logo_flow = None
-    if logo_path:
-        try:
-            p = Path(logo_path)
-            if not p.is_absolute():
-                p = Path.cwd() / p
-            if p.exists() and p.stat().st_size < 2_000_000:
-                logo_flow = RLImage(str(p), width=40 * mm, height=18 * mm, kind="proportional")
-        except Exception:
-            logo_flow = None
-
-    cedente_lines = [f"<b>{cedente_name}</b>"]
+    cedente_lines = []
     if cedente_addr:
         cedente_lines.append(str(cedente_addr).replace("\n", "<br/>"))
     fiscal_bits = []
@@ -201,50 +152,13 @@ def generate_invoice_pdf(
         cedente_lines.append(f"Cap. soc. {cedente_capital}")
     if cedente_regime:
         cedente_lines.append(f"Regime {cedente_regime} — {FISCAL_REGIME_LABELS.get(cedente_regime, '—')}")
-    contact_bits = []
-    if cedente_email:
-        contact_bits.append(cedente_email)
-    if cedente_phone:
-        contact_bits.append(cedente_phone)
+    contact_bits = [b for b in (cedente_email, cedente_phone) if b]
     if contact_bits:
         cedente_lines.append(" · ".join(contact_bits))
-    cedente_html = "<br/>".join(cedente_lines)
 
-    # Header table 2 colonne: cedente sx, doc info dx
-    doc_label = DOC_TYPE_LABELS.get(invoice.doc_type or "TD01", "Fattura")
-    doc_meta_html = (
-        f"<font size=20 color='{accent_hex}'><b>{doc_label.upper()}</b></font><br/>"
-        f"<br/>"
-        f"<b>N° {invoice.number}</b><br/>"
-        f"Emessa il {_fmt_date(invoice.issue_date)}<br/>"
-        f"Scadenza: {_fmt_date(invoice.due_date)}"
-    )
-
-    # Se logo presente, prima riga con logo, seconda con cedente; altrimenti cedente unico
-    if logo_flow is not None:
-        header_left = [[logo_flow], [_p(cedente_html, size=8, leading=11)]]
-        header_left_t = Table(header_left, colWidths=[95 * mm])
-        header_left_t.setStyle(TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("BOTTOMPADDING", (0, 0), (-1, 0), 3 * mm),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ]))
-    else:
-        header_left_t = _p(cedente_html, size=8, leading=11)
-
-    header = Table([
-        [header_left_t, _p(doc_meta_html, size=10, align=TA_RIGHT, leading=14)],
-    ], colWidths=[105 * mm, 77 * mm])
-    header.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4 * mm),
-    ]))
-    story.append(header)
-    story.append(HRFlowable(width="100%", thickness=1.2, color=INDIGO, spaceAfter=4 * mm))
-
-    # ── 2) Cessionario (cliente) ───────────────────────────────
+    # ── Dati: cessionario ──
     cli_name = _resolve_field(invoice, "client_legal_name_snap", client, "name") \
-        or (client.name if client else "Cliente")
+        or _xml_escape(client.name if client and client.name else "Cliente")
     cli_vat = _resolve_field(invoice, "client_vat_snap", client, "vat_number")
     cli_cf = _resolve_field(invoice, "client_tax_code_snap", client, "tax_code")
     cli_pec = _resolve_field(invoice, "client_pec_snap", client, "pec")
@@ -254,9 +168,8 @@ def generate_invoice_pdf(
     cli_city = _resolve_field(invoice, "client_city_snap", client, "city")
     cli_prov = _resolve_field(invoice, "client_province_snap", client, "province")
     cli_country = _resolve_field(invoice, "client_country_snap", client, "country")
-
+    cli_lines = []
     cli_addr_line = _build_address_line(cli_addr, cli_zip, cli_city, cli_prov, cli_country)
-    cli_lines = [f"<b>{cli_name}</b>"]
     if cli_addr_line:
         cli_lines.append(cli_addr_line)
     cli_fiscal_bits = []
@@ -268,87 +181,13 @@ def generate_invoice_pdf(
         cli_lines.append(" — ".join(cli_fiscal_bits))
     if cli_pec:
         cli_lines.append(f"PEC: {cli_pec}")
-    if cli_sdi:
-        cli_lines.append(f"Codice destinatario SDI: <b>{cli_sdi}</b>")
-    elif cli_pec:
-        cli_lines.append("Codice destinatario SDI: <b>0000000</b> (PEC)")
-    cli_html = "<br/>".join(cli_lines)
 
-    cli_box = Table([
-        [_p("DESTINATARIO", size=7, color=GRAY, bold=True)],
-        [_p(cli_html, size=9, leading=13)],
-    ], colWidths=[182 * mm])
-    cli_box.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), BAND),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 4 * mm),
-        ("TOPPADDING", (0, 0), (-1, -1), 2 * mm),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2 * mm),
-        ("BOX", (0, 0), (-1, -1), 0.5, INDIGO),
-    ]))
-    story.append(cli_box)
-    story.append(Spacer(1, 4 * mm))
-
-    # ── 2.5) Banner Progetto (v3.5.0-alpha.120 F15) ────────────
-    # NC/fattura senza progetto: skip banner.
-    if project is not None:
-        proj_bits = []
-        if getattr(project, "code", None):
-            proj_bits.append(f"<b>{project.code}</b>")
-        if getattr(project, "title", None):
-            proj_bits.append(str(project.title))
-        if proj_bits:
-            proj_html = " · ".join(proj_bits)
-            proj_box = Table([
-                [_p("PROGETTO", size=7, color=GRAY, bold=True), _p(proj_html, size=9, align=TA_RIGHT)],
-            ], colWidths=[40 * mm, 142 * mm])
-            proj_box.setStyle(TableStyle([
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 4 * mm),
-                ("TOPPADDING", (0, 0), (-1, -1), 2 * mm),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 2 * mm),
-                ("LINEBELOW", (0, 0), (-1, -1), 0.3, GRAY),
-            ]))
-            story.append(proj_box)
-            story.append(Spacer(1, 3 * mm))
-
-    # ── 3) Righe fattura ───────────────────────────────────────
-    th = lambda t, a=TA_LEFT: Paragraph(
-        f"<b>{t}</b>",
-        ParagraphStyle("th", fontSize=8, fontName="Helvetica-Bold",
-                       textColor=WHITE, alignment=a),
-    )
-    body_p = lambda t, a=TA_LEFT: Paragraph(
-        str(t) if t not in (None, "") else "",
-        ParagraphStyle("td", fontSize=9, fontName="Helvetica",
-                       textColor=DARK, alignment=a, leading=12),
-    )
-    right_p = lambda t: body_p(t, TA_RIGHT)
-    center_p = lambda t: body_p(t, TA_CENTER)
-
-    rows = [[
-        th("Descrizione"),
-        th("Q.tà", TA_RIGHT),
-        th("Prezzo", TA_RIGHT),
-        th("Sconto", TA_RIGHT),
-        th("IVA", TA_RIGHT),
-        th("Imponibile", TA_RIGHT),
-    ]]
-    # Riepilogo IVA per aliquota
+    # ── Righe e IVA (stessi calcoli di prima) ──
     vat_aggr: dict[float, dict[str, float]] = defaultdict(lambda: {"imponibile": 0.0, "imposta": 0.0})
     subtotal = 0.0
-
-    # v3.5.0-alpha.120 (F15) — NC TD04: aggrega tutte le righe in UNA sola
-    # "Storno integrale fattura X del Y". Prima il PDF NC duplicava ogni riga
-    # della fattura sorgente con prefisso "[Storno]" — verboso e ridondante:
-    # le righe di dettaglio appartengono alla fattura originale, la NC è un
-    # documento contabile di storno globale (TD04 è "Nota di credito").
-    # I totali e l'IVA per aliquota restano corretti perché aggregati dalle
-    # lines (stesso netto e vat_amount).
+    line_data = []   # (descr_html, qty, prezzo, sconto, iva, imponibile)
     is_credit_note = (invoice.doc_type == "TD04")
     if is_credit_note and invoice.lines:
-        # Calcola netto + IVA aggregati dalle righe esistenti.
         agg_net = 0.0
         agg_vat_by_rate: dict[float, float] = defaultdict(float)
         for line in invoice.lines:
@@ -360,36 +199,21 @@ def generate_invoice_pdf(
             net = gross * (1.0 - disc / 100.0) if disc else gross
             agg_net += net
             agg_vat_by_rate[vat] += net
-        # Estrai riferimento source da notes (pattern: "fattura X emessa il Y")
         import re as _re
-        src_ref = ""
         src_notes = invoice.notes or ""
         m = _re.search(r"fattura\s+(\S+)\s+emessa\s+il\s+(\S+)", src_notes, _re.IGNORECASE)
-        if m:
-            src_ref = f"fattura {m.group(1)} del {m.group(2)}"
-        else:
-            src_ref = "fattura sorgente"
-        nc_desc = f"<b>Storno integrale {src_ref}</b>"
+        src_ref = f"fattura {m.group(1)} del {m.group(2)}" if m else "fattura sorgente"
+        nc_desc = f"<b>Storno integrale {_x(src_ref)}</b>"
         if invoice.notes:
             extra_notes = invoice.notes.split("\nMotivo:", 1)
             if len(extra_notes) == 2:
-                nc_desc += f"<br/><font size=8 color='#6c7287'>Motivo: {extra_notes[1].strip()}</font>"
-        # Una sola riga aggregata. Usa la prima aliquota IVA (se mix, riepilogo
-        # IVA sotto mostra il dettaglio per aliquota).
+                nc_desc += f"<br/><font size=7 color='#8a8a8a'>Motivo: {_x(extra_notes[1].strip())}</font>"
         primary_vat = max(agg_vat_by_rate.keys(), key=lambda k: agg_vat_by_rate[k]) if agg_vat_by_rate else 22.0
         subtotal = round(agg_net, 2)
         for rate, n in agg_vat_by_rate.items():
-            vat_amount = n * rate / 100.0
             vat_aggr[rate]["imponibile"] += n
-            vat_aggr[rate]["imposta"] += vat_amount
-        rows.append([
-            body_p(nc_desc),
-            right_p("1"),
-            right_p(_money(agg_net)),
-            right_p("—"),
-            right_p(f"{primary_vat:g}%"),
-            right_p(_money(agg_net)),
-        ])
+            vat_aggr[rate]["imposta"] += n * rate / 100.0
+        line_data.append((nc_desc, "1", _money(agg_net), "", f"{primary_vat:g}%", _money(agg_net)))
     else:
         for line in invoice.lines:
             qty = line.quantity or 0.0
@@ -399,136 +223,150 @@ def generate_invoice_pdf(
             gross = qty * up
             net = gross * (1.0 - disc / 100.0) if disc else gross
             subtotal += net
-            vat_amount = net * vat / 100.0
             vat_aggr[vat]["imponibile"] += net
-            vat_aggr[vat]["imposta"] += vat_amount
-            rows.append([
-                body_p(line.description or "—"),
-                right_p(f"{qty:g}"),
-                right_p(_money(up)),
-                right_p(f"{disc:g}%" if disc else "—"),
-                right_p(f"{vat:g}%"),
-                right_p(_money(net)),
-            ])
+            vat_aggr[vat]["imposta"] += net * vat / 100.0
+            line_data.append((_x(line.description or "—").replace("\n", "<br/>"), f"{qty:g}", _money(up),
+                              f"{disc:g}%".replace(".", ",") if disc else "", f"{vat:g}%", _money(net)))
 
-    line_table = Table(rows, colWidths=[78 * mm, 18 * mm, 26 * mm, 18 * mm, 16 * mm, 26 * mm], repeatRows=1)
-    line_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), INDIGO),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, LIGHT]),
-        ("GRID", (0, 0), (-1, -1), 0.3, GRAY_LT),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 2.5 * mm),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5 * mm),
-        ("LEFTPADDING", (0, 0), (-1, -1), 2 * mm),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 2 * mm),
-    ]))
-    story.append(line_table)
-    story.append(Spacer(1, 4 * mm))
-
-    # ── 4) Riepilogo IVA per aliquota ──────────────────────────
-    if len(vat_aggr) > 0:
-        vat_rows = [[
-            th("Aliquota IVA"),
-            th("Imponibile", TA_RIGHT),
-            th("Imposta", TA_RIGHT),
-        ]]
-        for rate in sorted(vat_aggr.keys()):
-            vat_rows.append([
-                center_p(f"{rate:g}%"),
-                right_p(_money(vat_aggr[rate]["imponibile"])),
-                right_p(_money(vat_aggr[rate]["imposta"])),
-            ])
-        vat_table = Table(vat_rows, colWidths=[60 * mm, 35 * mm, 35 * mm])
-        vat_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), DARK),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, LIGHT]),
-            ("GRID", (0, 0), (-1, -1), 0.3, GRAY_LT),
-            ("TOPPADDING", (0, 0), (-1, -1), 2 * mm),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 2 * mm),
-        ]))
-        story.append(vat_table)
-        story.append(Spacer(1, 3 * mm))
-
-    # ── 5) Totali ──────────────────────────────────────────────
     vat_total = sum(v["imposta"] for v in vat_aggr.values())
     bollo = BOLLO_AMOUNT if (bollo_virtuale and subtotal > BOLLO_THRESHOLD) else 0.0
     grand_total = subtotal + vat_total + bollo
 
-    totals_rows = [
-        ["", _p("Imponibile", color=GRAY, align=TA_RIGHT), _p(_money(subtotal), align=TA_RIGHT)],
-        ["", _p(f"IVA totale", color=GRAY, align=TA_RIGHT), _p(_money(vat_total), align=TA_RIGHT)],
-    ]
-    if bollo:
-        totals_rows.append([
-            "", _p("Bollo virtuale (DM 17/06/2014)", color=GRAY, align=TA_RIGHT, size=8),
-            _p(_money(bollo), align=TA_RIGHT),
-        ])
-    totals_rows.append([
-        "", _p("<b>Totale documento</b>", color=INDIGO, align=TA_RIGHT, size=12),
-        _p(f"<b>{_money(grand_total)}</b>", color=INDIGO, align=TA_RIGHT, size=12),
-    ])
-    totals_table = Table(totals_rows, colWidths=[100 * mm, 50 * mm, 32 * mm])
-    totals_table.setStyle(TableStyle([
-        ("LINEABOVE", (1, -1), (-1, -1), 1.2, INDIGO),
-        ("TOPPADDING", (0, 0), (-1, -1), 2 * mm),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2 * mm),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-    ]))
-    story.append(totals_table)
-    story.append(Spacer(1, 4 * mm))
+    # ── Documento ──
+    font = getattr(tenant, "pdf_font", None) if tenant else None
+    sty = make_styles(font or "helvetica")
+    B = sty["td_b"].fontName
+    logo = _resolve_logo_path(getattr(tenant, "logo_path", None)) if tenant else None
+    if logo and Path(logo).stat().st_size >= 2_000_000:
+        logo = None
+    import html as _html
+    plain_name = _html.unescape(cedente_name)   # header e piè di pagina escapano da sé
+    brand = {"name": plain_name, "logo_path": logo,
+             "brand_color": brand_hex({"brand_color": getattr(tenant, "brand_color", None)})}
+    ACC = accent_of(brand)
+    doc_label = DOC_TYPE_LABELS.get(invoice.doc_type or "TD01", "Fattura")
 
-    # ── 6) Box Pagamento ───────────────────────────────────────
+    def P(text, style="td", **kw):
+        st = sty[style] if not kw else ParagraphStyle("i", parent=sty[style], **kw)
+        return Paragraph(text, st)
+
+    buf = BytesIO()
+    title = f"{doc_label} {invoice.number}"
+    doc = swiss_doc(buf, title=title, brand={"name": plain_name})
+    W = usable_width(doc)
+
+    story = header_block(doc, brand, kind=doc_label, title="", title_html=f"N° {_x(invoice.number)}",
+                         sty=sty, meta=[("Emessa il", _fmt_date(invoice.issue_date)),
+                                        ("Scadenza", _fmt_date(invoice.due_date)),
+                                        ("Tipo documento", f"{invoice.doc_type or 'TD01'} — {doc_label}"),
+                                        ("Totale documento", _money(grand_total))])
+
+    sdi_html = ""
+    if cli_sdi:
+        sdi_html = f"Codice destinatario SDI: <font name='{B}'>{cli_sdi}</font>"
+    elif cli_pec:
+        sdi_html = f"Codice destinatario SDI: <font name='{B}'>0000000</font> (PEC)"
+    parties = Table([
+        [P(upper("Cedente / prestatore"), "label"), P(upper("Cessionario / committente"), "label")],
+        [P(f"<font name='{B}'>{cedente_name}</font><br/>" + "<br/>".join(cedente_lines), "value", fontSize=8.5, leading=11.5),
+         P(f"<font name='{B}'>{cli_name}</font><br/>" + "<br/>".join(cli_lines + ([sdi_html] if sdi_html else [])),
+           "value", fontSize=8.5, leading=11.5)],
+    ], colWidths=[W * 0.5, W * 0.5])
+    parties.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                 ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                                 ("TOPPADDING", (0, 0), (-1, 0), 0), ("BOTTOMPADDING", (0, 0), (-1, 0), 3)]))
+    story += [parties, Spacer(1, 6 * mm)]
+
+    if project is not None:
+        bits = []
+        if getattr(project, "code", None):
+            bits.append(f"<font name='{B}'>{_x(project.code)}</font>")
+        if getattr(project, "title", None):
+            bits.append(_x(project.title))
+        if bits:
+            pt = Table([[P(upper("Progetto"), "label"), P(" · ".join(bits), "value")]], colWidths=[W * 0.18, W * 0.82])
+            pt.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                    ("LINEABOVE", (0, 0), (-1, 0), 0.4, RULE), ("LINEBELOW", (0, 0), (-1, 0), 0.4, RULE),
+                                    ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+            story += [pt, Spacer(1, 6 * mm)]
+
+    # Righe
+    rows = [[P(upper("Descrizione"), "th"), P(upper("Q.tà"), "th_r"), P(upper("Prezzo"), "th_r"),
+             P(upper("Sconto"), "th_r"), P(upper("IVA"), "th_r"), P(upper("Imponibile"), "th_r")]]
+    for d, q, pr, sc, iv, im in line_data:
+        rows.append([P(d), P(q, "td_r"), P(pr, "td_r"), P(sc, "td_r"), P(iv, "td_r"), P(im, "td_r")])
+    lt = Table(rows, colWidths=[W * f for f in (0.46, 0.08, 0.14, 0.09, 0.08, 0.15)], repeatRows=1)
+    lt.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 6), ("RIGHTPADDING", (-1, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.75, INK), ("LINEBELOW", (0, 1), (-1, -1), 0.25, RULE),
+    ]))
+    story += [lt, Spacer(1, 8 * mm)]
+
+    # Riepilogo IVA (sinistra) + totali (destra)
+    vrows = [[P(upper("Aliquota IVA"), "th"), P(upper("Imponibile"), "th_r"), P(upper("Imposta"), "th_r")]]
+    for rate in sorted(vat_aggr.keys()):
+        vrows.append([P(f"{rate:g}%"), P(_money(vat_aggr[rate]["imponibile"]), "td_r"),
+                      P(_money(vat_aggr[rate]["imposta"]), "td_r")])
+    vt = Table(vrows, colWidths=[W * 0.14, W * 0.14, W * 0.14])
+    vt.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                            ("LINEBELOW", (0, 0), (-1, 0), 0.5, INK2), ("LINEBELOW", (0, 1), (-1, -1), 0.25, RULE)]))
+    trows = [[P("Imponibile", "small"), P(_money(subtotal), "td_r")],
+             [P("IVA totale", "small"), P(_money(vat_total), "td_r")]]
+    if bollo:
+        trows.append([P("Bollo virtuale (DM 17/06/2014)", "small"), P(_money(bollo), "td_r")])
+    trows.append([P(upper("Totale documento"), "label"),
+                  P(_money(grand_total), "title", fontSize=15, leading=18, alignment=TA_RIGHT)])
+    last = len(trows) - 1
+    tt = Table(trows, colWidths=[W * 0.22, W * 0.18])
+    tt.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                            ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                            ("LINEABOVE", (0, last), (-1, last), 0.75, INK), ("TOPPADDING", (0, last), (-1, last), 7)]))
+    bar = Table([[""]], colWidths=[W * 0.40], rowHeights=[1.6],
+                style=TableStyle([("BACKGROUND", (0, 0), (-1, -1), ACC)]))
+    pair = Table([[vt if len(vrows) > 1 else "", "", [tt, Spacer(1, 2 * mm), bar]]],
+                 colWidths=[W * 0.44, W * 0.16, W * 0.40])
+    pair.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                              ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    story += [pair, Spacer(1, 10 * mm)]
+
+    # Pagamento
     pay_method = invoice.payment_method or (tenant.payment_method_default if tenant else None)
     pay_terms = invoice.payment_terms_days or (tenant.payment_terms_default if tenant else None)
     iban = invoice.iban_snapshot or (tenant.iban if tenant else None)
-
-    pay_lines = []
+    pay = []
     if pay_method:
-        pay_lines.append(f"<b>Modalità:</b> {pay_method}")
+        pay.append(("Modalità", _x(pay_method)))
     if pay_terms:
-        pay_lines.append(f"<b>Termini:</b> {pay_terms} giorni" + (
-            f" — scadenza {_fmt_date(invoice.due_date)}" if invoice.due_date else ""
-        ))
+        pay.append(("Termini", f"{pay_terms} giorni" + (f" — scadenza {_fmt_date(invoice.due_date)}" if invoice.due_date else "")))
     if iban:
-        pay_lines.append(f"<b>IBAN:</b> <font face='Courier'>{iban}</font>")
-    if pay_lines:
-        pay_box = Table([
-            [_p("PAGAMENTO", size=7, color=GRAY, bold=True)],
-            [_p("<br/>".join(pay_lines), size=9, leading=13)],
-        ], colWidths=[182 * mm])
-        pay_box.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), LIGHT),
-            ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 4 * mm),
-            ("TOPPADDING", (0, 0), (-1, -1), 2 * mm),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 2 * mm),
-            ("BOX", (0, 0), (-1, -1), 0.4, GRAY_LT),
-        ]))
-        story.append(pay_box)
-        story.append(Spacer(1, 4 * mm))
+        pay.append(("IBAN", f"<font name='{sty['mono'].fontName}'>{_x(iban)}</font>"))
+    if pay:
+        pt = Table([[P(upper(k), "label") for k, _ in pay], [P(v, "value") for _, v in pay]],
+                   colWidths=[W / len(pay)] * len(pay))
+        pt.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                                ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                                ("LINEABOVE", (0, 0), (-1, 0), 0.4, RULE), ("TOPPADDING", (0, 0), (-1, 0), 5),
+                                ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        story += [P("Pagamento", "h2"), pt, Spacer(1, 8 * mm)]
 
-    # ── 7) Note + footer aziendale ─────────────────────────────
     if invoice.notes:
-        story.append(_p("<b>Note:</b>", size=9, color=GRAY))
-        story.append(_p(invoice.notes, size=9))
-        story.append(Spacer(1, 3 * mm))
-
+        story += [P(upper("Note"), "label"), Spacer(1, 1.5 * mm),
+                  P(_x(invoice.notes).replace("\n", "<br/>"), "value", fontSize=8.5, leading=11.5), Spacer(1, 6 * mm)]
     footer_text = (tenant.invoice_footer if tenant else None)
     if footer_text:
-        story.append(HRFlowable(width="100%", thickness=0.4, color=GRAY_LT, spaceBefore=2 * mm, spaceAfter=2 * mm))
-        story.append(_p(footer_text, size=8, color=GRAY, leading=11))
+        story += [P(_x(footer_text).replace("\n", "<br/>"), "small")]
 
-    # Footer fisso documento (v3.5.0-alpha.66.13: powered_by toggleable)
-    story.append(Spacer(1, 4 * mm))
-    story.append(HRFlowable(width="100%", thickness=0.3, color=GRAY_LT, spaceAfter=2 * mm))
     show_powered = bool(getattr(tenant, "show_powered_by", True)) if tenant else True
     footer_bits = [cedente_name, f"Tipo documento {invoice.doc_type or 'TD01'} ({doc_label})"]
     if show_powered:
         footer_bits.insert(1, "Generato con Claqo")
-    story.append(_p(
-        " · ".join(footer_bits),
-        size=7, color=GRAY, align=TA_CENTER,
-    ))
+    story += [Spacer(1, 4 * mm), P(" · ".join(footer_bits), "small", fontSize=6.5)]
 
-    doc.build(story)
+    doc.build(story, canvasmaker=numbered_canvas({"name": plain_name}, f"{doc_label} {invoice.number}",
+                                                 font=sty["_font"]))
     return buf.getvalue()
