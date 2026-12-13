@@ -54,11 +54,18 @@ def _tech(a: Optional[Asset]) -> dict:
     }
 
 
-def build_rows(db: Session, rows: list[dict]) -> list[dict]:
-    """Arricchisce le righe della Media Library coi dati per il report."""
+def build_rows(db: Session, rows: list[dict], user=None) -> list[dict]:
+    """Arricchisce le righe della Media Library coi dati per il report.
+    Con `user` non admin si elencano solo i progetti che vede (TPN)."""
     dig_ids = [r["id"] for r in rows if r.get("nature") == "digital"]
     assets = {a.id: a for a in db.query(Asset).filter(Asset.id.in_(dig_ids)).all()} if dig_ids else {}
     links = asset_project_ids(db, dig_ids)
+    if user is not None:
+        from app.services.project_access import accessible_project_ids
+        from app.services.rbac import is_admin
+        if not is_admin(user):
+            ok = accessible_project_ids(user, db)
+            links = {k: [p for p in v if p in ok] for k, v in links.items()}
     pids = {p for v in links.values() for p in v} | {a.project_id for a in assets.values() if a.project_id}
     projects = {p.id: p for p in db.query(Project).filter(Project.id.in_(pids)).all()} if pids else {}
     vids = {a.storage_volume_id for a in assets.values() if a.storage_volume_id}

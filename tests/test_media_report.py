@@ -176,3 +176,39 @@ def test_i18n_keys_and_assets():
         for lang in ("it", "en", "fr", "de", "es"):
             assert lang + ":" in m.group(1), (k, lang)
     assert "media_detail.js" in tpl and "project_multi.js" in tpl
+
+
+def test_tpn_hidden_projects_kept_and_not_shown(env):
+    """Utente non admin che vede solo ABU25: SKY26 non compare nella scheda né
+    nel report, sostituire i progetti non lo toglie, e un asset già registrato
+    che non vede non viene ricollegato dall'import."""
+    from app.models.models import ProjectAccessGrant, Role
+    s, c0, a1, a2, p1, p2, root = env["s"], env["c"], env["a1"], env["a2"], env["p1"], env["p2"], env["root"]
+    c0.post(f"/media/api/asset/digital/{a1.id}/projects", data={"project_ids": f"{p1.id},{p2.id}"})
+    role = Role(tenant_id=1, code="op", name="Op", permissions=["manage_assets"], is_system=False, is_active=True)
+    s.add(role); s.flush()
+    op = User(tenant_id=1, email="op@t.local", full_name="Op", hashed_password="x",
+              role=UserRole.staff, role_id=role.id, is_active=True)
+    s.add(op); s.flush()
+    s.add(ProjectAccessGrant(tenant_id=1, project_id=p1.id, user_id=op.id)); s.commit()
+    hdr = {"Cookie": f"access_token={create_access_token({'sub': 'op@t.local', 'tid': 1})}"}
+    d = c0.get(f"/media/api/asset/digital/{a1.id}", headers=hdr).json()
+    assert [p["code"] for p in d["projects"]] == ["ABU25"]
+    csv_text = c0.post("/media/api/report", headers=hdr, data={"format": "csv", "items": _items(a1),
+                                                              "columns": "name,projects"}).content.decode("utf-8")
+    assert "ABU25" in csv_text and "SKY26" not in csv_text
+    r = c0.post(f"/media/api/asset/digital/{a1.id}/projects", headers=hdr, data={"project_ids": str(p1.id)})
+    assert r.status_code == 200 and [p["code"] for p in r.json()["projects"]] == ["ABU25"]
+    links = {x.project_id for x in s.execute(select(AssetProject).where(AssetProject.asset_id == a1.id)).scalars()}
+    assert links == {p1.id, p2.id}
+    s.refresh(a1)
+    assert a1.project_id == p1.id
+    # import: a2 (senza progetto, di admin) non è visibile a op → non si ricollega
+    root.joinpath("OUT", "mix.wav").write_bytes(b"m" * 2048)
+    r = c0.post("/media/api/ingest", headers=hdr, data={"files": json.dumps([{"path": a2.file_path}]),
+                                                      "project_ids": str(p1.id)})
+    assert r.status_code == 200, r.text
+    assert r.json()["skipped_duplicates"] == 1 and r.json()["created"] == 0
+    s.refresh(a2)
+    assert a2.project_id is None
+    assert not list(s.execute(select(AssetProject).where(AssetProject.asset_id == a2.id)).scalars())

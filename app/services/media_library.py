@@ -486,6 +486,9 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
         pids = asset_project_ids(db, [a.id]).get(a.id) or []
         if a.project_id:
             pids = [a.project_id] + [p for p in pids if p != a.project_id]
+        if not is_admin(user):
+            ok = accessible_project_ids(user, db)
+            pids = [p for p in pids if p in ok]
         projs = {p.id: p for p in db.query(Project).filter(Project.id.in_(pids)).all()} if pids else {}
         row["projects"] = [{"id": p.id, "code": p.code, "title": p.title}
                            for p in (projs.get(i) for i in pids) if p]

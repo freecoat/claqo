@@ -298,11 +298,27 @@ async def media_set_projects(asset_id: int, user=_Gate, db: Session = Depends(ge
                              project_ids: str = Form("")):
     """Sostituisce i progetti dell'asset; il primo diventa il principale."""
     from app.services.watchfolders import set_asset_projects
+    from app.models.models import Project
+    from app.services.project_access import accessible_project_ids
+    from app.services.rbac import is_admin
+    from app.services.watchfolders import asset_project_ids
     a = _digital_for_edit(db, user, asset_id)
     projects = _projects_for(db, user, project_ids)
+    visible = [{"id": p.id, "code": p.code, "title": p.title} for p in projects]
+    if not is_admin(user):
+        # i collegamenti a progetti che l'utente non vede (TPN) non si toccano
+        ok = accessible_project_ids(user, db)
+        current = set(asset_project_ids(db, [a.id]).get(a.id) or [])
+        if a.project_id:
+            current.add(a.project_id)
+        hidden = sorted(pid for pid in current if pid not in ok)
+        if hidden:
+            projects = projects + db.query(Project).filter(Project.id.in_(hidden)).order_by(Project.id).all()
+            if a.project_id in hidden:
+                projects.sort(key=lambda p: p.id != a.project_id)
     set_asset_projects(db, a, projects, replace=True)
     db.commit()
-    return {"ok": True, "projects": [{"id": p.id, "code": p.code, "title": p.title} for p in projects]}
+    return {"ok": True, "projects": visible}
 
 
 @router.post("/api/asset/digital/{asset_id}/description")
@@ -353,7 +369,7 @@ async def media_report_endpoint(request: Request, user=_Gate, db: Session = Depe
         rows = media_actions.collect_rows(db, user, filters=f)
     if not rows:
         raise HTTPException(400, "nessun asset da esportare")
-    data = media_report.build_rows(db, rows)
+    data = media_report.build_rows(db, rows, user=user)
     stamp = date.today().isoformat()
     if format == "csv":
         csv_text = media_report.to_csv(data, cols, [str(h) for h in hdrs] if hdrs else None)

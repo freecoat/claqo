@@ -219,7 +219,11 @@ def ingest(db: Session, user, *, deliverable_id: Optional[int], files: list[dict
 
         if projects:
             from app.services.watchfolders import set_asset_projects
-            set_asset_projects(db, asset, projects)
+            from app.services.media_library import _digital_accessible
+            # dedup: un asset già esistente si collega solo se l'utente lo
+            # vede già (TPN), così non si "prende" un asset di altri progetti.
+            if asset is not existing or _digital_accessible(existing, user, db):
+                set_asset_projects(db, asset, projects)
         if jd is not None:
             link_asset(db, jd, asset_id=asset.id, source="ingest", user_id=user.id)
             linked += 1
