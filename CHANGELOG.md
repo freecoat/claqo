@@ -1,5 +1,11 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.360 — Menu a sinistra con sezioni richiudibili (13 dic 2026)
+
+- **Sezioni del menu richiudibili.** A ogni pagina resta aperta solo la sezione della voce in cui ci si trova (sulle pagine senza voce, la prima); le altre mostrano solo il titolo con una freccia. Un clic sul titolo apre la sezione e chiude le altre, tranne quella della pagina corrente. Si usa anche da tastiera (Invio o spazio sul titolo). Con la barra ridotta a icone tutte le voci restano visibili.
+- Risultato: il menu intero sta in una schermata, senza scorrere.
+- Test: 1 nuovo in `tests/test_archive_home.py`. Provato nel browser su una copia del DB.
+
 ## v3.5.0-alpha.172.359 — Archivio: ricerca unica, asset digitali, barra laterale stabile (13 dic 2026)
 
 - **Ricerca unica dell'archivio** (`/physical-assets/search`, casella "Cerca" in cima alla home): una parola cerca insieme supporti fisici, file digitali, bolle di consegna e progetti. Ogni risultato dice cos'è: icona colorata per tipo, etichetta (Supporto, File, Bolla, Progetto), sezione con conteggio. Schede in alto (Tutto, Supporti fisici, File digitali, Bolle, Progetti) con il numero di risultati; i filtri cambiano con la scheda: Progetto sempre, poi Tipo supporto e Stato archivio per i supporti, Tipo file per i file, Direzione e Firma per le bolle. Per i supporti si vedono anche location (con il suo colore) o "Da assegnare" e lo stato. Ricerca mentre si scrive, parola evidenziata, ricerca e filtri restano nell'indirizzo.

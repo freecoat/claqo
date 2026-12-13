@@ -100,3 +100,13 @@ def test_i18n_keys_complete():
         assert m, k
         for lang in ("it", "en", "fr", "de", "es"):
             assert f"{lang}:" in m.group(1), (k, lang)
+
+
+def test_sidebar_sections_collapsible():
+    js = (ROOT / "app/static/js/global.js").read_text(encoding="utf-8")
+    css = (ROOT / "app/static/css/main.css").read_text(encoding="utf-8")
+    assert "function _mfInitSidebarSections" in js and "nav-closed" in js
+    # le voci si nascondono solo con la barra espansa, mai in modalita icone
+    assert ".sidebar:not(.collapsed) .nav-section.nav-closed > :not(.nav-section-label)" in css
+    # l apertura delle sezioni avviene prima del ripristino dello scorrimento
+    assert js.index("DOMContentLoaded', _mfInitSidebarSections") < js.index("DOMContentLoaded', _mfRestoreSidebarScroll")

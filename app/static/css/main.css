@@ -593,6 +593,21 @@ a:hover { text-decoration: underline; }
   padding: 0 10px;
   margin-bottom: 6px;
 }
+/* v3.5.0-alpha.172.360 — sezioni richiudibili (global.js _mfInitSidebarSections) */
+.nav-section-label.nav-toggle {
+  display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer; user-select: none; border-radius: 6px; padding: 5px 10px; margin-bottom: 2px;
+}
+.nav-section-label.nav-toggle:hover { color: var(--text2); background: var(--bg3); }
+.nav-section-label.nav-toggle:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }
+.nav-section-label.nav-toggle::after {
+  content: ""; width: 6px; height: 6px; margin-right: 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg); transition: transform .15s;
+}
+.nav-section.nav-closed .nav-section-label.nav-toggle::after { transform: rotate(-45deg); }
+.sidebar:not(.collapsed) .nav-section.nav-closed { margin-bottom: 4px; }
+.sidebar:not(.collapsed) .nav-section.nav-closed > :not(.nav-section-label) { display: none; }
 
 .nav-item {
   display: flex;

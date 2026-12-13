@@ -347,6 +347,41 @@ function _mfRestoreSidebarScroll() {
   nav.addEventListener('click', e => { if (e.target.closest('a.nav-item')) _mfSaveSidebarScroll(); });
 }
 window.addEventListener('pagehide', _mfSaveSidebarScroll);
+
+// v3.5.0-alpha.172.360 — sezioni del menu richiudibili. A ogni pagina resta
+// aperta solo la sezione della voce attiva (o la prima, se nessuna è attiva);
+// un clic sul titolo apre una sezione e chiude le altre, tranne quella attiva.
+// Con la barra ridotta a icone le sezioni restano tutte visibili (vedi CSS).
+function _mfInitSidebarSections() {
+  const nav = document.querySelector('.sidebar-nav');
+  if (!nav) return;
+  const sections = [...nav.querySelectorAll('.nav-section')]
+    .filter(sec => sec.querySelector('.nav-section-label') && sec.querySelector('.nav-item'));
+  if (!sections.length) return;
+  const current = sections.find(sec => sec.querySelector('.nav-item.active')) || sections[0];
+  const setOpen = (sec, open) => {
+    sec.classList.toggle('nav-closed', !open);
+    sec.querySelector('.nav-section-label').setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  sections.forEach(sec => {
+    const label = sec.querySelector('.nav-section-label');
+    label.classList.add('nav-toggle');
+    label.setAttribute('role', 'button');
+    label.tabIndex = 0;
+    setOpen(sec, sec === current);
+    const toggle = () => {
+      const opening = sec.classList.contains('nav-closed');
+      sections.forEach(o => { if (o !== sec && o !== current) setOpen(o, false); });
+      setOpen(sec, opening);
+    };
+    label.addEventListener('click', toggle);
+    label.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+    });
+  });
+}
+// dopo il riordino delle voci e prima del ripristino dello scorrimento
+document.addEventListener('DOMContentLoaded', _mfInitSidebarSections);
 // dopo applySidebarOrder (registrato prima): l'ordine delle voci cambia l'altezza
 document.addEventListener('DOMContentLoaded', _mfRestoreSidebarScroll);
 

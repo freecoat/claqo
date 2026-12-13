@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.360** — 13 dicembre 2026 — Menu a sinistra con sezioni richiudibili
+
+### α.172.360 ✅ (13 dic, main NON pushato)
+
+Matteo: "troppe voci" nel menu a sinistra. Ora le sezioni si richiudono: resta aperta solo quella della pagina corrente, clic sul titolo per aprirne un'altra; con la barra a icone tutto visibile. Codice in `global.js` (`_mfInitSidebarSections`) e `main.css` (`.nav-closed`).
+
+**Prossimo step**: passo 2 dell'Archivio, elenco supporti più essenziale (via riquadro viola e 7 pulsanti in alto, filtri in griglia, colonne a scelta), poi location interne e movimenti/bolle.
+
 **v3.5.0-alpha.172.359** — 13 dicembre 2026 — Archivio: ricerca unica, asset digitali, barra laterale stabile
 
 ### α.172.359 ✅ (13 dic, main NON pushato)
