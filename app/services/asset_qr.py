@@ -16,6 +16,16 @@ import qrcode
 from PIL import Image, ImageDraw, ImageFont
 
 
+def qr_base_url(request) -> str:
+    """v3.5.0-alpha.172.361 — indirizzo a cui puntano i QR delle etichette.
+    Se è impostato PUBLIC_BASE_URL (Claqo online) si usa quello, così le
+    etichette restano valide da qualunque rete; altrimenti l'indirizzo con
+    cui si sta usando Claqo in questo momento."""
+    from app.config import settings
+    pub = (settings.public_base_url or "").strip().rstrip("/")
+    return pub or str(request.base_url).rstrip("/")
+
+
 def new_token() -> str:
     """UUID4 hex, 32 char. Univoco-quasi-sicuro (collision negligible)."""
     return uuid.uuid4().hex

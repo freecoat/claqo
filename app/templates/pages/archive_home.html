@@ -140,7 +140,7 @@
   };
   const initials = n => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   const kindLabel = k => { const key = 'pa.kind.' + k; const v = T(key); return v && v !== key ? v : String(k || '').toUpperCase(); };
-  const assetLink = (id, name) => id ? `<a href="/physical-assets/?open=${id}">${E(name || '#' + id)}</a>` : E(name || '—');
+  const assetLink = (id, name) => id ? `<a href="/physical-assets/${id}">${E(name || '#' + id)}</a>` : E(name || '—');
   const IN_TYPES = ['ingest', 'return_from_client'];
 
   function renderMoves(rows) {

@@ -33,7 +33,7 @@ def test_groups_and_totals(env):
     assert set(g) == {"items", "files", "notes", "projects"}
     assert g["items"]["total"] == 2          # ART25_RAW_01, ART25_LTO_01
     assert {r["title"] for r in g["items"]["rows"]} == {"ART25_RAW_01", "ART25_LTO_01"}
-    assert g["items"]["rows"][0]["url"].startswith("/physical-assets/?open=")
+    assert g["items"]["rows"][0]["url"].startswith("/physical-assets/")
     assert g["files"]["total"] == 1 and g["files"]["rows"][0]["title"] == "ART25_FINAL_v3.mov"
     assert g["projects"]["total"] == 1 and g["projects"]["rows"][0]["items"] == 2
     assert g["notes"]["total"] == 0

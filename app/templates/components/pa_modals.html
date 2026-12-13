@@ -1,0 +1,450 @@
+{# v3.5.0-alpha.172.361 — finestre del supporto (nuovo/modifica, import, numerazione,
+   movimenti, verifica) condivise da elenco supporti e scheda supporto. #}
+<!-- Modal nuovo/modifica asset fisico -->
+<div class="modal-overlay" id="modal-physical-asset">
+  <div class="modal" style="max-width:760px;">
+    <div class="modal-header">
+      <span class="modal-title" id="pa-modal-title">Nuovo asset fisico</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-physical-asset')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="pa-id">
+      <div class="form-row">
+        <div class="form-group" style="max-width:160px;"><label class="form-label">Tipo *</label>
+          <select class="form-select" id="pa-kind">
+            {% for k in kinds %}
+            <option value="{{ k }}">{{ k.upper() }}</option>
+            {% endfor %}
+          </select></div>
+        <div class="form-group" style="flex:2;"><label class="form-label">Etichetta *</label>
+          <input class="form-input" id="pa-label" placeholder="es. LTO #042 - Mare Nostrum DPX graded" maxlength="255"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Descrizione</label>
+        <textarea class="form-input" id="pa-description" rows="2" placeholder="Contenuto, note tecniche…"></textarea></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Serial number</label>
+          <input class="form-input" id="pa-serial" data-i18n="physical_assets.example_serial" data-i18n-attr="placeholder" placeholder="es. WD42-A1B2C3"></div>
+        <div class="form-group"><label class="form-label">Manufacturer</label>
+          <input class="form-input" id="pa-manufacturer" placeholder="es. Western Digital, IBM, Sony"></div>
+        <div class="form-group"><label class="form-label">Barcode</label>
+          <input class="form-input" id="pa-barcode" placeholder="LTO L8 barcode"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="max-width:160px;"><label class="form-label">Capacità (GB)</label>
+          <input class="form-input" id="pa-capacity" type="number" step="0.1" min="0" placeholder="es. 12000"></div>
+        <div class="form-group" style="max-width:160px;"><label class="form-label">Spazio usato (GB)</label>
+          <input class="form-input" id="pa-used" type="number" step="0.1" min="0"></div>
+        <div class="form-group" style="max-width:180px;"><label class="form-label">Costo unitario (€)</label>
+          <input class="form-input" id="pa-cost" type="number" step="0.01" min="0" placeholder="es. 80"></div>
+        <div class="form-group" style="max-width:160px;"><label class="form-label">Condizione</label>
+          <select class="form-select" id="pa-condition">
+            <option value="">—</option>
+            <option value="unknown">Sconosciuto</option>
+            <option value="verified">Verificato</option>
+            <option value="suspect">Sospetto</option>
+            <option value="degraded">Degradato</option>
+            <option value="failed">Fallito</option>
+          </select></div>
+      </div>
+      <!-- v3.5.0-alpha.172.313 — archivio supporti (porting Frame MAM, fase 1) -->
+      <div class="form-row">
+        <div class="form-group" style="flex:2;"><label class="form-label" data-i18n="pa.arch.project">Progetto</label>
+          <div style="display:flex;gap:6px;">
+            <select class="form-select" id="pa-project" style="flex:1;"></select>
+            <button type="button" class="btn btn-secondary btn-sm" id="pa-reassign-btn" style="display:none;white-space:nowrap;"
+                    onclick="openReassignFromEdit()" data-i18n="pa.arch.reassign">Riassegna progetto</button>
+          </div></div>
+        <div class="form-group"><label class="form-label" data-i18n="pa.arch.location">Location</label>
+          <select class="form-select" id="pa-location-id"></select></div>
+        <div class="form-group" style="max-width:170px;"><label class="form-label" data-i18n="pa.arch.archive_status">Stato archivio</label>
+          <select class="form-select" id="pa-archive-status" data-no-search="true">
+            <option value="in_archive" data-i18n="pa.arch.st.in_archive">In archivio</option>
+            <option value="to_return" data-i18n="pa.arch.st.to_return">Da riconsegnare</option>
+            <option value="in_use" data-i18n="pa.arch.st.in_use">In uso</option>
+            <option value="out" data-i18n="pa.arch.st.out">Uscito</option>
+          </select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:2;"><label class="form-label" data-i18n="pa.arch.volume">Volume</label>
+          <input class="form-input" id="pa-volume" maxlength="160" placeholder="ART25_RAW_01"></div>
+        <div class="form-group"><label class="form-label" data-i18n="pa.arch.master">Master / copia di</label>
+          <input class="form-input" id="pa-master" maxlength="120"></div>
+        <div class="form-group" style="max-width:140px;"><label class="form-label" data-i18n="pa.arch.media_color">Colore supporto</label>
+          <input class="form-input" id="pa-color" maxlength="40"></div>
+      </div>
+      <fieldset style="border:1px solid var(--border); border-radius:6px; padding:10px 14px; margin-top:4px;">
+        <legend style="padding:0 8px; font-weight:500;" data-i18n="pa.arch.position">Posizione in archivio</legend>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.library">Libreria</label>
+            <input class="form-input" id="pa-library" maxlength="80"></div>
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.shelf">Scaffale</label>
+            <input class="form-input" id="pa-shelf" maxlength="80"></div>
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.box">Scatola</label>
+            <input class="form-input" id="pa-box" maxlength="80"></div>
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.custodian">Responsabile</label>
+            <input class="form-input" id="pa-custodian-name" maxlength="160"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.deposited_by">Depositato da</label>
+            <input class="form-input" id="pa-deposited-by" maxlength="160"></div>
+          <div class="form-group" style="max-width:170px;"><label class="form-label" data-i18n="pa.arch.deposited_at">Data deposito</label>
+            <input class="form-input" id="pa-deposited-at" type="date"></div>
+          <div class="form-group"><label class="form-label" data-i18n="pa.arch.withdrawn_by">Ritirato da</label>
+            <input class="form-input" id="pa-withdrawn-by" maxlength="160"></div>
+          <div class="form-group" style="max-width:170px;"><label class="form-label" data-i18n="pa.arch.withdrawn_at">Data ritiro</label>
+            <input class="form-input" id="pa-withdrawn-at" type="date"></div>
+        </div>
+      </fieldset>
+      <div class="form-group" style="margin-top:12px;"><label class="form-label">Location fisica (testo libero)</label>
+        <input class="form-input" id="pa-location" placeholder="es. Cassaforte sala server, Spedito al cliente, ecc."></div>
+
+      <fieldset style="border:1px solid var(--border); border-radius:6px; padding:10px 14px; margin-top:12px;">
+        <legend style="padding:0 8px; font-weight:500;">Stato e consegna</legend>
+        <div class="form-row" style="margin-top:6px;">
+          <label style="display:flex; align-items:center; gap:8px; flex:1;">
+            <input type="checkbox" id="pa-internal" checked> <span>Archivio interno</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; flex:1;">
+            <input type="checkbox" id="pa-delivered" onchange="togglePaDelivery()"> <span>Consegnato esternamente</span>
+          </label>
+        </div>
+        <div id="pa-delivery-fields" style="display:none; margin-top:10px;">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Consegnato a</label>
+              <input class="form-input" id="pa-delivered-to" placeholder="es. Sky Italia, A24"></div>
+            <div class="form-group" style="max-width:200px;"><label class="form-label">Data consegna</label>
+              <input class="form-input" id="pa-delivered-at" type="date"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Courier</label>
+              <input class="form-input" id="pa-courier" placeholder="es. DHL, FedEx, BRT"></div>
+            <div class="form-group"><label class="form-label">Tracking number</label>
+              <input class="form-input" id="pa-tracking"></div>
+          </div>
+        </div>
+      </fieldset>
+
+      <details style="margin-top:12px;">
+        <summary class="form-label" style="cursor:pointer;">▸ Verifica integrità (LTO/HDD)</summary>
+        <div style="padding:10px 0;">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Checksum MD5</label>
+              <input class="form-input" id="pa-md5" placeholder="32 char hex"></div>
+            <div class="form-group"><label class="form-label">Checksum xxHash</label>
+              <input class="form-input" id="pa-xxhash"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Ultima verifica</label>
+              <input class="form-input" id="pa-last-verified" type="date"></div>
+            <div class="form-group"><label class="form-label">Prossima verifica entro</label>
+              <input class="form-input" id="pa-next-verify" type="date"></div>
+          </div>
+        </div>
+      </details>
+
+      <div class="form-group" style="margin-top:12px;"><label class="form-label">Note</label>
+        <textarea class="form-input" id="pa-notes" rows="2"></textarea></div>
+
+      <!-- v3.5.0-alpha.92 — Contenuti del supporto (current + history) -->
+      <details id="pa-contents-wrap" style="margin-top:14px;display:none;" open>
+        <summary class="form-label" style="cursor:pointer;font-size:13px;">
+          📦 Contenuti del supporto
+          <span id="pa-contents-count" class="text-xs text-muted" style="margin-left:6px;"></span>
+        </summary>
+        <div style="padding:10px 0;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);margin-bottom:8px;cursor:pointer;">
+            <input type="checkbox" id="pa-contents-history" onchange="reloadPaContents()">
+            Mostra anche storico rimosso
+          </label>
+          <div id="pa-contents-host" style="font-size:12px;"></div>
+        </div>
+      </details>
+
+      <!-- Consegne servite — audit B: quali deliverable questo asset fisico serve -->
+      <details id="pa-deliverables-wrap" style="margin-top:14px;display:none;" open>
+        <summary class="form-label" style="cursor:pointer;font-size:13px;">
+          📦 Consegne servite
+          <span id="pa-deliverables-count" class="text-xs text-muted" style="margin-left:6px;"></span>
+        </summary>
+        <div style="padding:10px 0;">
+          <div id="pa-deliverables-host" style="font-size:12px;"></div>
+        </div>
+      </details>
+
+      <!-- v3.5.0-alpha.172.313 — Foto e storico unificato del supporto -->
+      <details id="pa-photos-wrap" style="margin-top:14px;display:none;">
+        <summary class="form-label" style="cursor:pointer;font-size:13px;">
+          📷 <span data-i18n="pa.arch.photos">Foto</span>
+          <span id="pa-photos-count" class="text-xs text-muted" style="margin-left:6px;"></span>
+        </summary>
+        <div style="padding:10px 0;">
+          <div id="pa-photos-host" style="font-size:12px;"></div>
+          <div style="margin-top:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('pa-photo-file').click()">📷 <span data-i18n="pa.arch.add_photo">Aggiungi foto</span></button>
+            <input type="file" id="pa-photo-file" accept="image/*" capture="environment" multiple style="display:none;" onchange="uploadPaPhotos(this)">
+          </div>
+        </div>
+      </details>
+      <details id="pa-history-wrap" style="margin-top:14px;display:none;">
+        <summary class="form-label" style="cursor:pointer;font-size:13px;">🕘 <span data-i18n="pa.arch.history">Storico</span></summary>
+        <div style="padding:10px 0;">
+          <select class="form-select" id="pa-history-filter" data-no-search="true" style="width:auto;height:30px;font-size:12px;margin-bottom:8px;">
+            <option value="" data-i18n="pa.arch.all_events">Tutti gli eventi</option>
+            <option value="location" data-i18n="pa.arch.ev.location">Spostamenti</option>
+            <option value="project" data-i18n="pa.arch.ev.project">Progetti</option>
+            <option value="movement" data-i18n="pa.arch.ev.movement">Ingressi e uscite</option>
+            <option value="photo" data-i18n="pa.arch.ev.photo">Foto</option>
+            <option value="copy" data-i18n="pa.arch.ev.copy">Copie</option>
+          </select>
+          <div id="pa-history-host" style="font-size:12px;max-height:320px;overflow:auto;"></div>
+        </div>
+      </details>
+
+      <!-- F4 — File sul supporto (AssetMembership attive + catalogo CSV) -->
+      <details id="pa-files-wrap" style="margin-top:14px;display:none;" open>
+        <summary class="form-label" style="cursor:pointer;font-size:13px;">
+          📼 File sul supporto
+          <span id="pa-files-count" class="text-xs text-muted" style="margin-left:6px;"></span>
+        </summary>
+        <div style="padding:10px 0;">
+          <div id="pa-files-host" style="font-size:12px;"></div>
+          <div style="margin-top:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('pa-catalog-file').click()">📄 Carica catalogo CSV</button>
+            <input type="file" id="pa-catalog-file" accept=".csv,text/csv" style="display:none;" onchange="uploadCatalogCsv(this)">
+          </div>
+        </div>
+      </details>
+    </div>
+    <div class="modal-footer">
+      <div style="flex:1;display:flex;gap:8px;align-items:center;">
+        <button class="btn btn-ghost btn-sm" id="pa-delete-btn" onclick="deletePhysicalAsset()" style="display:none;color:var(--rose);"><i data-lucide="trash-2" style="width:14px;height:14px;vertical-align:-2px;"></i> Sposta nel cestino</button>
+        <button class="btn btn-ghost btn-sm" id="pa-verify-btn" onclick="openVerifyFromEdit()" style="display:none;color:var(--green);">✓ Segna verificato</button>
+        <a class="btn btn-ghost btn-sm" id="pa-note-btn" style="display:none;" href="#"></a>
+        <button class="btn btn-secondary btn-sm" id="pa-follow-btn" style="display:none;">☆</button>
+      </div>
+      <button class="btn btn-secondary" onclick="closeModal('modal-physical-asset')">Annulla</button>
+      <button class="btn btn-primary" onclick="savePhysicalAsset()">Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- v3.5.0-alpha.72.1 — Modal Batch Import -->
+<div class="modal-overlay" id="modal-batch">
+  <div class="modal" style="max-width:640px;">
+    <div class="modal-header">
+      <span class="modal-title">📦 Batch import asset fisici</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-batch')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="text-sm text-muted" style="margin-bottom:12px;">
+        Crea N asset stesso tipo con numerazione progressiva automatica (es. 20 LTO acquistati in batch).
+        Etichette generate da config numerazione tenant.
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Tipo *</label>
+          <select class="form-select" id="bt-kind" onchange="btPreview()">
+            <option value="lto">LTO</option>
+            <option value="hdd">HDD</option>
+            <option value="cru">CRU</option>
+            <option value="bluray">Blu-Ray</option>
+            <option value="dvd">DVD</option>
+            <option value="case">Case</option>
+            <option value="other">Altro</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Quantità *</label>
+          <input class="form-input" id="bt-count" type="number" value="10" min="1" max="500" oninput="btPreview()">
+        </div>
+      </div>
+      <div id="bt-preview" style="background:var(--bg2);padding:10px;border-radius:6px;font-size:12px;font-family:var(--font-mono);margin-bottom:14px;">
+        Anteprima labels...
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Brand / Manufacturer</label>
+          <input class="form-input" id="bt-manuf" placeholder="es. Sony, IBM, LTO-9">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Capacità (GB)</label>
+          <input class="form-input" id="bt-cap" type="number" step="100">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Locazione</label>
+          <input class="form-input" id="bt-loc" placeholder="es. Cassaforte sala server">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Costo unitario (€)</label>
+          <input class="form-input" id="bt-cost" type="number" step="0.01">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Descrizione (applicata a tutti)</label>
+        <textarea class="form-textarea" id="bt-desc" rows="2"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-batch')">Annulla</button>
+      <button class="btn btn-primary" onclick="btSubmit()">Crea batch</button>
+    </div>
+  </div>
+</div>
+
+<!-- v3.5.0-alpha.72.1 — Modal Numerazione settings -->
+<div class="modal-overlay" id="modal-numbering">
+  <div class="modal" style="max-width:680px;">
+    <div class="modal-header">
+      <span class="modal-title">🔢 Numerazione automatica asset fisici</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-numbering')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="text-sm text-muted" style="margin-bottom:14px;">
+        Configura prefisso + contatore + padding per ogni tipo di asset.
+        Esempio: prefix=<b>LTO-</b>, counter=<b>1</b>, pad=<b>3</b> → "LTO-001", "LTO-002", ...
+        Contatore aggiornato automaticamente ad ogni create.
+      </div>
+      <div class="table-wrap">
+        <table style="font-size:12px;">
+          <thead><tr>
+            <th data-i18n="col.type">Tipo</th><th data-i18n="col.prefix">Prefisso</th><th data-i18n="col.counter">Counter</th><th data-i18n="col.pad">Pad</th><th data-i18n="col.preview_next">Anteprima next</th>
+          </tr></thead>
+          <tbody id="num-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-numbering')">Annulla</button>
+      <button class="btn btn-primary" onclick="numSubmit()">Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- v3.5.0-alpha.72 — Modal Movimenti / Bolle -->
+<div class="modal-overlay" id="modal-movements">
+  <div class="modal" style="max-width:920px;max-height:88vh;display:flex;flex-direction:column;">
+    <div class="modal-header">
+      <span class="modal-title" id="mv-title">🚚 Movimenti asset</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-movements')">&times;</button>
+    </div>
+    <div class="modal-body" style="overflow:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div class="text-sm text-muted">Storia movimenti + bolle (ingresso/uscita)</div>
+        <button class="btn btn-primary btn-sm" onclick="openNewMovementForm()">+ Nuovo movimento</button>
+      </div>
+      <div id="mv-list-host"></div>
+      <div id="mv-form-host" style="display:none;margin-top:14px;padding:14px;background:var(--bg2);border-radius:8px;">
+        <div style="font-weight:600;margin-bottom:10px;">Nuovo movimento</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Tipo *</label>
+            <select class="form-select" id="nm-type">
+              <option value="ingest">📥 Ingresso</option>
+              <option value="outgest">📤 Uscita</option>
+              <option value="transfer">🔄 Trasferimento interno</option>
+              <option value="return_to_client">↩️ Restituzione al cliente</option>
+              <option value="return_from_client">↪️ Ritorno dal cliente</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">N. bolla (auto se vuoto)</label>
+            <input class="form-input" id="nm-ddt" placeholder="DDT-YYYY-NNN">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Data</label>
+            <input class="form-input" id="nm-date" type="datetime-local">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="flex:1;">
+            <label class="form-label">Mittente</label>
+            <input class="form-input" id="nm-from-party" placeholder="Nome / Ragione sociale">
+            <textarea class="form-textarea" id="nm-from-addr" rows="2" placeholder="Indirizzo" style="margin-top:4px;"></textarea>
+          </div>
+          <div class="form-group" style="flex:1;">
+            <label class="form-label">Destinatario</label>
+            <input class="form-input" id="nm-to-party" placeholder="Nome / Ragione sociale">
+            <textarea class="form-textarea" id="nm-to-addr" rows="2" placeholder="Indirizzo" style="margin-top:4px;"></textarea>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Colli</label>
+            <input class="form-input" id="nm-pkg" type="number" value="1" min="1">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Peso (kg)</label>
+            <input class="form-input" id="nm-weight" type="number" step="0.1">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Dimensioni L×W×H (cm)</label>
+            <input class="form-input" id="nm-dims" placeholder="30x20x10">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Contenuto / dettaglio</label>
+          <textarea class="form-textarea" id="nm-contents" rows="2"></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Corriere</label>
+            <input class="form-input" id="nm-carrier" placeholder="es. DHL, BRT, Mailboxes">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tracking</label>
+            <input class="form-input" id="nm-tracking">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Note</label>
+          <textarea class="form-textarea" id="nm-notes" rows="2"></textarea>
+        </div>
+        <div style="display:flex;gap:6px;justify-content:flex-end;">
+          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('mv-form-host').style.display='none'">Annulla</button>
+          <button class="btn btn-primary btn-sm" onclick="mvSave()">Crea movimento + DDT</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-movements')">Chiudi</button>
+    </div>
+  </div>
+</div>
+<!-- Modal verifica integrità rapida -->
+<div class="modal-overlay" id="modal-verify">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header">
+      <span class="modal-title">✓ Segna verificato</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-verify')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="vfy-asset-id">
+      <div class="form-row">
+        <div class="form-group" style="flex:1;">
+          <label class="form-label">Condizione riscontrata</label>
+          <select class="form-select" id="vfy-condition">
+            <option value="verified">Verificato</option>
+            <option value="unknown">Sconosciuto</option>
+            <option value="suspect">Sospetto</option>
+            <option value="degraded">Degradato</option>
+            <option value="failed">Fallito</option>
+          </select>
+        </div>
+        <div class="form-group" style="max-width:130px;">
+          <label class="form-label">Prossima verifica (mesi)</label>
+          <input class="form-input" id="vfy-interval" type="number" min="1" max="120" value="12">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Note (opzionale)</label>
+        <textarea class="form-input" id="vfy-notes" rows="2" placeholder="es. Lettura OK, no bad blocks"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-verify')">Annulla</button>
+      <button class="btn btn-primary" onclick="submitVerify()">✓ Conferma verifica</button>
+    </div>
+  </div>
+</div>

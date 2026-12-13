@@ -314,7 +314,7 @@ def assets_moved(db: Session, assets: list, location_name: Optional[str], actor_
     if len(assets) == 1:
         a = assets[0]
         title = f"{a.volume or a.label} spostato in {dest}"
-        link = f"/physical-assets/?open={a.id}"
+        link = f"/physical-assets/{a.id}"
     else:
         title = f"{len(assets)} supporti spostati in {dest}"
         link = "/physical-assets/board"
@@ -324,7 +324,7 @@ def assets_moved(db: Session, assets: list, location_name: Optional[str], actor_
 def asset_to_return(db: Session, asset, actor_user_id: Optional[int]) -> None:
     _emit_assets(db, [asset], kind="archive_to_return",
                  title=f"{asset.volume or asset.label} da riconsegnare", body=asset.label,
-                 link=f"/physical-assets/?open={asset.id}", actor_user_id=actor_user_id)
+                 link=f"/physical-assets/{asset.id}", actor_user_id=actor_user_id)
 
 
 def copies_with_error(db: Session, tenant_id: int, copies: list, actor_user_id: Optional[int]) -> None:

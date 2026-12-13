@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% set active_page = "archive_labels" %}
+{% block title %}Etichette QR — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="arc.lb.title">Etichette QR</span>{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/css/archive.css?v={{ app_version }}">
+<style id="lb-page-size"></style>
+{% endblock %}
+
+{% block content %}
+{# v3.5.0-alpha.172.361 — coda etichette QR, sul modello del Frame MAM #}
+<div class="ar-head noprint">
+  <div>
+    <h1 data-i18n="arc.lb.title">Etichette QR</h1>
+    <p data-i18n="arc.lb.sub">Seleziona i supporti dall'archivio (filtri → "Etichette QR filtrate") o dalla scheda. Il QR apre direttamente la scheda del supporto.</p>
+  </div>
+  <div class="ar-actions">
+    <select id="lb-fmt" data-no-search="true" class="ar-select">
+      <option value="brother" data-i18n="arc.lb.fmt_brother">Rotolo 62×29 mm (Brother QL / Dymo)</option>
+      <option value="a4" data-i18n="arc.lb.fmt_a4">Foglio A4 · 3×8 (70×37 mm)</option>
+    </select>
+    <button class="ar-btn" id="lb-add"><i data-lucide="plus"></i><span data-i18n="arc.lb.add">Aggiungi</span></button>
+    <button class="ar-btn" id="lb-clear"><span data-i18n="arc.lb.clear">Svuota</span></button>
+    <button class="ar-btn primary" id="lb-print"><i data-lucide="printer"></i><span id="lb-print-t"></span></button>
+  </div>
+</div>
+
+<div class="ar-info noprint">
+  <i data-lucide="info"></i>
+  <span><span data-i18n="arc.lb.points_to">I QR puntano a:</span> <span class="ar-mono">{{ qr_base }}</span>.
+  {% if not qr_public %}<span data-i18n="arc.lb.points_hint">Quando Claqo sarà online, imposta l'indirizzo definitivo (PUBLIC_BASE_URL), così le etichette restano valide.</span>{% endif %}</span>
+</div>
+
+<div id="lb-host"></div>
+
+<div class="modal-overlay" id="modal-lb-add">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-header"><span class="modal-title" data-i18n="arc.lb.add_title">Aggiungi supporto</span>
+      <button class="modal-close" onclick="closeModal('modal-lb-add')">&times;</button></div>
+    <div class="modal-body">
+      <input type="search" class="form-input" id="lb-q" autocomplete="off" data-i18n="arc.lb.add_ph" data-i18n-attr="placeholder" placeholder="Volume, codice, ID…">
+      <ul class="ar-pick" id="lb-results"></ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/archive_ui.js?v={{ app_version }}"></script>
+<script>
+(function () {
+  const T = k => mfT(k);
+  const E = s => escapeHtml(s);
+  const FKEY = 'mf_qr_label_fmt';
+  const PAGE_CSS = {
+    brother: '@media print{@page{size:62mm 29mm;margin:0}}',
+    a4: '@media print{@page{size:A4;margin:0}}',
+  };
+  let ALL = [], BY = new Map();
+  const QS = new URLSearchParams(location.search);
+  let ONLY = parseInt(QS.get('only') || '') || null;   // dalla scheda: una sola etichetta, coda intatta
+
+  const fmt = () => document.getElementById('lb-fmt').value;
+
+  function render() {
+    const q = (ONLY ? [ONLY] : ArcUI.labelQueue()).map(id => BY.get(id)).filter(Boolean);
+    document.getElementById('lb-print-t').textContent = T('arc.lb.print').replace('{n}', q.length);
+    document.getElementById('lb-print').disabled = !q.length;
+    document.getElementById('lb-page-size').textContent = PAGE_CSS[fmt()] || '';
+    const host = document.getElementById('lb-host');
+    if (!q.length) {
+      host.innerHTML = `<div class="ar-card ar-empty-card noprint"><b>${E(T('arc.lb.empty'))}</b><p>${E(T('arc.lb.empty_sub'))}</p>
+        <a class="ar-btn" href="/physical-assets/">${E(T('arc.lb.go_archive'))}</a></div>`;
+      return;
+    }
+    host.innerHTML = `<div class="labels ${fmt()}">${q.map(a => `
+      <div class="label" data-id="${a.id}">
+        <img src="/physical-assets/api/${a.id}/qr.png" alt="">
+        <div class="lt">
+          <div class="lid">${E(a.label)}</div>
+          <div class="lv">${E(a.volume || a.barcode || '')}</div>
+          <div class="lm">${E(a.client_name || '')}</div>
+          <div class="lm">${E(a.project_title || a.project_code || '')}${a.shelf ? ' · ' + E(a.shelf) : ''}</div>
+        </div>
+        <button class="lx noprint" data-rm="${a.id}" title="${E(T('arc.lb.remove'))}">&times;</button>
+      </div>`).join('')}</div>`;
+  }
+
+  function search() {
+    const q = document.getElementById('lb-q').value.trim().toLowerCase();
+    const inQ = new Set(ArcUI.labelQueue());
+    const rows = (q ? ALL.filter(a => [a.label, a.volume, a.barcode, a.project_title, a.project_code, a.client_name]
+      .join(' ').toLowerCase().includes(q)) : ALL).slice(0, 30);
+    document.getElementById('lb-results').innerHTML = rows.map(a =>
+      `<li data-pick="${a.id}" class="${inQ.has(a.id) ? 'in' : ''}"><span class="ar-id">${E(a.label)}</span>
+        <b>${E(a.volume || '—')}</b><span class="ar-muted">${E(a.project_title || '')}</span>${inQ.has(a.id) ? '<i data-lucide="check"></i>' : ''}</li>`).join('')
+      || `<li class="ar-muted">${E(T('arc.ls.none'))}</li>`;
+    if (window.lucide) lucide.createIcons();
+  }
+
+  async function init() {
+    const sel = document.getElementById('lb-fmt');
+    sel.value = localStorage.getItem(FKEY) || 'brother';
+    sel.addEventListener('change', () => { localStorage.setItem(FKEY, sel.value); render(); });
+    document.getElementById('lb-clear').addEventListener('click', () => { ONLY = null; ArcUI.labelQueueClear(); render(); });
+    window.addEventListener('afterprint', () => { if (ONLY) { ONLY = null; render(); } });
+    document.getElementById('lb-print').addEventListener('click', () => window.print());
+    document.getElementById('lb-host').addEventListener('click', e => {
+      const b = e.target.closest('[data-rm]'); if (b) { ArcUI.labelQueueRemove(+b.dataset.rm); render(); }
+    });
+    document.getElementById('lb-add').addEventListener('click', () => {
+      openModal('modal-lb-add'); document.getElementById('lb-q').value = ''; search();
+      setTimeout(() => document.getElementById('lb-q').focus(), 50);
+    });
+    document.getElementById('lb-q').addEventListener('input', search);
+    document.getElementById('lb-results').addEventListener('click', e => {
+      const li = e.target.closest('[data-pick]'); if (!li) return;
+      ArcUI.labelQueueAdd([+li.dataset.pick]); render(); search();
+    });
+    try { ALL = await api('GET', '/physical-assets/api'); } catch (e) { ALL = []; toast(e.message || 'Errore', 'error'); }
+    ALL.sort((a, b) => String(a.label).localeCompare(String(b.label), undefined, { numeric: true, sensitivity: 'base' }));
+    BY = new Map(ALL.map(a => [a.id, a]));
+    render();
+    // dalla scheda: "Stampa etichetta" → stampa appena i QR sono caricati
+    if (QS.get('print') === '1') {
+      history.replaceState(null, '', location.pathname);   // ricarica = coda normale
+      const imgs = [...document.querySelectorAll('#lb-host img')];
+      await Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+      if (imgs.length) window.print();
+    }
+  }
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+{% endblock %}

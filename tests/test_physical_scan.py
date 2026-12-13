@@ -107,7 +107,7 @@ def test_resolve_asset(env, code):
     assert r.status_code == 200, r.text
     j = r.json()
     assert j["type"] == "asset" and j["id"] == env["a1"] and j["label"] == "R00001"
-    assert j["location_name"] == "Front Desk" and j["url"] == "/physical-assets/scan/tok-a1"
+    assert j["location_name"] == "Front Desk" and j["url"] == f"/physical-assets/{env['a1']}"   # α.361: scheda supporto
 
 
 def test_resolve_by_id_and_status(env):
@@ -177,19 +177,19 @@ def test_scan_location_page(env):
 # ── Pagina dell'etichetta + Sposta qui ──────────────────────
 
 def test_scan_page_shows_archive_fields_and_move(env):
-    r = env["c"].get("/physical-assets/scan/tok-a1")
+    r = env["c"].get("/physical-assets/scan/tok-a1?lite=1")   # α.361: senza lite il QR apre la scheda
     assert r.status_code == 200
     t = r.text
     assert "ART25_RAW" in t and "ART25 — Arte" in t and "Front Desk" in t and "S3" in t
     assert 'id="scan-move-btn"' in t and "Archivio A" in t
     assert "Vecchia sala" not in t                              # location disattivate escluse
-    assert f"/physical-assets/?open={env['a1']}" in t and "/physical-assets/?scan=1" in t
+    assert f"/physical-assets/{env['a1']}" in t and "/physical-assets/?scan=1" in t
 
 
 def test_scan_page_no_move_for_viewer_or_out(env):
     v = env["client_for"]("v@t1.it", 1)
-    assert 'id="scan-move-btn"' not in v.get("/physical-assets/scan/tok-a1").text
-    t = env["c"].get("/physical-assets/scan/tok-a2").text       # supporto uscito
+    assert 'id="scan-move-btn"' not in v.get("/physical-assets/scan/tok-a1?lite=1").text
+    t = env["c"].get("/physical-assets/scan/tok-a2?lite=1").text       # supporto uscito
     assert 'id="scan-move-btn"' not in t and "fuori sede" in t
 
 

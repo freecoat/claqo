@@ -8,6 +8,18 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.361** — 13 dicembre 2026 — Archivio come il MAM: elenco, scheda supporto con QR, etichette QR
+
+### α.172.361 ✅ (13 dic, main NON pushato)
+
+Matteo: "No non ci siamo… mancano i QR… va fatto molto più simile al MAM". Decisione: struttura del MAM, colori Claqo, voci dentro il menu Claqo; si copia schermata per schermata, partendo da 1) elenco supporti, 2) scheda supporto a pagina intera con QR, 3) Etichette QR. Fatte tutte e tre:
+- `pages/physical_assets.html` riscritta come l'"Archivio supporti" del MAM (filtri in griglia, "Mostra anche", colonne ID/Tipo/Produzione/Progetto/Cod. prog./Volume/Codice). Finestre del supporto estratte in `components/pa_modals.html` + `static/js/pa_edit.js` (condivise con la scheda).
+- `pages/archive_item.html` su `GET /physical-assets/{id}`: dati, QR + stampa, storico, contenuto del disco, foto, cambia stato, Riassegna/Sposta/Modifica/Fai uscire/Segui. Il QR (`/scan/{token}`) ora apre questa scheda (`?lite=1` = vecchia pagina); tutti i `?open=ID` sostituiti.
+- `pages/archive_labels.html` su `/physical-assets/labels`: coda in localStorage (`ArcUI` in `archive_ui.js`), formati Brother 62×29 e A4 3×8, una pagina per etichetta sul rotolo. I QR puntano a `PUBLIC_BASE_URL` se impostato (`asset_qr.qr_base_url`).
+- Stile comune in `static/css/archive.css` (prefisso `ar-`).
+
+**Prossimo step**: far vedere 1-3 a Matteo e raccogliere correzioni. Poi, sempre copiando il MAM: movimenti I/O (registro + ingresso a 3 passi), bolle (schede Tutte/Da firmare/Firmate/Annullate), location interne, ritocchi alla home (barra "Qualità del dato").
+
 **v3.5.0-alpha.172.360** — 13 dicembre 2026 — Menu a sinistra con sezioni richiudibili
 
 ### α.172.360 ✅ (13 dic, main NON pushato)

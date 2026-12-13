@@ -1,5 +1,26 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.361 — Archivio come il MAM: elenco, scheda supporto con QR, etichette QR (13 dic 2026)
+
+- **Elenco supporti rifatto sul modello del MAM.** Titolo e sottotitolo, tre pulsanti (Etichette QR filtrate, Nuovo supporto, CSV) e un menu "…" per import, numerazione e cestino. I filtri stanno in una griglia con etichetta: Cerca, Stato, Tipo, Produzione, Progetto, Libreria, Location, Scaffale, più Azzera. Le colonne sono quelle del MAM: ID, Tipo, Produzione, Progetto, Cod. prog., Volume, Codice. Altre colonne si aggiungono da "Mostra anche" (Contenuto, Note, S/N, Marca, N° master, N° scatola, Data deposito, Location, Stato). Ordinamento con un clic sull'intestazione; filtri e colonne restano memorizzati. Tolti il riquadro descrittivo e i 7 pulsanti in testata.
+- **Scheda supporto a pagina intera** (`/physical-assets/{id}`), come nel MAM:
+  - in testa: ID, tipo, stato, volume, produzione · progetto · scaffale, location;
+  - azioni: Riassegna progetto, Sposta, Modifica, Fai uscire (apre una bolla di uscita), Segui;
+  - riquadri: Dati del supporto; QR code con "Stampa etichetta" e "Aggiungi alla coda etichette"; Storico con filtro; Contenuto del disco ("Carica elenco file"); Foto (scatta o carica); Cambia stato.
+  - Un supporto nuovo si apre subito nella sua scheda.
+- **Il QR dell'etichetta apre la scheda del supporto.** La vecchia pagina resta con `?lite=1`. Anche i link da notifiche, ricerca, bolle e scanner portano alla scheda.
+- **Etichette QR** (nuova voce nel menu Archivio):
+  - la coda si riempie dall'elenco filtrato o dalla scheda;
+  - due formati: rotolo 62×29 mm (Brother QL / Dymo) e foglio A4 3×8 (70×37 mm);
+  - si può aggiungere un supporto cercandolo o toglierne uno;
+  - la stampa esce pulita: sul rotolo, un'etichetta per pagina.
+  - La pagina dice a che indirizzo puntano i QR. Se è impostato `PUBLIC_BASE_URL`, i QR usano quello, così le etichette restano valide quando Claqo va online.
+- Test:
+  - 8 nuovi in `tests/test_archive_mam_ui.py`;
+  - aggiornati `tests/test_physical_scan.py` e `tests/test_archive_search.py`;
+  - 122 test dell'archivio passati;
+  - provato nel browser su una copia del DB, stampa compresa (PDF).
+
 ## v3.5.0-alpha.172.360 — Menu a sinistra con sezioni richiudibili (13 dic 2026)
 
 - **Sezioni del menu richiudibili.** A ogni pagina resta aperta solo la sezione della voce in cui ci si trova (sulle pagine senza voce, la prima); le altre mostrano solo il titolo con una freccia. Un clic sul titolo apre la sezione e chiude le altre, tranne quella della pagina corrente. Si usa anche da tastiera (Invio o spazio sul titolo). Con la barra ridotta a icone tutte le voci restano visibili.

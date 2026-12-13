@@ -70,6 +70,34 @@ async def archive_home_page(request: Request):
     return _tpl().TemplateResponse("pages/archive_home.html", {"request": request})
 
 
+@router.get("/labels", response_class=HTMLResponse)
+async def archive_labels_page(request: Request):
+    """v3.5.0-alpha.172.361 — coda etichette QR (come "Etichette QR" del MAM)."""
+    from app.services.asset_qr import qr_base_url
+    return _tpl().TemplateResponse("pages/archive_labels.html", {
+        "request": request,
+        "qr_base": qr_base_url(request),
+        "qr_public": bool((settings.public_base_url or "").strip()),
+    })
+
+
+@router.get("/{asset_id:int}", response_class=HTMLResponse)
+async def archive_item_page(asset_id: int, request: Request, db: Session = Depends(get_db)):
+    """v3.5.0-alpha.172.361 — scheda supporto a pagina intera (come il MAM).
+    I dati arrivano dalle API esistenti; qui si verifica solo che il supporto
+    esista nel tenant, per dare un 404 vero."""
+    a = db.query(PhysicalAsset.id, PhysicalAsset.label).filter(
+        PhysicalAsset.id == asset_id,
+        PhysicalAsset.tenant_id == current_tenant_id(),
+    ).first()
+    if not a:
+        raise HTTPException(404, "Supporto non trovato")
+    return _tpl().TemplateResponse("pages/archive_item.html", {
+        "request": request, "asset_id": a.id, "asset_label": a.label,
+        "kinds": [k.value for k in PhysicalAssetKind],
+    })
+
+
 @router.get("/search", response_class=HTMLResponse)
 async def archive_search_page(request: Request):
     return _tpl().TemplateResponse("pages/archive_search.html", {

@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.models.models import PhysicalAssetCondition
 from app.context import current_tenant_id
+from app.services.asset_qr import qr_base_url
 from app.services.physical_archive import (
     safe_color as _safe_color, ARCHIVE_STATUSES, get_location,
     record_location_move, record_project_change,
@@ -1428,7 +1429,7 @@ async def asset_qr_png(asset_id: int, request: Request, db: Session = Depends(ge
     if not a.qr_code_token:
         a.qr_code_token = new_token()
         db.commit()
-    base = str(request.base_url).rstrip("/")
+    base = qr_base_url(request)
     scan_url = f"{base}/physical-assets/scan/{a.qr_code_token}"
     png = generate_qr_png(scan_url, size_px=300)
     return Response(content=png, media_type="image/png")
@@ -1451,7 +1452,7 @@ async def asset_label_png(
     if not a.qr_code_token:
         a.qr_code_token = new_token()
         db.commit()
-    base = str(request.base_url).rstrip("/")
+    base = qr_base_url(request)
     scan_url = f"{base}/physical-assets/scan/{a.qr_code_token}"
     owner_lbl = a.owner_label or None
     if not owner_lbl and a.owner_client_id:
@@ -1485,7 +1486,7 @@ async def movement_ddt_pdf(
     if not a:
         raise HTTPException(404)
     from app.services.asset_qr import generate_delivery_note_pdf
-    base = str(request.base_url).rstrip("/")
+    base = qr_base_url(request)
     scan_url = (
         f"{base}/physical-assets/scan/{a.qr_code_token}"
         if a.qr_code_token else None
@@ -2375,6 +2376,10 @@ async def scan_asset(token: str, request: Request, db: Session = Depends(get_db)
             {"request": request, "not_found": True, "token": token},
             status_code=404,
         )
+    # v3.5.0-alpha.172.361 — come nel MAM, il QR apre la scheda del supporto.
+    # La vecchia pagina di consultazione resta raggiungibile con ?lite=1.
+    if request.query_params.get("lite") != "1":
+        return RedirectResponse(url=f"/physical-assets/{a.id}", status_code=302)
     last_mov = (
         db.query(AssetMovement)
         .filter(AssetMovement.physical_asset_id == a.id,

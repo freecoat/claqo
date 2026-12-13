@@ -124,7 +124,7 @@ function pbBind() {
   const board = document.getElementById('pb-board');
   board.querySelectorAll('.pb-card').forEach(card => {
     const id = Number(card.dataset.id);
-    card.onclick = (e) => { if (e.target.matches('input')) return; location.href = `/physical-assets/?open=${id}`; };
+    card.onclick = (e) => { if (e.target.matches('input')) return; location.href = `/physical-assets/${id}`; };
     card.ondragstart = (e) => {
       const ids = PB.sel.has(id) ? [...PB.sel] : [id];
       e.dataTransfer.setData('text/plain', JSON.stringify(ids));

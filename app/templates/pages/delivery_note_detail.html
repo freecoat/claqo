@@ -151,7 +151,7 @@ function render() {
     </div>
     <table><thead><tr><th style="width:34px;">#</th><th>${E(T('dn.material'))}</th><th>${E(T('dn.contents'))}</th></tr></thead>
       <tbody>${(N.lines || []).map(l => `<tr><td>${l.pos}</td>
-        <td><b>${E(l.item_label)}</b>${l.physical_asset_id ? `<div class="muted" style="font-size:11.5px;"><a href="/physical-assets/?open=${l.physical_asset_id}" style="color:#4f46e5;">${E(l.asset_label || '')}</a>${l.asset_kind ? ' · ' + E(l.asset_kind.toUpperCase()) : ''}${l.asset_serial ? ' · S/N ' + E(l.asset_serial) : ''}</div>` : ''}</td>
+        <td><b>${E(l.item_label)}</b>${l.physical_asset_id ? `<div class="muted" style="font-size:11.5px;"><a href="/physical-assets/${l.physical_asset_id}" style="color:#4f46e5;">${E(l.asset_label || '')}</a>${l.asset_kind ? ' · ' + E(l.asset_kind.toUpperCase()) : ''}${l.asset_serial ? ' · S/N ' + E(l.asset_serial) : ''}</div>` : ''}</td>
         <td style="white-space:pre-wrap;">${E(l.contents || '')}</td></tr>`).join('')}</tbody></table>
     ${N.notes ? `<div style="font-size:13px;white-space:pre-wrap;"><b>${E(T('dn.notes'))}:</b> ${E(N.notes)}</div>` : ''}
     <div class="muted" style="font-size:12px;margin-top:4px;">${E(T('dn.operator'))}: ${E(N.operator_name || '')}</div>

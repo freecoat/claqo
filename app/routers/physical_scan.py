@@ -37,8 +37,7 @@ def _asset_payload(db: Session, a: PhysicalAsset) -> dict:
         "kind": a.kind.value if a.kind else None, "archive_status": a.archive_status,
         "location_id": a.location_id, "location_name": loc.name if loc else None,
         "project_id": a.project_id,
-        "url": (f"/physical-assets/scan/{a.qr_code_token}" if a.qr_code_token
-                else f"/physical-assets/?open={a.id}"),
+        "url": f"/physical-assets/{a.id}",   # α.361: scheda del supporto, come nel MAM
     }
 
 

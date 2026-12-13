@@ -95,7 +95,7 @@ def _items(db, q, f, limit):
             "location": loc.name if loc else None,
             "location_color": loc.color if loc else None,
             "shelf": " · ".join(x for x in (a.shelf, a.box) if x) or None,
-            "url": f"/physical-assets/?open={a.id}",
+            "url": f"/physical-assets/{a.id}",
         })
     return total, out
 

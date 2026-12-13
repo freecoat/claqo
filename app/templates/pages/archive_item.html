@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% set active_page = "physical_assets" %}
+{% block title %}{{ asset_label }} — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="arc.ls.title">Archivio supporti</span>{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/css/archive.css?v={{ app_version }}">
+{% endblock %}
+
+{% block content %}
+{# v3.5.0-alpha.172.361 — scheda supporto a pagina intera, sul modello del Frame MAM #}
+<div class="ar-item" id="it" data-id="{{ asset_id }}">
+  <a class="ar-back" href="/physical-assets/" id="it-back"><i data-lucide="chevron-left"></i><span data-i18n="arc.it.back">Indietro</span></a>
+  <div class="ar-badges" id="it-badges"></div>
+  <div class="ar-title-row">
+    <div class="ar-title-block">
+      <h1 id="it-title">{{ asset_label }}</h1>
+      <div class="ar-sub" id="it-sub"></div>
+      <div id="it-loc"></div>
+    </div>
+    <div class="ar-actions" id="it-actions">
+      <button class="ar-btn" id="it-reassign"><i data-lucide="folder"></i><span data-i18n="arc.it.reassign">Riassegna progetto</span></button>
+      <button class="ar-btn" id="it-move"><i data-lucide="map-pin"></i><span data-i18n="arc.it.move">Sposta</span></button>
+      <button class="ar-btn" id="it-edit"><i data-lucide="pencil"></i><span data-i18n="arc.it.edit">Modifica</span></button>
+      <a class="ar-btn primary" id="it-out"><i data-lucide="log-out"></i><span data-i18n="arc.it.out">Fai uscire</span></a>
+      <button class="ar-btn" id="it-follow"><i data-lucide="star"></i><span id="it-follow-t" data-i18n="arc.it.follow">Segui</span></button>
+    </div>
+  </div>
+
+  <div class="ar-grid">
+    <div class="ar-main">
+      <section class="ar-card">
+        <header><h2 data-i18n="arc.it.data">Dati del supporto</h2></header>
+        <dl class="ar-dl" id="it-data"></dl>
+      </section>
+
+      <section class="ar-card">
+        <header>
+          <h2 data-i18n="arc.it.history">Storico del supporto</h2>
+          <select id="it-hist-filter" data-no-search="true" class="ar-select-sm">
+            <option value="" data-i18n="arc.it.h_all">Tutto</option>
+            <option value="location" data-i18n="pa.arch.ev.location">Spostamenti</option>
+            <option value="project" data-i18n="pa.arch.ev.project">Progetti</option>
+            <option value="movement" data-i18n="pa.arch.ev.movement">Ingressi e uscite</option>
+            <option value="photo" data-i18n="pa.arch.ev.photo">Foto</option>
+            <option value="copy" data-i18n="pa.arch.ev.copy">Copie</option>
+          </select>
+        </header>
+        <div class="ar-card-body" id="it-history"></div>
+      </section>
+
+      <section class="ar-card">
+        <header>
+          <h2 data-i18n="arc.it.contents">Contenuto del disco</h2>
+          <label class="ar-btn sm"><i data-lucide="upload"></i><span data-i18n="arc.it.upload_list">Carica elenco file</span>
+            <input type="file" id="it-csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>
+        </header>
+        <div class="ar-card-body" id="it-contents"></div>
+      </section>
+    </div>
+
+    <aside class="ar-side">
+      <section class="ar-card">
+        <header><h2 data-i18n="arc.it.qr">QR code</h2></header>
+        <div class="ar-card-body ar-qr">
+          <img id="it-qr" alt="QR" src="/physical-assets/api/{{ asset_id }}/qr.png">
+          <div class="ar-qr-id" id="it-qr-id">{{ asset_label }}</div>
+          <p data-i18n="arc.it.qr_hint">Inquadra con il telefono per aprire questa scheda</p>
+          <button class="ar-btn primary wide" id="it-print"><i data-lucide="printer"></i><span data-i18n="arc.it.print_label">Stampa etichetta</span></button>
+          <button class="ar-btn wide" id="it-queue"><i data-lucide="list-plus"></i><span data-i18n="arc.it.add_queue">Aggiungi alla coda etichette</span></button>
+        </div>
+      </section>
+
+      <section class="ar-card">
+        <header>
+          <h2><span data-i18n="arc.it.photos">Foto</span> <small data-i18n="arc.it.optional">· facoltative</small></h2>
+          <div class="ar-row">
+            <label class="ar-btn sm"><i data-lucide="camera"></i><span data-i18n="arc.it.take_photo">Scatta foto</span>
+              <input type="file" accept="image/*" capture="environment" id="it-photo-cam" hidden></label>
+            <label class="ar-btn sm"><i data-lucide="upload"></i><span data-i18n="arc.it.upload">Carica</span>
+              <input type="file" accept="image/*" multiple id="it-photo-up" hidden></label>
+          </div>
+        </header>
+        <div class="ar-card-body" id="it-photos"></div>
+      </section>
+
+      <section class="ar-card">
+        <header><h2 data-i18n="arc.it.change_status">Cambia stato</h2></header>
+        <div class="ar-card-body ar-status-list" id="it-status"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+{% include "components/pa_modals.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/physical_archive.js?v={{ app_version }}"></script>
+<script src="/static/js/pa_edit.js?v={{ app_version }}"></script>
+<script src="/static/js/archive_ui.js?v={{ app_version }}"></script>
+<script>
+(function () {
+  const ID = Number(document.getElementById('it').dataset.id);
+  const T = k => mfT(k);
+  const E = s => escapeHtml(s);
+  const STATUSES = ['in_archive', 'to_return', 'in_use', 'out'];
+  const OWNER = { internal: 'arc.it.own_internal', client: 'arc.it.own_client', supplier: 'arc.it.own_supplier', third_party: 'arc.it.own_third' };
+  let A = null, following = false;
+
+  const fmtDate = (v, time) => {
+    if (!v) return '';
+    const d = new Date(v);
+    if (isNaN(d)) return String(v);
+    return time && /T|\d:\d/.test(String(v)) ? d.toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : d.toLocaleDateString('it-IT');
+  };
+  const fmtCap = gb => gb ? (gb >= 1000 ? (gb / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' TB' : gb + ' GB') : '';
+  const fmtSize = b => !b ? '' : b >= 1e12 ? (b / 1e12).toFixed(1) + ' TB' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB';
+
+  function render() {
+    const a = A;
+    document.title = `${a.volume || a.label} — Claqo`;
+    document.getElementById('it-badges').innerHTML =
+      `<span class="ar-id">${E(a.label)}</span>${ArcUI.kindChip(a.kind)}${ArcUI.statusChip(a.archive_status)}`
+      + (a.deleted_at ? `<span class="ar-st off"><i></i>${E(T('arc.it.in_trash'))}</span>` : '');
+    document.getElementById('it-title').textContent = a.volume || a.label;
+    const sub = [a.client_name, a.project_title].filter(Boolean).map(E);
+    if (a.shelf) sub.push(`${E(T('arc.it.shelf_l'))} <b>${E(a.shelf)}</b>`);
+    document.getElementById('it-sub').innerHTML = sub.join(' · ');
+    document.getElementById('it-loc').innerHTML = ArcUI.locationChip(a);
+    document.getElementById('it-qr-id').textContent = a.label;
+    document.getElementById('it-out').href = `/physical-assets/delivery-notes/new?direction=out&asset=${a.id}`;
+    document.getElementById('it-out').hidden = a.archive_status === 'out';
+    document.getElementById('it-move').hidden = a.archive_status === 'out';
+
+    const rows = [
+      ['arc.it.f_project', a.project_title ? `<b>${E(a.project_title)}</b>${a.client_name ? ' <span class="ar-muted">· ' + E(a.client_name) + '</span>' : ''}` : ''],
+      ['arc.it.f_pcode', E(a.project_code || '')],
+      ['arc.it.f_volume', E(a.volume || '')],
+      ['arc.it.f_kind', E(ArcUI.kindLabel(a.kind))],
+      ['arc.it.f_code', a.barcode ? `<span class="ar-mono">${E(a.barcode)}</span>` : ''],
+      ['arc.it.f_library', E(a.library || '')],
+      ['arc.it.f_shelf', E(a.shelf || '')],
+      ['arc.it.f_box', E(a.box || '')],
+      ['arc.it.f_owner', E(a.owner_label || (OWNER[a.owner_type] ? T(OWNER[a.owner_type]) : ''))],
+      ['arc.it.f_master', E(a.master || '')],
+      ['arc.it.f_capacity', E(fmtCap(a.capacity_gb))],
+      ['arc.it.f_sn', a.serial_number ? `<span class="ar-mono">${E(a.serial_number)}</span>` : ''],
+      ['arc.it.f_brand', E(a.manufacturer || '')],
+      ['arc.it.f_dep_by', E(a.deposited_by || '')],
+      ['arc.it.f_dep_at', E(fmtDate(a.deposited_at, true))],
+      ['arc.it.f_wd_by', E(a.withdrawn_by || '')],
+      ['arc.it.f_wd_at', E(fmtDate(a.withdrawn_at, true))],
+      ['arc.it.f_content', E(a.description || '')],
+      ['arc.it.f_notes', E(a.notes || '')],
+    ].filter(([, v]) => v);
+    document.getElementById('it-data').innerHTML = rows.length
+      ? rows.map(([k, v]) => `<dt>${E(T(k))}</dt><dd>${v}</dd>`).join('')
+      : `<p class="ar-muted">${E(T('arc.it.no_data'))}</p>`;
+
+    document.getElementById('it-status').innerHTML = STATUSES.map(s =>
+      `<button class="ar-status-btn ${a.archive_status === s ? 'on' : ''}" data-st="${s}">${a.archive_status === s ? '<i data-lucide="check"></i>' : ''}${E(T(s === 'out' ? 'arc.it.st_out' : 'pa.arch.st.' + s))}</button>`).join('');
+    if (window.lucide) lucide.createIcons();
+  }
+
+  async function load() {
+    try { A = await api('GET', `/physical-assets/api/${ID}`); }
+    catch (e) { document.getElementById('it-data').innerHTML = `<p class="ar-err">${E(e.message)}</p>`; return; }
+    render();
+  }
+  window.loadAssets = async () => { await load(); history_(); };   // richiamata da pa_edit.js dopo un salvataggio
+
+  const history_ = () => PaArchive.renderHistory(document.getElementById('it-history'), ID, document.getElementById('it-hist-filter'));
+  // renderPhotos scrive il proprio "nessuna foto" dopo il conteggio: il testo esplicativo va messo a fine render
+  const photos = async () => {
+    let n = -1;   // -1 = errore di caricamento: resta il messaggio d'errore
+    await PaArchive.renderPhotos(document.getElementById('it-photos'), ID, c => { n = c; });
+    if (n === 0) document.getElementById('it-photos').innerHTML = `<p class="ar-muted">${E(T('arc.it.no_photos'))}</p>`;
+  };
+
+  async function contents() {
+    const host = document.getElementById('it-contents');
+    let rows = [];
+    try { rows = await api('GET', `/physical-assets/api/${ID}/contents`); }
+    catch (e) { host.innerHTML = `<p class="ar-err">${E(e.message)}</p>`; return; }
+    if (!rows.length) { host.innerHTML = `<p class="ar-muted">${E(T('arc.it.contents_empty'))}</p>`; return; }
+    const MAX = 300;
+    const tot = rows.reduce((s, r) => s + (r.file_size || 0), 0);
+    host.innerHTML = `<div class="ar-muted ar-small">${E(T('arc.it.files_n').replace('{n}', rows.length))}${tot ? ' · ' + fmtSize(tot) : ''}</div>
+      <ul class="ar-files">${rows.slice(0, MAX).map(r => `<li><span class="ar-mono">${E(r.path_on_media || r.asset_name || '')}</span><span>${E(fmtSize(r.file_size))}</span></li>`).join('')}</ul>
+      ${rows.length > MAX ? `<div class="ar-muted ar-small">${E(T('arc.it.files_more').replace('{n}', rows.length - MAX))}</div>` : ''}`;
+  }
+
+  async function setStatus(st) {
+    if (!A || A.archive_status === st) return;
+    const fd = new FormData();
+    fd.append('archive_status', st);
+    try { A = await api('PUT', `/physical-assets/api/${ID}`, fd); render(); history_(); toast(T('arc.it.status_ok'), 'success'); }
+    catch (e) { toast(e.message || 'Errore', 'error'); }
+  }
+
+  async function followState() {
+    try { following = !!(await api('GET', `/notifications/api/follow?type=asset&id=${ID}`)).following; } catch (e) { following = false; }
+    document.getElementById('it-follow-t').textContent = T(following ? 'arc.it.following' : 'arc.it.follow');
+    document.getElementById('it-follow').classList.toggle('on', following);
+  }
+
+  async function uploadPhotos(input) {
+    if (!input.files.length) return;
+    try { await PaArchive.uploadPhotos(ID, input.files); input.value = ''; photos(); history_(); }
+    catch (e) { toast(e.message || 'Errore', 'error'); }
+  }
+
+  function init() {
+    // "Indietro": torna alla pagina da cui si è arrivati, se è di Claqo
+    const back = document.getElementById('it-back');
+    back.addEventListener('click', e => {
+      if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { e.preventDefault(); history.back(); }
+    });
+    document.getElementById('it-edit').addEventListener('click', () => openEditPhysicalAsset(ID));
+    document.getElementById('it-reassign').addEventListener('click', () =>
+      PaArchive.openReassignDialog(ID, A ? A.project_id : null, _paProjects, () => window.loadAssets()));
+    document.getElementById('it-move').addEventListener('click', () =>
+      PaArchive.openMoveDialog([ID], { onDone: () => window.loadAssets() }));
+    document.getElementById('it-follow').addEventListener('click', async () => {
+      const fd = new FormData();
+      fd.append('type', 'asset'); fd.append('id', ID); fd.append('on', following ? 'false' : 'true');
+      try { await api('POST', '/notifications/api/follow', fd); await followState(); }
+      catch (e) { toast(e.message || 'Errore', 'error'); }
+    });
+    document.getElementById('it-status').addEventListener('click', e => {
+      const b = e.target.closest('[data-st]'); if (b) setStatus(b.dataset.st);
+    });
+    document.getElementById('it-print').addEventListener('click', () => {
+      location.href = `/physical-assets/labels?only=${ID}&print=1`;
+    });
+    document.getElementById('it-queue').addEventListener('click', () => {
+      const n = ArcUI.labelQueueAdd([ID]);
+      toast(T(n ? 'arc.it.queued' : 'arc.it.already_queued').replace('{n}', ArcUI.labelQueue().length), n ? 'success' : 'info');
+    });
+    document.getElementById('it-photo-cam').addEventListener('change', e => uploadPhotos(e.target));
+    document.getElementById('it-photo-up').addEventListener('change', e => uploadPhotos(e.target));
+    document.getElementById('it-csv').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      const fd = new FormData(); fd.append('file', f);
+      try {
+        const r = await api('POST', `/physical-assets/api/${ID}/catalog-csv`, fd);
+        toast(T('arc.it.list_loaded').replace('{n}', (r.matched || 0) + (r.orphan || 0)), 'success');
+        contents(); history_();
+      } catch (err) { toast(err.message || 'Errore', 'error'); }
+      e.target.value = '';
+    });
+    paLoadProjects();
+    load(); history_(); photos(); contents(); followState();
+  }
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+{% endblock %}
