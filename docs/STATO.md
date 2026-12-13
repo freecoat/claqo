@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.366** — 13 dicembre 2026 — Barra laterale riordinabile trascinando
+**v3.5.0-alpha.172.367** — 13 dicembre 2026 — Barra laterale: linea di inserimento durante il trascinamento
+
+### α.172.367 ✅ (13 dic, main NON pushato)
+
+- `_mfInitSidebarDrag`: niente spostamento live; punti di inserimento calcolati (il più vicino al puntatore), linea `.nav-drop-line` a posizione fissa, inserimento al rilascio.
+
+**Prossimo step**: EMAIL SIMPLE F3 (team/orari, "rispondi entro") e F5 (etichette Gmail automatiche); pannello AI (streaming dopo Applica).
 
 ### α.172.366 ✅ (13 dic, main NON pushato)
 

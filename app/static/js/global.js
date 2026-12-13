@@ -334,14 +334,69 @@ function mfPersistSidebarFromDom() {
 // v3.5.0-alpha.172.366 — riordino diretto nella barra laterale per
 // trascinamento: voci (anche tra sezioni) e sezioni intere (dal titolo).
 // Solo mouse/penna; parte dopo 6px di movimento, così un clic resta un clic.
+// α.172.367 — l'elemento resta fermo durante il trascinamento: una linea
+// colorata indica il punto di inserimento fra due elementi; si sposta al rilascio.
 function _mfInitSidebarDrag() {
   const nav = document.querySelector('.sidebar-nav');
   if (!nav) return;
   nav.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.nav-item')) e.preventDefault(); });
-  let st = null;   // {el, kind, x, y, active}
+  let st = null;   // {el, kind, x, y, active, target:{ref, where}}
+  let line = null;
 
   const sectionsNow = () => [...nav.querySelectorAll('.nav-section')].filter(s => s.querySelector('.nav-section-label'));
   const visible = el => el.offsetParent !== null;
+
+  function showLine(y) {
+    if (!line) {
+      line = document.createElement('div');
+      line.className = 'nav-drop-line';
+      document.body.appendChild(line);
+    }
+    const r = nav.getBoundingClientRect();
+    line.style.left = (r.left + 8) + 'px';
+    line.style.width = (r.width - 16) + 'px';
+    line.style.top = (Math.round(y) - 1) + 'px';
+    line.style.display = 'block';
+  }
+  function hideLine() { if (line) line.style.display = 'none'; }
+
+  // Punti di inserimento possibili: {y, ref, where}. Si sceglie il più vicino al puntatore.
+  function slots() {
+    const out = [];
+    if (st.kind === 'section') {
+      const secs = sectionsNow().filter(visible);
+      secs.forEach(sec => out.push({ y: sec.getBoundingClientRect().top - 2, ref: sec, where: 'before' }));
+      const last = secs[secs.length - 1];
+      if (last) out.push({ y: last.getBoundingClientRect().bottom + 2, ref: last, where: 'after' });
+      return out;
+    }
+    for (const sec of sectionsNow()) {
+      if (!visible(sec) || sec.classList.contains('nav-closed')) continue;
+      const items = [...sec.querySelectorAll('.nav-item[data-nav-id]')].filter(visible);
+      const label = sec.querySelector('.nav-section-label');
+      if (!items.length) {   // sezione vuota: si inserisce sotto il titolo
+        out.push({ y: label.getBoundingClientRect().bottom + 2, ref: label, where: 'after' });
+        continue;
+      }
+      items.forEach((it, i) => {
+        const b = it.getBoundingClientRect();
+        // fra due voci la linea sta a metà dello spazio che le separa
+        const prev = i ? items[i - 1].getBoundingClientRect().bottom : b.top;
+        out.push({ y: (prev + b.top) / 2, ref: it, where: 'before' });
+      });
+      const lb = items[items.length - 1];
+      out.push({ y: lb.getBoundingClientRect().bottom, ref: lb, where: 'after' });
+    }
+    return out;
+  }
+
+  function isNoop(t) {
+    if (!t) return true;
+    if (t.ref === st.el) return true;
+    if (t.where === 'before' && t.ref.previousElementSibling === st.el) return true;
+    if (t.where === 'after' && t.ref.nextElementSibling === st.el) return true;
+    return false;
+  }
 
   function onMove(e) {
     if (!st) return;
@@ -357,43 +412,25 @@ function _mfInitSidebarDrag() {
     const r = nav.getBoundingClientRect();
     if (y < r.top + 30) nav.scrollTop -= 8; else if (y > r.bottom - 30) nav.scrollTop += 8;
 
-    if (st.kind === 'section') {
+    // voce sopra il titolo di una sezione chiusa: la sezione si apre
+    if (st.kind === 'item') {
       for (const sec of sectionsNow()) {
-        if (sec === st.el) continue;
-        const b = sec.getBoundingClientRect();
-        if (y >= b.top && y <= b.bottom) {
-          const before = y < b.top + b.height / 2;
-          if (before && sec.previousElementSibling !== st.el) sec.before(st.el);
-          else if (!before && sec.nextElementSibling !== st.el) sec.after(st.el);
-          break;
-        }
-      }
-      return;
-    }
-    // voce: sopra un'altra voce visibile → prima/dopo; sopra un titolo → in testa alla sezione
-    const items = [...nav.querySelectorAll('.nav-item[data-nav-id]')].filter(it => it !== st.el && visible(it));
-    for (const it of items) {
-      const b = it.getBoundingClientRect();
-      if (y >= b.top && y <= b.bottom) {
-        if (y < b.top + b.height / 2) { if (it.previousElementSibling !== st.el) it.before(st.el); }
-        else if (it.nextElementSibling !== st.el) it.after(st.el);
-        return;
+        if (!sec.classList.contains('nav-closed')) continue;
+        const label = sec.querySelector('.nav-section-label');
+        const b = label.getBoundingClientRect();
+        if (y >= b.top && y <= b.bottom) { label.click(); break; }
       }
     }
-    for (const sec of sectionsNow()) {
-      const label = sec.querySelector('.nav-section-label');
-      const b = label.getBoundingClientRect();
-      if (y >= b.top && y <= b.bottom) {
-        if (sec.classList.contains('nav-closed')) label.click();   // apre la sezione di arrivo
-        if (label.nextElementSibling !== st.el) label.after(st.el);
-        return;
-      }
-    }
+    let best = null;
+    for (const s of slots()) if (!best || Math.abs(s.y - y) < Math.abs(best.y - y)) best = s;
+    st.target = best;
+    if (best && !isNoop(best)) showLine(best.y); else hideLine();
   }
 
   function onUp() {
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
+    hideLine();
     if (!st) return;
     const was = st;
     st = null;
@@ -404,6 +441,9 @@ function _mfInitSidebarDrag() {
     const stop = ev => { ev.preventDefault(); ev.stopPropagation(); };
     window.addEventListener('click', stop, { capture: true, once: true });
     setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0);
+    const t = was.target;
+    if (!t || t.ref === was.el) return;
+    if (t.where === 'before') t.ref.before(was.el); else t.ref.after(was.el);
     mfPersistSidebarFromDom();
   }
 
@@ -413,7 +453,7 @@ function _mfInitSidebarDrag() {
     const label = !item && e.target.closest('.nav-section-label');
     const sec = label && label.closest('.nav-section');
     if (!item && !sec) return;
-    st = { el: item || sec, kind: item ? 'item' : 'section', x: e.clientX, y: e.clientY, active: false };
+    st = { el: item || sec, kind: item ? 'item' : 'section', x: e.clientX, y: e.clientY, active: false, target: null };
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);
   });

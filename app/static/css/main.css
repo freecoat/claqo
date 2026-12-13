@@ -665,7 +665,10 @@ a:hover { text-decoration: underline; }
 .sidebar.collapsed .logo-text,
 .sidebar.collapsed .nav-section-label { display: none; }
 /* v3.5.0-alpha.172.366 — voci e sezioni trascinabili nella barra */
-.sidebar-nav .nav-drag-src { opacity: .45; outline: 1px dashed var(--primary, #6272f5); outline-offset: -1px; border-radius: 6px; }
+.sidebar-nav .nav-drag-src { opacity: .4; }
+/* α.172.367 — linea di inserimento fra due elementi durante il trascinamento */
+.nav-drop-line { position: fixed; height: 2px; background: var(--primary, #6272f5); border-radius: 2px; pointer-events: none; z-index: 10000; display: none; box-shadow: 0 0 0 1px rgba(98,114,245,.25); }
+.nav-drop-line::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary, #6272f5); }
 body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-select: none !important; }
 .sidebar.collapsed .sidebar-logo { padding: 18px 0; justify-content: center; gap: 0; }
 /* v3.5.0-alpha.172.356 — logo dell'azienda in barra laterale + "powered by Claqo" */

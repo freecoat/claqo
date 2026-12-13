@@ -1,5 +1,10 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.367 — Barra laterale: linea di inserimento durante il trascinamento (13 dic 2026)
+
+- Durante il trascinamento di una voce o di una sezione gli elementi non si spostano più (niente "buco" né sovrapposizioni): l'elemento trascinato resta sbiadito al suo posto e una linea colorata con un pallino indica il punto esatto fra due elementi in cui finirà. Lo spostamento avviene al rilascio.
+- La linea compare solo se il rilascio cambia davvero l'ordine.
+
 ## v3.5.0-alpha.172.366 — Barra laterale riordinabile trascinando (13 dic 2026)
 
 - **Voci e sezioni del menu si spostano col mouse direttamente nella barra laterale** (prima solo da Impostazioni). Una voce si può portare anche in un'altra sezione: passando sul titolo di una sezione chiusa, la sezione si apre. Le sezioni intere si spostano trascinandone il titolo.
