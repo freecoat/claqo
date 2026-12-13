@@ -644,6 +644,55 @@ class AIProvider(ABC):
 
 # ── Mixin tool-use OpenAI-compatible ──────────────────────────
 
+def assemble_openai_stream(lines, on_text) -> tuple[dict, Optional[dict]]:
+    """α.172.357 — Ricompone uno stream SSE chat/completions nello stesso
+    `message` della risposta non in streaming: testo, tool_calls (argomenti
+    arrivati a pezzi, per indice) ed eventuale extra_content (Gemini).
+    Ogni pezzo di testo va subito a `on_text`. Ritorna (message, usage)."""
+    text: list[str] = []
+    calls: dict[int, dict] = {}
+    usage = None
+    for raw in lines:
+        line = raw.strip() if isinstance(raw, str) else raw.decode("utf-8", "replace").strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            chunk = json.loads(data)
+        except ValueError:
+            continue
+        if chunk.get("usage"):
+            usage = chunk["usage"]
+        for ch in chunk.get("choices") or []:
+            delta = ch.get("delta") or {}
+            piece = delta.get("content")
+            if piece:
+                text.append(piece)
+                on_text(piece)
+            for tc in delta.get("tool_calls") or []:
+                idx = tc.get("index", len(calls))
+                cur = calls.setdefault(idx, {"id": None, "type": "function",
+                                             "function": {"name": "", "arguments": ""}})
+                if tc.get("id"):
+                    cur["id"] = tc["id"]
+                fn = tc.get("function") or {}
+                if fn.get("name"):
+                    cur["function"]["name"] += fn["name"]
+                args = fn.get("arguments")
+                if isinstance(args, dict):
+                    cur["function"]["arguments"] = args
+                elif args:
+                    cur["function"]["arguments"] += args
+                if tc.get("extra_content"):
+                    cur["extra_content"] = tc["extra_content"]
+    msg: dict = {"role": "assistant", "content": "".join(text)}
+    if calls:
+        msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+    return msg, usage
+
+
 class OpenAICompatToolsMixin:
     """Tool-use per provider con API chat-completions OpenAI-compatible.
     Richiede che il provider esponga `_post_chat(payload: dict) -> dict`
@@ -652,9 +701,33 @@ class OpenAICompatToolsMixin:
     def supports_tools(self) -> bool:
         return True
 
+    # α.172.357 — streaming: i provider che espongono `_http_target` (endpoint
+    # /chat/completions via httpx) o un proprio `_stream_chat` mandano il testo
+    # a pezzi; gli altri rispondono in un colpo solo (on_text riceve tutto).
+    _STREAM_USAGE = True   # stream_options.include_usage accettato dal fornitore
+
+    def _stream_chat(self, payload: dict, on_text) -> Optional[dict]:
+        target = getattr(self, "_http_target", None)
+        if target is None:
+            return None
+        url, headers, body, timeout = target(payload)
+        body = dict(body)
+        body["stream"] = True
+        if self._STREAM_USAGE:
+            body["stream_options"] = {"include_usage": True}
+        with httpx.Client(timeout=timeout) as client:
+            with client.stream("POST", url, headers=headers, json=body) as r:
+                if r.status_code >= 400:
+                    r.read()
+                    r.raise_for_status()
+                msg, usage = assemble_openai_stream(r.iter_lines(), on_text)
+        _note_usage(*_usage_from_openai(usage))
+        return msg
+
     def chat_with_tools(self, messages, system, tools, max_tokens=4000, temperature=0.3,
                         *, usage_db=None, usage_user_id=None,
-                        usage_conversation_id=None, usage_tenant_id: int = 1):
+                        usage_conversation_id=None, usage_tenant_id: int = 1,
+                        on_text=None):
         from app.services.openai_tools import (
             to_openai_messages, to_openai_tools, from_openai_message,
         )
@@ -668,11 +741,16 @@ class OpenAICompatToolsMixin:
             "max_tokens": max_tokens,
             "temperature": temperature,
         }
+        msg = self._stream_chat(payload, on_text) if on_text else None
+        if msg is not None:
+            return from_openai_message(msg)
         data = self._post_chat(payload)
         try:
             msg = data["choices"][0]["message"]
         except (KeyError, IndexError, TypeError):
             msg = {"content": ""}
+        if on_text and msg.get("content"):
+            on_text(msg["content"])
         return from_openai_message(msg)
 
 
@@ -898,26 +976,41 @@ class ClaudeProvider(AIProvider):
         except Exception:
             pass
 
-    def _create_with_recovery(self, kwargs: dict):
+    def _create_with_recovery(self, kwargs: dict, call=None):
         """messages.create con un solo recupero: se l'API rifiuta il beta o un
         blocco thinking non più valido, riprova senza beta e senza blocchi
-        thinking nella storia (il turno riparte senza quel ragionamento)."""
+        thinking nella storia (il turno riparte senza quel ragionamento).
+        α.172.357 — `call` sostituisce messages.create (es. versione in
+        streaming): gli errori 400 arrivano prima del primo pezzo di testo."""
+        if call is None:
+            call = lambda kw: self.client.messages.create(**kw)  # noqa: E731
         try:
-            return _claude_noted(self.client.messages.create(**kwargs))
+            return _claude_noted(call(kwargs))
         except Exception as e:
             msg = str(e)
             status = getattr(e, "status_code", None)
             if _has_sampling(kwargs) and _rejects_sampling(e):
                 # α.172.330 — paracadute: modello nuovo che rifiuta temperature.
                 self._learn_no_sampling(e)
-                return self._create_with_recovery(_without_sampling(kwargs))
+                return self._create_with_recovery(_without_sampling(kwargs), call)
             if not (status == 400 and ("signature" in msg or "block_binding" in msg
                                        or THINKING_BINDING_BETA in msg or "anthropic-beta" in msg)):
                 raise
             logger.warning(f"Claude: recupero thinking dopo 400 ({msg[:160]})")
             retry = {k: v for k, v in kwargs.items() if k not in ("extra_headers", "extra_body")}
             retry["messages"] = _strip_thinking(kwargs.get("messages") or [])
-            return _claude_noted(self.client.messages.create(**retry))
+            return _claude_noted(call(retry))
+
+    def _stream_call(self, on_text):
+        """α.172.357 — messages.stream: manda il testo a pezzi, ritorna il
+        messaggio finale (stesso oggetto di messages.create)."""
+        def call(kw):
+            with self.client.messages.stream(**kw) as stream:
+                for ev in stream:
+                    if getattr(ev, "type", "") == "text" and getattr(ev, "text", ""):
+                        on_text(ev.text)
+                return stream.get_final_message()
+        return call
 
     def supports_web_search(self) -> bool:
         return True
@@ -931,7 +1024,8 @@ class ClaudeProvider(AIProvider):
 
     def chat_with_tools(self, messages, system, tools, max_tokens=4000, temperature=0.3,
                         *, usage_db=None, usage_user_id=None,
-                        usage_conversation_id=None, usage_tenant_id: int = 1):
+                        usage_conversation_id=None, usage_tenant_id: int = 1,
+                        on_text=None):
         """Loop tool_use Anthropic. Ritorna UN turno (un singolo round-trip API).
         Il caller decide se proseguire (eseguire i tool, append tool_result,
         richiamare chat_with_tools) o fermarsi (mutation in attesa di Apply).
@@ -980,7 +1074,7 @@ class ClaudeProvider(AIProvider):
                 cached_tools[-1] = last
             kwargs["tools"] = cached_tools
 
-        resp = self._create_with_recovery(kwargs)
+        resp = self._create_with_recovery(kwargs, self._stream_call(on_text) if on_text else None)
 
         # v3.5.0-alpha.66.14.7 — Log cache stats + (R10) persistenza AIUsageLog.
         cc_in, cr_in, tot_in, tot_out = 0, 0, 0, 0
@@ -1217,7 +1311,7 @@ class GeminiProvider(OpenAICompatToolsMixin, AIProvider):
     def supports_vision(self) -> bool:
         return True
 
-    def _post_chat(self, payload: dict) -> dict:
+    def _prepare(self, payload: dict) -> dict:
         payload = dict(payload)
         payload["max_tokens"] = max(int(payload.get("max_tokens") or 0), self._MIN_TOKENS)
         if payload.get("tools"):
@@ -1227,6 +1321,16 @@ class GeminiProvider(OpenAICompatToolsMixin, AIProvider):
                 {**t, "function": {**t["function"],
                                    "parameters": _gemini_clean_schema(t["function"].get("parameters") or {})}}
                 for t in payload["tools"]]
+        return payload
+
+    def _http_target(self, payload: dict):
+        """α.172.357 — endpoint per lo streaming (vedi OpenAICompatToolsMixin)."""
+        return (f"{self.base_url}/chat/completions",
+                {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+                self._prepare(payload), 180)
+
+    def _post_chat(self, payload: dict) -> dict:
+        payload = self._prepare(payload)
         headers = {"Authorization": f"Bearer {self.api_key}",
                    "Content-Type": "application/json"}
         with httpx.Client(timeout=180) as client:
@@ -1271,6 +1375,13 @@ class PerplexityProvider(OpenAICompatToolsMixin, AIProvider):
 
     @property
     def name(self) -> str: return f"Perplexity ({self.model})"
+
+    _STREAM_USAGE = False   # α.172.357 — Perplexity manda già l'uso nei pezzi
+
+    def _http_target(self, payload: dict):
+        return (f"{self.BASE_URL}/chat/completions",
+                {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+                payload, 120)
 
     def _post_chat(self, payload: dict) -> dict:
         headers = {"Authorization": f"Bearer {self.api_key}",
@@ -1321,6 +1432,12 @@ class DeepseekProvider(OpenAICompatToolsMixin, AIProvider):
 
     @property
     def name(self) -> str: return f"DeepSeek ({self.model})"
+
+    def _http_target(self, payload: dict):
+        """α.172.357 — endpoint per lo streaming (vedi OpenAICompatToolsMixin)."""
+        return (f"{self.base_url}/chat/completions",
+                {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+                payload, 180)
 
     def _post_chat(self, payload: dict) -> dict:
         headers = {"Authorization": f"Bearer {self.api_key}",
@@ -1388,6 +1505,43 @@ class OllamaProvider(OpenAICompatToolsMixin, AIProvider):
             data = r.json()
         _note_usage(data.get("prompt_eval_count"), data.get("eval_count"))   # α.172.335
         return {"choices": [{"message": data.get("message", {"content": ""})}]}
+
+    def _stream_chat(self, payload: dict, on_text) -> Optional[dict]:
+        """α.172.357 — /api/chat con stream: una riga JSON per pezzo; le
+        chiamate a strumenti arrivano intere in una riga."""
+        body = {
+            "model": payload["model"],
+            "messages": payload["messages"],
+            "tools": payload.get("tools") or [],
+            "stream": True,
+            "options": self._options(payload.get("max_tokens", 4000),
+                                     payload.get("temperature", 0.3)),
+        }
+        text: list[str] = []
+        calls: list[dict] = []
+        with httpx.Client(timeout=self.timeout) as client:
+            with client.stream("POST", f"{self.base_url}/api/chat", json=body) as r:
+                if r.status_code >= 400:
+                    r.read()
+                    r.raise_for_status()
+                for line in r.iter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except ValueError:
+                        continue
+                    m = chunk.get("message") or {}
+                    if m.get("content"):
+                        text.append(m["content"])
+                        on_text(m["content"])
+                    calls.extend(m.get("tool_calls") or [])
+                    if chunk.get("done"):
+                        _note_usage(chunk.get("prompt_eval_count"), chunk.get("eval_count"))
+        msg: dict = {"role": "assistant", "content": "".join(text)}
+        if calls:
+            msg["tool_calls"] = calls
+        return msg
 
     def _call(self, payload):
         try:

@@ -1,5 +1,13 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.357 — Pannello AI, passo 2: risposte progressive (13 dic 2026)
+
+- **Passi visibili mentre l'assistente lavora.** Sopra la risposta compare l'elenco di cosa sta facendo, per esempio "Cerco nel listino · montaggio offline", con il passo in corso animato e quelli finiti spuntati. Le ricerche identiche ripetute diventano una riga con il contatore (×3). Etichette tradotte nelle 5 lingue per gli strumenti più usati (chiavi `cpa.step.*`), formula generica per gli altri.
+- **Testo in streaming**: la risposta compare mentre il modello la scrive. Lo streaming vero c'è con Claude (`messages.stream`), DeepSeek, Gemini, Perplexity (stream SSE di `/chat/completions`) e Ollama (`/api/chat` con stream). OpenAI per ora risponde in un colpo solo, con i passi comunque visibili.
+- **Nuovo endpoint `POST /ai/api/chat/stream`** (eventi SSE `turn`, `tool`, `delta` e infine `done` con la stessa risposta di `/ai/api/chat`). Il ciclo gira in un thread con una sessione DB propria: se si chiude il pannello a metà, il turno arriva comunque in fondo e resta nella conversazione. `/ai/api/chat` resta invariato (lo usano il mobile e la ricaduta automatica del pannello).
+- `advance_loop(..., on_event=...)`, `chat_with_tools(..., on_text=...)` in tutti i provider. Un errore nel callback non ferma il ciclo.
+- Test: 11 nuovi in `tests/test_ai_streaming.py` (ricomposizione dello stream con strumenti a pezzi, DeepSeek via HTTP finto, Claude con stream finto, eventi del ciclo, endpoint SSE, errori, endpoint classico invariato, i18n); 201 di regressione AI ok. Provato nel browser su una copia del DB con DeepSeek vero: passi in tempo reale, testo progressivo, risposta finale corretta, nessun errore in console.
+
 ## v3.5.0-alpha.172.356 — Branding aziendale nell'interfaccia, passo C (13 dic 2026)
 
 Decisioni di Matteo (2 dic): logo dell'azienda + "powered by Claqo" in piccolo; il colore dell'azienda non cambia l'accento dell'interfaccia interna, che resta indaco (solo PDF e portale cliente).

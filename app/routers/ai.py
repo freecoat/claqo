@@ -133,16 +133,77 @@ async def chat(
     except Exception:
         db.rollback()
         logging.getLogger("ai.chat").exception("copilot /api/chat fallito")
-        return JSONResponse(status_code=200, content={
-            "reply": "Si è verificato un errore interno nell'assistente. Riprova; "
-                     "se il problema persiste, segnalalo.",
-            "actions": [],
-            "conversation_id": None,
-            "error": "internal_error",
-        })
+        return JSONResponse(status_code=200, content=_INTERNAL_ERROR_REPLY)
+
+
+_INTERNAL_ERROR_REPLY = {
+    "reply": "Si è verificato un errore interno nell'assistente. Riprova; "
+             "se il problema persiste, segnalalo.",
+    "actions": [],
+    "conversation_id": None,
+    "error": "internal_error",
+}
+
+
+@router.post("/api/chat/stream")
+async def chat_stream(
+    request: Request,
+    access_token: Optional[str] = Cookie(None),
+):
+    """α.172.357 — Come /api/chat, ma risponde con eventi SSE mentre l'AI
+    lavora: `turn` (nuovo giro del modello), `tool` (strumento di lettura in
+    corso), `delta` (pezzo di testo), infine `done` con la stessa risposta
+    di /api/chat. Il loop gira in un thread: se il browser chiude la
+    connessione il turno arriva comunque in fondo e resta nella conversazione."""
+    import asyncio
+    from fastapi.responses import StreamingResponse
+
+    data = await request.json()
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue = asyncio.Queue()
+
+    def emit(ev: dict) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, ev)
+
+    def work() -> None:
+        # Sessione propria: la dipendenza get_db si chiuderebbe prima della
+        # fine dello stream. Il tenant arriva dal contesto (copiato da to_thread).
+        from app import database
+        db = database.SessionLocal()
+        try:
+            try:
+                result = _chat_sync(data, access_token, db, on_event=emit)
+            except HTTPException as e:
+                result = {"reply": str(e.detail), "actions": [], "conversation_id": None,
+                          "error": "http_error", "status": e.status_code}
+            except Exception:
+                db.rollback()
+                logging.getLogger("ai.chat").exception("copilot /api/chat/stream fallito")
+                result = dict(_INTERNAL_ERROR_REPLY)
+        finally:
+            db.close()
+        emit({"type": "done", "result": result})
+
+    task = asyncio.create_task(asyncio.to_thread(work))
+
+    async def events():
+        while True:
+            ev = await queue.get()
+            yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
+            if ev.get("type") == "done":
+                break
+        await task
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 async def _chat_impl(request: Request, access_token, db: Session):
+    data = await request.json()
+    return _chat_sync(data, access_token, db)
+
+
+def _chat_sync(data: dict, access_token, db: Session, on_event=None):
     """
     Body JSON: {messages, project_id?, quote_id?, job_id?, page?, conversation_id?}
     Risposta: {reply, actions: [{id, action_type, title, data}], conversation_id}
@@ -150,8 +211,8 @@ async def _chat_impl(request: Request, access_token, db: Session):
     Dispatch:
     - Tutti i provider usano `ai_loop.advance_loop` (loop tool_use, mutation
       gated da Apply, readonly auto-eseguite con tool_result re-injected).
+    α.172.357 — `on_event` arriva da /api/chat/stream (passi e testo progressivo).
     """
-    data = await request.json()
     messages = data.get("messages", [])
     if not messages:
         raise HTTPException(400, "Nessun messaggio")
@@ -259,7 +320,8 @@ async def _chat_impl(request: Request, access_token, db: Session):
         page_ctx = build_page_context(db, project_id=project_id, quote_id=quote_id,
                                       job_id=job_id, page=page, user=user)
         result = advance_loop(db, conv, provider, system,
-                              user_message=with_page_context(last_user_content, page_ctx))
+                              user_message=with_page_context(last_user_content, page_ctx),
+                              on_event=on_event)
 
         # Persisti display-friendly delle interazioni
         db.add(AIMessage(conversation_id=conv.id, role="user", content=_flatten_content(last_user_content)))

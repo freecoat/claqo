@@ -8,6 +8,14 @@
 
 ## Versione corrente
 
+**v3.5.0-alpha.172.357** — 13 dicembre 2026 — Pannello AI, passo 2: risposte progressive
+
+### α.172.357 ✅ (13 dic, main NON pushato)
+
+`POST /ai/api/chat/stream` (SSE: turn/tool/delta/done), `advance_loop(on_event)`, `chat_with_tools(on_text)`. Streaming vero con Claude, DeepSeek, Gemini, Perplexity, Ollama; OpenAI in un colpo (passi visibili comunque). Nel pannello: passi "Cerco nel listino · <cosa>" con doppioni raggruppati, testo progressivo, ricaduta su /ai/api/chat se lo stream manca. 11 test nuovi + 201 di regressione AI ok; provato nel browser con DeepSeek vero su una copia del DB. Non toccati: ripresa dopo Applica (`resume_after_action`, ancora risposta unica) e copilot mobile.
+
+**Prossimo step**: server MCP. Esiste già dalla α.172.334 (`/mcp`, OAuth, token `mcp_`, estensione `claqo.mcpb`, guida `docs/CONNETTORE_CLAUDE.md`), provato solo in locale con il ponte Node. Da fare con Matteo: installare l'estensione in Claude Desktop sul suo PC e provarla dal vivo; per claude.ai serve un indirizzo HTTPS pubblico (dominio o tunnel Cloudflare con nome).
+
 **v3.5.0-alpha.172.356** — 13 dicembre 2026 — Branding aziendale nell'interfaccia (passo C)
 
 ### α.172.356 ✅ (13 dic, main NON pushato)

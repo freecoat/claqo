@@ -15,7 +15,7 @@ from __future__ import annotations
 from app.services.clock import now_utc
 import json
 import logging
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session
 
@@ -255,10 +255,33 @@ def _friendly_ai_error(e, fallback):
     return friendly(e, fallback)
 
 
+_DETAIL_KEYS = ("query", "q", "search", "text", "name", "code", "keyword", "keywords")
+
+
+def _tool_detail(tu: ToolUse) -> str:
+    """α.172.357 — cosa sta cercando lo strumento (es. "offline edit"), per il
+    passo visibile nel pannello. Solo testo breve dall'input del modello."""
+    inp = tu.input if isinstance(tu.input, dict) else {}
+    for k in _DETAIL_KEYS:
+        v = inp.get(k)
+        if isinstance(v, list):
+            v = ", ".join(str(x) for x in v if isinstance(x, (str, int, float)))
+        if isinstance(v, (str, int, float)) and str(v).strip():
+            s = " ".join(str(v).split())
+            return s[:60] + ("…" if len(s) > 60 else "")
+    return ""
+
+
 def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
                  system: str, *, initial_messages: Optional[list[Any]] = None,
-                 user_message: Optional[str] = None) -> dict:
+                 user_message: Optional[str] = None,
+                 on_event: Optional[Callable[[dict], None]] = None) -> dict:
     """Avanza il loop tool_use fino a uno dei seguenti stop point:
+
+    α.172.357 — `on_event` (facoltativo) riceve i passi mentre avvengono, per
+    il pannello in streaming: {"type": "turn", "n"} a ogni giro del modello,
+    {"type": "delta", "text"} per i pezzi di testo, {"type": "tool", "name"}
+    prima di ogni strumento di lettura. Un errore nel callback non ferma il loop.
     - `end_turn`: il modello ha finito (return {done: True, text, actions: []}).
     - mutation pendenti: una o più tool_use mutation da approvare manualmente
       (return {done: False, text, actions: [...], pending: True}).
@@ -323,7 +346,18 @@ def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
     final_text = ""
     pending_actions: list[dict] = []
 
+    def _emit(ev: dict) -> None:
+        if on_event is None:
+            return
+        try:
+            on_event(ev)
+        except Exception:
+            logger.debug("on_event fallito", exc_info=True)
+
+    stream_kw = {"on_text": lambda t: _emit({"type": "delta", "text": t})} if on_event else {}
+
     for iteration in range(MAX_LOOP_ITERATIONS):
+        _emit({"type": "turn", "n": iteration})
         try:
             # v3.5.0-alpha.66.16.4 (R10) — Propaga db/user/conv per persistenza
             # AIUsageLog. Se il provider non supporta i parametri (compat),
@@ -337,6 +371,7 @@ def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
                     usage_user_id=conv.user_id,
                     usage_conversation_id=conv.id,
                     usage_tenant_id=getattr(conv, "tenant_id", 1) or 1,
+                    **stream_kw,
                 )
             except TypeError:
                 # Provider non-Anthropic (OpenAI/Ollama/Gemini) non ancora
@@ -380,6 +415,7 @@ def advance_loop(db: Session, conv: AIConversation, provider: AIProvider,
                     {"error": _denied(_user_for_readonly, tu.name)}, ensure_ascii=False)})
                 continue
             if is_readonly(tu.name):
+                _emit({"type": "tool", "name": tu.name, "detail": _tool_detail(tu)})
                 content = _exec_readonly(db, tu, user=_user_for_readonly)
                 tool_results.append({"tool_use_id": tu.id, "content": content})
             else:

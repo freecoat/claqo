@@ -498,15 +498,10 @@
       })),
     };
 
+    state.live = { text: "", steps: [] };
     try {
-      const r = await fetch("/ai/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: state.abortCtrl.signal,
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
+      const data = await _chatStream(body, state.abortCtrl.signal);
+      if (data.status && data.error === "http_error") throw new Error(data.reply || ("HTTP " + data.status));
       state.conversationId = data.conversation_id || state.conversationId;
       state.messages.push({
         role: "assistant",
@@ -531,11 +526,118 @@
       }
     } finally {
       state.abortCtrl = null;
+      state.live = null;
       setTyping(false);
       render();
       loadConversations();
     }
   };
+
+  // α.172.357 — risposta in streaming (SSE su POST): passi degli strumenti e
+  // testo progressivo nel blocco "dal vivo"; alla fine la stessa risposta di
+  // /ai/api/chat. Se il server non risponde in streaming (es. versione
+  // vecchia in cache) si ricade sulla chiamata classica.
+  async function _chatStream(body, signal) {
+    const r = await fetch("/ai/api/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
+      body: JSON.stringify(body),
+      signal,
+    });
+    const ctype = r.headers.get("content-type") || "";
+    if (!r.ok || !ctype.includes("text/event-stream") || !r.body) {
+      if (r.status === 404) {
+        const r2 = await fetch("/ai/api/chat", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body), signal,
+        });
+        const d2 = await r2.json();
+        if (!r2.ok) throw new Error(d2.detail || ("HTTP " + r2.status));
+        return d2;
+      }
+      let detail = "HTTP " + r.status;
+      try { const d = await r.json(); detail = d.detail || detail; } catch (e) {}
+      throw new Error(detail);
+    }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", result = null;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf("\n\n")) >= 0) {
+        const frame = buf.slice(0, cut); buf = buf.slice(cut + 2);
+        const line = frame.split("\n").filter(l => l.startsWith("data:")).map(l => l.slice(5).trim()).join("");
+        if (!line) continue;
+        let ev; try { ev = JSON.parse(line); } catch (e) { continue; }
+        if (ev.type === "done") { result = ev.result || {}; continue; }
+        _onLiveEvent(ev);
+      }
+    }
+    if (!result) throw new Error(_T("cpa.stream_cut", "Connessione interrotta prima della fine della risposta."));
+    return result;
+  }
+
+  function _stepLabel(name) {
+    const own = _T("cpa.step." + name, "");
+    if (own) return own;
+    const tpl = _T("cpa.step_generic", "Consulto i dati: {name}");
+    return tpl.replace("{name}", String(name || "").replace(/_/g, " "));
+  }
+
+  function _onLiveEvent(ev) {
+    const L = state.live;
+    if (!L) return;
+    if (ev.type === "turn") {
+      // Nuovo giro del modello: il testo del giro precedente era un commento
+      // intermedio, la risposta finale è quella dell'ultimo giro.
+      if (ev.n > 0) L.text = "";
+    } else if (ev.type === "tool") {
+      const label = _stepLabel(ev.name) + (ev.detail ? " · " + ev.detail : "");
+      const last = L.steps[L.steps.length - 1];
+      if (last && last.label === label) last.n++;      // stessa ricerca ripetuta: una riga sola
+      else L.steps.push({ label, n: 1 });
+    } else if (ev.type === "delta") {
+      L.text += ev.text || "";
+    } else {
+      return;
+    }
+    _renderLive();
+  }
+
+  function _liveHtml() {
+    const L = state.live;
+    const parts = [];
+    if (L && L.steps.length) {
+      parts.push('<ul class="cp-steps">' + L.steps.map((s, i) =>
+        `<li class="${i === L.steps.length - 1 && !L.text ? "cur" : "ok"}">${escapeHtml(s.label)}` +
+        `${s.n > 1 ? ` <span class="cp-muted">×${s.n}</span>` : ""}</li>`).join("") + "</ul>");
+    }
+    if (L && L.text) {
+      parts.push(`<div class="cp-msg assistant cp-live-text">${renderMarkdownBasic(L.text)}</div>`);
+    } else {
+      parts.push(`<div class="cp-working"><span class="cp-dots"><i></i><i></i><i></i></span>` +
+                 `${escapeHtml(_T("cpa.working", "Claqo sta lavorando…"))}</div>`);
+    }
+    return parts.join("");
+  }
+
+  // Aggiorna solo il blocco dal vivo (niente re-render di tutta la chat a ogni pezzo).
+  let _liveRaf = 0;
+  function _renderLive() {
+    if (_liveRaf) return;
+    _liveRaf = requestAnimationFrame(() => {
+      _liveRaf = 0;
+      const el = document.getElementById("cp-live");
+      if (!el) { render(); return; }
+      const wrap = document.getElementById("cp-messages");
+      const atBottom = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 60;
+      el.innerHTML = _liveHtml();
+      if (atBottom) wrap.scrollTop = wrap.scrollHeight;
+    });
+  }
 
   function setTyping(v) {
     state.typing = v;
@@ -641,8 +743,7 @@
       }
     });
     if (state.typing) {
-      html.push(`<div class="cp-working"><span class="cp-dots"><i></i><i></i><i></i></span>` +
-                `${escapeHtml(_T("cpa.working", "Claqo sta lavorando…"))}</div>`);
+      html.push(`<div id="cp-live">${_liveHtml()}</div>`);
     }
     wrap.innerHTML = html.join("");
     _icons(wrap);
