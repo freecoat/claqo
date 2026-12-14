@@ -221,7 +221,7 @@
   }
 
   // ── Storico ─────────────────────────────────────────────────
-  const EV_ICON = { location: '⇄', project: 'P', movement: '⇅', photo: '📷', verify: '✓', created: '＋', copy: '⧉' };
+  const EV_ICON = { location: '⇄', project: 'P', movement: '⇅', photo: '📷', verify: '✓', created: '＋', copy: '⧉', contents: '▤' };
   async function renderHistory(host, assetId, filterSel) {
     host.textContent = '…';
     let ev = [];

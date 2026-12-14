@@ -35,12 +35,42 @@ def media_counts(db: Session, asset_ids: list[int]) -> dict[int, int]:
     """Quanti supporti contengono oggi ciascun asset (membership attive)."""
     if not asset_ids:
         return {}
-    rows = db.query(AssetMembership.asset_id, func.count(AssetMembership.id)).filter(
+    rows = db.query(AssetMembership.asset_id, func.count(AssetMembership.id)).join(
+        PhysicalAsset, PhysicalAsset.id == AssetMembership.physical_asset_id,
+    ).filter(
         AssetMembership.tenant_id == current_tenant_id(),
         AssetMembership.asset_id.in_(asset_ids),
         AssetMembership.removed_at.is_(None),
+        PhysicalAsset.deleted_at.is_(None),   # supporto nel cestino: non conta
     ).group_by(AssetMembership.asset_id).all()
     return {aid: n for aid, n in rows}
+
+
+def asset_supports(db: Session, asset_id: int) -> list[dict]:
+    """Supporti fisici su cui il file sta o è stato (storico AssetMembership).
+    Prima quelli dove il file c'è ancora, poi i più recenti."""
+    rows = db.query(AssetMembership, PhysicalAsset).join(
+        PhysicalAsset, PhysicalAsset.id == AssetMembership.physical_asset_id,
+    ).filter(
+        AssetMembership.tenant_id == current_tenant_id(),
+        AssetMembership.asset_id == asset_id,
+        PhysicalAsset.deleted_at.is_(None),
+    ).all()
+    out = [{
+        "membership_id": m.id,
+        "physical_asset_id": pa.id,
+        "label": pa.label,
+        "volume": pa.volume,
+        "kind": pa.kind.value if pa.kind else None,
+        "archive_status": pa.archive_status,
+        "path_on_media": m.path_on_media,
+        "added_at": m.added_at.isoformat() if m.added_at else None,
+        "removed_at": m.removed_at.isoformat() if m.removed_at else None,
+        "present": m.removed_at is None,
+    } for m, pa in rows]
+    present = sorted([r for r in out if r["present"]], key=lambda r: r["added_at"] or "", reverse=True)
+    past = sorted([r for r in out if not r["present"]], key=lambda r: r["removed_at"] or "", reverse=True)
+    return present + past
 
 
 def _tech_from_json(tech_specs_json) -> Optional[dict]:
@@ -535,7 +565,7 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
             from app.models.models import StorageVolume
             v = db.get(StorageVolume, a.storage_volume_id)
             row["storage"]["volume_name"] = v.name if v else None
-        row["memberships"] = []   # bundle/membership: fase successiva
+        row["supports"] = asset_supports(db, a.id)
         row["history"] = []       # audit log asset: fase successiva
         return row
     if nature == "physical":

@@ -123,6 +123,26 @@
 .ar-files { list-style:none; margin:0; padding:0; max-height:360px; overflow:auto; }
 .ar-files li { display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px solid var(--tint-medium); }
 .ar-files li span:last-child { color:var(--text3); white-space:nowrap; font-size:12px; }
+/* α.372 — contenuto del supporto con storico */
+.ar-files-x li { align-items:center; }
+.ar-files-x li.gone { opacity:.55; }
+.ar-files-x li.gone .ar-fname > a, .ar-files-x li.gone .ar-fname > span:first-child { text-decoration:line-through; }
+.ar-fname { flex:1; min-width:0; word-break:break-all; }
+.ar-fname a { color:var(--indigo2); }
+.ar-fname .ar-mono { font-size:11px; }
+.ar-files-x .ar-fmeta { color:var(--text3); white-space:nowrap; font-size:12px; }
+.ar-x { background:none; border:0; color:var(--text3); cursor:pointer; padding:2px; display:inline-flex; }
+.ar-x:hover { color:var(--rose); }
+.ar-x svg { width:14px; height:14px; }
+.ar-gone-toggle { display:inline-flex; gap:6px; align-items:center; margin-top:10px; font-size:12px; color:var(--text2); cursor:pointer; }
+.ar-pick { margin-bottom:12px; }
+.ar-pick-list { list-style:none; margin:6px 0 0; padding:0; max-height:220px; overflow:auto; }
+.ar-pick-list li { display:flex; justify-content:space-between; gap:10px; padding:6px 8px; border-radius:6px; cursor:pointer; font-size:12.5px; }
+.ar-pick-list li[data-add]:hover { background:var(--tint-medium); }
+.md-st { font-size:11px; padding:1px 7px; border-radius:10px; border:1px solid var(--border); white-space:nowrap; }
+.md-st.online { color:#4ade80; border-color:rgba(74,222,128,.35); }
+.md-st.archived_only { color:#fbbf24; border-color:rgba(251,191,36,.35); }
+.md-st.deleted { color:var(--text3); text-decoration:line-through; }
 
 /* ── Finestra export PDF (α.172.362) ── */
 .ar-pdf-info { font-size:13px; color:var(--text2); margin:0 0 14px; }

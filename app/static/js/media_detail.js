@@ -32,8 +32,48 @@
 
   function kv(label, html) { return html ? `<dt>${E(label)}</dt><dd>${html}</dd>` : ''; }
 
+  // α.372 — elenco supporti della scheda file
+  function supportsHtml(d, can) {
+    const all = d.supports || [];
+    const now = all.filter(s => s.present), past = all.filter(s => !s.present);
+    const row = s => `<li class="${s.present ? '' : 'gone'}">
+        <a href="/physical-assets/${Number(s.physical_asset_id)}">${E(s.label || '')}</a>
+        ${s.volume && s.volume !== s.label ? `<span class="mld-muted">${E(s.volume)}</span>` : ''}
+        ${s.kind ? `<span class="mld-chip">${E(String(s.kind).toUpperCase())}</span>` : ''}
+        ${s.path_on_media ? `<code class="mld-mono">${E(s.path_on_media)}</code>` : ''}
+        <span class="mld-muted mld-when">${E(s.present ? T('media.sup.since').replace('{d}', fmtDate(s.added_at))
+                                                       : T('media.sup.removedOn').replace('{d}', fmtDate(s.removed_at)))}</span>
+        ${s.present && can ? `<button class="mld-x" data-act="sup-rm" data-pa="${Number(s.physical_asset_id)}" data-m="${Number(s.membership_id)}" title="${E(T('media.sup.remove'))}"><i data-lucide="x"></i></button>` : ''}
+      </li>`;
+    return `<h4>${E(T('media.sup.title'))} ${can ? `<button class="mld-link mf-manage" data-act="sup-add">${E(T('media.sup.add'))}</button>` : ''}</h4>
+      <div class="mld-pick" id="mld-sup-pick" hidden>
+        <input class="form-input" id="mld-sup-q" autocomplete="off" placeholder="${E(T('media.sup.searchPh'))}">
+        <ul class="mld-sup-list" id="mld-sup-res"></ul>
+      </div>
+      ${now.length ? `<ul class="mld-sup-list">${now.map(row).join('')}</ul>` : `<p class="mld-none">${E(T('media.sup.none'))}</p>`}
+      ${past.length ? `<details class="mld-sup-past"><summary>${E(T('media.sup.history').replace('{n}', past.length))}</summary>
+        <ul class="mld-sup-list">${past.map(row).join('')}</ul></details>` : ''}`;
+  }
+
+  let supTimer = null;
+  async function supSearch() {
+    const q = document.getElementById('mld-sup-q').value.trim();
+    const ul = document.getElementById('mld-sup-res');
+    if (q.length < 2) { ul.innerHTML = ''; return; }
+    let rows;
+    try { rows = await api('GET', `/physical-assets/api?limit=15&q=${encodeURIComponent(q)}`); }
+    catch (e) { ul.innerHTML = `<li>${E(e.message)}</li>`; return; }
+    rows = Array.isArray(rows) ? rows : (rows.rows || rows.items || []);
+    ul.innerHTML = rows.length ? rows.map(p => `<li class="pick" data-act="sup-pick" data-pa="${Number(p.id)}">
+        <b>${E(p.label || '')}</b> ${p.volume ? `<span class="mld-muted">${E(p.volume)}</span>` : ''}
+        ${p.kind ? `<span class="mld-chip">${E(String(p.kind).toUpperCase())}</span>` : ''}</li>`).join('')
+      : `<li class="mld-muted">${E(T('media.sup.noResults'))}</li>`;
+  }
+
   window.mfMediaOpenDetail = async function (key) {
-    const r = _mediaRowIndex[key];
+    // ?open=digital:ID arriva anche per file fuori dalla pagina caricata
+    const km = /^(digital):(\d+)$/.exec(key || '');
+    const r = _mediaRowIndex[key] || (km ? { nature: km[1], id: Number(km[2]) } : null);
     if (!r) return;
     let d;
     try { d = await api('GET', `/media/api/asset/${r.nature}/${r.id}`); }
@@ -107,6 +147,7 @@
             : `<p class="mld-none">${E(T('mld.no_tech'))}</p>`}
         </section>
       </div>
+      ${dig ? supportsHtml(d, can) : ''}
       <h4>${E(T('media.detail.section_deliveries'))}</h4>
       ${deliv}`;
     if (window.lucide) lucide.createIcons();
@@ -169,12 +210,30 @@
         await api('POST', `/media/api/asset/digital/${CUR.id}/projects`, fd);
         toast(T('wf.saved'), 'success');
         PM = null; mfMediaLoad(true); mfMediaOpenDetail(CUR.key);
+      } else if (act === 'sup-add') {
+        const p = document.getElementById('mld-sup-pick'); p.hidden = !p.hidden;
+        if (!p.hidden) document.getElementById('mld-sup-q').focus();
+      } else if (act === 'sup-pick') {
+        const fd = new FormData(); fd.append('digital_asset_id', CUR.id);
+        await api('POST', `/physical-assets/api/${b.dataset.pa}/contents/add`, fd);
+        toast(T('media.sup.added'), 'success');
+        mfMediaLoad(true); mfMediaOpenDetail(CUR.key);
+      } else if (act === 'sup-rm') {
+        if (!confirm(T('media.sup.removeConfirm'))) return;
+        await api('POST', `/physical-assets/api/${b.dataset.pa}/contents/${b.dataset.m}/remove`);
+        toast(T('media.sup.removed'), 'success');
+        mfMediaLoad(true); mfMediaOpenDetail(CUR.key);
       } else if (act === 'save-desc') {
         const fd = new FormData(); fd.append('description', document.getElementById('mld-desc').value);
         await api('POST', `/media/api/asset/digital/${CUR.id}/description`, fd);
         toast(T('wf.saved'), 'success');
       }
     } catch (err) { toast(err.message || T('media.actionError'), 'error'); }
+  });
+
+  document.getElementById('media-detail-body').addEventListener('input', e => {
+    if (e.target.id !== 'mld-sup-q') return;
+    clearTimeout(supTimer); supTimer = setTimeout(supSearch, 250);
   });
 
   // ── Finestra "Esporta report" ────────────────────────────────────

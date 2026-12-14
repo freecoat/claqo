@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.372 — File sui supporti, con storico (15 dic 2026)
+
+- **Scheda supporto** (Archivio → Supporti → un supporto), riquadro "Contenuto del disco": ogni file porta alla sua scheda in Media e ha la data da cui è sul supporto. I file solo in archivio o eliminati hanno l'etichetta di stato.
+- **Aggiungi file**: cerca un file in Media e registralo sul supporto. **✕** registra che il file non c'è più: la riga resta nello storico, visibile con "Mostra anche i file tolti". Lo stesso file non si registra due volte sullo stesso supporto.
+- **Storico del supporto**: nuovo filtro "File" con i file aggiunti e tolti, chi e quando. Quelli arrivati insieme, ad esempio da un catalogo LTO, stanno in una sola riga ("120 file aggiunti").
+- **Scheda file in Media**, nuova sezione "Supporti": dove si trova il file oggi, con un link alla scheda del supporto, e "Mostra anche dove è stato" per lo storico. Chi ha il permesso può metterlo su un supporto o toglierlo da qui.
+- Corretto: il numero "su N supporti" contava anche i supporti nel cestino.
+- I link `/media?open=digital:ID` aprono la scheda anche per file fuori dalla prima pagina o eliminati.
+
 ## v3.5.0-alpha.172.371 — Pagina unica "Media" per i file digitali (14 dic 2026)
 
 - **Asset Library e Media Library diventano una sola pagina, "Media"** (Archivio → Media, indirizzo `/media`). Contiene solo file digitali; i supporti fisici (LTO, HDD, CRU…) stanno in Archivio → Supporti. Il vecchio indirizzo `/dam` porta a `/media`.

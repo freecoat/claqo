@@ -9,7 +9,7 @@
 
 {% block content %}
 {# v3.5.0-alpha.172.361 — scheda supporto a pagina intera, sul modello del Frame MAM #}
-<div class="ar-item" id="it" data-id="{{ asset_id }}">
+<div class="ar-item" id="it" data-id="{{ asset_id }}" data-can-edit="{{ 1 if can_edit else 0 }}">
   <a class="ar-back" href="/physical-assets/" id="it-back"><i data-lucide="chevron-left"></i><span data-i18n="arc.it.back">Indietro</span></a>
   <div class="ar-badges" id="it-badges"></div>
   <div class="ar-title-row">
@@ -44,6 +44,7 @@
             <option value="movement" data-i18n="pa.arch.ev.movement">Ingressi e uscite</option>
             <option value="photo" data-i18n="pa.arch.ev.photo">Foto</option>
             <option value="copy" data-i18n="pa.arch.ev.copy">Copie</option>
+            <option value="contents" data-i18n="pa.arch.ev.contents">File</option>
           </select>
         </header>
         <div class="ar-card-body" id="it-history"></div>
@@ -52,10 +53,20 @@
       <section class="ar-card">
         <header>
           <h2 data-i18n="arc.it.contents">Contenuto del disco</h2>
-          <label class="ar-btn sm"><i data-lucide="upload"></i><span data-i18n="arc.it.upload_list">Carica elenco file</span>
-            <input type="file" id="it-csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>
+          <div class="ar-row">
+            {% if can_edit %}<button class="ar-btn sm" id="it-add-file"><i data-lucide="plus"></i><span data-i18n="arc.it.add_file">Aggiungi file</span></button>{% endif %}
+            <label class="ar-btn sm"><i data-lucide="upload"></i><span data-i18n="arc.it.upload_list">Carica elenco file</span>
+              <input type="file" id="it-csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>
+          </div>
         </header>
-        <div class="ar-card-body" id="it-contents"></div>
+        <div class="ar-card-body">
+          <div class="ar-pick" id="it-pick" hidden>
+            <input class="form-input" id="it-pick-q" autocomplete="off" data-i18n="arc.it.file_search_ph" data-i18n-attr="placeholder" placeholder="Cerca un file in Media…">
+            <ul class="ar-pick-list" id="it-pick-list"></ul>
+          </div>
+          <div id="it-contents"></div>
+          <label class="ar-gone-toggle" id="it-gone-wrap" hidden><input type="checkbox" id="it-gone"> <span id="it-gone-t"></span></label>
+        </div>
       </section>
     </div>
 
@@ -178,17 +189,73 @@
     if (n === 0) document.getElementById('it-photos').innerHTML = `<p class="ar-muted">${E(T('arc.it.no_photos'))}</p>`;
   };
 
+  // α.372 — contenuto con storico: file presenti, e a richiesta quelli tolti
+  const CAN_EDIT = document.getElementById('it').dataset.canEdit === '1';
   async function contents() {
     const host = document.getElementById('it-contents');
     let rows = [];
-    try { rows = await api('GET', `/physical-assets/api/${ID}/contents`); }
+    try { rows = await api('GET', `/physical-assets/api/${ID}/contents?include_removed=1`); }
     catch (e) { host.innerHTML = `<p class="ar-err">${E(e.message)}</p>`; return; }
-    if (!rows.length) { host.innerHTML = `<p class="ar-muted">${E(T('arc.it.contents_empty'))}</p>`; return; }
+    const now = rows.filter(r => r.is_present), gone = rows.filter(r => !r.is_present);
+    gone.sort((a, b) => String(b.removed_at || '').localeCompare(String(a.removed_at || '')));
+    const showGone = document.getElementById('it-gone').checked;
+    document.getElementById('it-gone-wrap').hidden = !gone.length;
+    document.getElementById('it-gone-t').textContent = T('arc.it.show_removed').replace('{n}', gone.length);
+    const list = showGone ? now.concat(gone) : now;
+    if (!list.length) { host.innerHTML = `<p class="ar-muted">${E(T('arc.it.contents_empty'))}</p>`; return; }
     const MAX = 300;
-    const tot = rows.reduce((s, r) => s + (r.file_size || 0), 0);
-    host.innerHTML = `<div class="ar-muted ar-small">${E(T('arc.it.files_n').replace('{n}', rows.length))}${tot ? ' · ' + fmtSize(tot) : ''}</div>
-      <ul class="ar-files">${rows.slice(0, MAX).map(r => `<li><span class="ar-mono">${E(r.path_on_media || r.asset_name || '')}</span><span>${E(fmtSize(r.file_size))}</span></li>`).join('')}</ul>
-      ${rows.length > MAX ? `<div class="ar-muted ar-small">${E(T('arc.it.files_more').replace('{n}', rows.length - MAX))}</div>` : ''}`;
+    const tot = now.reduce((s, r) => s + (r.file_size || 0), 0);
+    const row = r => {
+      const name = r.asset_name || r.path_on_media || '';
+      const st = r.content_state && r.content_state !== 'online'
+        ? ` <span class="md-st ${E(r.content_state)}">${E(T('media.avail.' + r.content_state))}</span>` : '';
+      // le date delle membership sono UTC senza fuso: vanno lette come UTC
+      const utc = v => v && !/Z|[+-]\d\d:?\d\d$/.test(v) ? String(v).replace(' ', 'T') + 'Z' : v;
+      const when = r.is_present ? T('media.sup.since').replace('{d}', fmtDate(utc(r.added_at)))
+                                : T('media.sup.removedOn').replace('{d}', fmtDate(utc(r.removed_at)));
+      const rm = CAN_EDIT && r.is_present
+        ? `<button class="ar-x" data-rm="${Number(r.id)}" title="${E(T('media.sup.remove'))}"><i data-lucide="x"></i></button>` : '';
+      return `<li class="${r.is_present ? '' : 'gone'}"><div class="ar-fname">
+          ${r.asset_id ? `<a href="/media?open=digital:${Number(r.asset_id)}">${E(name)}</a>` : `<span>${E(name)}</span>`}${st}
+          ${r.asset_name && r.path_on_media ? `<div class="ar-mono ar-muted">${E(r.path_on_media)}</div>` : ''}
+        </div><span class="ar-fmeta">${E(fmtSize(r.file_size))}</span><span class="ar-fmeta">${E(when)}</span>${rm}</li>`;
+    };
+    host.innerHTML = `<div class="ar-muted ar-small">${E(T('arc.it.files_n').replace('{n}', now.length))}${tot ? ' · ' + fmtSize(tot) : ''}</div>
+      <ul class="ar-files ar-files-x">${list.slice(0, MAX).map(row).join('')}</ul>
+      ${list.length > MAX ? `<div class="ar-muted ar-small">${E(T('arc.it.files_more').replace('{n}', list.length - MAX))}</div>` : ''}`;
+    if (window.lucide) lucide.createIcons();
+  }
+
+  async function removeFile(mid) {
+    if (!confirm(T('media.sup.removeConfirm'))) return;
+    try {
+      await api('POST', `/physical-assets/api/${ID}/contents/${mid}/remove`);
+      toast(T('media.sup.removed'), 'success'); contents(); history_();
+    } catch (e) { toast(e.message || 'Errore', 'error'); }
+  }
+
+  let pickTimer = null;
+  async function pickSearch() {
+    const q = document.getElementById('it-pick-q').value.trim();
+    const ul = document.getElementById('it-pick-list');
+    if (q.length < 2) { ul.innerHTML = ''; return; }
+    let res;
+    try { res = await api('GET', `/media/api/assets?limit=15&q=${encodeURIComponent(q)}`); }
+    catch (e) { ul.innerHTML = `<li class="ar-err">${E(e.message)}</li>`; return; }
+    const rows = (res.rows || []).filter(r => r.nature === 'digital');
+    ul.innerHTML = rows.length ? rows.map(r => `<li data-add="${Number(r.id)}"><span>${E(r.name || '')}</span>
+        <span class="ar-muted">${E(r.project ? (r.project.code || r.project.title || '') : '')}</span></li>`).join('')
+      : `<li class="ar-muted">${E(T('media.sup.noResults'))}</li>`;
+  }
+  async function addFile(assetId) {
+    const fd = new FormData(); fd.append('digital_asset_id', assetId);
+    try {
+      await api('POST', `/physical-assets/api/${ID}/contents/add`, fd);
+      toast(T('media.sup.added'), 'success');
+      document.getElementById('it-pick-q').value = ''; document.getElementById('it-pick-list').innerHTML = '';
+      document.getElementById('it-pick').hidden = true;
+      contents(); history_();
+    } catch (e) { toast(e.message || 'Errore', 'error'); }
   }
 
   async function setStatus(st) {
@@ -249,6 +316,21 @@
         contents(); history_();
       } catch (err) { toast(err.message || 'Errore', 'error'); }
       e.target.value = '';
+    });
+    document.getElementById('it-gone').addEventListener('change', contents);
+    document.getElementById('it-contents').addEventListener('click', e => {
+      const b = e.target.closest('[data-rm]'); if (b) removeFile(b.dataset.rm);
+    });
+    const addBtn = document.getElementById('it-add-file');
+    if (addBtn) addBtn.addEventListener('click', () => {
+      const p = document.getElementById('it-pick'); p.hidden = !p.hidden;
+      if (!p.hidden) document.getElementById('it-pick-q').focus();
+    });
+    document.getElementById('it-pick-q').addEventListener('input', () => {
+      clearTimeout(pickTimer); pickTimer = setTimeout(pickSearch, 250);
+    });
+    document.getElementById('it-pick-list').addEventListener('click', e => {
+      const li = e.target.closest('[data-add]'); if (li) addFile(li.dataset.add);
     });
     paLoadProjects();
     load(); history_(); photos(); contents(); followState();

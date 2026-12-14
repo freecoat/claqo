@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.371** — 14 dicembre 2026 — Pagina unica "Media" per i file digitali
+**v3.5.0-alpha.172.372** — 15 dicembre 2026 — File sui supporti, con storico
+
+### α.172.372 ✅ (15 dic, main NON pushato)
+
+Passo 2 di 4 (file e supporti separati). Scheda supporto (archive_item.html): contenuto con link alla scheda file, stato, data, ✕ per togliere (storico conservato, checkbox "file tolti"), "Aggiungi file" con ricerca in Media; storico supporto con eventi `contents` raggruppati per giorno+utente (`_contents_events` in physical_archive.py). Scheda file (media_detail.js): sezione Supporti da `media_library.asset_supports` (presenti, poi passati) con metti/togli. add_content rifiuta doppioni (409). media_counts esclude supporti nel cestino. Matteo 15/12: la sezione di menu "Media" resta così. Test `tests/test_support_contents.py` (6); mirati 303/303.
+
+**Prossimo step**: passo 3: proposta di togliere la copia online dopo l'archiviazione su LTO (ticket chiuso + checksum) + eliminazione che conserva la scheda (stato eliminato, chi/quando); passo 4: controllo delle cartelle dall'agente (file spariti / ancora da cancellare). Server vero fermo (chiuso per memoria scarsa il 14/12): da riavviare quando Matteo vuole.
 
 ### α.172.371 ✅ (14 dic, main NON pushato)
 

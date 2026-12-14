@@ -92,8 +92,13 @@ async def archive_item_page(asset_id: int, request: Request, db: Session = Depen
     ).first()
     if not a:
         raise HTTPException(404, "Supporto non trovato")
+    try:
+        _require_perm(request)
+        can_edit = True
+    except HTTPException:
+        can_edit = False
     return _tpl().TemplateResponse("pages/archive_item.html", {
-        "request": request, "asset_id": a.id, "asset_label": a.label,
+        "request": request, "asset_id": a.id, "asset_label": a.label, "can_edit": can_edit,
         "kinds": [k.value for k in PhysicalAssetKind],
     })
 
@@ -499,6 +504,43 @@ def _iso(v) -> Optional[str]:
     return v.isoformat()
 
 
+def _contents_events(db: Session, pa_id: int, tid: int) -> list[dict]:
+    """File messi o tolti dal supporto. Un catalogo LTO porta migliaia di
+    file nello stesso momento: si raggruppano per giorno e per persona."""
+    from app.models import Asset, AssetMembership, User
+    rows = db.query(AssetMembership, Asset.original_name).outerjoin(
+        Asset, Asset.id == AssetMembership.asset_id,
+    ).filter(
+        AssetMembership.tenant_id == tid,
+        AssetMembership.physical_asset_id == pa_id,
+    ).all()
+    uids = {m.added_by_user_id for m, _ in rows} | {m.removed_by_user_id for m, _ in rows}
+    uids.discard(None)
+    names = {u.id: u.full_name for u in db.query(User).filter(User.id.in_(uids)).all()} if uids else {}
+    groups: dict = {}
+    for m, name in rows:
+        label = name or (m.path_on_media or "").rstrip("/").split("/")[-1] or "file"
+        for kind, ts, uid in (("added", m.added_at, m.added_by_user_id),
+                              ("removed", m.removed_at, m.removed_by_user_id)):
+            if not ts:
+                continue
+            g = groups.setdefault((kind, ts.date(), uid), {"ts": ts, "names": []})
+            g["ts"] = max(g["ts"], ts)
+            g["names"].append(label)
+    ev = []
+    for (kind, _day, uid), g in groups.items():
+        n = len(g["names"])
+        verb = "aggiunto" if kind == "added" else "tolto"
+        title = (f"File {verb}: {g['names'][0]}" if n == 1
+                 else f"{n} file {'aggiunti' if kind == 'added' else 'tolti'}")
+        detail = names.get(uid) or ""
+        if n > 1:
+            sample = ", ".join(g["names"][:3]) + ("…" if n > 3 else "")
+            detail = " · ".join(x for x in (detail, sample) if x)
+        ev.append({"ts": _iso(g["ts"]), "kind": "contents", "title": title, "detail": detail})
+    return ev
+
+
 @router.get("/archive/api/{asset_id}/history")
 async def asset_history(asset_id: int, db: Session = Depends(get_db)):
     a = _asset_or_404(db, asset_id)
@@ -586,6 +628,7 @@ async def asset_history(asset_id: int, db: Session = Depends(get_db)):
                        f"{cp.size_gb:g} GB" if cp.size_gb else None,
                        "ERRORE di verifica" if cp.verification == "error" else None, cp.operator) if x),
                    "copy_id": cp.id})
+    ev.extend(_contents_events(db, a.id, tid))
     if a.deposited_at:
         ev.append({"ts": _iso(a.deposited_at), "kind": "movement", "title": "Deposito in archivio",
                    "detail": f"depositato da {a.deposited_by}" if a.deposited_by else ""})

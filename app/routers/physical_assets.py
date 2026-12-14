@@ -1533,6 +1533,7 @@ def _membership_dict(m: AssetMembership, asset: Optional[Asset] = None) -> dict:
         "asset_id": m.asset_id,
         "asset_name": asset.original_name if asset else None,
         "asset_mime": asset.mime_type if asset else None,
+        "content_state": (asset.content_state.value if asset and asset.content_state else None),
         "path_on_media": m.path_on_media,
         "checksum": m.checksum,
         "file_size": m.file_size or (asset.file_size if asset else None),
@@ -1584,6 +1585,14 @@ async def add_content(
         Asset.id == digital_asset_id, Asset.tenant_id == current_tenant_id(),
     ).first()
     if not da: raise HTTPException(404, "Digital asset non trovato")
+    already = db.query(AssetMembership.id).filter(
+        AssetMembership.tenant_id == current_tenant_id(),
+        AssetMembership.physical_asset_id == asset_id,
+        AssetMembership.asset_id == digital_asset_id,
+        AssetMembership.removed_at.is_(None),
+    ).first()
+    if already:
+        raise HTTPException(409, "Il file è già su questo supporto")
     user = getattr(request.state, "current_user", None)
     m = AssetMembership(
         tenant_id=current_tenant_id(),
