@@ -51,21 +51,26 @@
         <td>${x.superseded ? '<span class="badge">' + E(T('media.superseded')) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>`
       : `<p class="mld-none">${E(T('mld.no_deliv'))}</p>`;
     const flags = d.flags || {};
+    const can = typeof mfMediaCan === 'function' && mfMediaCan('manage');
+    const st = d.content_state || 'online';
 
     document.getElementById('media-detail-body').innerHTML = `
       <div class="mld-chips">
-        <span class="mld-chip">${dig ? '🎞️' : '📦'} ${E(T(dig ? 'media.digital' : 'media.physical'))}${type ? ' · ' + E(type) : ''}</span>
+        <span class="md-st ${E(st)}">${E(T('media.avail.' + st))}</span>
+        ${type ? `<span class="mld-chip">${E(type)}</span>` : ''}
+        ${d.media_count ? `<span class="mld-chip" title="${E(T('media.onMediaTip'))}">📼 ${E(T('media.onMedia').replace('{n}', d.media_count))}</span>` : ''}
         <span class="mld-chip">${E(_mediaFmtSize(d.size_bytes))}</span>
         ${flags.internal_archive ? `<span class="mld-chip on">${E(T('media.fltArchive'))}</span>` : ''}
         ${flags.delivered_external ? `<span class="mld-chip on">${E(T('media.fltDelivered'))}</span>` : ''}
         ${d.linked_to_delivery ? `<span class="mld-chip">${E(T('mld.linked'))}</span>` : ''}
       </div>
       <div class="mld-actions">
+        ${d.downloadable ? `<a class="btn btn-primary btn-sm" href="/dam/download/${E(d.id)}" target="_blank" rel="noopener"><i data-lucide="download"></i> ${E(T('media.download'))}</a>` : ''}
         ${path ? `<button class="btn btn-secondary btn-sm" data-act="copy-path"><i data-lucide="copy"></i> ${E(T('mld.copy_path'))}</button>` : ''}
         ${d.checksum ? `<button class="btn btn-secondary btn-sm" data-act="copy-ck"><i data-lucide="fingerprint"></i> ${E(T('mld.copy_ck'))}</button>` : ''}
         ${d.sheet_url ? `<a class="btn btn-secondary btn-sm" href="${E(d.sheet_url)}"><i data-lucide="external-link"></i> ${E(T('mld.open_sheet'))}</a>` : ''}
-        <button class="btn btn-secondary btn-sm" data-act="archive"><i data-lucide="archive"></i> ${E(T(flags.internal_archive ? 'media.unarchiveBtn' : 'media.archiveBtn'))}</button>
-        <button class="btn btn-secondary btn-sm" data-act="assoc"><i data-lucide="link"></i> ${E(T('media.assocBtn'))}</button>
+        <button class="btn btn-secondary btn-sm mf-manage" data-act="archive"><i data-lucide="archive"></i> ${E(T(flags.internal_archive ? 'media.unarchiveBtn' : 'media.archiveBtn'))}</button>
+        <button class="btn btn-secondary btn-sm mf-manage" data-act="assoc"><i data-lucide="link"></i> ${E(T('media.assocBtn'))}</button>
         <button class="btn btn-secondary btn-sm" data-act="report"><i data-lucide="file-text"></i> ${E(T('mld.report_one'))}</button>
       </div>
       <div class="mld-grid">
@@ -89,14 +94,14 @@
           </dl>
         </section>
         <section>
-          <h4>${E(T('mld.projects'))} ${dig ? `<button class="mld-link" data-act="edit-proj">${E(T('mld.edit'))}</button>` : ''}</h4>
+          <h4>${E(T('mld.projects'))} ${dig ? `<button class="mld-link mf-manage" data-act="edit-proj">${E(T('mld.edit'))}</button>` : ''}</h4>
           <div id="mld-proj">${(d.projects || []).length ? d.projects.map((p, i) => `<span class="mld-chip ${i ? '' : 'on'}">${E((p.code ? p.code + ' · ' : '') + (p.title || ''))}</span>`).join(' ') : `<p class="mld-none">${E(T('mld.no_proj'))}</p>`}</div>
           <div id="mld-proj-edit" hidden><div id="mld-pm"></div>
             <div class="mld-row"><button class="btn btn-primary btn-sm" data-act="save-proj">${E(T('mld.save'))}</button>
             <span class="mld-muted">${E(T('mld.first_main'))}</span></div></div>
           ${dig ? `<h4>${E(T('mld.description'))}</h4>
-          <textarea id="mld-desc" class="form-input" rows="3" placeholder="${E(T('mld.desc_ph'))}">${E(d.description || '')}</textarea>
-          <div class="mld-row"><button class="btn btn-secondary btn-sm" data-act="save-desc">${E(T('mld.save'))}</button></div>` : ''}
+          <textarea id="mld-desc" class="form-input" rows="3" ${can ? '' : 'readonly'} placeholder="${E(T('mld.desc_ph'))}">${E(d.description || '')}</textarea>
+          <div class="mld-row mf-manage"><button class="btn btn-secondary btn-sm" data-act="save-desc">${E(T('mld.save'))}</button></div>` : ''}
           <h4>${E(T('media.detail.section_tech'))}</h4>
           ${tech.length ? `<dl class="mld-dl">${tech.map(([k, v]) => `<dt>${k ? E(T(k)) : ''}</dt><dd>${E(v)}</dd>`).join('')}</dl>`
             : `<p class="mld-none">${E(T('mld.no_tech'))}</p>`}

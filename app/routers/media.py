@@ -11,7 +11,8 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.services.media_gate import requires_manage_assets
+from app.services.media_gate import requires_manage_assets, user_can_media
+from app.services.rbac import current_user_optional, has_permission
 from app.services import media_library
 from app.services import media_actions
 from app.services import media_ingest
@@ -20,41 +21,65 @@ from app.services import extra_billing
 router = APIRouter(prefix="/media", tags=["media"])
 _Gate = Depends(requires_manage_assets())
 
+
+def _require_login(request: Request):
+    """v3.5.0-alpha.172.371 — la pagina Media sostituisce anche l'Asset
+    Library (/dam), aperta a tutti gli utenti collegati: si vedono i file
+    dei progetti accessibili (stesse regole TPN del DAM, applicate in
+    media_library). Le azioni che modificano restano dietro _Gate."""
+    user = current_user_optional(request)
+    if not user:
+        raise HTTPException(401, "Accesso richiesto")
+    return user
+
+
+_View = Depends(_require_login)
+
+
+def _digital_only(filters: dict) -> dict:
+    """I supporti fisici stanno in Archivio: Media elenca solo file."""
+    f = {k: v for k, v in filters.items() if k != "physical_kind"}
+    f["nature"] = "digital"
+    return f
+
 # Chiavi filtro accettate dalla API assets (whitelist: ignora il resto).
 _FILTER_KEYS = ("nature", "project_id", "client_id", "job_id", "department_id",
                 "asset_type", "physical_kind", "delivery_status", "proposed_state",
                 "internal_archive", "delivered_external", "linked_to_delivery",
                 "volume_id", "q", "checksum",
                 "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate",
-                "section_label", "broadcaster")
+                "section_label", "broadcaster", "content_state")
 
 
 @router.get("", response_class=HTMLResponse)
 @router.get("/", response_class=HTMLResponse)
-async def media_page(request: Request, user=_Gate):
+async def media_page(request: Request, user=_View):
     from app.main import templates
     return templates.TemplateResponse(
         "pages/media_library.html",
-        {"request": request, "active_page": "media"},
+        {"request": request, "active_page": "media",
+         "can_manage": user_can_media(user),
+         "can_upload": has_permission(user, "edit_planning_all")},
     )
 
 
 @router.get("/api/assets")
-async def media_assets(request: Request, user=_Gate, db: Session = Depends(get_db),
+async def media_assets(request: Request, user=_View, db: Session = Depends(get_db),
                        offset: int = 0, limit: int = 50, group_by: str = None):
-    filters = {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v}
+    filters = _digital_only(
+        {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v})
     return media_library.list_assets(db, user, filters, offset=offset, limit=limit, group_by=group_by)
 
 
 @router.get("/api/filters")
-async def media_filters(user=_Gate, db: Session = Depends(get_db)):
+async def media_filters(user=_View, db: Session = Depends(get_db)):
     return media_library.filter_options(db, user)
 
 
 @router.get("/api/asset/{nature}/{asset_id}")
-async def media_asset_detail(nature: str, asset_id: int, user=_Gate,
+async def media_asset_detail(nature: str, asset_id: int, user=_View,
                              db: Session = Depends(get_db)):
-    if nature not in ("digital", "physical"):
+    if nature != "digital":
         raise HTTPException(404, "natura non valida")
     d = media_library.asset_detail(db, user, nature, asset_id)
     if d is None:
@@ -129,13 +154,15 @@ async def media_unlink(user=_Gate, db: Session = Depends(get_db),
 
 
 @router.get("/api/export")
-async def media_export(request: Request, user=_Gate, db: Session = Depends(get_db),
+async def media_export(request: Request, user=_View, db: Session = Depends(get_db),
                        items: str = None):
     if items:
-        parsed = _parse_items(items)
+        parsed = [it for it in _parse_items(items)
+                  if isinstance(it, dict) and it.get("nature") == "digital"]
         csv_text = media_actions.export_manifest_csv(db, user, items=parsed)
     else:
-        filters = {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v}
+        filters = _digital_only(
+            {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v})
         csv_text = media_actions.export_manifest_csv(db, user, filters=filters)
     return PlainTextResponse(csv_text, media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=media_export.csv"})
@@ -333,7 +360,7 @@ async def media_set_description(asset_id: int, user=_Gate, db: Session = Depends
 
 
 @router.post("/api/report")
-async def media_report_endpoint(request: Request, user=_Gate, db: Session = Depends(get_db),
+async def media_report_endpoint(request: Request, user=_View, db: Session = Depends(get_db),
                                 format: str = Form("pdf"), items: str = Form(""),
                                 filters: str = Form(""), columns: str = Form(""),
                                 group: str = Form("none"), headers: str = Form(""),
@@ -368,10 +395,13 @@ async def media_report_endpoint(request: Request, user=_Gate, db: Session = Depe
         raise HTTPException(400, "headers: una etichetta per colonna")
     lab = _json(labels, "labels") or {}
     if items:
-        rows = media_actions.collect_rows(db, user, items=_parse_items(items))
+        rows = media_actions.collect_rows(db, user, items=[
+            it for it in _parse_items(items)
+            if isinstance(it, dict) and it.get("nature") == "digital"])
     else:
         f = _json(filters, "filters") or {}
         f = {k: v for k, v in f.items() if k in _FILTER_KEYS and v} if isinstance(f, dict) else {}
+        f = _digital_only(f)
         rows = media_actions.collect_rows(db, user, filters=f)
     if not rows:
         raise HTTPException(400, "nessun asset da esportare")

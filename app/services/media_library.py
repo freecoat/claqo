@@ -14,7 +14,7 @@ from app.models.models import (
     Asset, AssetType, AssetProposedState, PhysicalAsset, PhysicalAssetKind,
     Project, Client, Job,
     DeliverableAsset, JobDeliverable, DeliverableStatus, PriceItem, Department,
-    DeliveryTemplate,
+    DeliveryTemplate, AssetContentState, AssetMembership,
 )
 from app.context import current_tenant_id
 from app.services.rbac import is_admin
@@ -27,6 +27,20 @@ from app.services.project_access import accessible_project_ids
 _DIGITAL_ONLY_FILTERS = ("asset_type", "proposed_state",
                          "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate")
 _PHYSICAL_ONLY_FILTERS = ("physical_kind",)
+
+CONTENT_STATES = tuple(s.value for s in AssetContentState)
+
+
+def media_counts(db: Session, asset_ids: list[int]) -> dict[int, int]:
+    """Quanti supporti contengono oggi ciascun asset (membership attive)."""
+    if not asset_ids:
+        return {}
+    rows = db.query(AssetMembership.asset_id, func.count(AssetMembership.id)).filter(
+        AssetMembership.tenant_id == current_tenant_id(),
+        AssetMembership.asset_id.in_(asset_ids),
+        AssetMembership.removed_at.is_(None),
+    ).group_by(AssetMembership.asset_id).all()
+    return {aid: n for aid, n in rows}
 
 
 def _tech_from_json(tech_specs_json) -> Optional[dict]:
@@ -64,6 +78,10 @@ def row_from_asset(a: Asset, *, project=None, client=None) -> dict:
         "section_label": None,       # Fase 1 redesign
         "broadcaster": None,         # Fase 1 redesign
         "proposed_state": getattr(a.proposed_state, "value", None),
+        # v3.5.0-alpha.172.371 — dove vive il contenuto (online / solo su
+        # archivio / eliminato) + numero di supporti che lo contengono oggi.
+        "content_state": getattr(a.content_state, "value", None) or "online",
+        "media_count": 0,
         "flags": {"internal_archive": bool(a.is_internal_archive),
                   "delivered_external": bool(a.is_delivered_external)},
         "storage": {"volume_id": a.storage_volume_id,
@@ -101,6 +119,13 @@ def _digital_query(db, user, f: dict):
         q = q.filter(Asset.proposed_state == AssetProposedState(ps))
     else:
         q = q.filter(Asset.proposed_state == AssetProposedState.confirmed)
+    # v3.5.0-alpha.172.371 — stato del contenuto. Default: gli eliminati
+    # restano fuori (la scheda c'è, ma si vede solo chiedendola).
+    cs = f.get("content_state")
+    if cs in CONTENT_STATES:
+        q = q.filter(Asset.content_state == AssetContentState(cs))
+    elif cs != "all":
+        q = q.filter(Asset.content_state != AssetContentState.deleted)
     if f.get("project_id"):
         q = q.filter(Asset.project_id == int(f["project_id"]))
     if f.get("job_id"):
@@ -345,6 +370,10 @@ def list_assets(db: Session, user, filters: dict, *, offset: int = 0, limit: int
         built.sort(key=lambda t: (t[0] or datetime.min), reverse=True)
 
     page = [r for _, r in built[offset:offset + limit]]
+    counts = media_counts(db, [r["id"] for r in page if r["nature"] == "digital"])
+    for r in page:
+        if r["nature"] == "digital":
+            r["media_count"] = counts.get(r["id"], 0)
     next_offset = offset + limit if (offset + limit) < len(built) else None
     return {"rows": page, "total": total, "next_offset": next_offset, "groups": groups}
 
@@ -480,6 +509,11 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
         (row["linked_to_delivery"], row["delivery_status"], row["department"],
          row["section_label"], row["broadcaster"]) = _delivery_info(db, asset_id=a.id)
         row["tech_specs_json"] = a.tech_specs_json
+        row["media_count"] = media_counts(db, [a.id]).get(a.id, 0)
+        # Scaricabile solo se Claqo ha il file (caricato qui), non i file
+        # registrati sullo storage via agente (rel_path su un volume).
+        row["downloadable"] = bool(a.file_path) and not a.storage_volume_id \
+            and row["content_state"] == "online"
         row["deliverables"] = _deliverables_list(db, asset_id=a.id)
         # α.364 — scheda leggibile: tutti i progetti, descrizione, percorso completo
         from app.services.watchfolders import asset_project_ids

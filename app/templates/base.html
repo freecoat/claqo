@@ -196,12 +196,10 @@
         <a href="/physical-assets/" data-nav-id="physical_assets" class="nav-item {% if active_page == 'physical_assets' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="hard-drive"></i></span> <span data-i18n="arc.nav.items">Supporti</span>
         </a>
-        {# v3.5.0-alpha.172.359 — asset digitali nella sezione Archivio #}
-        <a href="/dam" data-nav-id="dam" class="nav-item {% if active_page == 'dam' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="film"></i></span> <span data-i18n="nav.dam">Asset Library</span>
-        </a>
+        {# v3.5.0-alpha.172.371 — una sola voce per i file digitali (Asset
+           Library + Media Library confluite in "Media"). #}
         <a href="/media" data-nav-id="media" class="nav-item {% if active_page == 'media' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="library-big"></i></span> <span data-i18n="media.title">Media Library</span>
+          <span class="nav-icon"><i data-lucide="film"></i></span> <span data-i18n="media.title">Media</span>
         </a>
         <a href="/dam/fs-scan" data-nav-id="fs_scan" class="nav-item nav-subitem {% if active_page == 'fs_scan' %}active{% endif %}" style="padding-left:36px;font-size:12px;">
           <span class="nav-icon"><i data-lucide="folder-search"></i></span> <span data-i18n="nav.fs_scan">Scan filesystem</span>

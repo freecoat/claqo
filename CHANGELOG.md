@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.371 — Pagina unica "Media" per i file digitali (14 dic 2026)
+
+- **Asset Library e Media Library diventano una sola pagina, "Media"** (Archivio → Media, indirizzo `/media`). Contiene solo file digitali; i supporti fisici (LTO, HDD, CRU…) stanno in Archivio → Supporti. Il vecchio indirizzo `/dam` porta a `/media`.
+- Aperta a tutti gli utenti collegati, come l'Asset Library: ognuno vede i file dei progetti a cui ha accesso (regole TPN invariate). Associare a consegne, archiviare, cambiare progetti e descrizione, aggiungere da storage restano a chi ha il permesso Media Library.
+- **Colonna e filtro "Disponibilità"**: Online, Solo in archivio, Eliminato, più il numero di supporti che contengono il file oggi (📼 N). Gli eliminati non si vedono di base: si chiedono col filtro, la scheda resta.
+- **Carica file** (era nell'Asset Library): trascina o scegli i file, lavorazione, tag e descrizione facoltativi. **Scarica** nella scheda, per i file caricati in Claqo.
+- "+ Aggiungi asset" si chiama ora "+ Da storage" (registra file già presenti sullo storage), per non confonderlo con il caricamento.
+- Non portata nella nuova pagina: l'eliminazione definitiva dell'Asset Library (cancellava file e scheda). Arriva al passo 3 come eliminazione che conserva la scheda, come deciso.
+
 ## v3.5.0-alpha.172.370 — Posta vista Semplice: to-do (13 dic 2026)
 
 - **To-do nella vista Semplice di /mail.** Sugli schermi larghi (da 1600 px) è una colonna sempre aperta a destra; altrimenti si apre col pulsante "☑ To-do" (con il numero di cose aperte) e si chiude con ✕ o Esc. Divisa in In ritardo / Oggi / Prossime / Senza data, più le fatte negli ultimi 7 giorni.

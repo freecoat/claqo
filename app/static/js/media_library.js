@@ -9,11 +9,26 @@ let _mediaSel = new Set();          // chiavi "nature:id"
 let _mediaRowIndex = {};            // "nature:id" -> row (per dettaglio/selezione)
 let _mediaDebounce = null;
 
+// v3.5.0-alpha.172.371 — solo file digitali (i supporti stanno in Archivio):
+// niente più filtri natura / tipo fisico; nuovo filtro disponibilità.
 const _MEDIA_FILTER_FIELDS = [
-  'nature', 'project', 'client', 'department', 'asset_type', 'physical_kind',
+  'content_state', 'project', 'client', 'department', 'asset_type',
   'delivery_status', 'linked_to_delivery', 'section_label', 'broadcaster',
   'tech_resolution', 'tech_codec',
 ];
+
+function mfMediaCan(what) {
+  const root = document.getElementById('media-root');
+  return !!root && root.dataset[what === 'upload' ? 'canUpload' : 'canManage'] === '1';
+}
+
+// Disponibilità del contenuto: stato + quanti supporti lo contengono oggi.
+function _mediaAvail(r) {
+  const st = r.content_state || 'online';
+  const n = r.media_count || 0;
+  return `<span class="md-avail"><span class="md-st ${escapeHtml(st)}">${escapeHtml(mfT('media.avail.' + st))}</span>` +
+    (n ? `<span class="md-on-media" title="${escapeHtml(mfT('media.onMediaTip'))}">📼 ${n}</span>` : '') + '</span>';
+}
 const _MEDIA_CHECK_FIELDS = ['internal_archive', 'delivered_external'];
 
 function _mediaKey(r) { return r.nature + ':' + r.id; }
@@ -45,7 +60,6 @@ async function mfMediaInit() {
     _mediaFillSelect('media-f-client', (opt.clients || []).map(c => ({ v: c.id, t: c.name })));
     _mediaFillSelect('media-f-department', (opt.departments || []).map(d => ({ v: d.id, t: d.name })));
     _mediaFillSelect('media-f-asset_type', (opt.asset_types || []).map(x => ({ v: x, t: x })));
-    _mediaFillSelect('media-f-physical_kind', (opt.physical_kinds || []).map(x => ({ v: x, t: x.toUpperCase() })));
     _mediaFillSelect('media-f-delivery_status', (opt.delivery_statuses || []).map(x => ({ v: x, t: x })));
     _mediaFillSelect('media-f-section_label', (opt.section_labels || []).map(x => ({ v: x, t: x })));
     _mediaFillSelect('media-f-broadcaster', (opt.broadcasters || []).map(x => ({ v: x, t: x })));
@@ -186,31 +200,7 @@ function _mediaStatusBadge(r) {
 function _mediaRenderRows(rows, reset) {
   const tbody = document.getElementById('media-tbody');
   if (reset) tbody.innerHTML = '';
-  const html = rows.map(r => {
-    const key = _mediaKey(r);
-    const proj = r.project ? (r.project.code || r.project.title || '') : '';
-    const cli = r.client ? r.client.name : '';
-    const projCli = [proj, cli].filter(Boolean).map(escapeHtml).join(' · ') || '<span class="text-muted">—</span>';
-    const type = r.nature === 'digital'
-      ? (r.asset_type || '') : (r.physical_kind ? r.physical_kind.toUpperCase() : '');
-    const natLabel = mfT(r.nature === 'digital' ? 'media.digital' : 'media.physical');
-    const natIcon = r.nature === 'digital' ? '🎞️' : '📦';
-    const storage = r.storage && r.storage.path ? escapeHtml(r.storage.path) : '<span class="text-muted">—</span>';
-    const cks = r.checksum ? escapeHtml(String(r.checksum).slice(0, 10)) : '<span class="text-muted">—</span>';
-    const checked = _mediaSel.has(key) ? 'checked' : '';
-    return `<tr data-key="${escapeHtml(key)}" style="cursor:pointer;">
-      <td><input type="checkbox" ${checked} onclick="event.stopPropagation();mfMediaToggleRow('${escapeHtml(key)}',this.checked)"></td>
-      <td class="ml-wrap ml-name" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(r.name || '')}</td>
-      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${natIcon} ${escapeHtml(natLabel)}</td>
-      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(type)}</td>
-      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${projCli}</td>
-      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaStatusBadge(r)}</td>
-      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')" class="ml-wrap ml-path">${storage}</td>
-      <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')"><code style="font-size:11px;">${cks}</code></td>
-      <td class="text-right" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaFmtSize(r.size_bytes)}</td>
-    </tr>`;
-  }).join('');
-  tbody.insertAdjacentHTML('beforeend', html);
+  tbody.insertAdjacentHTML('beforeend', rows.map(_mediaGroupRowHtml).join(''));
 }
 
 let _mediaCollapsedGroups = new Set();
@@ -223,16 +213,14 @@ function _mediaGroupRowHtml(r) {
   const proj = r.project ? (r.project.code || r.project.title || '') : '';
   const cli = r.client ? r.client.name : '';
   const projCli = [proj, cli].filter(Boolean).map(escapeHtml).join(' · ') || '<span class="text-muted">—</span>';
-  const type = r.nature === 'digital' ? (r.asset_type || '') : (r.physical_kind ? r.physical_kind.toUpperCase() : '');
-  const natLabel = mfT(r.nature === 'digital' ? 'media.digital' : 'media.physical');
-  const natIcon = r.nature === 'digital' ? '🎞️' : '📦';
+  const type = r.asset_type || '';
   const storage = r.storage && r.storage.path ? escapeHtml(r.storage.path) : '<span class="text-muted">—</span>';
   const cks = r.checksum ? escapeHtml(String(r.checksum).slice(0, 10)) : '<span class="text-muted">—</span>';
   const checked = _mediaSel.has(key) ? 'checked' : '';
   return `<tr data-key="${escapeHtml(key)}" style="cursor:pointer;">
     <td><input type="checkbox" ${checked} onclick="event.stopPropagation();mfMediaToggleRow('${escapeHtml(key)}',this.checked)"></td>
     <td class="ml-wrap ml-name" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(r.name || '')}</td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${natIcon} ${escapeHtml(natLabel)}</td>
+    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaAvail(r)}</td>
     <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(type)}</td>
     <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${projCli}</td>
     <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaStatusBadge(r)}</td>

@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.370** — 13 dicembre 2026 — Posta vista Semplice: to-do
+**v3.5.0-alpha.172.371** — 14 dicembre 2026 — Pagina unica "Media" per i file digitali
+
+### α.172.371 ✅ (14 dic, main NON pushato)
+
+File e supporti separati (decisioni di Matteo del 14/12, memoria `files-vs-media-split`). Passo 1 di 4: Asset Library + Media Library → una pagina "Media" (/media), solo file digitali, aperta a tutti con regole TPN, azioni solo con manage_assets; filtro/colonna Disponibilità (content_state + supporti attivi), eliminati nascosti di base; caricamento e download portati dal DAM; /dam → /media; dam.html tolto. Test `tests/test_media_unified.py` (9), mirati 236/236.
+
+**Prossimo step**: Matteo prova la pagina Media. Poi passo 2: contenuto dei supporti (file presenti + storico) nella scheda supporto in Archivio e "su quali supporti" nella scheda file; passo 3: proposta di togliere la copia online dopo l'archiviazione su LTO + eliminazione che conserva la scheda; passo 4: controllo delle cartelle dall'agente (file spariti / da cancellare). Aperto: nel menu c'è anche una sezione "Media" (Capitolati, Import → Quote, Storage, KDM) — da rinominare se Matteo vuole.
 
 ### α.172.370 ✅ (13 dic, pushato 14 dic)
 

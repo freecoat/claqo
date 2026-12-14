@@ -58,35 +58,13 @@ def _tpl():
 # ── Pagine HTML ───────────────────────────────────────────────────────
 
 @router.get("/", response_class=HTMLResponse)
-async def dam_page(request: Request, db: Session = Depends(get_db)):
-    # v3.5.0-alpha.70 — TPN access control. Filtro asset per progetti
-    # accessibili dall'user. project_id=NULL (internal queue) visibile
-    # solo a admin/manager + uploader proprio.
-    user = current_user_optional(request)
-    proj_ids = accessible_project_ids(user, db)
-    q = db.query(Asset).filter(
-        Asset.tenant_id == current_tenant_id(),
-        Asset.parent_asset_id == None,  # noqa: E711
-        Asset.proposed_state == AssetProposedState.confirmed,  # F1: no proposte agent
-    )
-    if is_admin(user):
-        pass  # vede tutto
-    else:
-        filters = []
-        if proj_ids:
-            filters.append(Asset.project_id.in_(proj_ids))
-        # Internal queue: visibile solo all'uploader
-        if user:
-            filters.append((Asset.project_id.is_(None)) & (Asset.uploaded_by == user.id))
-        if filters:
-            q = q.filter(or_(*filters))
-        else:
-            q = q.filter(Asset.id < 0)  # zero rows
-    assets = q.order_by(Asset.created_at.desc()).limit(50).all()
-    tags = db.query(Tag).all()
-    return _tpl().TemplateResponse(
-        "pages/dam.html", {"request": request, "assets": assets, "tags": tags}
-    )
+async def dam_page(request: Request):
+    """v3.5.0-alpha.172.371 — l'Asset Library è confluita nella pagina Media
+    (Matteo 14/12: tutti i file da una parte, i supporti in Archivio).
+    Le API /dam/api/* (upload, download, anteprime, scansione) restano."""
+    from fastapi.responses import RedirectResponse
+    qs = request.url.query
+    return RedirectResponse("/media" + (f"?{qs}" if qs else ""), status_code=307)
 
 
 # ── Asset API ─────────────────────────────────────────────────────────

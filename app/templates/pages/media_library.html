@@ -1,15 +1,26 @@
 {% extends "base.html" %}
 {% set active_page = "media" %}
-{% block title %}Media Library — Claqo{% endblock %}
-{% block topbar_title %}<span data-i18n="media.title">Media Library</span>{% endblock %}
+{% block title %}Media — Claqo{% endblock %}
+{% block topbar_title %}<span data-i18n="media.title">Media</span>{% endblock %}
 
 {% block content %}
-<div class="card mb-3" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.18);">
-  <div style="padding:12px 16px;font-size:13px;line-height:1.55;color:var(--text-2);">
-    <strong data-i18n="media.introTitle">Media Library</strong>
-    <span data-i18n="media.introBody">— browser unificato di asset digitali (file) e fisici (LTO, HDD, DCP). Sola lettura: filtra, seleziona, ispeziona. Le azioni di associazione arrivano nelle fasi successive.</span>
-  </div>
-</div>
+{# v3.5.0-alpha.172.371 — pagina unica dei file digitali: sostituisce Asset
+   Library (/dam) e Media Library. I supporti fisici stanno in Archivio.
+   Aperta a tutti gli utenti collegati; le azioni che modificano (.mf-manage,
+   .mf-upload) si vedono solo con il permesso. #}
+<div id="media-root" data-can-manage="{{ 1 if can_manage else 0 }}" data-can-upload="{{ 1 if can_upload else 0 }}">
+<style>
+  #media-root[data-can-manage="0"] .mf-manage,
+  #media-root[data-can-upload="0"] .mf-upload { display: none !important; }
+  .md-avail { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .md-st { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border, #333); white-space: nowrap; }
+  .md-st.online { color: #4ade80; border-color: rgba(74,222,128,.35); }
+  .md-st.archived_only { color: #fbbf24; border-color: rgba(251,191,36,.35); }
+  .md-st.deleted { color: var(--text-3, #888); text-decoration: line-through; }
+  .md-on-media { font-size: 11px; color: var(--text-2); white-space: nowrap; }
+  .md-drop { border: 2px dashed var(--border, #444); border-radius: 8px; padding: 26px; text-align: center; cursor: pointer; color: var(--text-2); }
+  .md-drop.over { border-color: var(--indigo, #6272f5); background: rgba(98,114,245,.06); }
+</style>
 
 <!-- Barra filtri: ricerca sempre visibile + avanzati collassabili -->
 <div class="card mb-3 media-filters" style="padding:12px 14px;">
@@ -19,9 +30,19 @@
       <input type="text" id="media-q" data-i18n="media.search" data-i18n-attr="placeholder"
              placeholder="Nome · path · serial" oninput="mfMediaDebouncedLoad()">
     </div>
+    <label class="text-sm media-flt" style="display:flex;align-items:center;gap:6px;"><span data-i18n="media.avail">Disponibilità</span>
+      <select id="media-f-content_state" class="form-select" style="width:auto;" onchange="mfMediaLoad(true)">
+        <option value="" data-i18n="media.avail.current">Esistenti</option>
+        <option value="online" data-i18n="media.avail.online">Online</option>
+        <option value="archived_only" data-i18n="media.avail.archived_only">Solo in archivio</option>
+        <option value="deleted" data-i18n="media.avail.deleted">Eliminati</option>
+        <option value="all" data-i18n="media.avail.all">Tutti</option>
+      </select>
+    </label>
     <button type="button" class="btn btn-secondary btn-sm" onclick="mfMediaResetFilters()" data-i18n="media.reset">Azzera</button>
     <button type="button" class="btn btn-secondary btn-sm" onclick="mfMediaReportOpen()"><i data-lucide="file-down"></i> <span data-i18n="mr.btn">Esporta report</span></button>
-    <button type="button" class="btn btn-primary btn-sm" onclick="mfMediaIngestOpen()" data-i18n="media.ingest.btn">+ Aggiungi asset</button>
+    <button type="button" class="btn btn-secondary btn-sm mf-upload" onclick="mfMediaUploadOpen()"><i data-lucide="upload"></i> <span data-i18n="media.up.btn">Carica file</span></button>
+    <button type="button" class="btn btn-primary btn-sm mf-manage" onclick="mfMediaIngestOpen()" data-i18n="media.ingest.btn">+ Da storage</button>
     <span id="media-count" class="text-sm text-muted"></span>
   </div>
 
@@ -31,13 +52,6 @@
       <span id="media-advanced-badge" class="badge" style="display:none;"></span>
     </summary>
     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px;">
-      <label class="text-sm media-flt"><span data-i18n="media.fltNature">Natura</span>
-        <select id="media-f-nature" class="form-select" onchange="mfMediaLoad(true)">
-          <option value="" data-i18n="media.all">Tutte</option>
-          <option value="digital" data-i18n="media.digital">Digitale</option>
-          <option value="physical" data-i18n="media.physical">Fisico</option>
-        </select>
-      </label>
       <label class="text-sm media-flt"><span data-i18n="media.fltProject">Progetto</span>
         <select id="media-f-project" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
       </label>
@@ -47,11 +61,8 @@
       <label class="text-sm media-flt"><span data-i18n="media.fltDepartment">Reparto</span>
         <select id="media-f-department" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
       </label>
-      <label class="text-sm media-flt"><span data-i18n="media.fltAssetType">Tipo (digitale)</span>
+      <label class="text-sm media-flt"><span data-i18n="media.type">Tipo</span>
         <select id="media-f-asset_type" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
-      </label>
-      <label class="text-sm media-flt"><span data-i18n="media.fltPhysicalKind">Tipo (fisico)</span>
-        <select id="media-f-physical_kind" class="form-select" onchange="mfMediaLoad(true)"><option value=""></option></select>
       </label>
 
       <fieldset style="border:1px solid var(--border-1,#333);border-radius:6px;padding:6px 10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
@@ -88,7 +99,7 @@
         <input type="checkbox" id="media-f-delivered_external" onchange="mfMediaLoad(true)">
         <span data-i18n="media.fltDelivered">Solo consegnati</span>
       </label>
-      <label class="text-sm" style="display:flex;align-items:center;gap:6px;">
+      <label class="text-sm mf-manage" style="display:flex;align-items:center;gap:6px;">
         <input type="checkbox" id="media-f-proposals" onchange="mfMediaLoad(true)">
         <span data-i18n="media.showProposals">Mostra proposte agent</span>
       </label>
@@ -101,10 +112,10 @@
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
     <span id="media-sel-count" class="text-sm" style="font-weight:600;"></span>
     <span style="flex:1;"></span>
-    <button class="btn btn-primary btn-sm" onclick="mfMediaOpenAssociate()" data-i18n="media.assocBtn">Associa a consegna</button>
-    <button class="btn btn-secondary btn-sm" onclick="mfMediaArchive(true)" data-i18n="media.archiveBtn">Archivia</button>
-    <button class="btn btn-secondary btn-sm" onclick="mfMediaArchive(false)" data-i18n="media.unarchiveBtn">Smarca archivio</button>
-    <button class="btn btn-secondary btn-sm" onclick="mfMediaUnlinkPrompt()" data-i18n="media.unlinkBtn">Scollega</button>
+    <button class="btn btn-primary btn-sm mf-manage" onclick="mfMediaOpenAssociate()" data-i18n="media.assocBtn">Associa a consegna</button>
+    <button class="btn btn-secondary btn-sm mf-manage" onclick="mfMediaArchive(true)" data-i18n="media.archiveBtn">Archivia</button>
+    <button class="btn btn-secondary btn-sm mf-manage" onclick="mfMediaArchive(false)" data-i18n="media.unarchiveBtn">Smarca archivio</button>
+    <button class="btn btn-secondary btn-sm mf-manage" onclick="mfMediaUnlinkPrompt()" data-i18n="media.unlinkBtn">Scollega</button>
     <button class="btn btn-secondary btn-sm" onclick="mfMediaReportOpen()" data-i18n="mr.btn_sel">Esporta selezionati</button>
   </div>
 </div>
@@ -130,7 +141,7 @@
           <tr>
             <th style="width:32px;"><input type="checkbox" id="media-selall" onchange="mfMediaToggleAll(this.checked)"></th>
             <th data-i18n="media.colName">Nome</th>
-            <th style="width:70px;" data-i18n="media.nature">Natura</th>
+            <th style="width:150px;" data-i18n="media.avail">Disponibilità</th>
             <th style="width:90px;" data-i18n="media.type">Tipo</th>
             <th data-i18n="media.colProject">Progetto · Cliente</th>
             <th style="width:110px;" data-i18n="media.status">Stato</th>
@@ -327,6 +338,40 @@
     </div>
   </div>
 </div>
+
+<!-- v3.5.0-alpha.172.371 — caricamento file (era nell'Asset Library) -->
+<div id="media-upload-modal" class="modal-overlay">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header">
+      <strong data-i18n="media.up.title">Carica file</strong>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('media-upload-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="media-up-drop" class="md-drop" onclick="document.getElementById('media-up-input').click()">
+        <i data-lucide="upload"></i><br><span data-i18n="media.up.drop">Trascina qui i file o clicca per sceglierli</span>
+        <input type="file" id="media-up-input" multiple style="display:none;" onchange="mfMediaUploadPick(this.files)">
+      </div>
+      <div id="media-up-list" class="text-sm" style="margin-top:10px;"></div>
+      <div class="form-group" style="margin-top:12px;">
+        <label class="form-label" data-i18n="media.up.job">Lavorazione</label>
+        <select id="media-up-job" class="form-select"><option value="" data-i18n="media.up.noJob">— nessuna —</option></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="media.up.tags">Tag (separati da virgola)</label>
+        <input id="media-up-tags" class="form-input" data-i18n="media.up.tagsPh" data-i18n-attr="placeholder" placeholder="es. raw, finale, cliente">
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="mld.description">Descrizione</label>
+        <textarea id="media-up-desc" class="form-textarea" rows="2"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('media-upload-modal')" data-i18n="media.cancel">Annulla</button>
+      <button id="media-up-go" class="btn btn-primary" onclick="mfMediaUploadGo()" data-i18n="media.up.go">Carica</button>
+    </div>
+  </div>
+</div>
+</div>{# /media-root #}
 {% endblock %}
 
 {% block scripts %}
@@ -334,5 +379,6 @@
 <script src="/static/js/media_library.js?v={{ app_version }}"></script>
 <script src="/static/js/media_detail.js?v={{ app_version }}"></script>
 <script src="/static/js/media_ingest.js?v={{ app_version }}"></script>
+<script src="/static/js/media_upload.js?v={{ app_version }}"></script>
 <script>document.addEventListener('DOMContentLoaded', mfMediaInit);</script>
 {% endblock %}

@@ -45,10 +45,27 @@ def _viewer_client(s):
     return TestClient(main_mod.app, headers={"Cookie": f"access_token={tok}"})
 
 
-def test_media_page_requires_permission(client):
+def test_media_page_open_to_logged_users(client):
+    # α.371 — Media sostituisce anche l'Asset Library: chi entrava nel DAM
+    # entra qui (vede solo i file dei suoi progetti, regole TPN nel servizio).
     c, s = client
     vc = _viewer_client(s)
-    assert vc.get("/media").status_code in (302, 403)
+    r = vc.get("/media")
+    assert r.status_code == 200
+    assert 'data-can-manage="0"' in r.text
+
+
+def test_media_page_requires_login():
+    with TestClient(main_mod.app) as anon:
+        r = anon.get("/media", follow_redirects=False)
+    assert r.status_code in (302, 303, 307, 401)
+
+
+def test_dam_page_redirects_to_media(client):
+    c, s = client
+    r = c.get("/dam/?project_id=3", follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers["location"] == "/media?project_id=3"
 
 
 def test_assets_api_ok(client, monkeypatch):
@@ -90,10 +107,29 @@ def test_assets_api_passes_group_by(client, monkeypatch):
     assert r.json()["groups"] == []
 
 
-def test_assets_api_denied_viewer(client):
+def test_assets_api_viewer_digital_only(client, monkeypatch):
+    # α.371 — lettura aperta, ma sempre e solo file digitali (i supporti
+    # stanno in Archivio), anche se si chiede nature=physical.
     c, s = client
+    import app.routers.media as m
+    captured = {}
+    def _fake(db, u, f, **k):
+        captured.update(f)
+        return {"rows": [], "total": 0, "next_offset": None}
+    monkeypatch.setattr(m.media_library, "list_assets", _fake)
     vc = _viewer_client(s)
-    assert vc.get("/media/api/assets").status_code == 403
+    r = vc.get("/media/api/assets?nature=physical&physical_kind=lto")
+    assert r.status_code == 200
+    assert captured.get("nature") == "digital"
+    assert "physical_kind" not in captured
+
+
+def test_asset_detail_physical_404(client, monkeypatch):
+    c, s = client
+    import app.routers.media as m
+    monkeypatch.setattr(m.media_library, "asset_detail",
+                        lambda db, u, n, i: {"nature": n, "id": i, "name": "LTO"})
+    assert c.get("/media/api/asset/physical/1").status_code == 404
 
 
 def test_filters_api(client, monkeypatch):
