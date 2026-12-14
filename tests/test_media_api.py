@@ -124,6 +124,29 @@ def test_assets_api_viewer_digital_only(client, monkeypatch):
     assert "physical_kind" not in captured
 
 
+def test_viewer_cannot_see_agent_proposals(client, monkeypatch):
+    # Le proposte dell'agente (pending_review) restano a chi ha manage_assets:
+    # filtro tolto lato server, scheda per id 404.
+    c, s = client
+    import app.routers.media as m
+    captured = {}
+    def _fake(db, u, f, **k):
+        captured.clear(); captured.update(f)
+        return {"rows": [], "total": 0, "next_offset": None}
+    monkeypatch.setattr(m.media_library, "list_assets", _fake)
+    monkeypatch.setattr(m.media_library, "asset_detail",
+                        lambda db, u, n, i: {"nature": n, "id": i, "name": "p.mov",
+                                             "proposed_state": "pending_review"})
+    vc = _viewer_client(s)
+    assert vc.get("/media/api/assets?proposed_state=pending_review").status_code == 200
+    assert "proposed_state" not in captured
+    assert vc.get("/media/api/asset/digital/5").status_code == 404
+    # l'admin invece le vede
+    assert c.get("/media/api/assets?proposed_state=pending_review").status_code == 200
+    assert captured.get("proposed_state") == "pending_review"
+    assert c.get("/media/api/asset/digital/5").status_code == 200
+
+
 def test_asset_detail_physical_404(client, monkeypatch):
     c, s = client
     import app.routers.media as m

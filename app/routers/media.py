@@ -36,11 +36,33 @@ def _require_login(request: Request):
 _View = Depends(_require_login)
 
 
-def _digital_only(filters: dict) -> dict:
-    """I supporti fisici stanno in Archivio: Media elenca solo file."""
+def _digital_only(filters: dict, user) -> dict:
+    """I supporti fisici stanno in Archivio: Media elenca solo file.
+    Le proposte dell'agente (proposed_state != confirmed) sono lavoro di chi
+    gestisce i media: senza manage_assets il filtro viene tolto e il servizio
+    torna al default (solo confermati)."""
     f = {k: v for k, v in filters.items() if k != "physical_kind"}
+    if not user_can_media(user):
+        f.pop("proposed_state", None)
     f["nature"] = "digital"
     return f
+
+
+def _visible_items(db, user, items: list) -> list:
+    """Solo file digitali; senza manage_assets solo quelli confermati."""
+    out = [it for it in items if isinstance(it, dict) and it.get("nature") == "digital"]
+    if user_can_media(user) or not out:
+        return out
+    from app.models.models import Asset, AssetProposedState
+    ids = []
+    for it in out:
+        try:
+            ids.append(int(it.get("id")))
+        except (TypeError, ValueError):
+            continue
+    ok = {i for (i,) in db.query(Asset.id).filter(
+        Asset.id.in_(ids), Asset.proposed_state == AssetProposedState.confirmed).all()} if ids else set()
+    return [it for it in out if str(it.get("id")).isdigit() and int(it["id"]) in ok]
 
 # Chiavi filtro accettate dalla API assets (whitelist: ignora il resto).
 _FILTER_KEYS = ("nature", "project_id", "client_id", "job_id", "department_id",
@@ -67,7 +89,7 @@ async def media_page(request: Request, user=_View):
 async def media_assets(request: Request, user=_View, db: Session = Depends(get_db),
                        offset: int = 0, limit: int = 50, group_by: str = None):
     filters = _digital_only(
-        {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v})
+        {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v}, user)
     return media_library.list_assets(db, user, filters, offset=offset, limit=limit, group_by=group_by)
 
 
@@ -82,7 +104,8 @@ async def media_asset_detail(nature: str, asset_id: int, user=_View,
     if nature != "digital":
         raise HTTPException(404, "natura non valida")
     d = media_library.asset_detail(db, user, nature, asset_id)
-    if d is None:
+    if d is None or (not user_can_media(user)
+                     and d.get("proposed_state") not in (None, "confirmed")):
         raise HTTPException(404, "Asset non trovato o non accessibile")
     return d
 
@@ -157,12 +180,11 @@ async def media_unlink(user=_Gate, db: Session = Depends(get_db),
 async def media_export(request: Request, user=_View, db: Session = Depends(get_db),
                        items: str = None):
     if items:
-        parsed = [it for it in _parse_items(items)
-                  if isinstance(it, dict) and it.get("nature") == "digital"]
+        parsed = _visible_items(db, user, _parse_items(items))
         csv_text = media_actions.export_manifest_csv(db, user, items=parsed)
     else:
         filters = _digital_only(
-            {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v})
+            {k: v for k, v in request.query_params.items() if k in _FILTER_KEYS and v}, user)
         csv_text = media_actions.export_manifest_csv(db, user, filters=filters)
     return PlainTextResponse(csv_text, media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=media_export.csv"})
@@ -395,13 +417,11 @@ async def media_report_endpoint(request: Request, user=_View, db: Session = Depe
         raise HTTPException(400, "headers: una etichetta per colonna")
     lab = _json(labels, "labels") or {}
     if items:
-        rows = media_actions.collect_rows(db, user, items=[
-            it for it in _parse_items(items)
-            if isinstance(it, dict) and it.get("nature") == "digital"])
+        rows = media_actions.collect_rows(db, user, items=_visible_items(db, user, _parse_items(items)))
     else:
         f = _json(filters, "filters") or {}
         f = {k: v for k, v in f.items() if k in _FILTER_KEYS and v} if isinstance(f, dict) else {}
-        f = _digital_only(f)
+        f = _digital_only(f, user)
         rows = media_actions.collect_rows(db, user, filters=f)
     if not rows:
         raise HTTPException(400, "nessun asset da esportare")
