@@ -231,8 +231,9 @@ def test_restore_done_sets_online_and_notifies_requester(notif):
     assert "Restore completato" in nc["title"]
 
 
-def test_archive_done_with_membership_sets_archived_only(notif):
-    """archive → done con membership LTO: asset.content_state = archived_only."""
+def test_archive_done_with_membership_proposes_removing_online_copy(notif):
+    """archive → done con membership LTO: il file resta online e Claqo
+    propone di togliere la copia online (α.373, decisione Matteo 14/12)."""
     db = _session()
     a = _asset(db)
     pa = _lto(db)
@@ -243,7 +244,10 @@ def test_archive_done_with_membership_sets_archived_only(notif):
 
     db.expire(a)
     a2 = db.get(Asset, a.id)
-    assert a2.content_state == AssetContentState.archived_only
+    assert a2.content_state == AssetContentState.online
+    assert t.online_copy == "pending"
+    nc = notif.notify_calls[-1]
+    assert nc["user_ids"] == [1] and nc["link"] == f"/media?open=digital:{a.id}"
 
 
 def test_archive_done_without_membership_raises(notif):

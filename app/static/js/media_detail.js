@@ -55,6 +55,52 @@
         <ul class="mld-sup-list">${past.map(row).join('')}</ul></details>` : ''}`;
   }
 
+  // α.373 — ciclo di vita: copia online dopo LTO, eliminazione con scheda conservata
+  function lifeHtml(d, can) {
+    const out = [];
+    const p = d.online_proposal;
+    if (p) {
+      const ck = { match: 'media.life.ckMatch', mismatch: 'media.life.ckMismatch', unknown: 'media.life.ckUnknown' }[p.checksum];
+      out.push(`<div class="mld-life warn">
+        <div>${E(p.tape ? T('media.life.archivedOn').replace('{tape}', p.tape.label).replace('{d}', fmtDate(p.archived_at))
+                        : T('media.life.noTape').replace('{d}', fmtDate(p.archived_at)))}
+          ${p.tape ? ` <span class="mld-muted">${E(T(ck))}</span>` : ''}</div>
+        ${can ? `<div class="mld-row"><b>${E(T('media.life.ask'))}</b>
+          ${p.can_remove ? `<button class="btn btn-primary btn-sm" data-act="online-remove">${E(T('media.life.removeBtn'))}</button>` : ''}
+          <button class="btn btn-secondary btn-sm" data-act="online-keep">${E(T('media.life.keepBtn'))}</button></div>
+          <div class="mld-muted">${E(T('media.life.noDelete'))}</div>` : ''}
+      </div>`);
+    } else if (d.online_decision) {
+      const od = d.online_decision;
+      out.push(`<div class="mld-life"><span class="mld-muted">${E(T(od.decision === 'removed' ? 'media.life.removed' : 'media.life.kept')
+        .replace('{by}', od.by || '—').replace('{d}', fmtDate(od.at)))}</span></div>`);
+    }
+    const r = d.removal;
+    if (r && (r.status === 'requested' || r.status === 'approved')) {
+      out.push(`<div class="mld-life danger">
+        <div><b>${E(T('media.life.requested').replace('{by}', r.requested_by || '—').replace('{d}', fmtDate(r.created_at)))}</b></div>
+        <div>${E(T('media.life.reason'))}: ${E(r.reason || '')}</div>
+        <div class="mld-muted">${E(r.status === 'approved' ? T('media.life.approved').replace('{by}', r.approved_by || '—') : T('media.life.waiting'))}</div>
+        <div class="mld-row">
+          ${r.can_approve ? `<button class="btn btn-primary btn-sm" data-act="del-approve" data-rid="${Number(r.id)}">${E(T('media.life.approve'))}</button>
+            <button class="btn btn-secondary btn-sm" data-act="del-reject" data-rid="${Number(r.id)}">${E(T('media.life.reject'))}</button>` : ''}
+          ${r.status === 'approved' && can ? `<button class="btn btn-primary btn-sm" data-act="del-done" data-rid="${Number(r.id)}">${E(T('media.life.markDone'))}</button>` : ''}
+          ${r.can_verify && can ? `<button class="btn btn-secondary btn-sm" data-act="del-verify" data-rid="${Number(r.id)}">${E(T('media.life.verify'))}</button>` : ''}
+          ${r.can_cancel ? `<button class="btn btn-ghost btn-sm" data-act="del-cancel" data-rid="${Number(r.id)}">${E(T('media.life.cancel'))}</button>` : ''}
+        </div></div>`);
+    } else if (r && r.status === 'done') {
+      out.push(`<div class="mld-life"><div>${E(T('media.life.deleted').replace('{d}', fmtDate(r.closed_at)).replace('{by}', r.closed_by || r.approved_by || '—'))}</div>
+        <div class="mld-muted">${E(T('media.life.reason'))}: ${E(r.reason || '')}</div></div>`);
+    }
+    if (can && d.content_state !== 'deleted' && !(r && (r.status === 'requested' || r.status === 'approved'))) {
+      out.push(`<div class="mld-life-del" id="mld-del-form" hidden>
+        <textarea id="mld-del-reason" class="form-input" rows="2" placeholder="${E(T('media.life.reasonPh'))}"></textarea>
+        <div class="mld-row"><button class="btn btn-danger btn-sm" data-act="del-send">${E(T('media.life.send'))}</button>
+        <span class="mld-muted">${E(T('media.life.deleteHint'))}</span></div></div>`);
+    }
+    return out.join('');
+  }
+
   let supTimer = null;
   async function supSearch() {
     const q = document.getElementById('mld-sup-q').value.trim();
@@ -112,7 +158,10 @@
         <button class="btn btn-secondary btn-sm mf-manage" data-act="archive"><i data-lucide="archive"></i> ${E(T(flags.internal_archive ? 'media.unarchiveBtn' : 'media.archiveBtn'))}</button>
         <button class="btn btn-secondary btn-sm mf-manage" data-act="assoc"><i data-lucide="link"></i> ${E(T('media.assocBtn'))}</button>
         <button class="btn btn-secondary btn-sm" data-act="report"><i data-lucide="file-text"></i> ${E(T('mld.report_one'))}</button>
+        ${dig && can && st !== 'deleted' && !(d.removal && ['requested', 'approved'].includes(d.removal.status))
+          ? `<button class="btn btn-ghost btn-sm mf-manage" data-act="del-open" style="color:var(--rose);"><i data-lucide="trash-2"></i> ${E(T('media.life.deleteBtn'))}</button>` : ''}
       </div>
+      ${dig ? lifeHtml(d, can) : ''}
       <div class="mld-grid">
         <section>
           <h4>${E(T('media.detail.section_anagrafica'))}</h4>
@@ -210,6 +259,28 @@
         await api('POST', `/media/api/asset/digital/${CUR.id}/projects`, fd);
         toast(T('wf.saved'), 'success');
         PM = null; mfMediaLoad(true); mfMediaOpenDetail(CUR.key);
+      } else if (act === 'online-remove' || act === 'online-keep') {
+        if (act === 'online-remove' && !confirm(T('media.life.confirmRemove'))) return;
+        const fd = new FormData(); fd.append('decision', act === 'online-remove' ? 'remove' : 'keep');
+        await api('POST', `/media/api/asset/digital/${CUR.id}/online-copy`, fd);
+        toast(T('media.life.saved'), 'success');
+        mfMediaLoad(true); mfMediaTodoLoad(); mfMediaOpenDetail(CUR.key);
+      } else if (act === 'del-open') {
+        const f = document.getElementById('mld-del-form');
+        if (f) { f.hidden = !f.hidden; if (!f.hidden) document.getElementById('mld-del-reason').focus(); }
+      } else if (act === 'del-send') {
+        const fd = new FormData(); fd.append('reason', document.getElementById('mld-del-reason').value);
+        await api('POST', `/media/api/asset/digital/${CUR.id}/deletion`, fd);
+        toast(T('media.life.saved'), 'success');
+        mfMediaTodoLoad(); mfMediaOpenDetail(CUR.key);
+      } else if (act.startsWith('del-')) {
+        const action = { 'del-approve': 'approve', 'del-reject': 'reject', 'del-done': 'done',
+                         'del-verify': 'verify', 'del-cancel': 'cancel' }[act];
+        if (!action) return;
+        if (action === 'done' && !confirm(T('media.life.confirmDone'))) return;
+        await api('POST', `/media/api/deletion/${b.dataset.rid}/${action}`);
+        toast(T(action === 'verify' ? 'media.life.verifyQueued' : 'media.life.saved'), 'success');
+        mfMediaLoad(true); mfMediaTodoLoad(); mfMediaOpenDetail(CUR.key);
       } else if (act === 'sup-add') {
         const p = document.getElementById('mld-sup-pick'); p.hidden = !p.hidden;
         if (!p.hidden) document.getElementById('mld-sup-q').focus();

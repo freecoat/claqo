@@ -14,7 +14,7 @@ let _mediaDebounce = null;
 const _MEDIA_FILTER_FIELDS = [
   'content_state', 'project', 'client', 'department', 'asset_type',
   'delivery_status', 'linked_to_delivery', 'section_label', 'broadcaster',
-  'tech_resolution', 'tech_codec',
+  'tech_resolution', 'tech_codec', 'todo',
 ];
 
 function mfMediaCan(what) {
@@ -84,6 +84,28 @@ async function mfMediaInit() {
   _mediaApplyFiltersToForm(f0);
   await mfMediaLoad(true);
   if (openKey) mfMediaOpenDetail(openKey);
+  mfMediaTodoLoad();
+}
+
+// v3.5.0-alpha.172.373 — avviso "Da fare": copia online da decidere dopo LTO,
+// eliminazioni da approvare o completare (solo per chi gestisce i media)
+async function mfMediaTodoLoad() {
+  const box = document.getElementById('media-todo');
+  if (!box || !mfMediaCan('manage')) return;
+  let c;
+  try { c = await api('GET', '/media/api/todo'); } catch (e) { return; }
+  const parts = [['online', 'media.todo.bannerOnline'], ['deletion', 'media.todo.bannerDeletion']]
+    .filter(([k]) => c[k] > 0)
+    .map(([k, lk]) => `<div><span>${escapeHtml(mfT(c[k] === 1 ? lk + '1' : lk).replace('{n}', c[k]))}</span>
+      <button class="btn btn-secondary btn-sm" onclick="mfMediaShowTodo('${k}')">${escapeHtml(mfT('media.todo.show'))}</button></div>`);
+  box.innerHTML = parts.join('');
+  box.hidden = !parts.length;
+}
+
+function mfMediaShowTodo(kind) {
+  const sel = document.getElementById('media-f-todo');
+  sel.value = kind;
+  sel.dispatchEvent(new Event('change'));
 }
 
 function _mediaFiltersFromUrl() {

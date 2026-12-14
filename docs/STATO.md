@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.372** — 15 dicembre 2026 — File sui supporti, con storico
+**v3.5.0-alpha.172.373** — 15 dicembre 2026 — Copia online dopo LTO ed eliminazione dalla pagina Media
+
+### α.172.373 ✅ (15 dic, main NON pushato)
+
+Passo 3 di 4. Ticket archive → done: non più archived_only diretto ma `ArchiveTicket.online_copy="pending"` + notifica (richiedente, o permesso edit_planning_all) con link alla scheda; `services/online_copy.py` (proposal/decide/last_decision, checksum match/mismatch/unknown, mismatch o niente LTO = non si toglie). Colonne nuove archive_tickets.online_copy/online_decided_by_user_id/online_decided_at (auto-migrate). Media: POST /media/api/asset/digital/{id}/online-copy, /deletion (F6 request_destruction), /media/api/deletion/{rid}/{approve|reject|done|verify|cancel}, GET /media/api/todo; filtro `todo` (online|deletion); detail con online_proposal/online_decision/removal. UI: riquadro ciclo di vita nella scheda file, "Elimina…", avviso + filtro "Da fare". Test `tests/test_media_lifecycle.py` (8), test F4 aggiornato al nuovo comportamento; mirati 483/483.
+
+**Prossimo step**: passo 4: l'agente controlla le cartelle osservate per vedere se i file "solo in archivio" o eliminati sono davvero spariti dallo storage, e segnala quelli ancora presenti. Aperto per Matteo: con una sola persona che ha il permesso di approvare, le eliminazioni non si chiudono (doppia conferma). I file caricati in Claqo restano sul disco di Claqo anche da eliminati (Claqo non cancella). Server vero fermo dal 14/12.
 
 ### α.172.372 ✅ (15 dic, main NON pushato)
 

@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.373 — Copia online dopo LTO ed eliminazione dalla pagina Media (15 dic 2026)
+
+- **Dopo l'archiviazione su LTO Claqo propone, l'utente decide.** Quando si chiude un ticket di archiviazione il file resta "Online", e chi aveva chiesto l'archiviazione riceve una notifica che porta alla scheda del file. Nella scheda: su quale LTO è finito, se il checksum del nastro coincide con quello del file, e la domanda "Togliere la copia online?" con **Sì, resta solo in archivio** oppure **Tienila online**. Prima, la chiusura del ticket metteva subito "Solo in archivio".
+- Se il checksum non coincide, o il file non risulta più su un nastro, la copia online non si può togliere. La scheda dice chi ha deciso e quando.
+- **Elimina…** nella scheda file: richiesta con motivo obbligatorio e doppia conferma, cioè approva un'altra persona con il permesso di approvare le eliminazioni. Dopo l'approvazione: **Segna come cancellato**, oppure **Fai verificare all'agente** per i file su uno storage registrato. Si può annullare. È lo stesso flusso della pagina Storage, ora anche in Media.
+- A fine eliminazione la scheda resta: "Eliminato", con chi, quando e perché, nascosta dall'elenco e visibile col filtro Disponibilità. Se esiste una copia su LTO il file diventa "Solo in archivio".
+- **Claqo non cancella nessun file**: registra soltanto. Il file va tolto dallo storage da chi lo gestisce.
+- **Da fare** in Media, solo per chi gestisce i media: un avviso con il numero di file archiviati su LTO che hanno ancora la copia online e il numero di eliminazioni da approvare o completare, più un filtro per vederli.
+
 ## v3.5.0-alpha.172.372 — File sui supporti, con storico (15 dic 2026)
 
 - **Scheda supporto** (Archivio → Supporti → un supporto), riquadro "Contenuto del disco": ogni file porta alla sua scheda in Media e ha la data da cui è sul supporto. I file solo in archivio o eliminati hanno l'etichetta di stato.

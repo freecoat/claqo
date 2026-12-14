@@ -1401,6 +1401,10 @@ def _auto_migrate_columns():
     # v3.5.0-alpha.172.302 — Deliverable solo se marcato: flag su listino e riga
     # quote (NULL = regola legacy da unità), voce di costo "a corpo" sui job.
     for table, col, ddl in (
+        # v3.5.0-alpha.172.373 — proposta di togliere la copia online dopo LTO
+        ("archive_tickets", "online_copy", "VARCHAR(10) NULL"),
+        ("archive_tickets", "online_decided_by_user_id", "INTEGER NULL REFERENCES users(id)"),
+        ("archive_tickets", "online_decided_at", "DATETIME NULL"),
         ("price_items", "is_deliverable", "BOOLEAN NULL"),
         ("quote_lines", "is_deliverable", "BOOLEAN NULL"),
         ("job_cost_lines", "is_lump_sum", "BOOLEAN NOT NULL DEFAULT 0"),
@@ -2769,7 +2773,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.372", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.373", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

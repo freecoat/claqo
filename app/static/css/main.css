@@ -1954,6 +1954,13 @@ td.ml-path { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; 
 .mld-table td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--border); }
 .mld-table tr.sup td { opacity: .55; }
 #mld-desc { width: 100%; resize: vertical; }
+/* α.373 — ciclo di vita nella scheda file */
+.mld-life { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.mld-life.warn { border-color: rgba(251,191,36,.4); background: rgba(251,191,36,.07); }
+.mld-life.danger { border-color: rgba(244,63,94,.4); background: rgba(244,63,94,.06); }
+.mld-life .mld-row { margin-top: 2px; flex-wrap: wrap; }
+.mld-life-del { margin: 12px 0 0; }
+.mld-life-del textarea { width: 100%; resize: vertical; }
 /* α.372 — supporti nella scheda file */
 .mld-sup-list { list-style: none; margin: 0 0 6px; padding: 0; font-size: 13px; }
 .mld-sup-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }

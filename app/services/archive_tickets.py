@@ -182,9 +182,22 @@ def transition(
                         "Ingest prima il catalogo del tape: nessuna membership attiva "
                         f"su LTO per asset #{ticket.asset_id}."
                     )
+                # v3.5.0-alpha.172.373 — Matteo 14/12: Claqo PROPONE di togliere
+                # la copia online, l'utente conferma (services/online_copy.py).
                 asset = db.get(Asset, ticket.asset_id)
-                if asset:
-                    asset.content_state = AssetContentState.archived_only
+                if asset and asset.content_state == AssetContentState.online:
+                    ticket.online_copy = "pending"
+                    label = _label(ticket, db)
+                    title = f"Archiviato su LTO: decidi la copia online di {label}"
+                    link = f"/media?open=digital:{asset.id}"
+                    if ticket.requested_by_user_id:
+                        notify(db, user_ids=[ticket.requested_by_user_id], kind="archive_ticket",
+                               title=title, link=link, actor_user_id=user_id,
+                               tenant_id=ticket.tenant_id, commit=False)
+                    else:
+                        notify_permission(db, permission="edit_planning_all", kind="archive_ticket",
+                                          title=title, link=link, actor_user_id=user_id,
+                                          tenant_id=ticket.tenant_id, commit=False)
             else:
                 # Solo deliverable: nessun asset → membership LTO non verificabile.
                 raise ValueError(

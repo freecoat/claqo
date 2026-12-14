@@ -25,7 +25,7 @@ from app.services.project_access import accessible_project_ids
 # natura (una riga fisica non ha asset_type/proposed_state/tech; una digitale
 # non ha physical_kind).
 _DIGITAL_ONLY_FILTERS = ("asset_type", "proposed_state",
-                         "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate")
+                         "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate", "todo")
 _PHYSICAL_ONLY_FILTERS = ("physical_kind",)
 
 CONTENT_STATES = tuple(s.value for s in AssetContentState)
@@ -71,6 +71,43 @@ def asset_supports(db: Session, asset_id: int) -> list[dict]:
     present = sorted([r for r in out if r["present"]], key=lambda r: r["added_at"] or "", reverse=True)
     past = sorted([r for r in out if not r["present"]], key=lambda r: r["removed_at"] or "", reverse=True)
     return present + past
+
+
+def removal_info(db: Session, asset: Asset, user) -> Optional[dict]:
+    """Richiesta di eliminazione aperta, o l'ultima eseguita (chi, quando,
+    perché). La scheda del file resta sempre: Claqo registra, non cancella."""
+    from app.models.models import DestructionRequest, User
+    from app.services.rbac import has_permission
+    reqs = db.query(DestructionRequest).filter(
+        DestructionRequest.tenant_id == current_tenant_id(),
+        DestructionRequest.asset_id == asset.id,
+        DestructionRequest.status.in_(("requested", "approved", "done")),
+    ).order_by(DestructionRequest.id.desc()).all()
+    if not reqs:
+        return None
+    open_ = [r for r in reqs if r.status in ("requested", "approved")]
+    r = open_[0] if open_ else reqs[0]
+    uids = {r.requested_by_user_id, r.approved_by_user_id, r.closed_by_user_id} - {None}
+    names = {u.id: u.full_name for u in db.query(User).filter(User.id.in_(uids)).all()} if uids else {}
+    iso = lambda v: v.isoformat() + "Z" if v else None
+    uid = getattr(user, "id", None)
+    return {
+        "id": r.id,
+        "status": r.status,
+        "reason": r.reason,
+        "requested_by": names.get(r.requested_by_user_id),
+        "approved_by": names.get(r.approved_by_user_id),
+        "closed_by": names.get(r.closed_by_user_id),
+        "created_at": iso(r.created_at),
+        "closed_at": iso(r.closed_at),
+        "method": r.executed_method,
+        # doppia conferma: approva chi ha il permesso e non è il richiedente
+        "can_approve": r.status == "requested" and has_permission(user, "approve_destruction")
+                       and uid is not None and uid != r.requested_by_user_id,
+        "can_cancel": r.status in ("requested", "approved")
+                      and (uid == r.requested_by_user_id or has_permission(user, "approve_destruction")),
+        "can_verify": r.status == "approved" and bool(asset.storage_volume_id and asset.rel_path),
+    }
 
 
 def _tech_from_json(tech_specs_json) -> Optional[dict]:
@@ -156,6 +193,19 @@ def _digital_query(db, user, f: dict):
         q = q.filter(Asset.content_state == AssetContentState(cs))
     elif cs != "all":
         q = q.filter(Asset.content_state != AssetContentState.deleted)
+    # v3.5.0-alpha.172.373 — "Da fare": copia online da decidere dopo LTO,
+    # eliminazioni in corso (richieste da approvare o da completare)
+    todo = f.get("todo")
+    if todo == "online":
+        from app.services.online_copy import pending_asset_ids
+        q = q.filter(Asset.id.in_(pending_asset_ids(current_tenant_id())),
+                     Asset.content_state == AssetContentState.online)
+    elif todo == "deletion":
+        from app.models.models import DestructionRequest
+        q = q.filter(Asset.id.in_(
+            db.query(DestructionRequest.asset_id).filter(
+                DestructionRequest.tenant_id == current_tenant_id(),
+                DestructionRequest.status.in_(("requested", "approved")))))
     if f.get("project_id"):
         q = q.filter(Asset.project_id == int(f["project_id"]))
     if f.get("job_id"):
@@ -566,6 +616,11 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
             v = db.get(StorageVolume, a.storage_volume_id)
             row["storage"]["volume_name"] = v.name if v else None
         row["supports"] = asset_supports(db, a.id)
+        # α.373 — ciclo di vita: proposta copia online dopo LTO, eliminazione
+        from app.services import online_copy
+        row["online_proposal"] = online_copy.proposal(db, a)
+        row["online_decision"] = online_copy.last_decision(db, a)
+        row["removal"] = removal_info(db, a, user)
         row["history"] = []       # audit log asset: fase successiva
         return row
     if nature == "physical":

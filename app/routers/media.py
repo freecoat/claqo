@@ -70,7 +70,7 @@ _FILTER_KEYS = ("nature", "project_id", "client_id", "job_id", "department_id",
                 "internal_archive", "delivered_external", "linked_to_delivery",
                 "volume_id", "q", "checksum",
                 "tech_resolution", "tech_codec", "tech_hdr", "tech_frame_rate",
-                "section_label", "broadcaster", "content_state")
+                "section_label", "broadcaster", "content_state", "todo")
 
 
 @router.get("", response_class=HTMLResponse)
@@ -379,6 +379,93 @@ async def media_set_description(asset_id: int, user=_Gate, db: Session = Depends
     a.description = (description or "").strip()[:4000] or None
     db.commit()
     return {"ok": True}
+
+
+# ── α.373 — copia online dopo LTO ed eliminazione (la scheda resta) ──
+
+@router.post("/api/asset/digital/{asset_id}/online-copy")
+async def media_online_copy(asset_id: int, user=_Gate, db: Session = Depends(get_db),
+                            decision: str = Form(...)):
+    """remove = registra che la copia online va tolta (solo in archivio);
+    keep = la copia online resta. Claqo non cancella file."""
+    from app.services import online_copy
+    if decision not in ("remove", "keep"):
+        raise HTTPException(400, "decision: remove o keep")
+    a = _digital_for_edit(db, user, asset_id)
+    try:
+        online_copy.decide(db, a, remove=decision == "remove", user_id=getattr(user, "id", None))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"ok": True, "content_state": a.content_state.value}
+
+
+@router.post("/api/asset/digital/{asset_id}/deletion")
+async def media_request_deletion(asset_id: int, user=_Gate, db: Session = Depends(get_db),
+                                 reason: str = Form("")):
+    """Richiesta di eliminazione con motivo (doppia conferma, F6)."""
+    from app.services.destruction import request_destruction
+    from app.models.models import AssetContentState
+    a = _digital_for_edit(db, user, asset_id)
+    if a.content_state == AssetContentState.deleted:
+        raise HTTPException(400, "Il file risulta già eliminato")
+    try:
+        req = request_destruction(db, asset=a, reason=reason, user_id=getattr(user, "id", None),
+                                  tenant_id=a.tenant_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"ok": True, "id": req.id}
+
+
+@router.post("/api/deletion/{rid}/{action}")
+async def media_deletion_action(rid: int, action: str, user=_Gate, db: Session = Depends(get_db),
+                                reason: str = Form("")):
+    """approve (permesso approve_destruction, persona diversa dal richiedente),
+    reject, done (cancellato a mano dallo storage), verify (lo controlla
+    l'agente), cancel (richiedente o approvatore)."""
+    from app.context import current_tenant_id
+    from app.models.models import DestructionRequest
+    from app.services import destruction
+    req = db.get(DestructionRequest, rid)
+    if req is None or req.tenant_id != current_tenant_id():
+        raise HTTPException(404, "Richiesta non trovata")
+    _digital_for_edit(db, user, req.asset_id)   # stesso accesso TPN della scheda
+    uid = getattr(user, "id", None)
+    try:
+        if action == "approve":
+            if not has_permission(user, "approve_destruction"):
+                raise HTTPException(403, "Serve il permesso di approvare le eliminazioni")
+            destruction.approve(db, req, user_id=uid)
+        elif action == "reject":
+            if not has_permission(user, "approve_destruction"):
+                raise HTTPException(403, "Serve il permesso di approvare le eliminazioni")
+            destruction.reject(db, req, user_id=uid, reason=(reason or "").strip() or None)
+        elif action == "done":
+            destruction.execute_manual(db, req, user_id=uid)
+        elif action == "verify":
+            destruction.enqueue_verify(db, req, user_id=uid)
+        elif action == "cancel":
+            destruction.transition(db, req, "cancelled", user_id=uid,
+                                   is_admin=has_permission(user, "approve_destruction"))
+        else:
+            raise HTTPException(400, "azione non valida")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"ok": True, "status": req.status}
+
+
+@router.get("/api/todo")
+async def media_todo(user=_View, db: Session = Depends(get_db)):
+    """Contatori per il banner "Da fare" (solo per chi gestisce i media)."""
+    if not user_can_media(user):
+        return {"online": 0, "deletion": 0}
+    out = {}
+    for key in ("online", "deletion"):
+        out[key] = media_library.list_assets(
+            db, user, {"nature": "digital", "todo": key}, offset=0, limit=1)["total"]
+    return out
 
 
 @router.post("/api/report")

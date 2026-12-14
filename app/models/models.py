@@ -3435,6 +3435,11 @@ class ArchiveTicket(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
     closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # v3.5.0-alpha.172.373 — dopo l'archiviazione su LTO Claqo propone di
+    # togliere la copia online: pending (da decidere) | removed | kept
+    online_copy: Mapped[Optional[str]] = mapped_column(String(10), nullable=True, index=True)
+    online_decided_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    online_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class TransferOrder(Base):
