@@ -10,7 +10,7 @@
 
 **v3.5.0-alpha.172.370** — 13 dicembre 2026 — Posta vista Semplice: to-do
 
-### α.172.370 ✅ (13 dic, main NON pushato)
+### α.172.370 ✅ (13 dic, pushato 14 dic)
 
 - EMAIL SIMPLE F4: modello `MailTodo` (`mail_todos`), servizio `app/services/mail_todos.py` (manuali, `from_received` nel giro del triage, `from_sent` dopo l'invio in thread con contesto copiato), rotte `/mail/api/todos*`, pannello `app/static/js/mail_todo.js`.
 - Prefs `todo_from_sent` (on), `todo_from_received` (off), `todo_side` (on). Campo `clear` sulle prefs per svuotare i testi.
@@ -18,14 +18,14 @@
 
 **Prossimo step**: Matteo prova la vista Semplice completa (F1–F5) sulla posta vera e il pannello AI con un modello vero. EMAIL SIMPLE chiusa salvo correzioni.
 
-### α.172.369 ✅ (13 dic, main NON pushato)
+### α.172.369 ✅ (13 dic, pushato 14 dic)
 
 - `_sse_response()` comune in `app/routers/ai.py`; `_apply_sync/_reject_sync` con `on_event`; `resume_after_action(on_event=)`.
 - `copilot.js`: `_postStream`, `_actionStream`, evento `applied`. Test `tests/test_ai_streaming_apply.py` (6).
 
 **Prossimo step**: Matteo prova pannello AI (Applica con seguito) e posta Semplice su dati veri. Restano: EMAIL SIMPLE F4 to-do, YoYotta se arriva un esempio.
 
-### α.172.368 ✅ (13 dic, main NON pushato)
+### α.172.368 ✅ (13 dic, pushato 14 dic)
 
 - EMAIL SIMPLE F3: `mail_triage.reply_by()` (ore lavorative nel fuso del mittente, `sender_tz_min` dal Date), prefs `work_start/work_end/team/internal_domains`, team nel prompt.
 - F5: `label_map` gruppo→etichetta, `labels_overview/set_label_map/apply_group_label/label_thread/auto_label`, `archive_on_handled`; rotte `/mail/api/triage/labels*`, `/{tid}/label`.
@@ -34,19 +34,19 @@
 
 **Prossimo step**: Matteo prova su posta vera (etichette e "rispondi entro"); pannello AI (streaming dopo Applica).
 
-### α.172.367 ✅ (13 dic, main NON pushato)
+### α.172.367 ✅ (13 dic, pushato 14 dic)
 
 - `_mfInitSidebarDrag`: niente spostamento live; punti di inserimento calcolati (il più vicino al puntatore), linea `.nav-drop-line` a posizione fissa, inserimento al rilascio.
 
 **Prossimo step**: EMAIL SIMPLE F3 (team/orari, "rispondi entro") e F5 (etichette Gmail automatiche); pannello AI (streaming dopo Applica).
 
-### α.172.366 ✅ (13 dic, main NON pushato)
+### α.172.366 ✅ (13 dic, pushato 14 dic)
 
 - `static/js/global.js`: `_mfInitSidebarDrag` (pointer events, soglia 6px, voci anche tra sezioni, sezioni dal titolo), `applySidebarOrder` con chiave sezione `data-i18n` (`mfNavSectionKey`, compatibile con i vecchi nomi), `mfPersistSidebarFromDom`. Pannello in Impostazioni allineato alle chiavi.
 
 **Prossimo step**: parere di Matteo su barra e PDF. Passo 4 YoYotta se manda un esempio.
 
-### α.172.365 ✅ (13 dic, main NON pushato)
+### α.172.365 ✅ (13 dic, pushato 14 dic)
 
 Passo 3 del piano `assets-watch-export-plan`:
 - `tenants.pdf_font` (auto-migrata), in branding e in Impostazioni → Azienda.
@@ -56,7 +56,7 @@ Passo 3 del piano `assets-watch-export-plan`:
 
 **Prossimo step**: Matteo guarda i PDF veri (preventivo, fattura, bolla, rendicontazione, elenco archivio, Post Monitor) e sceglie il carattere in Impostazioni → Azienda. Passo 4: report YoYotta preciso se Matteo manda un esempio.
 
-### α.172.364 ✅ (13 dic, main NON pushato)
+### α.172.364 ✅ (13 dic, pushato 14 dic)
 
 Passo 2 del piano `assets-watch-export-plan`:
 - Report asset CSV/PDF: `services/media_report.py` + `POST /media/api/report`; raccolta righe condivisa `media_actions.collect_rows`. Finestra "Esporta report" in `static/js/media_detail.js`.
@@ -71,7 +71,7 @@ Passo 2 del piano `assets-watch-export-plan`:
 
 **v3.5.0-alpha.172.363** — 13 dicembre 2026 — Cartelle osservate, scan senza percorsi a mano, asset su più progetti
 
-### α.172.363 ✅ (13 dic, main NON pushato)
+### α.172.363 ✅ (13 dic, pushato 14 dic)
 
 Richiesta Matteo dopo α.362 (vedi memoria `assets-watch-export-plan`). Decisioni: watchfolder via agente, file nuovi da confermare, PDF stile "svizzero pulito", nomi troncati da sistemare ovunque. Passo 1 fatto:
 - `/storage/watch` (`pages/watchfolders.html`): agenti, volumi, cartelle osservate scelte dall'albero (job browse), intervallo per volume, "Da confermare" con conferma/scarto in blocco + progetti multipli (`static/js/project_multi.js`).
@@ -81,7 +81,7 @@ Richiesta Matteo dopo α.362 (vedi memoria `assets-watch-export-plan`). Decision
 
 **Prossimo step** (passo 2): Media Library: selezione multipla, export CSV/PDF "tipo report YoYotta" (chiedere a Matteo un report vero), progetti multipli nella scheda, scheda asset leggibile con più azioni, nomi non troncati (Media Library, Archivio, elenchi, Asset Library). Poi passo 3: stile PDF comune "svizzero pulito" (esempio prima).
 
-### α.172.362 ✅ (13 dic, main NON pushato)
+### α.172.362 ✅ (13 dic, pushato 14 dic)
 
 Matteo su α.361: "Molto meglio con la GUI". Chiede: (1) lampo di colori cliccando il menu a sinistra → tema/font/zoom, barra ridotta e sezioni del menu ora applicati prima del primo paint (`base.html` head + CSS `.sidebar-nav:not(.nav-ready)`); (2) export PDF della lista con contenuto a scelta e foto → `POST /physical-assets/archive/api/export.pdf` (`services/archive_pdf.py`), finestra "PDF" nell'elenco.
 
@@ -89,7 +89,7 @@ Matteo su α.361: "Molto meglio con la GUI". Chiede: (1) lampo di colori cliccan
 
 **v3.5.0-alpha.172.361** — 13 dicembre 2026 — Archivio come il MAM: elenco, scheda supporto con QR, etichette QR
 
-### α.172.361 ✅ (13 dic, main NON pushato)
+### α.172.361 ✅ (13 dic, pushato 14 dic)
 
 Matteo: "No non ci siamo… mancano i QR… va fatto molto più simile al MAM". Decisione: struttura del MAM, colori Claqo, voci dentro il menu Claqo; si copia schermata per schermata, partendo da 1) elenco supporti, 2) scheda supporto a pagina intera con QR, 3) Etichette QR. Fatte tutte e tre:
 - `pages/physical_assets.html` riscritta come l'"Archivio supporti" del MAM (filtri in griglia, "Mostra anche", colonne ID/Tipo/Produzione/Progetto/Cod. prog./Volume/Codice). Finestre del supporto estratte in `components/pa_modals.html` + `static/js/pa_edit.js` (condivise con la scheda).
@@ -101,7 +101,7 @@ Matteo: "No non ci siamo… mancano i QR… va fatto molto più simile al MAM". 
 
 **v3.5.0-alpha.172.360** — 13 dicembre 2026 — Menu a sinistra con sezioni richiudibili
 
-### α.172.360 ✅ (13 dic, main NON pushato)
+### α.172.360 ✅ (13 dic, pushato 14 dic)
 
 Matteo: "troppe voci" nel menu a sinistra. Ora le sezioni si richiudono: resta aperta solo quella della pagina corrente, clic sul titolo per aprirne un'altra; con la barra a icone tutto visibile. Codice in `global.js` (`_mfInitSidebarSections`) e `main.css` (`.nav-closed`).
 
@@ -109,7 +109,7 @@ Matteo: "troppe voci" nel menu a sinistra. Ora le sezioni si richiudono: resta a
 
 **v3.5.0-alpha.172.359** — 13 dicembre 2026 — Archivio: ricerca unica, asset digitali, barra laterale stabile
 
-### α.172.359 ✅ (13 dic, main NON pushato)
+### α.172.359 ✅ (13 dic, pushato 14 dic)
 
 Feedback di Matteo sulla α.358 ("meglio"): vuole gli asset digitali nella sezione, una ricerca unica che faccia capire bene cosa si sta guardando, con filtri adatti, e più immediatezza (troppa roba a schermo, troppe voci laterali; la barra laterale si riposizionava a ogni clic). Fatto: ricerca unica `/physical-assets/search` (supporti, file, bolle, progetti, con schede, conteggi, filtri per tipo e permessi rispettati), Asset Library, Media Library e Scan filesystem nella sezione Archivio, barra laterale che mantiene la posizione. 6 test nuovi.
 
@@ -117,7 +117,7 @@ Feedback di Matteo sulla α.358 ("meglio"): vuole gli asset digitali nella sezio
 
 **v3.5.0-alpha.172.358** — 13 dicembre 2026 — Archivio, passo 1: sezione dedicata e home
 
-### α.172.358 ✅ (13 dic, main NON pushato)
+### α.172.358 ✅ (13 dic, pushato 14 dic)
 
 Matteo: l'interfaccia del Frame MAM originale era migliore. Deciso (13/12): sezione **Archivio** dedicata che sostituisce "In/Out Asset" e "Asset Fisici", layout del MAM con i colori di Claqo; da rifare home, elenco supporti, location interne, movimenti e bolle. Passo 1 fatto: sezione nel menu (Home archivio, Supporti, Movimenti I/O, Bolle di consegna, Location interne, Copie, ciascuna con la sua voce attiva) e nuova `/physical-assets/home` con 4 azioni rapide, 4 numeri chiave (in archivio per tipo, da riconsegnare, senza location, bolle da firmare), ultimi movimenti e attività recente (`GET /physical-assets/archive/api/home`). `/physical-assets/?status=…` e `?new=1` dai riquadri. 5 test nuovi.
 
@@ -125,7 +125,7 @@ Matteo: l'interfaccia del Frame MAM originale era migliore. Deciso (13/12): sezi
 
 **v3.5.0-alpha.172.357** — 13 dicembre 2026 — Pannello AI, passo 2: risposte progressive
 
-### α.172.357 ✅ (13 dic, main NON pushato)
+### α.172.357 ✅ (13 dic, pushato 14 dic)
 
 `POST /ai/api/chat/stream` (SSE: turn/tool/delta/done), `advance_loop(on_event)`, `chat_with_tools(on_text)`. Streaming vero con Claude, DeepSeek, Gemini, Perplexity, Ollama; OpenAI in un colpo (passi visibili comunque). Nel pannello: passi "Cerco nel listino · <cosa>" con doppioni raggruppati, testo progressivo, ricaduta su /ai/api/chat se lo stream manca. 11 test nuovi + 201 di regressione AI ok; provato nel browser con DeepSeek vero su una copia del DB. Non toccati: ripresa dopo Applica (`resume_after_action`, ancora risposta unica) e copilot mobile.
 
@@ -133,7 +133,7 @@ Matteo: l'interfaccia del Frame MAM originale era migliore. Deciso (13/12): sezi
 
 **v3.5.0-alpha.172.356** — 13 dicembre 2026 — Branding aziendale nell'interfaccia (passo C)
 
-### α.172.356 ✅ (13 dic, main NON pushato)
+### α.172.356 ✅ (13 dic, pushato 14 dic)
 
 Ordine deciso da Matteo il 13/12: branding passo C, poi pannello AI passo 2 (streaming), poi server MCP. `ui_branding()` (global Jinja) + `GET /public/branding/{tenant}/logo`. Logo dell'azienda + "powered by Claqo" in barra laterale, login, portale cliente (qui anche il colore come accento) e stazione firma; senza logo resta tutto com'era. Corretto il portale largo metà pagina. 6 test nuovi + 196 di regressione ok; controllo a vista in Playwright su una copia del DB. Limite noto: un logo scuro su sfondo trasparente si legge male sul tema scuro (eventuale "logo per tema scuro" da decidere con Matteo).
 
