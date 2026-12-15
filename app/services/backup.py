@@ -41,6 +41,10 @@ DEFAULTS = {
     "include_env": False,
 }
 _PREFIX = "claqo-backup-"
+# Segna una cartella come "di Claqo": senza, Claqo non scrive, non sposta e
+# non cancella niente in una cartella che contiene già altro.
+MARKER = ".claqo_backup_dir"
+_APP_DIR = Path(__file__).resolve().parents[1]      # app/ (codice, static, template)
 
 
 # ── percorsi ───────────────────────────────────────────────────
@@ -104,12 +108,32 @@ def save_config(**changes) -> dict:
     if not 0 <= cfg["keep_monthly"] <= 120:
         raise ValueError("Backup mensili da tenere: tra 0 e 120")
     cfg["dest_dir"] = str(cfg["dest_dir"] or "").strip() or DEFAULTS["dest_dir"]
-    dest = dest_path(cfg).resolve()
-    up = Path(settings.upload_dir).resolve()
-    if dest == up or up in dest.parents:
-        raise ValueError("La cartella di backup non può stare dentro uploads")
+    check_dest(dest_path(cfg))
     _config_file().write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     return cfg
+
+
+def check_dest(dest: Path) -> None:
+    """La cartella di backup non deve essere servita dal web né mescolarsi
+    con file non di Claqo (la copia speculare sposta e cancella)."""
+    dest = dest.resolve()
+    up = Path(settings.upload_dir).resolve()
+    for forbidden, msg in ((up, "dentro uploads"), (_APP_DIR, "dentro il programma di Claqo")):
+        if dest == forbidden or forbidden in dest.parents or dest in forbidden.parents:
+            raise ValueError(f"La cartella di backup non può stare {msg}")
+    if dest.exists():
+        if not dest.is_dir():
+            raise ValueError("Il percorso di backup non è una cartella")
+        if not (dest / MARKER).exists() and any(dest.iterdir()):
+            raise ValueError("La cartella contiene già altri file: scegline una vuota o nuova")
+
+
+def _claim_dest(dest: Path) -> None:
+    check_dest(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    m = dest / MARKER
+    if not m.exists():
+        m.write_text("Cartella dei backup di Claqo. Non metterci altri file.\n", encoding="utf-8")
 
 
 def load_status() -> dict:
@@ -250,7 +274,7 @@ def run_backup(cfg: Optional[dict] = None, now: Optional[datetime] = None,
         if src is None or not src.exists():
             raise RuntimeError("Database SQLite non trovato")
         dest = dest_path(cfg)
-        dest.mkdir(parents=True, exist_ok=True)
+        _claim_dest(dest)
         name = f"{_PREFIX}{now:%Y%m%d-%H%M%S}.zip"
         final = dest / name
         with tempfile.TemporaryDirectory() as tmp:

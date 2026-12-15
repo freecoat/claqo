@@ -52,11 +52,30 @@ def test_save_config_validates(home):
     assert (home / ".claqo_backup.json").exists()
 
 
+def test_dest_refuses_web_and_foreign_folders(home):
+    from app.services.backup import _APP_DIR
+    with pytest.raises(ValueError):
+        backup.save_config(dest_dir=str(_APP_DIR / "static" / "bk"))
+    with pytest.raises(ValueError):
+        backup.save_config(dest_dir=str(_APP_DIR.parent))      # contiene app/
+    other = home / "documenti"
+    other.mkdir()
+    (other / "mio.txt").write_text("non toccare")
+    with pytest.raises(ValueError):
+        backup.save_config(dest_dir=str(other))
+    # anche se la config è stata scritta a mano, il backup non parte
+    with pytest.raises(ValueError):
+        backup.run_backup(dict(backup.DEFAULTS, dest_dir=str(other)))
+    assert (other / "mio.txt").read_text() == "non toccare"
+    assert not (other / "uploads_tolti").exists()
+
+
 def test_run_backup_db_and_uploads_mirror(home):
     res = backup.run_backup(now=datetime(2026, 12, 16, 3, 0, 0), app_version="T")
     dest = home / "backups"
     z = zipfile.ZipFile(dest / res["file"])
     assert set(z.namelist()) == {"mediaflow.db", "metadata.json"}       # niente .env di base
+    assert (dest / backup.MARKER).exists()
     assert json.loads(z.read("metadata.json"))["app_version"] == "T"
     # il database nello zip si apre e ha i dati
     out = home / "check.db"
