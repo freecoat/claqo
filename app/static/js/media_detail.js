@@ -84,15 +84,16 @@
         <div class="mld-row">
           ${r.can_approve ? `<button class="btn btn-primary btn-sm" data-act="del-approve" data-rid="${Number(r.id)}">${E(T('media.life.approve'))}</button>
             <button class="btn btn-secondary btn-sm" data-act="del-reject" data-rid="${Number(r.id)}">${E(T('media.life.reject'))}</button>` : ''}
-          ${r.status === 'approved' && can ? `<button class="btn btn-primary btn-sm" data-act="del-done" data-rid="${Number(r.id)}">${E(T('media.life.markDone'))}</button>` : ''}
-          ${r.can_verify && can ? `<button class="btn btn-secondary btn-sm" data-act="del-verify" data-rid="${Number(r.id)}">${E(T('media.life.verify'))}</button>` : ''}
+          ${r.can_done ? `<button class="btn btn-primary btn-sm" data-act="del-done" data-rid="${Number(r.id)}">${E(T('media.life.markDone'))}</button>` : ''}
+          ${r.can_verify ? `<button class="btn btn-secondary btn-sm" data-act="del-verify" data-rid="${Number(r.id)}">${E(T('media.life.verify'))}</button>` : ''}
           ${r.can_cancel ? `<button class="btn btn-ghost btn-sm" data-act="del-cancel" data-rid="${Number(r.id)}">${E(T('media.life.cancel'))}</button>` : ''}
         </div></div>`);
     } else if (r && r.status === 'done') {
       out.push(`<div class="mld-life"><div>${E(T('media.life.deleted').replace('{d}', fmtDate(r.closed_at)).replace('{by}', r.closed_by || r.approved_by || '—'))}</div>
-        <div class="mld-muted">${E(T('media.life.reason'))}: ${E(r.reason || '')}</div></div>`);
+        <div class="mld-muted">${E(T('media.life.reason'))}: ${E(r.reason || '')}</div>
+        ${d.purge_on ? `<div class="mld-muted">${E(T('media.life.purgeOn').replace('{d}', fmtDate(d.purge_on)))}</div>` : ''}</div>`);
     }
-    if (can && d.content_state !== 'deleted' && !(r && (r.status === 'requested' || r.status === 'approved'))) {
+    if (d.can_delete && d.content_state !== 'deleted' && !(r && (r.status === 'requested' || r.status === 'approved'))) {
       out.push(`<div class="mld-life-del" id="mld-del-form" hidden>
         <textarea id="mld-del-reason" class="form-input" rows="2" placeholder="${E(T('media.life.reasonPh'))}"></textarea>
         <div class="mld-row"><button class="btn btn-danger btn-sm" data-act="del-send">${E(T('media.life.send'))}</button>
@@ -158,8 +159,8 @@
         <button class="btn btn-secondary btn-sm mf-manage" data-act="archive"><i data-lucide="archive"></i> ${E(T(flags.internal_archive ? 'media.unarchiveBtn' : 'media.archiveBtn'))}</button>
         <button class="btn btn-secondary btn-sm mf-manage" data-act="assoc"><i data-lucide="link"></i> ${E(T('media.assocBtn'))}</button>
         <button class="btn btn-secondary btn-sm" data-act="report"><i data-lucide="file-text"></i> ${E(T('mld.report_one'))}</button>
-        ${dig && can && st !== 'deleted' && !(d.removal && ['requested', 'approved'].includes(d.removal.status))
-          ? `<button class="btn btn-ghost btn-sm mf-manage" data-act="del-open" style="color:var(--rose);"><i data-lucide="trash-2"></i> ${E(T('media.life.deleteBtn'))}</button>` : ''}
+        ${dig && d.can_delete && st !== 'deleted' && !(d.removal && ['requested', 'approved'].includes(d.removal.status))
+          ? `<button class="btn btn-ghost btn-sm" data-act="del-open" style="color:var(--rose);"><i data-lucide="trash-2"></i> ${E(T('media.life.deleteBtn'))}</button>` : ''}
       </div>
       ${dig ? lifeHtml(d, can) : ''}
       <div class="mld-grid">

@@ -695,6 +695,10 @@ class Tenant(Base):
     tech_specs_refresh_days: Mapped[int] = mapped_column(
         Integer, default=30, server_default="30"
     )
+    # v3.5.0-alpha.172.374 — mesi di storico dei file eliminati (0 = mai cancellare)
+    deleted_history_months: Mapped[int] = mapped_column(
+        Integer, default=6, server_default="6"
+    )
     # v3.5.0-alpha.172.182 — Naming convention aziendali di default (per disciplina).
     # Shape: {"video": <conv>, "audio": <conv>} dove <conv> è lo schema strutturato
     # (vedi naming_resolver.normalize_naming_convention). NULL = usa i default

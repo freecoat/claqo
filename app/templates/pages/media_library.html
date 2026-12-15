@@ -9,7 +9,7 @@
    Aperta a tutti gli utenti collegati; le azioni che modificano (.mf-manage,
    .mf-upload) si vedono solo con il permesso. #}
 <div id="media-root" data-can-manage="{{ 1 if can_manage else 0 }}" data-can-upload="{{ 1 if can_upload else 0 }}">
-<div id="media-todo" class="md-todo mf-manage" hidden></div>
+<div id="media-todo" class="md-todo" hidden></div>
 <style>
   #media-root[data-can-manage="0"] .mf-manage,
   #media-root[data-can-upload="0"] .mf-upload { display: none !important; }

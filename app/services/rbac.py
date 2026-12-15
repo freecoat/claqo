@@ -107,9 +107,16 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "confirm_deliverables": ["Conferma consegna (quantity_delivered)"],
         # v3.5.0-alpha.172.226 — Gestione KDM/DKDM per consegne DCP.
         "manage_kdm":          ["Gestione richieste KDM/DKDM (chiavi DCP)"],
+    },
+    "File e archivio": {
         # Media Library (Fase A) — permesso dedicato; retrocompat con
         # edit_planning_all gestita da app.services.media_gate.
         "manage_assets":       ["Gestione Media Library (asset digitali/fisici, associazioni)"],
+        # v3.5.0-alpha.172.374 — eliminazione file decisa per ruolo: chi chiede
+        # (e poi segna come fatta) e chi approva (seconda conferma, persona diversa).
+        "delete_assets":       ["Chiede l'eliminazione di file e la segna come fatta"],
+        # v3.5.0-alpha.172.216 — F6 Distruzione asset (TPN doppia conferma).
+        "approve_destruction": ["Approva l'eliminazione di file (seconda conferma)"],
     },
     "Risorse": {
         "view_resources":   ["Visualizza anagrafica risorse"],
@@ -129,8 +136,6 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         # v3.5.0-alpha.172.195 — Content Lockdown (TPN). Solo admin: attiva/
         # disattiva l'egress cloud (AI cloud, ricerca web, enrichment).
         "manage_cloud_lockdown":   ["Gestione Content Lockdown (egress cloud, admin)"],
-        # v3.5.0-alpha.172.216 — F6 Distruzione asset (TPN doppia conferma).
-        "approve_destruction":     ["Approvazione distruzione asset (TPN)"],
     },
 }
 
@@ -172,7 +177,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         # v3.5.0-alpha.172.226 — KDM/DKDM management
         "manage_kdm",
         # Media Library (Fase A)
-        "manage_assets",
+        "manage_assets", "delete_assets",
     ],
     "producer": [
         "view_clients",
@@ -193,7 +198,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         # v3.5.0-alpha.172.3 — Deliverable workflow (producer = conferma consegne)
         "view_deliverables", "edit_deliverables", "confirm_deliverables",
         # Media Library (Fase A)
-        "manage_assets",
+        "manage_assets", "delete_assets",
     ],
     "accounting": [
         "view_clients",

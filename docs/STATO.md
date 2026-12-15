@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.373** — 15 dicembre 2026 — Copia online dopo LTO ed eliminazione dalla pagina Media
+**v3.5.0-alpha.172.374** — 16 dicembre 2026 — Eliminazione per ruolo e storico dei file eliminati
+
+### α.172.374 ✅ (16 dic, main NON pushato)
+
+Richiesta Matteo 16/12: (1) eliminare file anche non-admin, deciso dai permessi dei gruppi (= ruoli); (2) storico dei file cancellati (non archiviati) per 6 mesi poi via; backup periodico di tutto Claqo. Fatto (1)+(2): permesso nuovo `delete_assets` in categoria "File e archivio" (con manage_assets e approve_destruction rinominato); concessione una tantum ai ruoli con manage_assets (marker uploads/.grant_delete_assets_v1); endpoint Media deletion senza _Gate, controllo delete_assets/approve_destruction; detail `can_delete`, `purge_on`, removal `can_done`. `services/deleted_retention.py` (Tenant.deleted_history_months default 6, 0=mai; purge giornaliero nel lifespan: cancella asset deleted + memberships/progetti/tag/accessi/richieste, altre FK a NULL, toglie solo miniature/proxy in uploads). GET/POST /settings/admin/data/retention + card in Impostazioni → Dati (`settings_data.js`, chiavi sdata.ret.*). Test `tests/test_deleted_retention.py` (6) + 3 in test_media_lifecycle; mirati 597/597.
+
+**Prossimo step**: backup periodico automatico di tutto Claqo (α.375). Poi passo 4 (controllo cartelle dall'agente). Server vero fermo dal 14/12.
 
 ### α.172.373 ✅ (15 dic, main NON pushato)
 

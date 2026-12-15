@@ -400,12 +400,21 @@ async def media_online_copy(asset_id: int, user=_Gate, db: Session = Depends(get
     return {"ok": True, "content_state": a.content_state.value}
 
 
+def _require_delete_perm(user, *perms):
+    """α.374 — l'eliminazione si decide per ruolo (Ruoli e permessi), non
+    serve gestire i media: delete_assets chiede/segna fatta,
+    approve_destruction approva."""
+    if not any(has_permission(user, p) for p in perms):
+        raise HTTPException(403, "Il tuo ruolo non può eliminare file")
+
+
 @router.post("/api/asset/digital/{asset_id}/deletion")
-async def media_request_deletion(asset_id: int, user=_Gate, db: Session = Depends(get_db),
+async def media_request_deletion(asset_id: int, user=_View, db: Session = Depends(get_db),
                                  reason: str = Form("")):
     """Richiesta di eliminazione con motivo (doppia conferma, F6)."""
     from app.services.destruction import request_destruction
     from app.models.models import AssetContentState
+    _require_delete_perm(user, "delete_assets")
     a = _digital_for_edit(db, user, asset_id)
     if a.content_state == AssetContentState.deleted:
         raise HTTPException(400, "Il file risulta già eliminato")
@@ -419,7 +428,7 @@ async def media_request_deletion(asset_id: int, user=_Gate, db: Session = Depend
 
 
 @router.post("/api/deletion/{rid}/{action}")
-async def media_deletion_action(rid: int, action: str, user=_Gate, db: Session = Depends(get_db),
+async def media_deletion_action(rid: int, action: str, user=_View, db: Session = Depends(get_db),
                                 reason: str = Form("")):
     """approve (permesso approve_destruction, persona diversa dal richiedente),
     reject, done (cancellato a mano dallo storage), verify (lo controlla
@@ -430,9 +439,12 @@ async def media_deletion_action(rid: int, action: str, user=_Gate, db: Session =
     req = db.get(DestructionRequest, rid)
     if req is None or req.tenant_id != current_tenant_id():
         raise HTTPException(404, "Richiesta non trovata")
+    _require_delete_perm(user, "delete_assets", "approve_destruction")
     _digital_for_edit(db, user, req.asset_id)   # stesso accesso TPN della scheda
     uid = getattr(user, "id", None)
     try:
+        if action in ("done", "verify") and not has_permission(user, "delete_assets"):
+            raise HTTPException(403, "Il tuo ruolo non può segnare eliminazioni")
         if action == "approve":
             if not has_permission(user, "approve_destruction"):
                 raise HTTPException(403, "Serve il permesso di approvare le eliminazioni")
@@ -459,10 +471,14 @@ async def media_deletion_action(rid: int, action: str, user=_Gate, db: Session =
 @router.get("/api/todo")
 async def media_todo(user=_View, db: Session = Depends(get_db)):
     """Contatori per il banner "Da fare" (solo per chi gestisce i media)."""
-    if not user_can_media(user):
-        return {"online": 0, "deletion": 0}
-    out = {}
-    for key in ("online", "deletion"):
+    out = {"online": 0, "deletion": 0}
+    keys = []
+    if user_can_media(user):
+        keys.append("online")
+    if user_can_media(user) or has_permission(user, "delete_assets") \
+            or has_permission(user, "approve_destruction"):
+        keys.append("deletion")
+    for key in keys:
         out[key] = media_library.list_assets(
             db, user, {"nature": "digital", "todo": key}, offset=0, limit=1)["total"]
     return out

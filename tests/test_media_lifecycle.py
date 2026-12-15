@@ -39,15 +39,24 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(database, "engine", engine)
     monkeypatch.setattr(database, "SessionLocal", TestSession)
     monkeypatch.setattr(settings, "upload_dir", tmp_path)
+    # DB già passato dalla concessione una tantum di delete_assets (α.374)
+    (tmp_path / ".grant_delete_assets_v1").write_text("ok")
     s = TestSession()
     s.add(Tenant(id=1, name="T1", slug="t1", is_active=True))
     s.flush()
     rm = Role(tenant_id=1, code="mgr", name="Media", is_system=True, is_active=True,
-              permissions=["manage_assets"])
+              permissions=["manage_assets", "delete_assets"])
     rb = Role(tenant_id=1, code="boss", name="Capo", is_system=True, is_active=True,
-              permissions=["manage_assets", "approve_destruction"])
+              permissions=["manage_assets", "delete_assets", "approve_destruction"])
     rv = Role(tenant_id=1, code="viewer", name="Viewer", permissions=[], is_system=True, is_active=True)
-    s.add_all([rm, rb, rv])
+    # α.374 — eliminazione per ruolo, senza gestire i media
+    rc = Role(tenant_id=1, code="cutter", name="Montaggio", is_system=False, is_active=True,
+              permissions=["delete_assets"])
+    ra = Role(tenant_id=1, code="appr", name="Approva", is_system=False, is_active=True,
+              permissions=["approve_destruction"])
+    ro = Role(tenant_id=1, code="mediaonly", name="Solo media", is_system=False, is_active=True,
+              permissions=["manage_assets"])
+    s.add_all([rm, rb, rv, rc, ra, ro])
     s.flush()
     mgr = User(tenant_id=1, email="m@t1.it", full_name="Marco Media", hashed_password="x",
                role=UserRole.staff, role_id=rm.id, is_active=True)
@@ -55,7 +64,13 @@ def env(monkeypatch, tmp_path):
                 role=UserRole.staff, role_id=rb.id, is_active=True)
     viewer = User(tenant_id=1, email="v@t1.it", full_name="Vera Viewer", hashed_password="x",
                   role=UserRole.viewer, role_id=rv.id, is_active=True)
-    s.add_all([mgr, boss, viewer])
+    cutter = User(tenant_id=1, email="c@t1.it", full_name="Carla Montaggio", hashed_password="x",
+                  role=UserRole.staff, role_id=rc.id, is_active=True)
+    appr = User(tenant_id=1, email="a@t1.it", full_name="Aldo Approva", hashed_password="x",
+                role=UserRole.staff, role_id=ra.id, is_active=True)
+    monly = User(tenant_id=1, email="o@t1.it", full_name="Olga Media", hashed_password="x",
+                 role=UserRole.staff, role_id=ro.id, is_active=True)
+    s.add_all([mgr, boss, viewer, cutter, appr, monly])
     cli = Client(tenant_id=1, name="Prod")
     s.add(cli)
     s.flush()
@@ -64,7 +79,7 @@ def env(monkeypatch, tmp_path):
     s.flush()
     from app.models.models import ProjectAccessGrant
     s.add_all([ProjectAccessGrant(tenant_id=1, project_id=prj.id, user_id=u.id)
-               for u in (mgr, boss, viewer)])
+               for u in (mgr, boss, viewer, cutter, appr, monly)])
 
     def asset(name, ck=None):
         a = Asset(tenant_id=1, filename=name, original_name=name, file_path=f"/up/{name}",
@@ -201,12 +216,67 @@ def test_viewer_cannot_decide_or_delete(env):
         assert v.get("/media/api/todo").json() == {"online": 0, "deletion": 0}
 
 
+def test_deletion_decided_by_role(env):
+    """α.374 — Matteo 16/12: non solo admin, deciso dai permessi dei ruoli."""
+    a = env["plain"]
+    monly, cutter, appr = (env["client_for"](e) for e in ("o@t1.it", "c@t1.it", "a@t1.it"))
+    with monly:
+        # gestire i media non basta per eliminare
+        assert monly.get(f"/media/api/asset/digital/{a.id}").json()["can_delete"] is False
+        assert monly.post(f"/media/api/asset/digital/{a.id}/deletion", data={"reason": "x"}).status_code == 403
+    with cutter:
+        d = cutter.get(f"/media/api/asset/digital/{a.id}").json()
+        assert d["can_delete"] is True
+        rid = cutter.post(f"/media/api/asset/digital/{a.id}/deletion", data={"reason": "Prova"}).json()["id"]
+        assert cutter.post(f"/media/api/deletion/{rid}/approve").status_code == 403
+        assert cutter.get("/media/api/todo").json()["deletion"] == 1
+    with appr:
+        # approva senza gestire i media; non può segnare come fatto
+        assert appr.get("/media/api/todo").json() == {"online": 0, "deletion": 1}
+        assert appr.get(f"/media/api/asset/digital/{a.id}").json()["removal"]["can_approve"]
+        assert appr.post(f"/media/api/deletion/{rid}/approve").status_code == 200
+        assert appr.post(f"/media/api/deletion/{rid}/done").status_code == 403
+    with cutter:
+        assert cutter.get(f"/media/api/asset/digital/{a.id}").json()["removal"]["can_done"]
+        assert cutter.post(f"/media/api/deletion/{rid}/done").status_code == 200
+        d = cutter.get(f"/media/api/asset/digital/{a.id}").json()
+        assert d["content_state"] == "deleted" and d["purge_on"]
+
+
+def test_one_off_grant_to_media_roles(env):
+    """Senza marker: chi gestiva i media riceve delete_assets una volta sola."""
+    from app.config import settings
+    marker = settings.upload_dir / ".grant_delete_assets_v1"
+    marker.unlink()
+    with env["client_for"]("o@t1.it") as c:      # riavvio: lifespan
+        assert c.get(f"/media/api/asset/digital/{env['plain'].id}").json()["can_delete"] is True
+    assert marker.exists()
+    s = env["s"]
+    perms = {r.code: set(r.permissions or []) for r in s.query(Role).all()}
+    s.expire_all()
+    perms = {r.code: set(r.permissions or []) for r in s.query(Role).all()}
+    assert "delete_assets" in perms["mediaonly"]
+    assert "delete_assets" not in perms["appr"] and "delete_assets" not in perms["viewer"]
+
+
+def test_new_permission_listed_and_granted_to_presets():
+    from app.services.rbac import PERMISSIONS, PRESET_PERMISSIONS
+    cat = PERMISSIONS["File e archivio"]
+    assert {"manage_assets", "delete_assets", "approve_destruction"} <= set(cat)
+    for code in ("manager", "producer"):
+        assert "delete_assets" in PRESET_PERMISSIONS[code]
+    assert "delete_assets" in PRESET_PERMISSIONS["admin"]
+
+
 def test_i18n_five_languages():
     src = (ROOT / "app/static/js/i18n.js").read_text(encoding="utf-8")
-    used = set(re.findall(r"media\.(?:life|todo)(?:\.[A-Za-z]+)?",
+    used = set(re.findall(r"(?:media\.(?:life|todo)|sdata\.ret)(?:\.[A-Za-z0-9]+)?",
                           (ROOT / "app/static/js/media_detail.js").read_text(encoding="utf-8")
                           + (ROOT / "app/static/js/media_library.js").read_text(encoding="utf-8")
-                          + (ROOT / "app/templates/pages/media_library.html").read_text(encoding="utf-8")))
+                          + (ROOT / "app/templates/pages/media_library.html").read_text(encoding="utf-8")
+                          + (ROOT / "app/static/js/settings_data.js").read_text(encoding="utf-8")
+                          + (ROOT / "app/templates/pages/settings.html").read_text(encoding="utf-8")))
+    used.discard("sdata.ret")
     assert len(used) > 20
     for k in used:
         m = re.search(r"^\s*'" + re.escape(k) + r"':\s*\{([^\n]*)\}", src, re.M)

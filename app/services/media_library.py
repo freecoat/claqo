@@ -106,7 +106,9 @@ def removal_info(db: Session, asset: Asset, user) -> Optional[dict]:
                        and uid is not None and uid != r.requested_by_user_id,
         "can_cancel": r.status in ("requested", "approved")
                       and (uid == r.requested_by_user_id or has_permission(user, "approve_destruction")),
-        "can_verify": r.status == "approved" and bool(asset.storage_volume_id and asset.rel_path),
+        "can_done": r.status == "approved" and has_permission(user, "delete_assets"),
+        "can_verify": r.status == "approved" and bool(asset.storage_volume_id and asset.rel_path)
+                      and has_permission(user, "delete_assets"),
     }
 
 
@@ -621,6 +623,12 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
         row["online_proposal"] = online_copy.proposal(db, a)
         row["online_decision"] = online_copy.last_decision(db, a)
         row["removal"] = removal_info(db, a, user)
+        # α.374 — chi può eliminare lo decide il ruolo; scheda eliminata a scadenza
+        from app.services.rbac import has_permission
+        from app.services.deleted_retention import purge_on
+        row["can_delete"] = has_permission(user, "delete_assets")
+        po = purge_on(db, a)
+        row["purge_on"] = po.isoformat() + "Z" if po else None
         row["history"] = []       # audit log asset: fase successiva
         return row
     if nature == "physical":

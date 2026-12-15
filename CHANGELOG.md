@@ -1,5 +1,13 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.374 — Eliminazione per ruolo e storico dei file eliminati (16 dic 2026)
+
+- **Chi può eliminare file lo decide il ruolo.** In Ruoli e permessi c'è un gruppo nuovo, "File e archivio", con tre permessi: gestire i media, **chiedere l'eliminazione di file** (e poi segnarla come fatta) e **approvarla** (seconda conferma, sempre da una persona diversa da chi chiede). Prima per chiedere serviva gestire i media e in pratica approvava solo l'admin.
+- Chi gestiva già i media riceve una volta sola il permesso di chiedere l'eliminazione, così nessuno perde ciò che faceva; poi decide l'amministratore. Il permesso di approvare va dato ai ruoli che devono approvare.
+- Chi ha solo il permesso di approvare vede in Media l'avviso delle eliminazioni da approvare, anche se non gestisce i media.
+- **Storico dei file eliminati**: la scheda di un file eliminato resta 6 mesi, poi Claqo cancella la scheda e il suo storico (progetti, supporti, richieste di eliminazione, accessi). La scheda dice in che giorno verrà cancellata. Il periodo si cambia in Impostazioni → Dati (1, 3, 6, 12, 24 mesi o sempre). I file solo in archivio (su LTO) non scadono mai.
+- Dal disco Claqo toglie solo miniatura e anteprima che ha creato lui, mai il file originale.
+
 ## v3.5.0-alpha.172.373 — Copia online dopo LTO ed eliminazione dalla pagina Media (15 dic 2026)
 
 - **Dopo l'archiviazione su LTO Claqo propone, l'utente decide.** Quando si chiude un ticket di archiviazione il file resta "Online", e chi aveva chiesto l'archiviazione riceve una notifica che porta alla scheda del file. Nella scheda: su quale LTO è finito, se il checksum del nastro coincide con quello del file, e la domanda "Togliere la copia online?" con **Sì, resta solo in archivio** oppure **Tienila online**. Prima, la chiusura del ticket metteva subito "Solo in archivio".

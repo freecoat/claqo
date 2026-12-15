@@ -1405,6 +1405,8 @@ def _auto_migrate_columns():
         ("archive_tickets", "online_copy", "VARCHAR(10) NULL"),
         ("archive_tickets", "online_decided_by_user_id", "INTEGER NULL REFERENCES users(id)"),
         ("archive_tickets", "online_decided_at", "DATETIME NULL"),
+        # v3.5.0-alpha.172.374 — storico file eliminati
+        ("tenants", "deleted_history_months", "INTEGER NOT NULL DEFAULT 6"),
         ("price_items", "is_deliverable", "BOOLEAN NULL"),
         ("quote_lines", "is_deliverable", "BOOLEAN NULL"),
         ("job_cost_lines", "is_lump_sum", "BOOLEAN NOT NULL DEFAULT 0"),
@@ -2418,6 +2420,31 @@ async def lifespan(app: FastAPI):
                 _db.close()
     except Exception as e:
         print(f"[lifespan] grant edit_post_monitor failed: {e}")
+    # v3.5.0-alpha.172.374 — nuovo permesso "delete_assets" (chiedere
+    # l'eliminazione di file): una volta sola ai ruoli che già gestiscono i
+    # media, così nessuno perde ciò che faceva. Dopo decide l'amministratore.
+    try:
+        marker = Path(settings.upload_dir) / ".grant_delete_assets_v1"
+        if not marker.exists():
+            from app.database import SessionLocal
+            from app.models import Role as _Role
+            _db = SessionLocal()
+            try:
+                n = 0
+                for r in _db.query(_Role).all():
+                    perms = list(r.permissions or [])
+                    if "manage_assets" in perms and "delete_assets" not in perms:
+                        r.permissions = perms + ["delete_assets"]
+                        n += 1
+                _db.commit()
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_text("ok")
+                if n:
+                    print(f"[lifespan] permesso delete_assets concesso a {n} ruoli")
+            finally:
+                _db.close()
+    except Exception as e:
+        print(f"[lifespan] grant delete_assets failed: {e}")
     # v3.5.0-alpha.58 — Backfill JCLBilledSlice da BillingBatch già fatturati.
     # Foundation per α.59 (hard-block backedit booking dentro periodo slice-ato)
     # e α.60 (cost report 3 colonne). Per ogni BillingBatchLine appartenente a
@@ -2754,8 +2781,36 @@ async def lifespan(app: FastAPI):
 
     _watch_task = _asyncio.create_task(_watch_loop()) if settings.session_enforcement else None
 
+    # v3.5.0-alpha.172.374 — una volta al giorno cancella le schede dei file
+    # eliminati da più dei mesi impostati (app/services/deleted_retention.py).
+    def _retention_run():
+        from app.database import SessionLocal
+        from app.services.deleted_retention import purge_expired
+        _db = SessionLocal()
+        try:
+            n = purge_expired(_db)
+            _db.commit()
+            return n
+        finally:
+            _db.close()
+
+    async def _retention_loop():
+        await _asyncio.sleep(10 * 60)
+        while True:
+            try:
+                n = await _asyncio.to_thread(_retention_run)
+                if n:
+                    print(f"[retention] cancellate {n} schede di file eliminati")
+            except Exception as e:
+                print(f"[retention] pulizia storico fallita: {e}")
+            await _asyncio.sleep(24 * 3600)
+
+    _retention_task = _asyncio.create_task(_retention_loop()) if settings.session_enforcement else None
+
     yield
 
+    if _retention_task:
+        _retention_task.cancel()
     if _watch_task:
         _watch_task.cancel()
     if _mail_triage_task:
@@ -2773,7 +2828,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.373", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.374", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

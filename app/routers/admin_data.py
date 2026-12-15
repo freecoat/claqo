@@ -122,6 +122,30 @@ async def export_quotazioni(request: Request, db: Session = Depends(get_db)):
     )
 
 
+# ── v3.5.0-alpha.172.374 — storico dei file eliminati ─────────────
+
+@router.get("/retention")
+async def get_retention(request: Request, db: Session = Depends(get_db)):
+    from app.context import current_tenant_id
+    from app.services.deleted_retention import months_for
+    _require_admin(request)
+    return {"months": months_for(db, current_tenant_id())}
+
+
+@router.post("/retention")
+async def set_retention(request: Request, months: int = Form(...),
+                        db: Session = Depends(get_db)):
+    from app.context import current_tenant_id
+    from app.services.deleted_retention import set_months
+    _require_admin(request)
+    try:
+        m = set_months(db, current_tenant_id(), months)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"ok": True, "months": m}
+
+
 @router.post("/import")
 async def import_zip(
     request: Request,

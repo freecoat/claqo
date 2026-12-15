@@ -944,6 +944,23 @@ AWS_S3_DEFAULT_BUCKET=Claqo-prod</pre>
 
     <!-- ── Pannello Dati (admin only, v3.5.0-alpha.34) ────────── -->
     <div class="settings-pane" id="pane-data">
+      <!-- v3.5.0-alpha.172.374 — storico dei file eliminati -->
+      <div class="card mb-4">
+        <div class="card-title mb-2"><i data-lucide="history" style="width:16px;height:16px;vertical-align:-3px;"></i> <span data-i18n="sdata.ret.title">Storico dei file eliminati</span></div>
+        <p class="text-sm text-muted mb-3" data-i18n="sdata.ret.help">Quando un file viene eliminato la sua scheda resta in Media con chi, quando e perché. Dopo il periodo scelto Claqo cancella anche la scheda e il suo storico. I file solo in archivio (su LTO) restano sempre.</p>
+        <div class="flex gap-2" style="align-items:center;flex-wrap:wrap;">
+          <label class="text-sm" for="sdata-ret-months" data-i18n="sdata.ret.keep">Conserva la scheda per</label>
+          <select id="sdata-ret-months" class="form-input" style="width:auto;">
+            <option value="1" data-i18n="sdata.ret.m1">1 mese</option>
+            <option value="3" data-i18n="sdata.ret.m3">3 mesi</option>
+            <option value="6" data-i18n="sdata.ret.m6">6 mesi</option>
+            <option value="12" data-i18n="sdata.ret.m12">12 mesi</option>
+            <option value="24" data-i18n="sdata.ret.m24">24 mesi</option>
+            <option value="0" data-i18n="sdata.ret.never">Sempre (non cancellare)</option>
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="sdataRetentionSave()" data-i18n="sdata.ret.save">Salva</button>
+        </div>
+      </div>
       <div class="card mb-4">
         <div class="card-title mb-2"><i data-lucide="download" style="width:16px;height:16px;vertical-align:-3px;"></i> Export</div>
         <p class="text-sm text-muted mb-3">
@@ -3013,4 +3030,5 @@ async function tsoAIDeepSearch() {
 }
 </script>
 <script src="/static/js/settings_account.js?v={{ app_version }}"></script>
+<script src="/static/js/settings_data.js?v={{ app_version }}"></script>
 {% endblock %}
