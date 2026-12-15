@@ -944,6 +944,33 @@ AWS_S3_DEFAULT_BUCKET=Claqo-prod</pre>
 
     <!-- ── Pannello Dati (admin only, v3.5.0-alpha.34) ────────── -->
     <div class="settings-pane" id="pane-data">
+      <!-- v3.5.0-alpha.172.375 — backup automatico -->
+      <div class="card mb-4">
+        <div class="card-title mb-2"><i data-lucide="hard-drive-download" style="width:16px;height:16px;vertical-align:-3px;"></i> <span data-i18n="sdata.bk.title">Backup automatico</span></div>
+        <p class="text-sm text-muted mb-3" data-i18n="sdata.bk.help">Ogni giorno Claqo salva il database e i file caricati nella cartella scelta. Meglio un altro disco o un NAS: un backup sullo stesso disco non protegge da un guasto del disco.</p>
+        <div id="sdata-bk-status" class="text-sm mb-3"></div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="checkbox" id="sdata-bk-enabled"> <span data-i18n="sdata.bk.enabled">Backup automatico attivo</span></label>
+          <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span data-i18n="sdata.bk.dest">Cartella</span>
+            <input type="text" id="sdata-bk-dest" class="form-input" style="flex:1;min-width:260px;" data-i18n="sdata.bk.destPh" data-i18n-attr="placeholder" placeholder="es. D:\Backup\Claqo oppure \\NAS\backup\claqo"></label>
+          <div class="text-xs text-muted" id="sdata-bk-dest-abs"></div>
+          <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span data-i18n="sdata.bk.hour">Ora del backup</span>
+            <select id="sdata-bk-hour" class="form-input" style="width:auto;"></select></label>
+          <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span data-i18n="sdata.bk.keepDaily">Backup giornalieri da tenere</span>
+            <input type="number" id="sdata-bk-daily" class="form-input" min="1" max="365" style="width:90px;"></label>
+          <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span data-i18n="sdata.bk.keepMonthly">Backup mensili da tenere</span>
+            <input type="number" id="sdata-bk-monthly" class="form-input" min="0" max="120" style="width:90px;"></label>
+          <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="checkbox" id="sdata-bk-uploads"> <span data-i18n="sdata.bk.uploads">Includi i file caricati (uploads)</span></label>
+          <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="checkbox" id="sdata-bk-env"> <span data-i18n="sdata.bk.env">Includi .env (chiavi segrete)</span></label>
+          <div class="text-xs text-muted" data-i18n="sdata.bk.envHelp">Senza .env, dopo un ripristino vanno reinserite le chiavi AI e ricollegati gli account Google. Con .env, la cartella di backup va protetta come una password.</div>
+        </div>
+        <div class="flex gap-2 mt-3">
+          <button class="btn btn-primary btn-sm" onclick="sdataBackupSave()" data-i18n="sdata.bk.save">Salva</button>
+          <button class="btn btn-secondary btn-sm" id="sdata-bk-run" onclick="sdataBackupRun()" data-i18n="sdata.bk.run">Fai un backup adesso</button>
+        </div>
+        <div id="sdata-bk-list" class="text-xs text-muted mt-3"></div>
+      </div>
+
       <!-- v3.5.0-alpha.172.374 — storico dei file eliminati -->
       <div class="card mb-4">
         <div class="card-title mb-2"><i data-lucide="history" style="width:16px;height:16px;vertical-align:-3px;"></i> <span data-i18n="sdata.ret.title">Storico dei file eliminati</span></div>

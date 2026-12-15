@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.374** — 16 dicembre 2026 — Eliminazione per ruolo e storico dei file eliminati
+**v3.5.0-alpha.172.375** — 16 dicembre 2026 — Backup automatico di tutto Claqo
+
+### α.172.375 ✅ (16 dic, main NON pushato)
+
+Backup periodico (richiesta Matteo 16/12). `services/backup.py`: config/stato in `.claqo_backup.json` / `.claqo_backup_status.json` accanto al DB (gitignored, come `backups/`); ZIP `claqo-backup-AAAAMMGG-HHMMSS.zip` con DB via sqlite3 backup API + metadata.json (+ .env opzionale, default no); uploads in copia speculare `dest/uploads` con file spariti spostati in `dest/uploads_tolti/AAAAMMGG` (cancellati dopo keep_daily giorni); rotazione keep_daily + primo di ogni mese per keep_monthly mesi; is_due (dopo l'ora scelta, 1 volta/giorno, retry ogni ora dopo errore). Loop nel lifespan ogni 10 min, notifica `backup_failed` a chi ha manage_roles 1/giorno. API GET/POST /settings/admin/data/backup, POST /backup/run; card in Impostazioni → Dati (sdata.bk.*). Fix: i select grafici (mf-ss) vanno aggiornati con evento change. Test `tests/test_backup.py` (9). Prova browser su copia DB: backup fatto, card ok.
+
+**Prossimo step**: Matteo sceglie la cartella di backup (altro disco/NAS) e se includere .env; il backup parte solo con il server acceso (server vero fermo dal 14/12). Poi passo 4 (controllo cartelle dall'agente).
 
 ### α.172.374 ✅ (16 dic, main NON pushato)
 

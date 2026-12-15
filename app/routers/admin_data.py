@@ -146,6 +146,57 @@ async def set_retention(request: Request, months: int = Form(...),
     return {"ok": True, "months": m}
 
 
+# ── v3.5.0-alpha.172.375 — backup automatico ──────────────────────
+
+def _backup_state():
+    from app.services import backup
+    cfg = backup.load_config()
+    return {"config": cfg, "dest_abs": str(backup.dest_path(cfg)),
+            "status": backup.load_status(), "backups": backup.list_backups(cfg)[:30]}
+
+
+@router.get("/backup")
+async def get_backup(request: Request):
+    _require_admin(request)
+    return _backup_state()
+
+
+@router.post("/backup")
+async def set_backup(
+    request: Request,
+    enabled: bool = Form(False),
+    dest_dir: str = Form(""),
+    hour: int = Form(3),
+    keep_daily: int = Form(14),
+    keep_monthly: int = Form(12),
+    include_uploads: bool = Form(False),
+    include_env: bool = Form(False),
+):
+    from app.services import backup
+    _require_admin(request)
+    try:
+        backup.save_config(enabled=enabled, dest_dir=dest_dir, hour=hour, keep_daily=keep_daily,
+                           keep_monthly=keep_monthly, include_uploads=include_uploads,
+                           include_env=include_env)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return _backup_state()
+
+
+@router.post("/backup/run")
+async def run_backup_now(request: Request):
+    import asyncio
+    from app.services import backup
+    _require_admin(request)
+    try:
+        res = await asyncio.to_thread(backup.run_backup, None, None, _app_version())
+    except Exception as e:
+        raise HTTPException(500, f"Backup non riuscito: {e}")
+    out = _backup_state()
+    out["result"] = res
+    return out
+
+
 @router.post("/import")
 async def import_zip(
     request: Request,

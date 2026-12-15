@@ -2807,10 +2807,53 @@ async def lifespan(app: FastAPI):
 
     _retention_task = _asyncio.create_task(_retention_loop()) if settings.session_enforcement else None
 
+    # v3.5.0-alpha.172.375 — backup automatico di tutto Claqo (app/services/backup.py):
+    # ogni 10 minuti controlla se è ora; in caso di errore avvisa gli admin
+    # (una volta al giorno).
+    def _backup_run():
+        from app.services import backup
+        cfg = backup.load_config()
+        if not backup.is_due(cfg, backup.load_status()):
+            return None
+        try:
+            return backup.run_backup(cfg, app_version=app.version)
+        except Exception as e:
+            st = backup.load_status()
+            from datetime import datetime as _dt
+            today = _dt.now().date().isoformat()
+            if st.get("notified_day") != today:
+                from app.database import SessionLocal
+                from app.services.notifications import notify_permission
+                _db = SessionLocal()
+                try:
+                    notify_permission(_db, permission="manage_roles", kind="backup_failed",
+                                      severity="error", title="Backup di Claqo non riuscito",
+                                      body=str(e)[:300], link="/settings#data")
+                finally:
+                    _db.close()
+                st["notified_day"] = today
+                backup._save_status(st)
+            raise
+
+    async def _backup_loop():
+        await _asyncio.sleep(5 * 60)
+        while True:
+            try:
+                res = await _asyncio.to_thread(_backup_run)
+                if res:
+                    print(f"[backup] {res['file']} ({res['size'] // 1024} KB, {res['seconds']} s)")
+            except Exception as e:
+                print(f"[backup] non riuscito: {e}")
+            await _asyncio.sleep(10 * 60)
+
+    _backup_task = _asyncio.create_task(_backup_loop()) if settings.session_enforcement else None
+
     yield
 
     if _retention_task:
         _retention_task.cancel()
+    if _backup_task:
+        _backup_task.cancel()
     if _watch_task:
         _watch_task.cancel()
     if _mail_triage_task:
@@ -2828,7 +2871,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.374", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.375", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

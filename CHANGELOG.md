@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.375 — Backup automatico di tutto Claqo (16 dic 2026)
+
+- **Ogni giorno Claqo fa da solo un backup** del database e dei file caricati. Si imposta in Impostazioni → Dati → Backup automatico: cartella (meglio un altro disco o un NAS), ora (di base le 3:00), quanti backup giornalieri e mensili tenere (di base 14 e 12).
+- Il database viene copiato in modo coerente anche con Claqo acceso, in uno ZIP con data e ora nel nome.
+- I file caricati vengono copiati in una copia speculare che si aggiorna solo con i file nuovi o cambiati. Un file sparito da Claqo non sparisce subito dal backup: resta in "uploads_tolti" per tanti giorni quanti sono i backup giornalieri tenuti.
+- Restano gli ultimi backup giornalieri più il primo di ogni mese. Il file `.env` con le chiavi segrete va nel backup solo se lo si sceglie.
+- La card mostra l'ultimo backup riuscito, eventuali errori e l'elenco dei backup. C'è anche **Fai un backup adesso**. Se un backup non riesce gli amministratori ricevono una notifica, una volta al giorno, e Claqo riprova dopo un'ora.
+- Se Claqo è spento all'ora del backup, lo fa appena viene riacceso.
+
 ## v3.5.0-alpha.172.374 — Eliminazione per ruolo e storico dei file eliminati (16 dic 2026)
 
 - **Chi può eliminare file lo decide il ruolo.** In Ruoli e permessi c'è un gruppo nuovo, "File e archivio", con tre permessi: gestire i media, **chiedere l'eliminazione di file** (e poi segnarla come fatta) e **approvarla** (seconda conferma, sempre da una persona diversa da chi chiede). Prima per chiedere serviva gestire i media e in pratica approvava solo l'admin.
