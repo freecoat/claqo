@@ -209,20 +209,32 @@ def _assignment_hours(a) -> float:
     return max(0.0, (a.end_datetime - a.start_datetime).total_seconds() / 3600.0)
 
 
-def _default_policy(db):
+def _default_policy(db, tenant_id=None):
+    """Orario aziendale (policy predefinita) del tenant indicato, o di
+    quello della richiesta corrente."""
     from app.models import WorkingHoursPolicy
     if db is None:
         return None
+    if tenant_id is None:
+        from app.context import current_tenant_id
+        tenant_id = current_tenant_id()
     return db.query(WorkingHoursPolicy).filter(
-        WorkingHoursPolicy.is_default == True  # noqa: E712
+        WorkingHoursPolicy.is_default == True,  # noqa: E712
+        WorkingHoursPolicy.tenant_id == tenant_id,
     ).first()
+
+
+# Oltre questa durata un intervallo non viene diviso giorno per giorno
+# (valgono le ore lorde): nessun booking reale dura tanto, e il calcolo per
+# giorno + festività su molti anni costerebbe troppo (review sicurezza 3b).
+MAX_SPLIT_DAYS = 62
 
 
 def resource_policy(db, resource, _default=None):
     """WorkingHoursPolicy della risorsa: la sua, altrimenti quella aziendale."""
     if resource is not None and getattr(resource, "working_hours_policy", None) is not None:
         return resource.working_hours_policy
-    return _default if _default is not None else _default_policy(db)
+    return _default if _default is not None else _default_policy(db, getattr(resource, "tenant_id", None))
 
 
 def human_assignment_split(db, resource, start, end, _default=None):
@@ -234,6 +246,10 @@ def human_assignment_split(db, resource, start, end, _default=None):
     rtype = resource.type.value if hasattr(resource.type, "value") else str(resource.type)
     if rtype not in HUMAN_RESOURCE_TYPES:
         return None
+    if (end - start).total_seconds() > MAX_SPLIT_DAYS * 86400:
+        return None
+    if _default is None:
+        _default = _default_policy(db, getattr(resource, "tenant_id", None))
     policy = resource_policy(db, resource, _default)
     if policy is None:
         return None
@@ -246,7 +262,7 @@ def booking_outside_hours(db, b) -> float:
     """α.172.378 (3b) — Ore delle persone del booking fuori orario (prima o
     dopo le fasce, pausa pranzo lavorata, domenica, festivi). > 0 = serve
     l'approvazione dello straordinario perché vengano fatturate."""
-    default_policy = _default_policy(db)
+    default_policy = _default_policy(db, getattr(b, "tenant_id", None))
     total = 0.0
     for a in (getattr(b, "assignments", None) or []):
         split = human_assignment_split(db, getattr(a, "resource", None),
@@ -347,7 +363,7 @@ def _booking_billable_hours(b) -> float:
         db = object_session(b)
     except Exception:  # oggetto non ORM (test, anteprime)
         db = None
-    default_policy = _default_policy(db)
+    default_policy = _default_policy(db, getattr(b, "tenant_id", None))
     ot_status = getattr(b, "overtime_status", None)
     for a in b.assignments:
         if _assignment_hours(a) <= 0:

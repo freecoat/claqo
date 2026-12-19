@@ -288,3 +288,21 @@ def test_preview_shows_lunch_and_pending_overtime(web):
     assert body["overtime_pending_hours"] == 2.0
     row = body["breakdown"][0]
     assert (row["gross_hours"], row["lunch_hours"], row["overtime_hours"]) == (11.0, 1.0, 2.0)
+
+
+def test_other_tenant_default_policy_ignored(env):
+    from app.models import Tenant
+    db = env["db"]
+    db.query(WorkingHoursPolicy).delete()
+    db.add(Tenant(id=2, name="Altro", slug="t2", is_active=True)); db.flush()
+    db.add(WorkingHoursPolicy(tenant_id=2, name="Altro", is_default=True,
+                              morning_start=time(9, 0), morning_end=time(10, 0)))
+    db.flush()
+    # senza orario del proprio tenant: ore lorde, non l'orario dell'altro tenant
+    assert _booking_billable_hours(_booking(env, at(MON, 9), at(MON, 18))) == 9.0
+
+
+def test_very_long_interval_not_split_per_day(env):
+    from app.services.cost_line_sync import human_assignment_split
+    assert human_assignment_split(env["db"], env["carlo"], at(MON, 9),
+                                  datetime(2126, 12, 14, 18)) is None

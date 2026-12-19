@@ -1919,6 +1919,8 @@ async def preview_billable_hours(
         raise HTTPException(400, "assignments deve essere JSON valido (lista)")
     if not isinstance(ass_list, list):
         raise HTTPException(400, "assignments deve essere una lista")
+    if len(ass_list) > 200:  # α.172.378 (3b): anteprima, non un batch
+        raise HTTPException(400, "Troppe righe per l'anteprima (massimo 200)")
 
     rid_set = {
         int(a["resource_id"]) for a in ass_list
