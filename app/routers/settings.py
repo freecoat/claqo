@@ -917,6 +917,12 @@ async def company_get(
         "vat_number": t.vat_number,
         "tax_code": t.tax_code,
         "address": t.address,
+        # α.172.377 (F3) — sede strutturata per la FatturaPA
+        "street_address": t.street_address,
+        "zip_code": t.zip_code,
+        "city": t.city,
+        "province": t.province,
+        "country": t.country or "IT",
         "email": t.email,
         "phone": t.phone,
         "website": t.website,
@@ -948,6 +954,11 @@ async def company_update(
     vat_number: Optional[str] = Form(None),
     tax_code: Optional[str] = Form(None),
     address: Optional[str] = Form(None),
+    street_address: Optional[str] = Form(None),
+    zip_code: Optional[str] = Form(None),
+    city: Optional[str] = Form(None),
+    province: Optional[str] = Form(None),
+    country: Optional[str] = Form(None),
     email: Optional[str] = Form(None),
     phone: Optional[str] = Form(None),
     website: Optional[str] = Form(None),
@@ -983,8 +994,25 @@ async def company_update(
     t = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
     if not t:
         raise HTTPException(404, "Tenant non configurato")
+    # α.172.377 (F3) — sede strutturata: senza, la fattura elettronica non
+    # si emette (CedentePrestatore/Sede), e prima non c'era modo di inserirla.
+    import re as _re
+    if country is not None:
+        country = country.strip().upper() or "IT"
+        if not _re.fullmatch(r"[A-Z]{2}", country):
+            raise HTTPException(400, "Nazione: sigla di 2 lettere (es. IT)")
+    eff_country = country or t.country or "IT"
+    if zip_code is not None and zip_code.strip() and eff_country == "IT" \
+            and not _re.fullmatch(r"\d{5}", zip_code.strip()):
+        raise HTTPException(400, "CAP: 5 cifre")
+    if province is not None:
+        province = province.strip().upper()
+        if province and eff_country == "IT" and not _re.fullmatch(r"[A-Z]{2}", province):
+            raise HTTPException(400, "Provincia: sigla di 2 lettere (es. RM)")
     # Update solo i campi forniti (form parzialmente compilati)
     fields = dict(
+        street_address=street_address, zip_code=zip_code, city=city,
+        province=province, country=country,
         name=name, legal_name=legal_name, vat_number=vat_number,
         tax_code=tax_code, address=address, email=email, phone=phone,
         website=website, iban=iban, sdi_code=sdi_code, rea_number=rea_number,

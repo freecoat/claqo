@@ -97,6 +97,8 @@ RequireEditQuotes = Depends(requires_permission("edit_quotes"))
 # → 1. In Fase 7 sostituire con `Depends(get_tenant_id)` su ogni endpoint.
 
 CATEGORY_FALLBACK = "Altro"
+# α.172.377 — righe job e consegne con prezzo effettivo (sconti inclusi).
+from app.services.quote_pricing import effective_unit_price as _eff_up, effective_line_total as _eff_total
 
 # v3.5.0-alpha.172.93 (Bundle K2) — Auto-classify DeliverableNature da PriceItem.
 # Match su name/keywords case-insensitive. Se hit → nature=physical.
@@ -140,7 +142,7 @@ def _spawn_line_deliverables(db: Session, job: Job, line: QuoteLine, tenant_id: 
     nature_code = unit_nature_for(line.unit)
     nature = DeliverableUnitNature(nature_code)
     qty_total = float(line.quantity or 0.0)
-    up = float(line.unit_price or 0.0)
+    up = _eff_up(line)
     if nature_code == "deliverable_qty":
         n_rows = max(1, int(round(qty_total)))
         per_row_qty = 1.0
@@ -280,9 +282,9 @@ def _create_job_from_quote(db: Session, q: Quote, user_id: Optional[int] = None)
                 description=line.description,
                 quantity_quoted=line.quantity,
                 unit=line.unit,
-                unit_price=line.unit_price,
-                total_quoted=line.total,
-                total_expected=line.total,
+                unit_price=_eff_up(line, q),
+                total_quoted=_eff_total(line, q),
+                total_expected=_eff_total(line, q),
                 is_lump_sum=is_lump_sum_unit(line.unit),
             ))
         else:
@@ -442,7 +444,7 @@ def _respawn_line_artifacts(db: Session, line: QuoteLine, job: Optional[Job]) ->
         db.flush()
 
         target_nature = DeliverableUnitNature(target_nature_code)
-        up = float(line.unit_price or 0.0)
+        up = _eff_up(line)
         per_row_qty = (1.0 if target_nature_code == "deliverable_qty"
                        else (qty_total if qty_total > 0 else 1.0))
         pi = (db.query(PriceItem).filter(PriceItem.id == line.price_item_id).first()
@@ -555,6 +557,19 @@ def _assert_quote_mutable(quote: Quote, action: str = "modifica") -> None:
             f"approvata. Crea una nuova versione (POST /api/{quote.id}/new-version), "
             f"applica le modifiche alla draft e usa migrate-job per propagare al Job."
         )
+
+
+def _check_line_discount(value: Optional[float]) -> Optional[float]:
+    """α.172.377 (F4) — line_discount_pct è una FRAZIONE (0.15 = 15%), non una
+    percentuale: 10 dava una riga a −900 €. Accetta solo 0..1; la UI divide già
+    per 100, chi chiama l'API (copilot, MCP, script) riceve un errore chiaro."""
+    if value is None:
+        return None
+    v = float(value)
+    if not (0.0 <= v <= 1.0):
+        hint = f" (per il {v:g}% usa {v / 100:g})" if 1.0 < v <= 100.0 else ""
+        raise HTTPException(400, f"line_discount_pct deve essere tra 0 e 1{hint}")
+    return v
 
 
 def _recalc_quote(quote: Quote) -> None:
@@ -875,9 +890,9 @@ async def promote_line_to_cost_line(
             description=line.description,
             quantity_quoted=line.quantity,
             unit=line.unit,
-            unit_price=line.unit_price,
-            total_quoted=line.total,
-            total_expected=line.total,
+            unit_price=_eff_up(line),
+            total_quoted=_eff_total(line),
+            total_expected=_eff_total(line),
         )
         db.add(jcl)
         db.flush()
@@ -1932,7 +1947,7 @@ async def add_quote_line(
         quote_id=quote_id, description=description, section=section,
         position=position, detail=detail, quantity=quantity, unit=unit,
         price_level=price_level, unit_price=unit_price,
-        allowance=allowance, line_discount_pct=line_discount_pct,
+        allowance=allowance, line_discount_pct=_check_line_discount(line_discount_pct),
         total=0.0, hardcosts=hardcosts,
         price_item_id=price_item_id, sort_order=sort_order,
         category_override=cat_override_clean,
@@ -1961,10 +1976,10 @@ async def add_quote_line(
                 quantity_quoted=line.quantity,
                 quantity_actual=0.0,
                 unit=line.unit,
-                unit_price=line.unit_price,
-                total_quoted=line.total or 0.0,
+                unit_price=_eff_up(line),
+                total_quoted=_eff_total(line),
                 total_accrued=0.0,
-                total_expected=line.total or 0.0,
+                total_expected=_eff_total(line),
                 is_billable=True,
                 is_extra=False,
                 is_lump_sum=(not line.is_deliverable) and is_lump_sum_unit(line.unit),
@@ -2293,7 +2308,7 @@ async def update_quote_line(
     if unit_price is not None:
         line.unit_price = _line_price_to_base(db, q_pre, entered_price=unit_price, from_price_item=False)
     if allowance is not None: line.allowance = allowance
-    if line_discount_pct is not None: line.line_discount_pct = line_discount_pct
+    if line_discount_pct is not None: line.line_discount_pct = _check_line_discount(line_discount_pct)
     if category_override is not None:
         cleaned = category_override.strip()
         # FastAPI Form(None) parsa "" come None, quindi usiamo un sentinel
@@ -2341,8 +2356,8 @@ async def update_quote_line(
         jcl.description = line.description
         jcl.quantity_quoted = line.quantity
         jcl.unit = line.unit
-        jcl.unit_price = line.unit_price
-        jcl.total_quoted = line.total or 0.0
+        jcl.unit_price = _eff_up(line)
+        jcl.total_quoted = _eff_total(line)
         jcl.is_lump_sum = not _is_time_u(line.unit)  # α.172.302
         # total_expected si aggiorna se non è ancora stato sovrascritto manualmente
         # (heuristica: se total_expected == previous total_quoted, segue).
@@ -2367,7 +2382,7 @@ async def update_quote_line(
         for d in deliverables:
             d.name = line.description
             d.unit = line.unit
-            d.unit_price = line.unit_price or 0.0
+            d.unit_price = _eff_up(line)
             if (d.quantity_delivered or 0.0) == 0.0:
                 # Per `deliverable_qty` spawn-per-unit: qty_planned=1.0 per row,
                 # già coerente (count rows == line.quantity gestito dal respawn).
@@ -4099,8 +4114,8 @@ async def migrate_job(
                 jcl.price_item_id = new_line.price_item_id
                 jcl.quantity_quoted = new_line.quantity
                 jcl.unit = new_line.unit
-                jcl.unit_price = new_line.unit_price
-                jcl.total_quoted = new_line.total
+                jcl.unit_price = _eff_up(new_line)
+                jcl.total_quoted = _eff_total(new_line)
                 # quantity_actual NON tocco (è effettivo registrato)
                 cost_lines_rebound += 1
             else:
@@ -4130,7 +4145,7 @@ async def migrate_job(
                 # (il re-bind prima lo perdeva → deliverable scollegati dal capitolato).
                 d.delivery_item_id = new_line.delivery_item_id
                 d.unit = new_line.unit
-                d.unit_price = new_line.unit_price or 0.0
+                d.unit_price = _eff_up(new_line)
                 # quantity_delivered NON tocco. qty_planned sync solo se nessun delivered
                 # e nature non spawn-per-unit (per qty discreti ogni row resta a 1.0).
                 if (d.quantity_delivered or 0.0) == 0.0 and \
@@ -4167,9 +4182,9 @@ async def migrate_job(
                         description=nl.description,
                         quantity_quoted=nl.quantity,
                         unit=nl.unit,
-                        unit_price=nl.unit_price,
-                        total_quoted=nl.total,
-                        total_expected=nl.total,
+                        unit_price=_eff_up(nl),
+                        total_quoted=_eff_total(nl),
+                        total_expected=_eff_total(nl),
                         is_lump_sum=is_lump_sum_unit(nl.unit),
                     ))
                     cost_lines_created += 1
@@ -4178,7 +4193,7 @@ async def migrate_job(
                     nature_code = _unfor(nl.unit)
                     nature = _DUN(nature_code)
                     qty_total = float(nl.quantity or 0.0)
-                    up = float(nl.unit_price or 0.0)
+                    up = _eff_up(nl)
                     if nature_code in SPAWN_PER_UNIT_NATURES:
                         n_rows = max(1, int(round(qty_total)))
                         per_row_qty = 1.0

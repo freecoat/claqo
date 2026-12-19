@@ -1,5 +1,18 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.377 — Fatture con gli sconti del preventivo (19 dic 2026)
+
+Fase 2 del piano nato dal test end-to-end del 19 dicembre: fatturazione.
+
+- **Le fatture rispettano gli sconti del preventivo.** Le righe del job e le consegne nascono con il prezzo effettivo: mark-up e sconto di riga, sconto di categoria e sconto pacchetto. Prima copiavano il prezzo di listino, e maturato, lotti e fatture ignoravano tutti gli sconti (nel test: fattura di 4.106,25 € invece di 3.920,62 €). Ora la somma delle righe del job coincide con il totale scontato del preventivo. Vale anche per righe aggiunte o modificate dopo l'approvazione e per le nuove versioni del preventivo.
+- **Job già esistenti:** `scripts/reprice_discounted_job_lines.py` mostra le righe da riallineare e con `--apply` le corregge, ricalcolando maturato e previsto. Le righe già fatturate non le tocca: le elenca con la fattura e la stima dell'importo fatturato in più, da correggere con una nota di credito.
+- **Fattura elettronica:** il prezzo unitario esce con tutti i decimali che servono (fino a 8). Arrotondato a 2, con prezzi scontati lo SDI avrebbe scartato la fattura (totale di riga diverso da quantità × prezzo).
+- **Sede dell'azienda in Impostazioni → Azienda:** via, CAP, comune, provincia e nazione, con controllo di CAP e sigla. Servono per emettere fatture, e prima non c'era modo di inserirli.
+- **Sconto di riga solo tra 0 e 1** (0,15 = 15%). Dall'API, dal copilot o da MCP un valore come 10 dava una riga negativa; ora la richiesta è rifiutata con il valore giusto da usare.
+- **Scadenza della fattura:** se non indicata, è la data di emissione più i giorni di pagamento del progetto, altrimenti quelli dell'azienda. Finisce anche nella fattura elettronica. Prima restava vuota.
+- **Ragione sociale del cliente** in fattura senza la forma giuridica ripetuta ("Frame Post Srl Srl").
+- Test nuovo `tests/test_billing_fixes_phase2.py`.
+
 ## v3.5.0-alpha.172.376 — Correzioni di sicurezza dal test end-to-end (19 dic 2026)
 
 Fase 1 del piano nato dal test end-to-end del 19 dicembre: sei punti in cui un ruolo poteva fare più di quanto dicono i suoi permessi.

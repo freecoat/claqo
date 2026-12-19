@@ -9,20 +9,16 @@ S = load_state()
 U = S["users"]
 adm, man, acc, pro, ope = (login(U[k]) for k in ("admin", "manager", "accounting", "producer", "operator"))
 
-r = adm.put("/settings/api/company", data={"legal_name": "Frame Post Srl", "vat_number": "01234567897",
-                                            "fiscal_regime": "RF01", "address": "Via Tiburtina 100, 00159 Roma RM"})
-rec("Fattura", "dati azienda da Impostazioni (P.IVA, regime, indirizzo libero)", r.status_code == 200,
+# α.172.377 — la sede strutturata si imposta da Impostazioni → Azienda (API company)
+r = adm.put("/settings/api/company", data={
+    "legal_name": "Frame Post Srl", "vat_number": "01234567897", "fiscal_regime": "RF01",
+    "address": "Via Tiburtina 100, 00159 Roma RM",
+    "street_address": "Via Tiburtina 100", "zip_code": "00159", "city": "Roma", "province": "RM"})
+rec("Fattura", "dati azienda da Impostazioni (P.IVA, regime, sede strutturata)", r.status_code == 200,
     f"{r.status_code} {short(r, 150)}")
-
-from app.database import SessionLocal
-from app.models.models import Tenant
-db = SessionLocal()
-t = db.get(Tenant, 1)
-missing = [f for f in ("street_address", "zip_code", "city", "province") if not getattr(t, f)]
-rec("Fattura", "indirizzo strutturato azienda impostabile da interfaccia", False,
-    f"campi vuoti dopo il salvataggio: {missing}; nessun endpoint li scrive", "alta")
-t.street_address, t.zip_code, t.city, t.province = "Via Tiburtina 100", "00159", "Roma", "RM"
-db.commit(); db.close()
+d = j(adm.get("/settings/api/company")) or {}
+missing = [f for f in ("street_address", "zip_code", "city", "province") if not d.get(f)]
+rec("Fattura", "sede strutturata salvata", not missing, f"campi vuoti: {missing}", None if not missing else "alta")
 
 bid = S["batch_id"]
 r = man.post(f"/finance/api/billing/{bid}/invoice", data={"issue_date": date.today().isoformat(), "vat_rate": 22})

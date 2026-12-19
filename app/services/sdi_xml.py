@@ -65,6 +65,16 @@ def _fmt_money(value) -> str:
     return f"{money_round(d):.2f}"
 
 
+def _fmt_unit_price(value) -> str:
+    """α.172.377 — PrezzoUnitario: da 2 a 8 decimali (tracciato FatturaPA).
+    Con prezzi scontati (es. 1.336,5375) l'arrotondamento a 2 decimali
+    rompeva PrezzoTotale = Quantita × PrezzoUnitario (scarto SDI 00423)."""
+    d = to_decimal(value).quantize(Decimal("0.00000001"))
+    s = f"{d:.8f}".rstrip("0")
+    whole, _, dec = s.partition(".")
+    return f"{whole}.{dec.ljust(2, '0')}"
+
+
 def _fmt_qty(value) -> str:
     """Format quantity as SDI string (5 decimal supported, trim trailing 0)."""
     d = to_decimal(value).quantize(Decimal("0.00001"))
@@ -196,7 +206,7 @@ def _build_body(root: ET.Element, invoice) -> None:
         _e(dl, "NumeroLinea", str(idx))
         _e(dl, "Descrizione", (ln.description or "—")[:1000])
         _e(dl, "Quantita", _fmt_qty(ln.quantity or 1))
-        _e(dl, "PrezzoUnitario", _fmt_money(ln.unit_price or 0))
+        _e(dl, "PrezzoUnitario", _fmt_unit_price(ln.unit_price or 0))
         _e(dl, "PrezzoTotale", _fmt_money(ln.total or 0))
         rate = to_decimal(ln.vat_rate or invoice.vat_rate or 22)
         _e(dl, "AliquotaIVA", f"{rate:.2f}")

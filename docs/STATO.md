@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.376** — 19 dicembre 2026 — Correzioni di sicurezza dal test end-to-end
+**v3.5.0-alpha.172.377** — 19 dicembre 2026 — Fatture con gli sconti del preventivo
+
+### α.172.377 ✅ (19 dic)
+
+Fase 2 del piano E2E (fatturazione). `services/quote_pricing.py` (effective_unit_price: listino × (1+allowance) × (1−riga) × (1−categoria) × (1+pacchetto), 4 decimali) usato in tutte le creazioni/aggiornamenti di JCL e JobDeliverable da righe quote (quotes.py: approve, promote, add/update line, respawn, migrate_job; reverse_quote.py). `services/job_repricing.py` + `scripts/reprice_discounted_job_lines.py` (anteprima / --apply; salta JCL con slice attiva e consegne in lotto). Sul DB temporaneo: verificato che per tutti i 19 job la somma effettiva = total_after_discount; applicato (39 JCL, 496 consegne); resta la fattura E2E 2026-00001 con ~185,62 € in più (riga già fatturata). sdi_xml: PrezzoUnitario fino a 8 decimali. settings company GET/PUT: street_address/zip_code/city/province/country con validazione + form e chiavi i18n cmp.addr.*. quotes `_check_line_discount` 0..1. `services/invoice_defaults.py`: termini (progetto → tenant), scadenza di default, denominazione senza forma giuridica doppia, usato nei 5 punti che creano fatture. Incassi: già rifiutati su fatture annullate; non bloccati su "draft" perché le fatture da lotto nascono draft ma già numerate (da rivedere col flusso stati). Test `tests/test_billing_fixes_phase2.py` (7).
+
+**Prossimo step**: fase 3 dopo le sei decisioni di Matteo (report). Aperto: nota di credito per la fattura di prova 2026-00001; stato "draft" delle fatture emesse da lotto.
 
 ### α.172.376 ✅ (19 dic)
 

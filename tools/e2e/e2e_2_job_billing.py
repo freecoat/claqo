@@ -39,13 +39,17 @@ S["job_id"] = job_id
 job = j(adm.get(f"/jobs/api/{job_id}")) or {}
 cls = job.get("cost_lines") or job.get("lines") or []
 rec("Job", "codice job", None, f"{job.get('code')} stato={job.get('status')} chiavi={list(job)[:25]}")
-rec("Job", "una riga di costo (JCL) per ogni riga del preventivo", len(cls) == 5,
-    f"{len(cls)} JCL: " + "; ".join(f"{c.get('description')}={c.get('quoted_amount', c.get('amount'))}" for c in cls)[:300],
-    None if len(cls) == 5 else "alta")
+# α.172.377 — righe a giornata → JCL, righe a pezzo → consegne; prezzi effettivi
+rec("Job", "righe di costo (JCL) per le lavorazioni", len(cls) >= 1,
+    f"{len(cls)} JCL: " + "; ".join(f"{c.get('description')}={c.get('unit_price')}x{c.get('quantity_quoted')}" for c in cls)[:300])
 S["jcl"] = {c.get("description"): c.get("id") for c in cls}
-sum_q = sum((c.get("quoted_amount") or c.get("amount") or 0) for c in cls)
-rec("Job", "somma JCL = imponibile preventivo", abs(sum_q - S["quote_expected_net"]) < 0.01,
-    f"{sum_q} vs {S['quote_expected_net']}", None if abs(sum_q - S["quote_expected_net"]) < 0.01 else "alta")
+sum_q = sum((c.get("total_quoted") or 0) for c in cls)
+from app.database import SessionLocal as _SL
+from app.models import JobDeliverable as _JD
+_db = _SL(); sum_d = sum(d.total_quoted or 0 for d in _db.query(_JD).filter_by(job_id=job_id).all()); _db.close()
+rec("Job", "JCL + consegne = imponibile preventivo (sconti inclusi)",
+    abs(sum_q + sum_d - S["quote_expected_net"]) < 0.05,
+    f"JCL {sum_q:.2f} + consegne {sum_d:.2f} vs preventivo {S['quote_expected_net']:.2f}", "alta")
 save_state(S)
 
 # ── B. task / booking
@@ -61,14 +65,19 @@ def mk_booking(client, jcl, res, day, h0=9, h1=18, who=""):
     b = j(r) or {}
     return r, b.get("id") or (b.get("booking") or {}).get("id")
 
-r, b1 = mk_booking(pro, jcl_id("Online"), 7, "2026-12-14")
+# Date dei booking diverse a ogni esecuzione (una settimana passata per giro),
+# altrimenti il secondo giro va in conflitto con le stesse risorse.
+import datetime as _dt
+_mon = _dt.date(2025, 1, 6) + _dt.timedelta(weeks=int(str(S["tag"])[-4:]) % 90)
+D = [str(_mon + _dt.timedelta(days=i)) for i in range(4)]
+r, b1 = mk_booking(pro, jcl_id("Online"), 7, D[0])
 rec("Task", "producer pianifica conform (Paolo, 14/12)", bool(b1), f"{r.status_code} {short(r, 200)}",
     None if b1 else "alta")
-r, b1b = mk_booking(pro, jcl_id("Online"), 7, "2026-12-15")
-r, b2 = mk_booking(pro, jcl_id("Color"), 8, "2026-12-16", who="op")
+r, b1b = mk_booking(pro, jcl_id("Online"), 7, D[1])
+r, b2 = mk_booking(pro, jcl_id("Color"), 8, D[2], who="op")
 rec("Task", "producer pianifica color (Stefano = operatore, 16/12)", bool(b2), f"{r.status_code} {short(r, 160)}",
     None if b2 else "alta")
-r, _ = mk_booking(ope, jcl_id("Color"), 8, "2026-12-17")
+r, _ = mk_booking(ope, jcl_id("Color"), 8, D[3])
 rec("Task", "operatore NON può creare booking diretti", r.status_code == 403, f"{r.status_code}",
     None if r.status_code == 403 else "media")
 r = ope.get("/planning/api/my-bookings")

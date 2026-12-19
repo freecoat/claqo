@@ -694,6 +694,23 @@
           <div class="form-group" style="grid-column:1/-1;">
             <label class="form-label">Sede legale (indirizzo completo, multilinea)</label>
             <textarea class="form-input" id="cmp-address" rows="2" placeholder="Via Esempio 1\n00100 Roma (RM), Italia"></textarea></div>
+          <div class="form-group" style="grid-column:1/-1;">
+            <div class="text-xs text-muted" data-i18n="cmp.addr.help">Sede per la fattura elettronica: obbligatoria per emettere fatture.</div></div>
+          <div class="form-group" style="grid-column:1/-1;">
+            <label class="form-label" data-i18n="cmp.addr.street">Via e numero civico</label>
+            <input class="form-input" id="cmp-street_address" placeholder="Via Esempio 1"></div>
+          <div class="form-group">
+            <label class="form-label" data-i18n="cmp.addr.zip">CAP</label>
+            <input class="form-input" id="cmp-zip_code" maxlength="10" placeholder="00100"></div>
+          <div class="form-group">
+            <label class="form-label" data-i18n="cmp.addr.city">Comune</label>
+            <input class="form-input" id="cmp-city" placeholder="Roma"></div>
+          <div class="form-group">
+            <label class="form-label" data-i18n="cmp.addr.province">Provincia (sigla)</label>
+            <input class="form-input" id="cmp-province" maxlength="2" placeholder="RM" style="text-transform:uppercase;"></div>
+          <div class="form-group">
+            <label class="form-label" data-i18n="cmp.addr.country">Nazione (sigla)</label>
+            <input class="form-input" id="cmp-country" maxlength="2" placeholder="IT" style="text-transform:uppercase;"></div>
           <div class="form-group">
             <label class="form-label">Email</label>
             <input class="form-input" id="cmp-email" type="email"></div>
@@ -2428,6 +2445,7 @@ loadWebSources();
 // document_header, show_powered_by).
 const CMP_FIELDS = [
   'name', 'legal_name', 'vat_number', 'tax_code', 'address',
+  'street_address', 'zip_code', 'city', 'province', 'country',
   'email', 'phone', 'website', 'rea_number', 'fiscal_capital',
   'fiscal_regime', 'sdi_code', 'iban', 'payment_method_default',
   'payment_terms_default', 'default_vat_rate', 'default_currency', 'invoice_footer',

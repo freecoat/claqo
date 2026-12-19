@@ -661,6 +661,8 @@ async def create_advance_payment(
     vat_amount = money_to_float(_vat_d)
     total = money_to_float(money_round(_sub_d + _vat_d))
 
+    # α.172.377 — scadenza e termini dal progetto/azienda, denominazione senza doppioni
+    from app.services.invoice_defaults import payment_terms_for as _pt, default_due_date as _dd, client_legal_name as _cln
     inv = Invoice(
         tenant_id=current_tenant_id(),  # v3.5.0-alpha.172.37 Sprint 3.E
         number=num,
@@ -669,16 +671,16 @@ async def create_advance_payment(
         kind=InvoiceKind.advance,
         status=InvoiceStatus.draft,
         issue_date=issue_date,
-        due_date=due_date,
+        due_date=_dd(issue_date, due_date, _pt(proj, tenant_obj)),
         subtotal=subtotal,
         vat_rate=vat_rate,
         total=total,
         notes=(notes or f"Acconto progetto {proj.code}"),
         doc_type="TD01",
         payment_method=(tenant_obj.payment_method_default if tenant_obj else None),
-        payment_terms_days=(tenant_obj.payment_terms_default if tenant_obj else None),
+        payment_terms_days=_pt(proj, tenant_obj),
         iban_snapshot=(tenant_obj.iban if tenant_obj else None),
-        client_legal_name_snap=(client_obj.name if client_obj else None),
+        client_legal_name_snap=_cln(client_obj),
         client_vat_snap=(client_obj.vat_number if client_obj else None),
         client_tax_code_snap=(client_obj.tax_code if client_obj else None),
         client_pec_snap=(client_obj.pec if client_obj else None),
@@ -1400,6 +1402,8 @@ async def emit_invoice_from_advance(
     total = money_to_float(money_round(_amt_d + _vat_d))
     desc = (description or ap.label or f"Acconto progetto {proj.code}").strip()
 
+    # α.172.377 — scadenza e termini dal progetto/azienda, denominazione senza doppioni
+    from app.services.invoice_defaults import payment_terms_for as _pt, default_due_date as _dd, client_legal_name as _cln
     inv = Invoice(
         tenant_id=current_tenant_id(),  # v3.5.0-alpha.172.37 Sprint 3.E
         number=num,
@@ -1408,16 +1412,16 @@ async def emit_invoice_from_advance(
         kind=InvoiceKind.advance,
         status=InvoiceStatus.draft,
         issue_date=issue_date,
-        due_date=due_date,
+        due_date=_dd(issue_date, due_date, _pt(proj, tenant_obj)),
         subtotal=amount,
         vat_rate=vat_rate,
         total=total,
         notes=(ap.notes or f"Acconto progetto {proj.code} — AP #{ap.id}"),
         doc_type="TD01",
         payment_method=(tenant_obj.payment_method_default if tenant_obj else None),
-        payment_terms_days=(tenant_obj.payment_terms_default if tenant_obj else None),
+        payment_terms_days=_pt(proj, tenant_obj),
         iban_snapshot=(tenant_obj.iban if tenant_obj else None),
-        client_legal_name_snap=(client_obj.name if client_obj else None),
+        client_legal_name_snap=_cln(client_obj),
         client_vat_snap=(client_obj.vat_number if client_obj else None),
         client_tax_code_snap=(client_obj.tax_code if client_obj else None),
         client_pec_snap=(client_obj.pec if client_obj else None),

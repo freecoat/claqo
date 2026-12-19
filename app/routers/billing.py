@@ -1190,6 +1190,8 @@ async def emit_invoice(
             "hint": "Completa P.IVA cliente, codice SDI o PEC, regime fiscale tenant",
         })
 
+    # α.172.377 — scadenza e termini dal progetto/azienda, denominazione senza doppioni
+    from app.services.invoice_defaults import payment_terms_for as _pt, default_due_date as _dd, client_legal_name as _cln
     invoice = Invoice(
         # v3.5.0-alpha.172.37 (Sprint 3.E) — denormalizzato tenant_id
         tenant_id=current_tenant_id(),
@@ -1197,17 +1199,17 @@ async def emit_invoice(
         client_id=project.client_id,
         status=InvoiceStatus.draft,
         issue_date=issue_date,
-        due_date=due_date,
+        due_date=_dd(issue_date, due_date, _pt(project, tenant_obj)),
         subtotal=subtotal,
         vat_rate=vat_rate,
         total=total,
         notes=f"Generata da BillingBatch {batch.code}",
         doc_type="TD01",
         payment_method=(tenant_obj.payment_method_default if tenant_obj else None),
-        payment_terms_days=(tenant_obj.payment_terms_default if tenant_obj else None),
+        payment_terms_days=_pt(project, tenant_obj),
         iban_snapshot=(tenant_obj.iban if tenant_obj else None),
         # Snapshot client (cessionario)
-        client_legal_name_snap=(client_obj.legal_form and client_obj.name and f"{client_obj.name} {client_obj.legal_form}".strip()) or (client_obj.name if client_obj else None),
+        client_legal_name_snap=_cln(client_obj),
         client_vat_snap=(client_obj.vat_number if client_obj else None),
         client_tax_code_snap=(client_obj.tax_code if client_obj else None),
         client_pec_snap=(client_obj.pec if client_obj else None),
@@ -1432,6 +1434,8 @@ async def compose_invoice_from_batches(
     tenant_obj = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
 
     batch_codes = ", ".join(b.code for b in batches)
+    # α.172.377 — scadenza e termini dal progetto/azienda, denominazione senza doppioni
+    from app.services.invoice_defaults import payment_terms_for as _pt, default_due_date as _dd, client_legal_name as _cln
     invoice = Invoice(
         # v3.5.0-alpha.172.37 (Sprint 3.E)
         tenant_id=current_tenant_id(),
@@ -1439,16 +1443,16 @@ async def compose_invoice_from_batches(
         client_id=project.client_id,
         status=InvoiceStatus.draft,
         issue_date=issue_date,
-        due_date=due_date,
+        due_date=_dd(issue_date, due_date, _pt(project, tenant_obj)),
         subtotal=subtotal,
         vat_rate=vat_rate,
         total=total,
         notes=(notes or "") + f"\nGenerata aggregando {len(batches)} batch ({batch_codes})",
         doc_type="TD01",
         payment_method=(tenant_obj.payment_method_default if tenant_obj else None),
-        payment_terms_days=(tenant_obj.payment_terms_default if tenant_obj else None),
+        payment_terms_days=_pt(project, tenant_obj),
         iban_snapshot=(tenant_obj.iban if tenant_obj else None),
-        client_legal_name_snap=(client_obj.name if client_obj else None),
+        client_legal_name_snap=_cln(client_obj),
         client_vat_snap=(client_obj.vat_number if client_obj else None),
         client_tax_code_snap=(client_obj.tax_code if client_obj else None),
         client_pec_snap=(client_obj.pec if client_obj else None),
@@ -1743,13 +1747,15 @@ async def emit_closing_invoice(
     tenant_obj = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
 
     closing_note = (notes or "") + f"\nFATTURA DI CHIUSURA PROGETTO {proj.code}"
+    # α.172.377 — scadenza e termini dal progetto/azienda, denominazione senza doppioni
+    from app.services.invoice_defaults import payment_terms_for as _pt, default_due_date as _dd, client_legal_name as _cln
     invoice = Invoice(
         tenant_id=current_tenant_id(),  # v3.5.0-alpha.172.37 Sprint 3.E
         number=invoice_number,
         client_id=proj.client_id,
         status=InvoiceStatus.draft,
         issue_date=issue_date,
-        due_date=due_date,
+        due_date=_dd(issue_date, due_date, _pt(proj, tenant_obj)),
         subtotal=subtotal,
         vat_rate=vat_rate,
         total=total,
@@ -1758,9 +1764,9 @@ async def emit_closing_invoice(
         is_closing=True,
         closing_project_id=project_id,
         payment_method=(tenant_obj.payment_method_default if tenant_obj else None),
-        payment_terms_days=(tenant_obj.payment_terms_default if tenant_obj else None),
+        payment_terms_days=_pt(proj, tenant_obj),
         iban_snapshot=(tenant_obj.iban if tenant_obj else None),
-        client_legal_name_snap=(client_obj.name if client_obj else None),
+        client_legal_name_snap=_cln(client_obj),
         client_vat_snap=(client_obj.vat_number if client_obj else None),
         client_tax_code_snap=(client_obj.tax_code if client_obj else None),
         client_pec_snap=(client_obj.pec if client_obj else None),
