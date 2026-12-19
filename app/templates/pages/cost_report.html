@@ -2312,6 +2312,18 @@ async function refreshTransmitPreview() {
         <td class="mono text-right" style="font-weight:600;" title="Residuo da fatturare (= maturato − slice precedenti − acconto pagato)">${fmtCurrency(billable)}</td>
       </tr>`;
     }).join('');
+    // α.172.380 (3c) — consegne con maturato: entrano nel lotto del periodo
+    // di consegna/conferma. Selezionate di default.
+    const jdHtml = (p.deliverable_lines || []).map(d => `<tr data-jd-id="${d.id}" data-total="${d.billable_now}">
+        <td style="width:24px;"><input type="checkbox" class="tm-line-cb" checked onchange="updateTransmitSubtotal()"></td>
+        <td>
+          <div style="font-size:12px;">${escapeHtml(d.description || '')} <span class="text-xs" style="color:#a78bfa;">[${escapeHtml(mfT('tm.deliverable'))}]</span></div>
+          <div class="text-xs text-muted">${d.work_date ? escapeHtml(mfT('tm.delivered_on')) + ' ' + escapeHtml(d.work_date) : ''}</div>
+        </td>
+        <td class="mono text-right text-xs">${(d.quantity || 0).toFixed(2)} ${escapeHtml(d.unit || '')}</td>
+        <td class="mono text-right text-xs">${fmtCurrency(d.unit_price || 0)}</td>
+        <td class="mono text-right" style="font-weight:600;">${fmtCurrency(d.billable_now || 0)}</td>
+      </tr>`).join('');
     // v3.5.0-alpha.112 — banner esclusioni: voci in_batch/billed escluse di default
     // v3.5.0-alpha.168 — banner "saturate" (residuo=0 da slice+acconto pagato).
     const exB = p.excluded_in_batch || 0;
@@ -2353,7 +2365,7 @@ async function refreshTransmitPreview() {
                   <th style="text-align:right; padding:6px;">Maturato</th>
                 </tr>
               </thead>
-              <tbody>${linesHtml}</tbody>
+              <tbody>${linesHtml}${jdHtml}</tbody>
             </table>
           </div>
         </div>`
@@ -2384,7 +2396,7 @@ function tmToggleAll(checked) {
 function updateTransmitSubtotal() {
   let subtotal = 0;
   let n = 0;
-  document.querySelectorAll('#tm-lines-table tr[data-jcl-id]').forEach(row => {
+  document.querySelectorAll('#tm-lines-table tr[data-jcl-id], #tm-lines-table tr[data-jd-id]').forEach(row => {
     const cb = row.querySelector('.tm-line-cb');
     if (cb && cb.checked) {
       subtotal += parseFloat(row.dataset.total || '0');
@@ -2440,11 +2452,18 @@ async function submitTransmit() {
     const cb = row.querySelector('.tm-line-cb');
     if (cb && cb.checked) selectedIds.push(row.dataset.jclId);
   });
-  if (!selectedIds.length) {
+  // α.172.380 (3c) — consegne selezionate
+  const selectedJd = [];
+  document.querySelectorAll('#tm-lines-table tr[data-jd-id]').forEach(row => {
+    const cb = row.querySelector('.tm-line-cb');
+    if (cb && cb.checked) selectedJd.push(row.dataset.jdId);
+  });
+  if (!selectedIds.length && !selectedJd.length) {
     toast('Seleziona almeno una riga da trasmettere', 'warning');
     return;
   }
   fd.append('jcl_ids', selectedIds.join(','));
+  fd.append('deliverable_ids', selectedJd.join(','));
   try {
     const res = await api('POST', '/finance/api/billing', fd);
     closeModal('modal-transmit');

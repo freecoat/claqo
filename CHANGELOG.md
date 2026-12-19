@@ -1,5 +1,17 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.380 — Consegne in fattura, fatture da lotto emesse (20 dic 2026)
+
+Fase 3c del piano nato dal test end-to-end, secondo le decisioni del 19 dicembre.
+
+- **Le consegne entrano nel lotto di fatturazione.** DCP, master e gli altri materiali con un maturato finiscono nel lotto del periodo in cui sono stati consegnati (o, senza data di consegna, confermati). Prima avevano un maturato ma non arrivavano mai in fattura. Nella finestra "Trasmetti" del cost report compaiono come righe "consegna", selezionate di default; il periodo proposto comprende anche le loro date. Una consegna di gennaio resta fuori dal lotto di dicembre.
+- Il ciclo del lotto vale anche per le consegne: emettendo la fattura la consegna diventa fatturata; una riga azzerata dal manager la rende persa; "Rimanda" o il ritiro del lotto la rimettono tra quelle da fatturare; lo storno della fattura la riporta nel lotto riaperto. Le consegne non si rimandano al commerciale (vale solo per le righe job).
+- **La fattura di chiusura aspetta anche le consegne**: con consegne ancora da fatturare o in un lotto aperto il progetto non si chiude.
+- **Le fatture emesse da un lotto nascono "Emesse"**, non in bozza (fattura singola, fattura da più lotti, fattura di chiusura). La bozza resta per le fatture fatte a mano. In Finanza lo stato si chiama ora "Emessa".
+- **Niente incassi su una fattura in bozza**: prima va emessa.
+- Database: le righe del lotto possono puntare a una consegna invece che a una riga job. La tabella si aggiorna da sola all'avvio (ricostruita, dati conservati).
+- Test nuovo `tests/test_billing_deliverables_phase3c.py` (12).
+
 ## v3.5.0-alpha.172.379 — Ore secondo l'orario di lavoro, straordinari solo approvati (20 dic 2026)
 
 Fase 3b del piano nato dal test end-to-end, secondo le decisioni del 19 dicembre.

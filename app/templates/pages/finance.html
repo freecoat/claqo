@@ -2100,7 +2100,8 @@ async function loadInvoices() {
     };
     const allowed = _ALLOWED_TR[i.status] || [];
     // α.172.31 — Label IT per option dropdown (era valore raw enum)
-    const _LBL = {draft:'Bozza', approved:'Approvata', sent:'Inviata', paid:'Pagata', overdue:'Scaduta', cancelled:'Annullata'};
+    // α.172.380 (3c): 'approved' per le fatture = emessa, non ancora inviata
+    const _LBL = {draft:mfT('inv.st.draft'), approved:mfT('inv.st.issued'), sent:'Inviata', paid:'Pagata', overdue:'Scaduta', cancelled:'Annullata'};
     const statusSelect = allowed.length === 0
       ? `<span class="text-xs text-muted" title="Stato terminale: nessuna transizione consentita">—</span>`
       : `<select class="form-select" style="width:auto;font-size:12px;padding:4px 8px;" onclick="event.stopPropagation();" onchange="changeInvStatus(${i.id}, this.value)">
@@ -2114,7 +2115,7 @@ async function loadInvoices() {
       <td class="text-sm">${fmtDate(i.issue_date)}</td>
       <td class="text-sm ${isOverdue(i) ? 'color-rose' : ''}">${fmtDate(i.due_date)}</td>
       <td class="mono font-weight:600;">${fmtCurrency(i.total)}</td>
-      <td>${statusBadge(i.status)}</td>
+      <td>${i.status === 'approved' ? `<span class="badge badge-active">${mfT('inv.st.issued')}</span>` : statusBadge(i.status)}</td>
       <td onclick="event.stopPropagation();">
         ${pdfBtn}
         ${xmlBtn}

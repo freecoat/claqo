@@ -1911,6 +1911,10 @@ async def create_invoice_payment(
     inv = fetch_invoice_or_404(db, invoice_id)
     if inv.status == InvoiceStatus.cancelled:
         raise HTTPException(409, "Fattura cancellata: pagamenti non ammessi")
+    # α.172.380 (3c): una bozza non è ancora una fattura (le fatture da lotto
+    # nascono emesse; bozza resta solo per quelle fatte a mano)
+    if inv.status == InvoiceStatus.draft:
+        raise HTTPException(409, "Fattura in bozza: emettila prima di registrare un incasso")
 
     user = getattr(request.state, "current_user", None)
     payment = InvoicePayment(

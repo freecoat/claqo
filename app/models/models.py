@@ -3090,7 +3090,10 @@ class BillingBatchLine(Base):
     __tablename__ = "billing_batch_lines"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     batch_id: Mapped[int] = mapped_column(ForeignKey("billing_batches.id", ondelete="CASCADE"), index=True)
-    job_cost_line_id: Mapped[int] = mapped_column(ForeignKey("job_cost_lines.id"), index=True)
+    # α.172.380 (3c): una riga del lotto è una riga job OPPURE una consegna
+    # (JobDeliverable). Esattamente uno dei due è valorizzato.
+    job_cost_line_id: Mapped[Optional[int]] = mapped_column(ForeignKey("job_cost_lines.id"), nullable=True, index=True)
+    job_deliverable_id: Mapped[Optional[int]] = mapped_column(ForeignKey("job_deliverables.id"), nullable=True, index=True)
     # Snapshot per audit / immutabilità documento
     description: Mapped[str] = mapped_column(String(255))
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
@@ -3101,7 +3104,8 @@ class BillingBatchLine(Base):
     is_extra: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     batch: Mapped["BillingBatch"] = relationship(back_populates="lines")
-    job_cost_line: Mapped["JobCostLine"] = relationship(foreign_keys=[job_cost_line_id])
+    job_cost_line: Mapped[Optional["JobCostLine"]] = relationship(foreign_keys=[job_cost_line_id])
+    job_deliverable: Mapped[Optional["JobDeliverable"]] = relationship(foreign_keys=[job_deliverable_id])
 
 
 class LossEntry(Base):

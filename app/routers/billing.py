@@ -55,6 +55,9 @@ router = APIRouter(prefix="/finance/api/billing", tags=["billing"])
 
 # ── RBAC helpers ───────────────────────────────────────────────────────
 
+from app.services import batch_line_billing as _blb  # α.172.380 (3c)
+
+
 def _require_finance(request: Request):
     user = current_user_optional(request)
     if not can_view_finance(user):
@@ -267,9 +270,17 @@ def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
                 .all()
             )
             jcl_quoted = {r[0]: (r[1] or 0.0) for r in rows}
+        # α.172.380 (3c) — righe consegna: quotato della consegna
+        jd_quoted: dict[int, float] = {}
+        jd_ids = [l.job_deliverable_id for l in b.lines if l.job_deliverable_id]
+        if jd_ids and sess is not None:
+            from app.models import JobDeliverable as _JD
+            jd_quoted = {r[0]: (r[1] or 0.0) for r in sess.query(
+                _JD.id, _JD.total_quoted).filter(_JD.id.in_(jd_ids)).all()}
         out["lines"] = []
         for l in b.lines:
-            tq = jcl_quoted.get(l.job_cost_line_id, 0.0)
+            tq = (jd_quoted.get(l.job_deliverable_id, 0.0) if l.job_deliverable_id
+                  else jcl_quoted.get(l.job_cost_line_id, 0.0))
             tp = l.total_proposed or 0.0
             # over = sforamento sul quotato (per righe non-extra; gli extra
             # sono tutti "fuori budget" per definizione e vengono trattati come
@@ -278,6 +289,8 @@ def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
             out["lines"].append({
                 "id": l.id,
                 "job_cost_line_id": l.job_cost_line_id,
+                "job_deliverable_id": l.job_deliverable_id,
+                "kind": "deliverable" if l.job_deliverable_id else "cost_line",
                 "description": l.description,
                 "quantity": l.quantity,
                 "unit": l.unit,
@@ -437,6 +450,16 @@ async def preview_transmission(
     period_start, period_end, period_source = _period_from_bookings(
         db, [c.id for c in candidates]
     )
+    # α.172.380 (3c) — consegne con maturato da fatturare. Il periodo si
+    # allarga alle loro date di consegna/conferma.
+    jd_candidates = _blb.deliverable_candidates(db, project_id)
+    d_start, d_end = _blb.deliverable_period(jd_candidates)
+    if d_start:
+        if period_source == "current_month_fallback" and not candidates:
+            period_start, period_end, period_source = d_start, d_end, "from_deliverables"
+        else:
+            period_start, period_end = min(period_start, d_start), max(period_end, d_end)
+    deliverables_total = round(sum(_blb.deliverable_billable_now(jd) for jd in jd_candidates), 2)
 
     # v3.5.0-alpha.56: breakdown esplicito quote vs extra + sforamento.
     # Sforamento = max(0, total_accrued - total_quoted) sulle righe NON extra
@@ -451,15 +474,35 @@ async def preview_transmission(
         max(0.0, (c.total_accrued or 0) - (c.total_quoted or 0))
         for c in quote_lines
     ), 2)
-    total_proposed = round(sum(billable_now_by_jcl.get(c.id, 0.0) for c in candidates), 2)
+    total_proposed = round(sum(billable_now_by_jcl.get(c.id, 0.0) for c in candidates)
+                           + deliverables_total, 2)
     return {
         "project_id": project_id,
         "period_start": period_start.isoformat(),
         "period_end": period_end.isoformat(),
         "period_source": period_source,
         "include_extras": include_extras,
-        "candidate_count": len(candidates),
+        "candidate_count": len(candidates) + len(jd_candidates),
         "total_proposed": total_proposed,
+        # α.172.380 (3c) — consegne trasmissibili
+        "deliverable_count": len(jd_candidates),
+        "deliverables_total": deliverables_total,
+        "deliverable_lines": [
+            {
+                "id": jd.id,
+                "description": jd.name,
+                "quantity": jd.quantity_delivered or 0.0,
+                "unit": jd.unit or "pc",
+                "unit_price": jd.unit_price or 0.0,
+                "total_quoted": jd.total_quoted or 0.0,
+                "total_accrued": jd.total_accrued or 0.0,
+                "billable_now": _blb.deliverable_billable_now(jd),
+                "work_date": (_blb.deliverable_work_date(jd).isoformat()
+                              if _blb.deliverable_work_date(jd) else None),
+                "job_id": jd.job_id,
+            }
+            for jd in jd_candidates
+        ],
         # v3.5.0-alpha.56: breakdown
         "quote_count": len(quote_lines),
         "quote_total": quote_total,
@@ -514,6 +557,7 @@ def _transmit_core(
     include_extras: bool = True,
     user_id: Optional[int] = None,
     jcl_ids: Optional[list[int]] = None,
+    deliverable_ids: Optional[list[int]] = None,
 ) -> dict:
     """Logica core trasmissione → BillingBatch (estratta da endpoint per
     riuso da AI handler propose_transmit_to_billing).
@@ -558,11 +602,20 @@ def _transmit_core(
         q = q.filter(JobCostLine.is_extra == False)
     raw_candidates = q.all()
 
+    # α.172.380 (3c) — consegne: tutte le candidate se non c'è selezione
+    # esplicita; con selezione (jcl_ids o deliverable_ids) solo quelle scelte.
+    if deliverable_ids is not None:
+        jd_candidates = _blb.deliverable_candidates(db, project_id, ids=deliverable_ids)
+    elif jcl_ids is not None:
+        jd_candidates = []
+    else:
+        jd_candidates = _blb.deliverable_candidates(db, project_id)
+
     # v3.5.0-alpha.64: filtro per selezione esplicita
     if jcl_ids is not None:
         ids_set = set(jcl_ids)
         raw_candidates = [c for c in raw_candidates if c.id in ids_set]
-        if not raw_candidates:
+        if not raw_candidates and jcl_ids and not jd_candidates:
             raise ValueError(
                 "Nessuna delle JCL selezionate è candidata valida "
                 "(non in stato fatturabile con maturato > 0)."
@@ -613,12 +666,14 @@ def _transmit_core(
         candidates.append(c)
         billable_now_map[c.id] = billable_now
 
-    if not candidates:
-        if jcl_ids is not None:
+    if not candidates and not jd_candidates:
+        if jcl_ids:
             raise ValueError(
                 f"JCL selezionate già saturate (fatturate o coperte da acconto pagato). "
                 f"{saturated_count} riga/e senza residuo da fatturare."
             )
+        if deliverable_ids is not None and not jcl_ids:
+            raise ValueError("Nessuna delle consegne selezionate ha maturato da fatturare.")
         raise ValueError(
             f"Nessuna JCL trasmissibile: tutte saturate da fatturazione precedente "
             f"o coperte da acconto pagato ({saturated_count} riga/e). Solo over-quote "
@@ -630,6 +685,12 @@ def _transmit_core(
         derived_start, derived_end, _src = _period_from_bookings(
             db, [c.id for c in candidates]
         )
+        d_start, d_end = _blb.deliverable_period(jd_candidates)
+        if d_start:
+            if _src == "current_month_fallback" and not candidates:
+                derived_start, derived_end = d_start, d_end
+            else:
+                derived_start, derived_end = min(derived_start, d_start), max(derived_end, d_end)
         period_start = period_start or derived_start
         period_end = period_end or derived_end
 
@@ -641,7 +702,9 @@ def _transmit_core(
         c for c in candidates
         if c.work_date is None or (period_start <= c.work_date <= period_end)
     ]
-    if not candidates:
+    # α.172.380 (3c) — consegne del periodo (data di consegna o conferma)
+    jd_candidates = [jd for jd in jd_candidates if _blb.in_period(jd, period_start, period_end)]
+    if not candidates and not jd_candidates:
         raise ValueError(
             f"Nessuna riga maturata da fatturare per progetto #{project_id} nel periodo "
             f"{period_start.isoformat()} → {period_end.isoformat()}"
@@ -691,6 +754,8 @@ def _transmit_core(
         if jcl.billing_status == JCLBillingStatus.not_billed:
             jcl.billing_status = JCLBillingStatus.in_batch
             jcl.billing_batch_id = batch.id
+    for jd in jd_candidates:
+        _blb.add_deliverable_line(db, batch, jd)
     db.flush()
     _recompute_batch_totals(batch)
     db.commit()
@@ -709,6 +774,8 @@ async def transmit_to_billing(
     # v3.5.0-alpha.64: selezione granulare. Stringa CSV "12,17,42" oppure NULL
     # per fallback al comportamento "tutte le candidate" (back-compat α.57).
     jcl_ids: Optional[str] = Form(None),
+    # α.172.380 (3c): consegne scelte (CSV). Se c'è, `jcl_ids` vuoto = nessuna riga job.
+    deliverable_ids: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
     """Crea un BillingBatch (status draft) con snapshot delle JobCostLine
@@ -720,6 +787,16 @@ async def transmit_to_billing(
     """
     user = _require_finance(request)
     parsed_ids: Optional[list[int]] = None
+    parsed_jd: Optional[list[int]] = None
+    if deliverable_ids is not None:
+        try:
+            parsed_jd = [int(x.strip()) for x in deliverable_ids.split(",") if x.strip()]
+        except ValueError:
+            raise HTTPException(400, f"deliverable_ids non valido: {deliverable_ids}")
+        if not (jcl_ids and jcl_ids.strip()):
+            parsed_ids = []
+        if not parsed_jd and parsed_ids == []:
+            raise HTTPException(400, "Seleziona almeno una riga da trasmettere")
     if jcl_ids and jcl_ids.strip():
         try:
             parsed_ids = [int(x.strip()) for x in jcl_ids.split(",") if x.strip()]
@@ -737,6 +814,7 @@ async def transmit_to_billing(
             include_extras=include_extras,
             user_id=user.id if user else None,
             jcl_ids=parsed_ids,
+            deliverable_ids=parsed_jd,
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
@@ -959,6 +1037,8 @@ async def defer_batch_line(
     if not line:
         raise HTTPException(404, "Riga non trovata in questo batch")
 
+    # α.172.380 (3c) — riga consegna: la consegna torna da fatturare
+    _blb.deliverable_released(db, line)
     # Rilascia la JCL collegata: torna not_billed, rimossa dal batch
     jcl_id = line.job_cost_line_id
     if jcl_id:
@@ -1034,7 +1114,9 @@ async def refer_batch_line_to_sales(
     if not line:
         raise HTTPException(404, "Riga non trovata in questo batch")
     if not line.job_cost_line_id:
-        raise HTTPException(400, "Riga senza JCL collegata, impossibile riferire")
+        # α.172.380 (3c): le consegne non passano dal consuntivo commerciale
+        raise HTTPException(400, "Solo le righe job si possono rimandare al commerciale; "
+                                 "una consegna si può togliere dal lotto con 'Rimanda'")
 
     jcl_id = line.job_cost_line_id
 
@@ -1197,7 +1279,7 @@ async def emit_invoice(
         tenant_id=current_tenant_id(),
         number=invoice_number,
         client_id=project.client_id,
-        status=InvoiceStatus.draft,
+        status=InvoiceStatus.approved,  # α.172.380 (3c): emessa, non bozza
         issue_date=issue_date,
         due_date=_dd(issue_date, due_date, _pt(project, tenant_obj)),
         subtotal=subtotal,
@@ -1269,6 +1351,10 @@ async def emit_invoice(
             discount_pct=0.0,
         )
         db.add(il)
+        # α.172.380 (3c) — riga consegna: la consegna passa a billed, niente slice JCL
+        if _blb.is_deliverable_line(bl):
+            _blb.deliverable_billed(db, bl)
+            continue
         # Marca JCL → billed con importo effettivo
         jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
         if jcl:
@@ -1292,6 +1378,7 @@ async def emit_invoice(
     # Marca le JCL azzerate come `lost` (manager le ha scartate completamente)
     for bl in batch.lines:
         if bl.total_approved <= 0.001:
+            _blb.deliverable_lost(db, bl)  # α.172.380 (3c)
             jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
             if jcl:
                 jcl.billing_status = JCLBillingStatus.lost
@@ -1441,7 +1528,7 @@ async def compose_invoice_from_batches(
         tenant_id=current_tenant_id(),
         number=invoice_number,
         client_id=project.client_id,
-        status=InvoiceStatus.draft,
+        status=InvoiceStatus.approved,  # α.172.380 (3c): emessa, non bozza
         issue_date=issue_date,
         due_date=_dd(issue_date, due_date, _pt(project, tenant_obj)),
         subtotal=subtotal,
@@ -1488,6 +1575,7 @@ async def compose_invoice_from_batches(
     for batch in batches:
         for bl in batch.lines:
             if bl.total_approved <= 0:
+                _blb.deliverable_lost(db, bl)  # α.172.380 (3c)
                 # Marca JCL azzerate come lost (manager le ha scartate)
                 jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
                 if jcl and (bl.total_approved or 0) <= 0.001:
@@ -1520,6 +1608,9 @@ async def compose_invoice_from_batches(
             # v3.5.0-alpha.91 audit fix P1: overwrite invece di accumulo
             # (asimmetria con emit_invoice singolo). Lo storico cumulativo
             # vive nelle JCLBilledSlice; jcl.billed_amount è snapshot ultimo.
+            if _blb.is_deliverable_line(bl):  # α.172.380 (3c)
+                _blb.deliverable_billed(db, bl)
+                continue
             jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
             if jcl:
                 jcl.billing_status = JCLBillingStatus.billed
@@ -1647,8 +1738,10 @@ async def closing_invoice_precheck(
         "project_id": project_id,
         "project_code": proj.code,
         "project_title": proj.title,
-        "can_close": len(pending) == 0,
+        # α.172.380 (3c): anche le consegne con maturato bloccano la chiusura
+        "can_close": len(pending) == 0 and _blb.open_deliverables_count(db, project_id) == 0,
         "pending_lines_count": len(pending),
+        "pending_deliverables_count": _blb.open_deliverables_count(db, project_id),
         "pending_sample": [
             {"id": p.id, "description": p.description,
              "status": p.billing_status.value if hasattr(p.billing_status, "value") else p.billing_status,
@@ -1716,6 +1809,10 @@ async def emit_closing_invoice(
     ).count()
     if pending > 0:
         raise HTTPException(409, f"{pending} JCL ancora da fatturare/in approvazione — non si può chiudere")
+    # α.172.380 (3c) — anche le consegne con maturato vanno fatturate prima
+    pending_jd = _blb.open_deliverables_count(db, project_id)
+    if pending_jd > 0:
+        raise HTTPException(409, f"{pending_jd} consegne ancora da fatturare/in approvazione — non si può chiudere")
 
     # v3.5.0-alpha.168 — Auto numero se non fornito (Bug 3).
     from app.routers.finance import _next_invoice_number
@@ -1753,7 +1850,7 @@ async def emit_closing_invoice(
         tenant_id=current_tenant_id(),  # v3.5.0-alpha.172.37 Sprint 3.E
         number=invoice_number,
         client_id=proj.client_id,
-        status=InvoiceStatus.draft,
+        status=InvoiceStatus.approved,  # α.172.380 (3c): emessa, non bozza
         issue_date=issue_date,
         due_date=_dd(issue_date, due_date, _pt(proj, tenant_obj)),
         subtotal=subtotal,
@@ -1802,6 +1899,7 @@ async def emit_closing_invoice(
     for batch in open_batches:
         for bl in batch.lines:
             if bl.total_approved <= 0:
+                _blb.deliverable_lost(db, bl)  # α.172.380 (3c)
                 jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
                 if jcl:
                     jcl.billing_status = JCLBillingStatus.lost
@@ -1826,6 +1924,9 @@ async def emit_closing_invoice(
             )
             db.add(il)
             invoice_lines_count += 1
+            if _blb.is_deliverable_line(bl):  # α.172.380 (3c)
+                _blb.deliverable_billed(db, bl)
+                continue
             jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
             if jcl:
                 jcl.billing_status = JCLBillingStatus.billed
@@ -1936,6 +2037,7 @@ async def cancel_batch(batch_id: int, request: Request, db: Session = Depends(ge
     # Rilascia JCL (v3.5.0-alpha.51.1 fix M1: include `lost` per coprire JCL
     # ridotte a 0 dal manager prima del cancel — ritornano disponibili)
     for bl in batch.lines:
+        _blb.deliverable_released(db, bl)  # α.172.380 (3c)
         jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
         if jcl and jcl.billing_status in (JCLBillingStatus.in_batch, JCLBillingStatus.lost):
             jcl.billing_status = JCLBillingStatus.not_billed
@@ -2560,6 +2662,9 @@ async def storno_invoice(
     for b in batches:
         b.invoice_id = None
         b.status = BillingBatchStatus.approved
+        # α.172.380 (3c) — le consegne fatturate tornano nel lotto riaperto
+        for bl in b.lines:
+            _blb.deliverable_storno(db, bl)
 
     # α.172.31 (#4) — Se la fattura stornata era un ACCONTO (kind=advance),
     # riapri l'AdvancePayment ledger collegato: invoice_id=None, status=draft.

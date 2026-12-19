@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.379** — 20 dicembre 2026 — Ore secondo l'orario di lavoro, straordinari solo approvati
+**v3.5.0-alpha.172.380** — 20 dicembre 2026 — Consegne in fattura, fatture da lotto emesse
+
+### α.172.380 ✅ (20 dic)
+
+Fase 3c. `BillingBatchLine.job_cost_line_id` nullable + `job_deliverable_id` (auto-migrazione `_auto_migrate_batch_line_deliverable`: rebuild tabella dallo schema del modello, idempotente; applicata al DB temporaneo, backup `mediaflow_pre_fase3c.db`). `services/batch_line_billing.py`: consegne candidate (not_billed, maturato − fatturato > 0, non cancellate, job non annullato), data = delivered_date o confirmed_at, transizioni billed/lost/released/storno. billing.py: preview con `deliverable_lines`, periodo allargato alle date delle consegne; `_transmit_core(deliverable_ids)` (senza selezione: tutte quelle del periodo; con jcl_ids e senza deliverable_ids: nessuna); emit/compose/closing (niente JCLBilledSlice per le consegne), defer, cancel, storno; refer-to-sales rifiuta le consegne; closing e precheck contano le consegne aperte (`pending_deliverables_count`). Fatture da lotto `InvoiceStatus.approved` (= "Emessa") nei 3 punti; finance.py rifiuta incassi su draft; finance.html etichetta "Emessa" (chiavi inv.st.*). Cost report: righe consegna nella finestra Trasmetti (chiavi tm.*). Test nuovi 12.
+
+**Prossimo step**: 3d (cost report per job e periodo → validazione account manager → fattura dalla contabilità, pipeline con passaggi obbligati, notifiche Claqo + email). Booking storici fuori orario: per decisione di Matteo non toccati.
 
 ### α.172.379 ✅ (20 dic)
 

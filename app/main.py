@@ -1554,6 +1554,39 @@ def _backfill_resource_assignments():
         print(f"[backfill] resource_assignments failed: {e}")
 
 
+def _auto_migrate_batch_line_deliverable():
+    """α.172.380 (3c) — billing_batch_lines: job_cost_line_id diventa
+    facoltativo e nasce job_deliverable_id (le consegne entrano nel lotto).
+    SQLite non toglie un NOT NULL con ALTER: ricostruisco la tabella dallo
+    schema del modello, copiando i dati. Idempotente."""
+    from sqlalchemy import inspect, text as _text
+    from sqlalchemy.schema import CreateIndex, CreateTable
+    from app.database import engine
+    from app.models.models import BillingBatchLine
+    insp = inspect(engine)
+    if "billing_batch_lines" not in insp.get_table_names():
+        return
+    cols = [c["name"] for c in insp.get_columns("billing_batch_lines")]
+    if "job_deliverable_id" in cols:
+        return
+    print("[auto-migrate] billing_batch_lines: consegne nel lotto -> rebuild tabella")
+    table = BillingBatchLine.__table__
+    ddl = str(CreateTable(table).compile(engine)).replace(
+        "CREATE TABLE billing_batch_lines", "CREATE TABLE billing_batch_lines_new", 1)
+    col_list = ", ".join(f'"{c}"' for c in cols)
+    with engine.begin() as conn:
+        conn.execute(_text("PRAGMA foreign_keys=OFF"))
+        conn.execute(_text(ddl))
+        conn.execute(_text(
+            f"INSERT INTO billing_batch_lines_new ({col_list}) "
+            f"SELECT {col_list} FROM billing_batch_lines"))
+        conn.execute(_text("DROP TABLE billing_batch_lines"))
+        conn.execute(_text("ALTER TABLE billing_batch_lines_new RENAME TO billing_batch_lines"))
+        for idx in table.indexes:
+            conn.execute(_text(str(CreateIndex(idx, if_not_exists=True).compile(engine))))
+        conn.execute(_text("PRAGMA foreign_keys=ON"))
+
+
 def _auto_migrate_restructure_phase1():
     """v3.5.0-alpha.172 — Auto-fix colonne Sprint 1 Restructure (memory
     `feedback_auto_migrate_columns`). Idempotente: ALTER TABLE ADD COLUMN
@@ -2125,6 +2158,11 @@ async def lifespan(app: FastAPI):
         _auto_migrate_columns()
     except Exception as e:
         print(f"[lifespan] _auto_migrate_columns failed: {e}")
+    # α.172.380 (3c) — consegne nel lotto di fatturazione
+    try:
+        _auto_migrate_batch_line_deliverable()
+    except Exception as e:
+        print(f"[lifespan] _auto_migrate_batch_line_deliverable failed: {e}")
     # v3.5.0-alpha.172 — Auto-fix colonne Sprint 1 Restructure
     try:
         _auto_migrate_restructure_phase1()
@@ -2871,7 +2909,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.379", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.380", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
