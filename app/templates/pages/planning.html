@@ -815,7 +815,9 @@
             <strong style="font-size:13px;">Ore fatturabili al cliente</strong>
             <span id="bk-billable-total" style="font-variant-numeric:tabular-nums; font-weight:600; color:#6272f5;">—</span>
           </div>
-          <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px; font-size:13px;">
+          <!-- α.172.378 (3b): pausa pranzo tolta, straordinario da approvare -->
+          <div id="bk-billable-note" class="text-xs text-muted" style="display:none; margin-top:4px;"></div>
+          <div id="bk-billable-modes" style="margin-top:8px; display:flex; flex-direction:column; gap:6px; font-size:13px;">
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;"><input type="radio" name="bk-billable-mode" value="max" style="margin:0;" checked> Max (una principale, le altre assistono)</label>
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;"><input type="radio" name="bk-billable-mode" value="sum" style="margin:0;"> Somma (tutte in parallelo, fatturano tutte)</label>
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;"><input type="radio" name="bk-billable-mode" value="specific" style="margin:0;"> Solo una risorsa:

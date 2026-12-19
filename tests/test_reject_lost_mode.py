@@ -27,8 +27,12 @@ def _add_advance(db, aid, status, invoice_id="NULL"):
 
 
 def _call_lost(db):
+    # α.172.378: togliere l'approvazione richiede approve_quotes (qui: admin)
+    from types import SimpleNamespace
+    admin = SimpleNamespace(id=1, role_id=None, role_obj=None, role="admin", extra_permissions=[])
+    req = SimpleNamespace(state=SimpleNamespace(current_user=admin))
     return asyncio.run(update_quote_status(
-        quote_id=500, status=QuoteStatus.rejected, mode="lost", db=db))
+        request=req, quote_id=500, status=QuoteStatus.rejected, mode="lost", db=db))
 
 
 def test_lost_clean_cancels_job_and_pending_advances(db):

@@ -4899,8 +4899,12 @@ function bkRefreshBillable() {
   });
   var humans = bkHumanResourceIds(assignments);
   var humanIds = Object.keys(humans);
-  if (humanIds.length < 2) { block.style.display = 'none'; return; }
+  // α.172.378 (3b): il blocco si vede con almeno una persona (ore secondo
+  // l'orario, pausa tolta); le modalità solo con due o più persone.
+  if (humanIds.length < 1) { block.style.display = 'none'; return; }
   block.style.display = '';
+  var modesEl = document.getElementById('bk-billable-modes');
+  if (modesEl) modesEl.style.display = humanIds.length >= 2 ? 'flex' : 'none';
   var sel = document.getElementById('bk-billable-res');
   // Ricostruisci dropdown "specific" se cambia il set di risorse human
   var want = humanIds.join(',');
@@ -4928,6 +4932,17 @@ function bkRefreshBillable() {
       var r = await fetch('/planning/api/bookings/preview-billable', { method: 'POST', body: fd, credentials: 'same-origin' });
       var d = await r.json();
       document.getElementById('bk-billable-total').textContent = (d.billable_hours != null ? d.billable_hours + ' h' : '—');
+      // α.172.378 (3b): pausa pranzo tolta e straordinario da approvare
+      var note = document.getElementById('bk-billable-note');
+      if (note) {
+        var lunch = 0;
+        (d.breakdown || []).forEach(function (b) { lunch = Math.max(lunch, b.lunch_hours || 0); });
+        var parts = [];
+        if (lunch > 0) parts.push(mfT('bk.bill.lunch').replace('{h}', lunch));
+        if (d.overtime_pending_hours > 0) parts.push(mfT('bk.bill.ot').replace('{h}', d.overtime_pending_hours));
+        note.textContent = parts.join(' · ');
+        note.style.display = parts.length ? '' : 'none';
+      }
     } catch (e) { document.getElementById('bk-billable-total').textContent = '—'; }
   }, 200);
 }

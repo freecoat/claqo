@@ -1754,6 +1754,7 @@ async def create_booking(
 
     # Crea Booking + assignments. Se recurrence → 1 Booking per occorrenza.
     primary_booking: Optional[Booking] = None
+    created_booking_ids: list = []  # α.172.378 (3b): sync straordinario dopo il commit
     booking_count = 0
     if occurrence_offsets:
         # Per ogni occorrenza, replica il pattern parsed_ass shiftato sul giorno target
@@ -1796,6 +1797,7 @@ async def create_booking(
                     start_datetime=pa["start_datetime"], end_datetime=pa["end_datetime"],
                 ))
             _log_change(db, b.id, "create", f"Booking ricorrente {recurrence_rule} (occ {occ_start.date()})", {"recurrence": recurrence_rule, "until": str(recurrence_until)})
+            created_booking_ids.append(b.id)
             if primary_booking is None:
                 primary_booking = b
             booking_count += 1
@@ -1809,6 +1811,12 @@ async def create_booking(
             except Exception as e:
                 print(f"[booking-create] auto-assignment failed: {e}")
         db.commit()
+        created_ids = list(created_booking_ids)
+        try:
+            _sync_overtime_flags(db, request, db.query(Booking).filter(
+                Booking.id.in_(created_ids)).all())
+        except Exception as e:
+            print(f"[booking-create] overtime sync failed: {e}")
         db.refresh(primary_booking)
         return {
             "id": primary_booking.id,
@@ -1868,6 +1876,10 @@ async def create_booking(
         except Exception as e:
             print(f"[booking-create] auto-assignment failed: {e}")
     db.commit()
+    try:
+        _sync_overtime_flags(db, request, [b])
+    except Exception as e:
+        print(f"[booking-create] overtime sync failed: {e}")
     db.refresh(b)
     return {
         "id": b.id, "kind": b.kind.value if hasattr(b.kind, "value") else b.kind,
@@ -1921,8 +1933,10 @@ async def preview_billable_hours(
             res_map[r.id] = r
 
     items = []
+    items_if_approved = []
     breakdown = []
     seen_human = set()
+    default_policy = cls._default_policy(db)
     for a in ass_list:
         if not isinstance(a, dict):
             continue
@@ -1943,10 +1957,19 @@ async def preview_billable_hours(
             name = r.name
         else:
             rtype, name = "", f"#{rid}"
-        items.append((int(rid), rtype, h))
+        # α.172.378 (3b): per le persone conta l'orario (pausa pranzo tolta);
+        # le ore fuori orario si fatturano solo dopo l'approvazione
+        split = cls.human_assignment_split(db, r, sd, ed, default_policy) if r is not None else None
+        bill_h = split.regular if split is not None else h
+        out_h = split.outside if split is not None else 0.0
+        lunch_h = split.lunch if split is not None else 0.0
+        items.append((int(rid), rtype, bill_h))
+        items_if_approved.append((int(rid), rtype, bill_h + out_h))
         breakdown.append({
             "resource_id": int(rid), "name": name,
-            "rtype": rtype, "hours": round(h, 2),
+            "rtype": rtype, "hours": round(bill_h, 2),
+            "gross_hours": round(h, 2), "lunch_hours": round(lunch_h, 2),
+            "overtime_hours": round(out_h, 2),
         })
         if rtype in cls.HUMAN_RESOURCE_TYPES:
             seen_human.add(int(rid))
@@ -1955,8 +1978,14 @@ async def preview_billable_hours(
         items, billable_hours_mode,
         billable_hours_resource_id, billable_hours_manual,
     )
+    billable_ok = cls.compute_billable_hours(
+        items_if_approved, billable_hours_mode,
+        billable_hours_resource_id, billable_hours_manual,
+    )
     return {
         "billable_hours": round(billable, 2),
+        # α.172.378 (3b): ore in più se lo straordinario viene approvato
+        "overtime_pending_hours": round(max(0.0, billable_ok - billable), 2),
         "human_count": len(seen_human),
         "breakdown": breakdown,
     }
@@ -2258,6 +2287,10 @@ async def update_booking(
         except Exception as e:
             print(f"[update_booking] auto-assignment failed: {e}")
     db.commit()
+    try:
+        _sync_overtime_flags(db, request, [b])
+    except Exception as e:
+        print(f"[update_booking] overtime sync failed: {e}")
     return {
         "id": b.id, "kind": b.kind.value if hasattr(b.kind, "value") else b.kind,
         "job_id": b.job_id, "job_cost_line_id": b.job_cost_line_id,
@@ -2580,6 +2613,74 @@ async def update_assignment(
     return out
 
 
+def _sync_overtime_flags(db: Session, request: Request, bookings) -> dict:
+    """α.172.378 (3b) — Allinea lo stato straordinario dei booking alle ore
+    delle persone fuori orario (fuori fasce, pausa lavorata, domenica, festivi).
+
+    Le ore fuori orario si fatturano solo se lo straordinario è approvato
+    (Matteo 19/12): un booking che ne ha va quindi in `pending` già quando
+    viene creato o modificato, non solo quando lo si sposta in planning.
+    Manager/admin approvano in automatico (stessa regola del drop). Un booking
+    tornato tutto in orario esce da pending/approved. Una sola notifica agli
+    approvatori per chiamata."""
+    from app.services.cost_line_sync import booking_outside_hours
+    from app.services.rbac import is_manager, is_admin
+    user = current_user_optional(request)
+    can_auto_approve = is_manager(user) or is_admin(user)
+    pending, approved = [], []
+    for b in bookings:
+        if b is None:
+            continue
+        outside = booking_outside_hours(db, b)
+        st = b.overtime_status
+        if outside <= 1e-6:
+            if st in (BookingOvertimeStatus.pending, BookingOvertimeStatus.approved):
+                b.overtime_status = BookingOvertimeStatus.none
+                _log_change(db, b.id, "overtime_reset",
+                            "Booking tutto in orario: straordinario non più necessario", None)
+            continue
+        if st in (BookingOvertimeStatus.pending, BookingOvertimeStatus.approved):
+            continue
+        if can_auto_approve:
+            b.overtime_status = BookingOvertimeStatus.approved
+            _log_change(db, b.id, "overtime_auto_approved",
+                        f"Auto-approvato ({outside:.2f}h fuori orario): manager/admin",
+                        {"by_user_id": user.id if user else None})
+            approved.append(b.id)
+        else:
+            b.overtime_status = BookingOvertimeStatus.pending
+            _log_change(db, b.id, "overtime_pending",
+                        f"{outside:.2f}h fuori orario: straordinario da approvare", None)
+            pending.append(b)
+    db.commit()
+    notified = 0
+    if pending:
+        try:
+            approver_ids = _overtime_approver_ids(db, exclude=user.id if user else None)
+            if approver_ids:
+                first = pending[0]
+                title = (f"⚠ Straordinario da approvare: {_booking_short_label(first)}"
+                         if len(pending) == 1 else
+                         f"⚠ {len(pending)} booking con straordinario da approvare")
+                ns = notif_svc.notify(
+                    db,
+                    user_ids=approver_ids,
+                    kind=NotificationKind.booking_overtime_pending.value,
+                    severity=NotificationSeverity.action_required.value,
+                    title=title,
+                    body="Ore fuori orario: si fatturano solo dopo l'approvazione. "
+                         "Approva o rifiuta dalla pagina del booking.",
+                    link=f"/jobs/{first.job_id}" if first.job_id else "/planning?view=jobs",
+                    actor_user_id=user.id if user else None,
+                    payload={"booking_ids": [b.id for b in pending]},
+                )
+                notified = len(ns)
+        except Exception as e:
+            print(f"[overtime sync] notify failed: {e}")
+    return {"overtime_pending_ids": [b.id for b in pending],
+            "overtime_auto_approved_ids": approved, "notified_count": notified}
+
+
 def _maybe_flag_overtime_on_assignment_change(
     a: BookingAssignment, request: Request, db: Session,
 ) -> Optional[dict]:
@@ -2739,6 +2840,10 @@ async def add_assignment_to_booking(
         except Exception as e:
             print(f"[add_assignment_to_booking] cost line sync failed: {e}")
     db.commit()
+    try:
+        _sync_overtime_flags(db, request, [b])
+    except Exception as e:
+        print(f"[add_assignment_to_booking] overtime sync failed: {e}")
     db.refresh(a)
     return {
         "id": a.id, "booking_id": a.booking_id, "resource_id": a.resource_id,
@@ -3057,6 +3162,10 @@ async def bulk_edit_bookings(
             failed_ids.append({"id": b.id, "error": str(e), "reason": str(e)})
 
     db.commit()
+    try:
+        _sync_overtime_flags(db, request, bookings)
+    except Exception as e:
+        print(f"[bulk_edit] overtime sync failed: {e}")
     # v3.5.0-alpha.63 — aggiungi reason umana ai conflitti orari (string error
     # tipo "#42 → conflitto con #99"); UI usa `reason` per il pannello esiti.
     for f in failed_ids:
@@ -3406,6 +3515,12 @@ async def multi_move_assignments(
             _recalc_booking_envelope(b)
 
     db.commit()
+    if affected_booking_ids:
+        try:
+            _sync_overtime_flags(db, request, db.query(Booking).filter(
+                Booking.id.in_(affected_booking_ids)).all())
+        except Exception as e:
+            print(f"[multi-move] overtime sync failed: {e}")
     return {
         "success": True,
         "moved": len(parsed),
@@ -4236,6 +4351,14 @@ async def decide_booking_overtime(
                     "Straordinario approvato",
                     {"by_user_id": user.id if user else None, "reason": reason})
         db.commit()
+        # α.172.378 (3b): le ore fuori orario ora si fatturano → ricalcolo
+        if b.execution_status == BookingExecutionStatus.done:
+            try:
+                from app.services.cost_line_sync import recompute_for_booking
+                recompute_for_booking(db, b)
+                db.commit()
+            except Exception as e:
+                print(f"[overtime approve] cost line sync failed: {e}")
     else:
         # Split: la parte regolare resta, la parte overtime → nuovo booking domani
         b.overtime_status = BookingOvertimeStatus.rejected

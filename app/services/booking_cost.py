@@ -57,6 +57,8 @@ class BookingBreakdown:
     # Ore booking in pool not_done (count_in_costs=False) → escluse dal weighted
     # ma riportate per UI.
     not_done_pool_hours: float = 0.0
+    # α.172.378 (3b) — pausa pranzo attraversata: né regular né overtime
+    break_hours: float = 0.0
 
     def as_dict(self) -> dict:
         return {
@@ -68,6 +70,7 @@ class BookingBreakdown:
             "holiday_hours": round(self.holiday_hours, 2),
             "pending_overtime_hours": round(self.pending_overtime_hours, 2),
             "not_done_pool_hours": round(self.not_done_pool_hours, 2),
+            "break_hours": round(self.break_hours, 2),
             "weighted_factor": round(self.weighted_factor, 4),
         }
 
@@ -75,7 +78,7 @@ class BookingBreakdown:
         for fld in (
             "total_hours", "regular_hours", "overtime_hours", "night_hours",
             "sunday_hours", "holiday_hours", "pending_overtime_hours",
-            "not_done_pool_hours", "weighted_factor",
+            "not_done_pool_hours", "weighted_factor", "break_hours",
         ):
             setattr(self, fld, getattr(self, fld) + getattr(other, fld))
 
@@ -115,6 +118,74 @@ def _regular_window(d: date, policy: WorkingHoursPolicy) -> List[Tuple[datetime,
         out.append((datetime.combine(d, policy.afternoon_start),
                     datetime.combine(d, policy.afternoon_end)))
     return out
+
+
+def _lunch_gap(d: date, policy: WorkingHoursPolicy) -> Optional[Tuple[datetime, datetime]]:
+    """Pausa pranzo della policy nel giorno `d`: fra fine mattina e inizio
+    pomeriggio. None se orario continuato (niente pomeriggio)."""
+    if not (policy.morning_end and policy.afternoon_start):
+        return None
+    gs = datetime.combine(d, policy.morning_end)
+    ge = datetime.combine(d, policy.afternoon_start)
+    return (gs, ge) if ge > gs else None
+
+
+def _lunch_in_segment(seg_s: datetime, seg_e: datetime, policy: WorkingHoursPolicy) -> float:
+    """α.172.378 (3b) — Ore di pausa pranzo da togliere al segmento.
+
+    La pausa si toglie solo se il segmento la attraversa (inizia prima della
+    fine della mattina e finisce dopo l'inizio del pomeriggio): 9–18 con
+    pausa 13–14 = 8h. Un booking che cade solo dentro la pausa (es. 13–14)
+    è lavoro fuori orario, non pausa."""
+    gap = _lunch_gap(seg_s.date(), policy)
+    if not gap:
+        return 0.0
+    gs, ge = gap
+    if seg_s < gs and seg_e > ge:
+        return _hours(ge - gs)
+    return 0.0
+
+
+@dataclass
+class HoursSplit:
+    """Ore di un intervallo divise secondo l'orario di lavoro."""
+    regular: float = 0.0   # dentro le fasce regolari
+    lunch: float = 0.0     # pausa pranzo attraversata: non si lavora, non si fattura
+    outside: float = 0.0   # fuori orario, domenica o festivo: straordinario
+
+    @property
+    def billable_regular(self) -> float:
+        return self.regular
+
+
+def split_hours(start: datetime, end: datetime, policy: WorkingHoursPolicy,
+                holidays_set: Optional[Set[date]] = None) -> HoursSplit:
+    """α.172.378 (3b) — Divide [start, end) in ore regolari, pausa pranzo e
+    fuori orario secondo la policy. Domenica e festivi: tutto fuori orario."""
+    out = HoursSplit()
+    if not start or not end or end <= start:
+        return out
+    holidays_set = holidays_set or set()
+    for seg_s, seg_e in _split_at_midnight(start, end):
+        seg_hours = _hours(seg_e - seg_s)
+        d = seg_s.date()
+        if d.weekday() == 6 or d in holidays_set:
+            out.outside += seg_hours
+            continue
+        regular = sum(_overlap_hours(seg_s, seg_e, ws, we) for ws, we in _regular_window(d, policy))
+        lunch = _lunch_in_segment(seg_s, seg_e, policy)
+        out.regular += regular
+        out.lunch += lunch
+        out.outside += max(0.0, seg_hours - regular - lunch)
+    return out
+
+
+def billable_split_hours(split: HoursSplit, overtime_status) -> float:
+    """Ore fatturabili: le regolari sempre, quelle fuori orario solo se lo
+    straordinario del booking è approvato (Matteo 19/12)."""
+    approved = overtime_status == BookingOvertimeStatus.approved \
+        or getattr(overtime_status, "value", overtime_status) == "approved"
+    return split.regular + (split.outside if approved else 0.0)
 
 
 def _night_overlap(seg_start: datetime, seg_end: datetime,
@@ -196,7 +267,10 @@ def compute_assignment_breakdown(
         regular_in_seg = 0.0
         for ws, we in windows:
             regular_in_seg += _overlap_hours(seg_s, seg_e, ws, we)
-        overtime_in_seg = max(0.0, seg_hours - regular_in_seg)
+        # α.172.378 (3b): la pausa pranzo attraversata non è straordinario
+        lunch_in_seg = _lunch_in_segment(seg_s, seg_e, policy)
+        out.break_hours += lunch_in_seg
+        overtime_in_seg = max(0.0, seg_hours - regular_in_seg - lunch_in_seg)
         night_in_seg = _night_overlap(seg_s, seg_e, policy)
         # night è sotto-quota di overtime (l'overlap notte è sempre fuori
         # dalle fasce regolari diurne)
@@ -302,7 +376,9 @@ def has_overtime_window(
         windows = _regular_window(d, policy)
         regular_in_seg = sum(_overlap_hours(seg_s, seg_e, ws, we)
                              for ws, we in windows)
-        if seg_hours - regular_in_seg > 1e-6:
+        # α.172.378 (3b): 9–18 con pausa 13–14 non è straordinario
+        lunch_in_seg = _lunch_in_segment(seg_s, seg_e, policy)
+        if seg_hours - regular_in_seg - lunch_in_seg > 1e-6:
             return True
     return False
 

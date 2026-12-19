@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.378** — 19 dicembre 2026 — Ruoli secondo il processo dello studio
+**v3.5.0-alpha.172.379** — 20 dicembre 2026 — Ore secondo l'orario di lavoro, straordinari solo approvati
+
+### α.172.379 ✅ (20 dic)
+
+Fase 3b. booking_cost: `_lunch_gap`/`_lunch_in_segment` (pausa tolta solo se attraversata), `HoursSplit`+`split_hours` (regular/lunch/outside; domenica e festivi tutto outside), `billable_split_hours` (outside solo con overtime approved); breakdown con `break_hours` (pausa non più overtime), `has_overtime_window` idem. cost_line_sync: `resource_policy`, `human_assignment_split` (solo persone; sale/macchine e persone senza policy = ore lorde), `_assignment_billable_hours`, `booking_outside_hours`; `_booking_billable_hours` usa le ore secondo policy; `compute_billable_hours` tiene le persone a 0h (niente ricaduta sulle ore sala). planning: `_sync_overtime_flags` su create (singolo e ricorrente), update, add assignment, bulk-edit, multi-move (pending/auto-approve manager-admin/reset, notifica unica); approvazione straordinario → recompute JCL se done; preview-billable con gross/lunch/overtime e `overtime_pending_hours`; modale booking mostra il blocco anche con una persona (chiavi i18n bk.bill.*). `services/overtime_recheck.py` + `scripts/recheck_booking_overtime.py`. Sul DB temporaneo solo anteprima: 1239 booking, 380 svolti fuori orario mai segnalati (tipico fine 18:45), non applicato. Corretto anche `test_reject_lost_mode` (request dopo il gate approve_quotes della 3a). Test nuovi 19; regressione mirata 330 ok.
+
+**Prossimo step**: Matteo decide i booking storici fuori orario (approvarli in blocco o farli rivedere); poi 3c (consegne nel lotto, fatture da lotto "emesse"), 3d (flusso cost report).
 
 ### α.172.378 ✅ (19 dic)
 

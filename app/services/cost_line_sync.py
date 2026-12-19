@@ -209,6 +209,65 @@ def _assignment_hours(a) -> float:
     return max(0.0, (a.end_datetime - a.start_datetime).total_seconds() / 3600.0)
 
 
+def _default_policy(db):
+    from app.models import WorkingHoursPolicy
+    if db is None:
+        return None
+    return db.query(WorkingHoursPolicy).filter(
+        WorkingHoursPolicy.is_default == True  # noqa: E712
+    ).first()
+
+
+def resource_policy(db, resource, _default=None):
+    """WorkingHoursPolicy della risorsa: la sua, altrimenti quella aziendale."""
+    if resource is not None and getattr(resource, "working_hours_policy", None) is not None:
+        return resource.working_hours_policy
+    return _default if _default is not None else _default_policy(db)
+
+
+def human_assignment_split(db, resource, start, end, _default=None):
+    """α.172.378 (3b) — HoursSplit (regolari / pausa / fuori orario) di un
+    intervallo per una persona. None se non è una persona o non c'è policy:
+    in quel caso valgono le ore lorde (sale e macchine, storico)."""
+    if resource is None or not start or not end:
+        return None
+    rtype = resource.type.value if hasattr(resource.type, "value") else str(resource.type)
+    if rtype not in HUMAN_RESOURCE_TYPES:
+        return None
+    policy = resource_policy(db, resource, _default)
+    if policy is None:
+        return None
+    from app.services.booking_cost import split_hours
+    from app.services.working_hours import get_holidays
+    return split_hours(start, end, policy, get_holidays(policy, start.year, end.year))
+
+
+def booking_outside_hours(db, b) -> float:
+    """α.172.378 (3b) — Ore delle persone del booking fuori orario (prima o
+    dopo le fasce, pausa pranzo lavorata, domenica, festivi). > 0 = serve
+    l'approvazione dello straordinario perché vengano fatturate."""
+    default_policy = _default_policy(db)
+    total = 0.0
+    for a in (getattr(b, "assignments", None) or []):
+        split = human_assignment_split(db, getattr(a, "resource", None),
+                                       a.start_datetime, a.end_datetime, default_policy)
+        if split is not None:
+            total += split.outside
+    return total
+
+
+def _assignment_billable_hours(a, db=None, overtime_status=None, _default=None) -> float:
+    """α.172.378 (3b) — Ore fatturabili di un assignment: per le persone
+    senza pausa pranzo, e le ore fuori orario solo con straordinario
+    approvato. Sale/macchine o persone senza policy: durata lorda."""
+    split = human_assignment_split(db, getattr(a, "resource", None),
+                                   a.start_datetime, a.end_datetime, _default)
+    if split is None:
+        return _assignment_hours(a)
+    from app.services.booking_cost import billable_split_hours
+    return billable_split_hours(split, overtime_status)
+
+
 def compute_billable_hours(items, mode="max", specific_rid=None, manual=None) -> float:
     """Single source of truth per le ore FATTURABILI al cliente di un booking.
 
@@ -236,11 +295,13 @@ def compute_billable_hours(items, mode="max", specific_rid=None, manual=None) ->
     human_by_res: dict = defaultdict(float)
     nonhuman_by_res: dict = defaultdict(float)
     for rid, rtype, hours in items:
-        if hours is None or hours <= 0:
+        if hours is None:
             continue
         if rtype in HUMAN_RESOURCE_TYPES:
-            human_by_res[rid] += hours
-        else:
+            # α.172.378 (3b): una persona a 0 ore fatturabili conta comunque
+            # come persona (niente ricaduta sulle ore delle sale)
+            human_by_res[rid] += max(0.0, hours)
+        elif hours > 0:
             nonhuman_by_res[rid] += hours
     if not human_by_res:
         return max(nonhuman_by_res.values()) if nonhuman_by_res else 0.0
@@ -279,10 +340,21 @@ def _booking_billable_hours(b) -> float:
             return 0.0
         return max(0.0, (b.end_datetime - b.start_datetime).total_seconds() / 3600.0)
     items = []
+    # α.172.378 (3b): ore delle persone secondo il loro orario (senza pausa
+    # pranzo; fuori orario solo se lo straordinario è approvato).
+    from sqlalchemy.orm import object_session
+    try:
+        db = object_session(b)
+    except Exception:  # oggetto non ORM (test, anteprime)
+        db = None
+    default_policy = _default_policy(db)
+    ot_status = getattr(b, "overtime_status", None)
     for a in b.assignments:
-        h = _assignment_hours(a)
-        if h <= 0:
+        if _assignment_hours(a) <= 0:
             continue
+        # una persona con 0 ore fatturabili (tutto fuori orario non approvato)
+        # resta nella lista: altrimenti varrebbero le ore lorde della sala
+        h = _assignment_billable_hours(a, db, ot_status, default_policy)
         res = getattr(a, "resource", None)
         if res is not None:
             rtype = res.type.value if hasattr(res.type, "value") else str(res.type)

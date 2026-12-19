@@ -1,5 +1,17 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.379 — Ore secondo l'orario di lavoro, straordinari solo approvati (20 dic 2026)
+
+Fase 3b del piano nato dal test end-to-end, secondo le decisioni del 19 dicembre.
+
+- **Le ore fatturate di una persona seguono il suo orario di lavoro.** Vale l'orario aziendale (Impostazioni → Orari) o quello assegnato alla persona nella sua scheda risorsa. Un booking 9–18 con pausa 13–14 fattura 8 ore, non 9. La pausa si toglie solo se il booking la attraversa: un booking dentro la pausa (es. 13–14) è lavoro fuori orario. Sale e macchine restano a ore piene; le ore impostate a mano non cambiano.
+- **Lo straordinario si fattura solo dopo l'approvazione.** Le ore fuori orario, la domenica e i festivi entrano nel maturato quando lo straordinario del booking è approvato; all'approvazione il maturato si ricalcola.
+- **La pausa pranzo non è più straordinario.** Prima ogni booking 9–18 spostato in planning finiva "straordinario in attesa". Vale anche per i moltiplicatori del costo interno.
+- **Lo straordinario si segnala anche creando o modificando un booking**, non solo spostandolo: creazione (anche ricorrente), modifica, aggiunta di una risorsa, modifica multipla, spostamento multiplo. Una sola notifica agli approvatori per operazione; manager e admin approvano in automatico, come già allo spostamento. Un booking tornato tutto in orario esce dall'attesa.
+- **Finestra del booking:** le ore fatturabili si vedono anche con una sola persona, con la pausa esclusa e le ore fuori orario da approvare.
+- **Booking esistenti:** `scripts/recheck_booking_overtime.py` mostra (e con `--apply` applica) i booking da riallineare: toglie l'attesa a chi non ha ore fuori orario, mette in attesa i booking fuori orario mai segnalati, ricalcola le righe job dei booking svolti. Attenzione: finché non sono approvati, i booking svolti fuori orario fatturano meno di prima.
+- Test nuovo `tests/test_working_hours_billing.py` (19).
+
 ## v3.5.0-alpha.172.378 — Ruoli secondo il processo dello studio (19 dic 2026)
 
 Fase 3a del piano nato dal test end-to-end: ruoli e permessi secondo le decisioni del 19 dicembre.
