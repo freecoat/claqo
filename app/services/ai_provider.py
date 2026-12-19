@@ -93,15 +93,17 @@ PROVIDER_MODELS: dict[str, list[dict]] = {
         {"id": "sonar-reasoning", "label": "Sonar Reasoning"},
     ],
     "deepseek": [
-        {"id": "deepseek-v4-flash",  "label": "DeepSeek V4 Flash (default)"},
+        {"id": "deepseek-flash",     "label": "DeepSeek Flash (default, V4.1-Flash-1214)"},
         {"id": "deepseek-v4-pro",    "label": "DeepSeek V4 Pro (qualità)"},
-        {"id": "deepseek-chat",      "label": "DeepSeek Chat (legacy → V4 Flash, deprecato 2026-07-24)"},
-        {"id": "deepseek-reasoner",  "label": "DeepSeek Reasoner (legacy → V4 Flash thinking, deprecato 2026-07-24)"},
+        # Nome vecchio: ancora accettato da DeepSeek ma instradato su deepseek-flash
+        # in via provvisoria. Resta per chi l'ha salvato nelle impostazioni.
+        {"id": "deepseek-v4-flash",  "label": "DeepSeek V4 Flash (vecchio nome → Flash)"},
     ],
     "ollama": [
-        {"id": "llama3.1:70b",  "label": "Llama 3.1 70B"},
+        {"id": "gemma4:latest", "label": "Gemma 4 (default)"},
+        {"id": "gemma4:12b",    "label": "Gemma 4 12B"},
+        {"id": "qwen3.5:9b",    "label": "Qwen 3.5 9B"},
         {"id": "llama3.1:8b",   "label": "Llama 3.1 8B (leggero)"},
-        {"id": "qwen2.5:32b",   "label": "Qwen 2.5 32B"},
     ],
 }
 
@@ -204,7 +206,7 @@ MODEL_PRICING_USD_PER_M_TOKENS: dict[str, dict[str, float]] = {
     "claude-sonnet-5-5":    {"input": 2.0,   "output": 10.0,  "cache_read": 0.10,   "cache_create": 2.5},
     "claude-haiku-5-5":     {"input": 0.10,  "output": 0.50,  "cache_read": 0.01,   "cache_create": 0.125},
     # Claude (Anthropic) — pricing maggio 2026
-    "claude-opus-4-7":     {"input": 15.0,  "output": 75.0,  "cache_read": 1.5,    "cache_create": 18.75},
+    "claude-opus-4-7":      {"input": 5.0,   "output": 25.0,  "cache_read": 0.50,   "cache_create": 6.25},
     "claude-sonnet-4-6":    {"input": 3.0,   "output": 15.0,  "cache_read": 0.30,   "cache_create": 3.75},
     "claude-haiku-4-5":     {"input": 1.0,   "output": 5.0,   "cache_read": 0.10,   "cache_create": 1.25},
     # OpenAI
@@ -222,13 +224,19 @@ MODEL_PRICING_USD_PER_M_TOKENS: dict[str, dict[str, float]] = {
     "sonar-pro":            {"input": 3.0,   "output": 15.0,  "cache_read": 0.0, "cache_create": 0.0},
     "sonar":                {"input": 1.0,   "output": 1.0,   "cache_read": 0.0, "cache_create": 0.0},
     "sonar-reasoning":      {"input": 1.0,   "output": 5.0,   "cache_read": 0.0, "cache_create": 0.0},
-    # DeepSeek (pricing 29 mag 2026 da api-docs.deepseek.com — cache_hit/miss separati)
-    "deepseek-v4-flash":    {"input": 0.14,   "output": 0.28,  "cache_read": 0.0028,  "cache_create": 0.0},
-    "deepseek-v4-pro":      {"input": 0.435,  "output": 0.87,  "cache_read": 0.003625, "cache_create": 0.0},
+    # DeepSeek (pricing 19 dic 2026 da api-docs.deepseek.com). Tariffa di punta
+    # (lun-ven 01-04 e 06-10 UTC); fuori punta costa la metà: qui il caso peggiore.
+    "deepseek-flash":       {"input": 0.30,   "output": 1.20,  "cache_read": 0.006,   "cache_create": 0.0},
+    "deepseek-v4-pro":      {"input": 1.32,   "output": 3.96,  "cache_read": 0.044,   "cache_create": 0.0},
+    # Vecchio nome: servito e fatturato come deepseek-flash
+    "deepseek-v4-flash":    {"input": 0.30,   "output": 1.20,  "cache_read": 0.006,   "cache_create": 0.0},
     # Legacy (deprecati 2026-07-24, mappano a v4-flash) — tenuti per retrocompat pricing
     "deepseek-chat":        {"input": 0.27,  "output": 1.10,  "cache_read": 0.07,  "cache_create": 0.0},
     "deepseek-reasoner":    {"input": 0.55,  "output": 2.19,  "cache_read": 0.14,  "cache_create": 0.0},
     # Ollama (locale → costo zero compute on-prem)
+    "gemma4:latest":        {"input": 0.0, "output": 0.0, "cache_read": 0.0, "cache_create": 0.0},
+    "gemma4:12b":           {"input": 0.0, "output": 0.0, "cache_read": 0.0, "cache_create": 0.0},
+    "qwen3.5:9b":           {"input": 0.0, "output": 0.0, "cache_read": 0.0, "cache_create": 0.0},
     "llama3.1:70b":         {"input": 0.0, "output": 0.0, "cache_read": 0.0, "cache_create": 0.0},
     "llama3.1:8b":          {"input": 0.0, "output": 0.0, "cache_read": 0.0, "cache_create": 0.0},
     "qwen2.5:32b":          {"input": 0.0, "output": 0.0, "cache_read": 0.0, "cache_create": 0.0},
@@ -1415,9 +1423,9 @@ class DeepseekProvider(OpenAICompatToolsMixin, AIProvider):
     """
     DeepSeek API (OpenAI/Anthropic-compatible chat completions).
     Endpoint: https://api.deepseek.com/chat/completions
-    Models (29 mag 2026): deepseek-v4-flash (default, 1M ctx, 384K out, thinking
-    default-on), deepseek-v4-pro (qualità). Legacy deepseek-chat/deepseek-reasoner
-    deprecati 2026-07-24 → mappano a v4-flash (non-thinking / thinking).
+    Models (19 dic 2026): deepseek-flash (default, V4.1-Flash-1214, 1M ctx, 384K
+    out, thinking default-on), deepseek-v4-pro (qualità). deepseek-v4-flash è un
+    nome vecchio instradato su deepseek-flash; deepseek-chat/reasoner dismessi.
     NB: DeepSeek è TEXT-ONLY (supports_vision=False); per i PDF/vision usare Claude.
     v3.5.0-alpha.172.87 (Bundle G1); v4 update α.172.128.
     """
@@ -1427,7 +1435,7 @@ class DeepseekProvider(OpenAICompatToolsMixin, AIProvider):
         if not cfg.api_key:
             raise RuntimeError("DEEPSEEK_API_KEY mancante")
         self.api_key = cfg.api_key
-        self.model = cfg.model or "deepseek-v4-flash"
+        self.model = cfg.model or "deepseek-flash"
         self.base_url = (cfg.base_url or self.BASE_URL).rstrip("/")
 
     @property
@@ -1699,7 +1707,7 @@ def _apply_content_lockdown(cfg: "ProviderConfig", user_id, db) -> "ProviderConf
                            cfg.provider)
             return ProviderConfig(
                 provider="ollama",
-                model=(settings.ollama_model or "llama3.1:70b"),
+                model=(settings.ollama_model or "gemma4:latest"),
                 base_url=(settings.ollama_base_url or "http://localhost:11434"),
             )
     except Exception as e:

@@ -13,7 +13,7 @@ Usage:
         --corpus docs/capitolati_esempio \\
         --out docs/superpowers/specs/capitolati-parsed \\
         --schema-version v1 \\
-        [--ai-provider claude] [--ai-model claude-sonnet-4-6] \\
+        [--ai-provider claude] [--ai-model claude-sonnet-5-5] \\
         [--dry-run]
 """
 from __future__ import annotations
@@ -145,7 +145,7 @@ def main():
     ap.add_argument("--out", required=True, help="Directory output JSON parsed")
     ap.add_argument("--schema-version", default="v1")
     ap.add_argument("--ai-provider", default="claude")
-    ap.add_argument("--ai-model", default="claude-sonnet-4-6")
+    ap.add_argument("--ai-model", default="claude-sonnet-5-5")
     ap.add_argument("--dry-run", action="store_true",
                     help="Estrai testo + chunk, ma NON chiama AI. Output stub JSON.")
     args = ap.parse_args()
