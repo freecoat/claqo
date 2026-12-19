@@ -332,3 +332,21 @@ def test_r1_quotes_page_hides_approval_without_permission(env):
     assert page.status_code == 200 and hide in page.text
     page = as_role(env, "account_manager").get("/quotes/")
     assert page.status_code == 200 and hide not in page.text
+
+
+def test_r2_internal_queue_stays_closed_to_producer(env):
+    # ok_asset: nessun progetto, caricato dall'admin → coda interna
+    pro = as_role(env, "producer")
+    assert pro.get(f"/media/api/asset/digital/{env['ok_asset']}").status_code in (403, 404)
+    assert pro.get(f"/dam/download/{env['ok_asset']}").status_code in (403, 404)
+    rows = pro.get("/media/api/assets").json()
+    items = (rows.get("items") or rows.get("rows") or []) if isinstance(rows, dict) else rows
+    assert env["ok_asset"] not in {r["id"] for r in items}
+    assert as_role(env, "manager").get(f"/media/api/asset/digital/{env['ok_asset']}").status_code == 200
+
+
+def test_r1_reverse_attach_to_pending_quote_requires_approve_quotes(env):
+    r = as_role(env, "producer").post("/quotes/api/reverse-attach", data={
+        "mode": "attach_existing", "project_id": env["project"],
+        "target_quote_id": _new_quote(env), "price_item_id": 1, "quantity": 1})
+    assert r.status_code == 403

@@ -160,6 +160,7 @@ def test_upload_blocked_when_project_requires_mfa(db, monkeypatch):
     _patch_common(monkeypatch, user=user)
     _patch_upload_io(monkeypatch)
     monkeypatch.setattr(dam_router, "is_admin", lambda u: False)
+    monkeypatch.setattr(dam_router, "sees_all_projects", lambda u: False)
     monkeypatch.setattr(dam_router, "user_can_access_project", lambda u, pid, d: True)
     # check_project_mfa_required reale: project.mfa_required=True + user no mfa → False
     with pytest.raises(HTTPException) as ei:

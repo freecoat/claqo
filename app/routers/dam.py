@@ -25,7 +25,7 @@ from app.services.rbac import requires_permission, current_user_optional, is_adm
 from app.services.project_access import (
     user_can_access_asset, accessible_project_ids, log_asset_access,
     check_project_ip_allowlist, check_project_mfa_required,
-    user_can_access_project, sees_all_projects,
+    user_can_access_project, sees_all_projects, sees_internal_queue,
 )
 from app.context import current_tenant_id
 from app.services.asset_registry import is_content_file
@@ -104,7 +104,7 @@ async def list_assets(
         # escluse). I legacy hanno default server-side 'confirmed' → invariati.
         Asset.proposed_state == AssetProposedState.confirmed,
     )
-    if not sees_all_projects(user):
+    if not sees_internal_queue(user):  # α.172.378 — proj_ids copre già access_all_projects
         filters = []
         if proj_ids:
             filters.append(Asset.project_id.in_(proj_ids))

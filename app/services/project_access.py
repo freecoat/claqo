@@ -114,6 +114,12 @@ def sees_all_projects(user: Optional[User]) -> bool:
     return is_admin(user) or is_manager(user) or has_permission(user, "access_all_projects")
 
 
+def sees_internal_queue(user: Optional[User]) -> bool:
+    """Coda interna (asset senza progetto): solo admin/manager, oltre
+    all'uploader. access_all_projects NON la apre: vale solo per i progetti."""
+    return is_admin(user) or is_manager(user)
+
+
 def _is_elevated(user: Optional[User]) -> bool:
     return sees_all_projects(user)
 
@@ -213,10 +219,10 @@ def user_can_access_asset(user: Optional[User], asset, db: Session) -> bool:
     """
     if not user or not asset:
         return False
+    if asset.project_id is None:
+        return sees_internal_queue(user) or getattr(asset, "uploaded_by", None) == user.id
     if _is_elevated(user):
         return True
-    if asset.project_id is None:
-        return getattr(asset, "uploaded_by", None) == user.id
     return user_can_access_project(user, asset.project_id, db)
 
 

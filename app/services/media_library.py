@@ -17,7 +17,7 @@ from app.models.models import (
     DeliveryTemplate, AssetContentState, AssetMembership,
 )
 from app.context import current_tenant_id
-from app.services.project_access import sees_all_projects
+from app.services.project_access import sees_all_projects, sees_internal_queue
 from app.services.project_access import accessible_project_ids
 
 
@@ -166,7 +166,9 @@ def row_from_asset(a: Asset, *, project=None, client=None) -> dict:
 def _visible_project_filter(q, user, db):
     """Applica la visibilità TPN come dam.py: admin vede tutto; altrimenti
     progetti accessibili + coda interna (project_id NULL) solo propria."""
-    if sees_all_projects(user):
+    # accessible_project_ids dà già tutti i progetti a chi ha access_all_projects;
+    # la coda interna (project_id NULL) resta ad admin/manager e all'uploader.
+    if sees_internal_queue(user):
         return q
     proj_ids = accessible_project_ids(user, db)
     filters = []
@@ -564,10 +566,10 @@ def _deliverables_list(db, *, asset_id=None, physical_asset_id=None) -> list:
 
 
 def _digital_accessible(a: Asset, user, db) -> bool:
+    if a.project_id is None:
+        return sees_internal_queue(user) or (bool(user) and a.uploaded_by == user.id)
     if sees_all_projects(user):
         return True
-    if a.project_id is None:
-        return bool(user) and a.uploaded_by == user.id
     return a.project_id in accessible_project_ids(user, db)
 
 

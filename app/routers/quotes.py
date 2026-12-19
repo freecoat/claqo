@@ -975,6 +975,14 @@ async def reverse_attach(
         create_phantom_quote_with_line,
     )
     actor = current_user_optional(request)
+    # α.172.378 — attach_existing aggiunge la riga e approva il preventivo
+    # (draft/sent → approved, parte il job): stesso permesso dell'approvazione
+    # esplicita. I consuntivi (create_phantom) restano al producer: li valida
+    # l'account manager con il cost report (fase 3d).
+    if mode == "attach_existing" and not has_permission(actor, "approve_quotes"):
+        raise HTTPException(
+            403, "Il preventivo verrebbe approvato: solo l'account manager può "
+                 "farlo (permesso approve_quotes)")
 
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
