@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.377** — 19 dicembre 2026 — Fatture con gli sconti del preventivo
+**v3.5.0-alpha.172.378** — 19 dicembre 2026 — Ruoli secondo il processo dello studio
+
+### α.172.378 ✅ (19 dic)
+
+Fase 3a del piano E2E, dopo le decisioni di Matteo del 19/12 (salvate nel report, sezione Decisioni). rbac: preset `account_manager` (PRESET_NAMES per il nome leggibile), permessi `approve_quotes` e `access_all_projects`; manager +approve_quotes +access_all_projects, producer +access_all_projects, accounting senza edit/delete_quotes. quotes: `update_quote_status` verso/da approved richiede approve_quotes; idem approvazione implicita in promote-line-to-cost-line; `RequireApproveQuotes` su migrate-job (prima senza gate) e convert-to-job; quotes.html nasconde i comandi (.needs-approve). project_access `sees_all_projects` (admin, manager legacy, access_all_projects) usato da `_is_elevated`, media_library e dam (visibilità; watermark e assegnazione asset restano admin). main middleware: GET/HEAD su /clients con view_clients. Dati azienda già admin-only (`settings._require_admin`): corretta solo la label di manage_settings_global; e2e_4 allineato. DB temporaneo: ruoli di sistema riallineati ai preset (erano rimasti indietro di molti permessi: ensure_built_in_roles sincronizza solo admin), creato account_manager. Test matrice: 7 ruoli, 25 test; suite mirata 251 ok.
+
+**Prossimo step**: 3b ore e straordinari (pausa pranzo dalla WorkingHoursPolicy nel calcolo ore dei booking; ore oltre l'orario solo se straordinario approvato), poi 3c (consegne nel lotto, fatture da lotto "emesse"), 3d (flusso cost report → validazione account manager → fattura, pipeline, notifiche in Claqo + email).
 
 ### α.172.377 ✅ (19 dic)
 

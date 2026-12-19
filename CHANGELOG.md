@@ -1,5 +1,18 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.378 — Ruoli secondo il processo dello studio (19 dic 2026)
+
+Fase 3a del piano nato dal test end-to-end: ruoli e permessi secondo le decisioni del 19 dicembre.
+
+- **Ruolo nuovo "Account manager"** (commerciale): crea clienti e preventivi, approva il preventivo (e partono le lavorazioni), vede cost report e fatture. Non pianifica e non emette fatture.
+- **Approvare un preventivo richiede il permesso nuovo "Approva quotazioni"** (account manager, manager, admin). Vale anche per togliere l'approvazione, per l'approvazione implicita quando si porta una riga nel job, per la migrazione del job a una nuova versione (che prima non aveva nessun controllo) e per il vecchio "converti in job". Chi non ha il permesso non vede i pulsanti. Il producer continua a modificare il preventivo e a segnarlo inviato.
+- **Il producer vede tutti i progetti e i loro file**, anche senza essere assegnato: permesso nuovo "Vede tutti i progetti e i loro file" (producer e manager). Prima il producer vedeva solo i file dei progetti a cui era assegnato; in Media Library anche il manager vedeva solo quelli. Chi non ha il permesso resta sulla regola need-to-know (TPN).
+- **Il viewer legge i clienti** (elenco e scheda). Le modifiche restano a chi ha "Crea/modifica clienti": account manager, manager, admin.
+- **La contabilità non crea più preventivi**: li legge soltanto.
+- **Dati azienda: solo l'admin.** Era già così nel codice; corretta la descrizione del permesso "Modifica impostazioni", che li citava.
+- I ruoli preset nuovi valgono da sé solo su un DB nuovo: su un DB esistente i ruoli di sistema (tranne admin) non si aggiornano da soli; il ruolo Account manager invece viene creato all'avvio.
+- Test: `tests/test_role_access_matrix.py` ora prova 7 ruoli (8 test nuovi).
+
 ## v3.5.0-alpha.172.377 — Fatture con gli sconti del preventivo (19 dic 2026)
 
 Fase 2 del piano nato dal test end-to-end del 19 dicembre: fatturazione.

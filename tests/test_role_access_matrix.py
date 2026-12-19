@@ -11,6 +11,16 @@ prova le azioni che il test end-to-end del 2026-12-19 ha trovato aperte:
 - S4 creazione progetti solo con create_projects;
 - S5 fatture: elenco, dettaglio, incassi e PDF solo con view_invoices;
 - S6 il vecchio POST /auth/api/users non crea più utenti.
+
+α.172.378 (fase 3a, decisioni di Matteo del 19/12), con il nuovo preset
+account_manager:
+
+- R1 approvare un preventivo (o toglierne l'approvazione) solo con approve_quotes;
+- R2 il producer vede i file di tutti i progetti, anche senza assegnazione;
+- R3 il viewer legge i clienti (elenco e scheda), non li modifica;
+- R4 dati azienda: solo admin;
+- R5 la contabilità non crea preventivi; i clienti li crea l'account manager,
+  non il producer.
 """
 from datetime import date
 from pathlib import Path
@@ -23,13 +33,14 @@ from sqlalchemy.pool import StaticPool
 
 from app.models import Role
 from app.models.models import (
-    Asset, AssetType, Base, Client, Invoice, Project, StorageVolume, Tenant, User, UserRole,
+    Asset, AssetType, Base, Client, Invoice, Project, Quote, QuoteStatus, StorageVolume, Tenant,
+    User, UserRole,
 )
 from app.services.auth import hash_password
 from app.services.rbac import PRESET_PERMISSIONS
 
 PWD = "Segreta-123!"
-ROLES = ["admin", "manager", "producer", "accounting", "operator", "viewer"]
+ROLES = ["admin", "manager", "account_manager", "producer", "accounting", "operator", "viewer"]
 APP_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -82,6 +93,9 @@ def env(monkeypatch, tmp_path):
 
     ok_asset = _asset(media_dir / "ok.txt")
     bad_asset = _asset(APP_ROOT / "requirements.txt")
+    (media_dir / "proj.txt").write_text("proj")
+    proj_asset = _asset(media_dir / "proj.txt")
+    s.get(Asset, proj_asset).project_id = pr.id
     s.commit()
 
     def _override():
@@ -91,7 +105,8 @@ def env(monkeypatch, tmp_path):
     try:
         yield {"app": main_mod.app, "s": s, "users": users, "client": cl.id, "project": pr.id,
                "invoice": inv.id, "media_dir": media_dir, "vol": vol.id,
-               "ok_asset": ok_asset, "bad_asset": bad_asset, "tmp": tmp_path}
+               "ok_asset": ok_asset, "bad_asset": bad_asset, "proj_asset": proj_asset,
+               "tmp": tmp_path}
     finally:
         main_mod.app.dependency_overrides.pop(get_db, None)
         s.close(); engine.dispose()
@@ -244,3 +259,76 @@ def test_s6_user_directory_for_anomaly_picker(env):
            holders("handle_anomalies") | holders("manage_users"))
     rows = as_role(env, "admin").get("/auth/api/users").json()
     assert {"id", "full_name"} <= set(rows[0]) and "hashed_password" not in rows[0]
+
+
+# ── α.172.378 fase 3a ──────────────────────────────────────
+
+def _new_quote(env, status=QuoteStatus.draft):
+    s = env["s"]
+    n = s.query(Quote).count() + 1
+    q = Quote(tenant_id=1, number=f"Q-{n:03d}", title="Preventivo", issue_date=date(2026, 12, 19),
+              project_id=env["project"], client_id=env["client"], status=status)
+    s.add(q); s.commit()
+    return q.id
+
+
+def test_r1_quote_approval_requires_approve_quotes(env):
+    expected = holders("approve_quotes") & holders("edit_quotes")
+    assert expected == {"admin", "manager", "account_manager"}
+    matrix(env, lambda c: c.put(f"/quotes/api/{_new_quote(env)}/status",
+                                data={"status": "approved"}), expected)
+    # togliere l'approvazione ferma le lavorazioni: stesso permesso
+    matrix(env, lambda c: c.put(f"/quotes/api/{_new_quote(env, QuoteStatus.approved)}/status",
+                                data={"status": "sent"}), expected)
+
+
+def test_r1_producer_still_edits_quote_status_short_of_approval(env):
+    r = as_role(env, "producer").put(f"/quotes/api/{_new_quote(env)}/status", data={"status": "sent"})
+    assert r.status_code == 200, r.text
+
+
+def test_r1_migrate_job_requires_approve_quotes(env):
+    r = as_role(env, "producer").post(f"/quotes/api/{_new_quote(env)}/migrate-job")
+    assert r.status_code == 403
+
+
+def test_r2_producer_sees_files_of_any_project(env):
+    url = f"/media/api/asset/digital/{env['proj_asset']}"
+    pro = as_role(env, "producer")
+    assert pro.get(url).status_code == 200
+    assert pro.get(f"/dam/download/{env['proj_asset']}").status_code == 200
+    rows = pro.get("/media/api/assets").json()
+    ids = {r["id"] for r in (rows.get("items") or rows.get("rows") or [])} if isinstance(rows, dict) \
+        else {r["id"] for r in rows}
+    assert env["proj_asset"] in ids
+    # chi non è assegnato e non ha access_all_projects resta fuori (TPN)
+    assert as_role(env, "operator").get(f"/dam/download/{env['proj_asset']}").status_code in (403, 404)
+
+
+def test_r3_viewer_reads_clients(env):
+    readers = holders("view_clients")
+    assert "viewer" in readers
+    matrix(env, lambda c: c.get("/clients/api"), readers)
+    matrix(env, lambda c: c.get(f"/clients/api/{env['client']}"), readers)
+    r = as_role(env, "viewer").delete(f"/clients/api/{env['client']}")
+    assert r.status_code in (403, 405)
+
+
+def test_r4_company_data_admin_only(env):
+    matrix(env, lambda c: c.put("/settings/api/company", data={"name": "Frame"}), {"admin"})
+
+
+def test_r5_who_creates_quotes_and_clients(env):
+    assert "accounting" not in holders("edit_quotes")
+    assert "account_manager" in holders("edit_clients")
+    assert "producer" not in holders("edit_clients")
+    matrix(env, lambda c: c.post("/quotes/api", data={"project_id": env["project"], "title": "Nuovo"}),
+           holders("edit_quotes"))
+
+
+def test_r1_quotes_page_hides_approval_without_permission(env):
+    hide = ".needs-approve { display: none !important; }"
+    page = as_role(env, "producer").get("/quotes/")
+    assert page.status_code == 200 and hide in page.text
+    page = as_role(env, "account_manager").get("/quotes/")
+    assert page.status_code == 200 and hide not in page.text

@@ -2871,7 +2871,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.377", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.378", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3327,7 +3327,7 @@ async def auth_guard(request: Request, call_next):
             return _mfa_required(request, path)
 
     # ── RBAC: blacklist path/prefix per ruolo ────────────────────
-    forbidden = _is_forbidden_for_role(path, user)
+    forbidden = _is_forbidden_for_role(path, user, request.method)
     if forbidden:
         return _forbidden(request, path)
 
@@ -3360,7 +3360,7 @@ async def _api_key_guard(request: Request, call_next, path: str, plain_key: str)
     started = time.monotonic()
     if (not is_api_path(path)
             or any(path == p or path.startswith(p + "/") for p in _API_KEY_BLOCKED_PREFIXES)
-            or _is_forbidden_for_role(path, user)):
+            or _is_forbidden_for_role(path, user, request.method)):
         response = JSONResponse({"detail": "Accesso non autorizzato con chiave API"}, status_code=403)
     else:
         response = await call_next(request)
@@ -3397,7 +3397,7 @@ _ADMIN_ONLY_PREFIXES = ("/departments", "/settings/api/working-hours", "/setting
 _CONTACTS_PATH_RE = _re_mod.compile(r"^/clients/api/\d+/contacts$")
 
 
-def _is_forbidden_for_role(path: str, user) -> bool:
+def _is_forbidden_for_role(path: str, user, method: str = "GET") -> bool:
     from app.services.rbac import is_admin, is_elevated, can_view_finance, has_permission
     # Staff/viewer: niente finanza/quote/listino/clienti
     if not can_view_finance(user):
@@ -3407,6 +3407,10 @@ def _is_forbidden_for_role(path: str, user) -> bool:
                 # (es. endpoint contatti). Le pagine HTML /clients e /clients/{id}
                 # restano dietro view_finance.
                 if pref == "/clients" and _CONTACTS_PATH_RE.match(path) and has_permission(user, "view_clients"):
+                    continue
+                # α.172.378 — chi ha view_clients (es. viewer) legge elenco e
+                # schede clienti; le scritture restano dietro edit_clients.
+                if pref == "/clients" and method in ("GET", "HEAD") and has_permission(user, "view_clients"):
                     continue
                 return True
     # Staff/viewer: niente anagrafica risorse globale

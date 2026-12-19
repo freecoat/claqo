@@ -30,7 +30,7 @@ from app.models import (
     User, Project, ProjectAccessGrant, JobResourceAssignment,
     Job, Resource, AssetAccessLog, AssetAccessAction,
 )
-from app.services.rbac import is_admin, is_manager
+from app.services.rbac import is_admin, is_manager, has_permission
 from app.context import current_tenant_id
 
 
@@ -107,10 +107,15 @@ def check_project_ip_allowlist(
     return _ip_in_allowlist(ip, p.ip_allowlist)
 
 
+def sees_all_projects(user: Optional[User]) -> bool:
+    """Bypass need-to-know: vede tutti i progetti del tenant e i loro file
+    (l'audit trail li traccia comunque). α.172.378: oltre ad admin/manager
+    legacy, chiunque abbia `access_all_projects` (preset manager e producer)."""
+    return is_admin(user) or is_manager(user) or has_permission(user, "access_all_projects")
+
+
 def _is_elevated(user: Optional[User]) -> bool:
-    """Admin/manager hanno bypass globale (rivedono tutto, ma audit trail
-    li traccia comunque). Configurabile in futuro via setting tenant."""
-    return is_admin(user) or is_manager(user)
+    return sees_all_projects(user)
 
 
 def user_can_access_project(

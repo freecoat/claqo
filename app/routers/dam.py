@@ -25,7 +25,7 @@ from app.services.rbac import requires_permission, current_user_optional, is_adm
 from app.services.project_access import (
     user_can_access_asset, accessible_project_ids, log_asset_access,
     check_project_ip_allowlist, check_project_mfa_required,
-    user_can_access_project,
+    user_can_access_project, sees_all_projects,
 )
 from app.context import current_tenant_id
 from app.services.asset_registry import is_content_file
@@ -104,7 +104,7 @@ async def list_assets(
         # escluse). I legacy hanno default server-side 'confirmed' → invariati.
         Asset.proposed_state == AssetProposedState.confirmed,
     )
-    if not is_admin(user):
+    if not sees_all_projects(user):
         filters = []
         if proj_ids:
             filters.append(Asset.project_id.in_(proj_ids))
@@ -119,7 +119,7 @@ async def list_assets(
     if job_id:
         query = query.filter(Asset.job_id == job_id)
     if project_id:
-        if not is_admin(user) and project_id not in proj_ids:
+        if not sees_all_projects(user) and project_id not in proj_ids:
             log_asset_access(db, user=user, action=AssetAccessAction.deny,
                              project_id=project_id, request=request,
                              extra=f"list_assets project_id={project_id} not in grants")
@@ -350,7 +350,7 @@ async def assign_asset_to_project(
     # v3.5.0-alpha.110 TPN: check user può accedere al PROGETTO target
     # (non basta essere admin tenant; user deve avere grant sul project
     # per TPN compart). Skip per admin elevati globali.
-    if not is_admin(user) and not user_can_access_project(user, project_id, db):
+    if not sees_all_projects(user) and not user_can_access_project(user, project_id, db):
         log_asset_access(db, user=user, action=AssetAccessAction.deny,
                          asset_id=asset_id, project_id=project_id, request=request,
                          extra="assign target project not in user grants")
@@ -402,7 +402,7 @@ async def upload_asset(
 
     # v3.5.0-alpha.110 TPN: check user può uploadare al project specificato
     user = current_user_optional(request)
-    if project_id and not is_admin(user) and not user_can_access_project(user, project_id, db):
+    if project_id and not sees_all_projects(user) and not user_can_access_project(user, project_id, db):
         log_asset_access(db, user=user, action=AssetAccessAction.deny,
                          project_id=project_id, request=request,
                          extra="upload target project not in user grants")
@@ -817,7 +817,7 @@ async def fs_import(
     base = _Path(base_path).resolve()
     user = current_user_optional(request)
     # v3.5.0-alpha.110 TPN: user deve avere accesso al project target
-    if project_id and not is_admin(user) and not user_can_access_project(user, project_id, db):
+    if project_id and not sees_all_projects(user) and not user_can_access_project(user, project_id, db):
         raise HTTPException(403, "Non hai accesso al progetto target (TPN)")
     from app.services.watchfolders import parse_ids, tenant_projects, set_asset_projects
     try:
@@ -830,7 +830,7 @@ async def fs_import(
     if len(projects) != len(set(pids)):
         raise HTTPException(404, "Progetto non trovato")
     for p in projects:
-        if not is_admin(user) and not user_can_access_project(user, p.id, db):
+        if not sees_all_projects(user) and not user_can_access_project(user, p.id, db):
             raise HTTPException(403, "Non hai accesso al progetto target (TPN)")
     project_id = projects[0].id if projects else None
     created = []

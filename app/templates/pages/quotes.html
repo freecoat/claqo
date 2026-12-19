@@ -149,6 +149,11 @@
 {% endblock %}
 
 {% block content %}
+{# α.172.378 — approvare un preventivo è dell'account manager (approve_quotes):
+   chi non può non vede i comandi di approvazione e migrazione del job. #}
+{% if not has_permission(request.state.current_user, 'approve_quotes') %}
+<style>.needs-approve { display: none !important; }</style>
+{% endif %}
 
 <!-- Lista quotazioni -->
 <div class="card" id="quotes-list-card">
@@ -456,12 +461,12 @@
           </div>
           <div class="flex gap-2" style="flex-wrap:wrap;">
             <button class="btn btn-secondary btn-sm" onclick="setQuoteStatus('sent')">📤 Inviata</button>
-            <button id="btn-status-approved" class="btn btn-secondary btn-sm" onclick="setQuoteStatus('approved')">✅ Approvata</button>
+            <button id="btn-status-approved" class="btn btn-secondary btn-sm needs-approve" onclick="setQuoteStatus('approved')">✅ Approvata</button>
             <button class="btn btn-secondary btn-sm" onclick="setQuoteStatus('rejected')">❌ Rifiutata</button>
             <button class="btn btn-secondary btn-sm" onclick="setQuoteStatus('expired')">⏰ Scaduta</button>
           </div>
-          <button id="btn-approve-create-job" class="btn btn-primary btn-sm mt-3" style="width:100%;" onclick="approveAndCreateJob()">✓ Approva quote → Job</button>
-          <button id="btn-migrate-job" class="btn btn-primary btn-sm mt-2" style="display:none;width:100%;" onclick="openMigratePreview()">↪ Migra Job a questa versione</button>
+          <button id="btn-approve-create-job" class="btn btn-primary btn-sm mt-3 needs-approve" style="width:100%;" onclick="approveAndCreateJob()">✓ Approva quote → Job</button>
+          <button id="btn-migrate-job" class="btn btn-primary btn-sm mt-2 needs-approve" style="display:none;width:100%;" onclick="openMigratePreview()">↪ Migra Job a questa versione</button>
           <div id="migrate-only-hint" style="display:none;margin-top:8px;padding:8px 10px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);border-radius:4px;font-size:11px;color:#f59e0b;line-height:1.4;">
             ⚠️ Versione legata a un Job esistente sul parent. Usa <b>Migra Job</b> per propagare le modifiche al Job; <i>Approvata</i> diretto è bloccato (creerebbe un Job duplicato).
           </div>

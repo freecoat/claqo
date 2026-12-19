@@ -13,7 +13,7 @@ from app.models import (
     Booking, BookingStatus, JobCostLine, TimePunch,
     DeliveryTemplate, JobDeliverable, DeliverableNature,
 )
-from app.services.rbac import requires_permission
+from app.services.rbac import requires_permission, has_permission, current_user
 from app.services.billing_slice_guard import assert_jcl_lock_safe
 from app.services.delivery_bucket import template_bucket_options
 from app.context import current_tenant_id
@@ -92,6 +92,9 @@ def _currency_block_for_quote(db, quote) -> dict:
 # Importato come module-level per essere usato in `dependencies=[...]` dei
 # decoratori router. La dependency raise 403 se permesso mancante.
 RequireEditQuotes = Depends(requires_permission("edit_quotes"))
+# α.172.378 — approvare un preventivo (o una sua nuova versione) avvia le
+# lavorazioni: serve anche approve_quotes (account manager / manager).
+RequireApproveQuotes = Depends(requires_permission("edit_quotes", "approve_quotes"))
 
 # v3.5.0-alpha.66.15.2 — Costante locale per leggibilità. Single-tenant attuale
 # → 1. In Fase 7 sostituire con `Depends(get_tenant_id)` su ogni endpoint.
@@ -872,6 +875,11 @@ async def promote_line_to_cost_line(
     was_implicit = False
     prev_status = quote.status
     if quote.status in (QuoteStatus.draft, QuoteStatus.sent):
+        # α.172.378 — approvazione implicita: stesso permesso di quella esplicita
+        if not has_permission(current_user(request), "approve_quotes"):
+            raise HTTPException(
+                403, "Il preventivo non è approvato: solo l'account manager può "
+                     "approvarlo (permesso approve_quotes)")
         quote.status = QuoteStatus.approved
         was_implicit = True
 
@@ -1184,6 +1192,7 @@ async def get_quote(quote_id: int, db: Session = Depends(get_db)):
 
 @router.put("/api/{quote_id}/status", dependencies=[RequireEditQuotes])
 async def update_quote_status(
+    request: Request,
     quote_id: int, status: QuoteStatus = Form(...),
     # v3.5.0-alpha.172.178 — reject di quote approvata con job: mode="lost"
     # (progetto perso) chiede pulizia guardata; senza mode resta il comportamento
@@ -1211,6 +1220,15 @@ async def update_quote_status(
     new = status
     promoted_job = None
     cancelled_job_id = None
+
+    # α.172.378 — fase 3a: approvare (e togliere l'approvazione a) un
+    # preventivo avvia o ferma le lavorazioni: lo fa l'account manager
+    # (approve_quotes), non chiunque possa modificare il preventivo.
+    if new != prev and QuoteStatus.approved in (new, prev):
+        if not has_permission(current_user(request), "approve_quotes"):
+            raise HTTPException(
+                403, "Solo l'account manager può approvare un preventivo "
+                     "o toglierne l'approvazione (permesso approve_quotes)")
 
     if new == QuoteStatus.approved and prev != QuoteStatus.approved:
         # v3.5.0-alpha.172.97.1 — HARD-BLOCK: se la quote ha un parent gia'
@@ -3096,7 +3114,7 @@ async def restore_quote_endpoint(
     return result
 
 
-@router.post("/api/{quote_id}/convert-to-job", dependencies=[RequireEditQuotes], deprecated=True)
+@router.post("/api/{quote_id}/convert-to-job", dependencies=[RequireApproveQuotes], deprecated=True)
 async def convert_to_job_legacy(
     quote_id: int,
     job_code: Optional[str] = Form(None),
@@ -4012,7 +4030,7 @@ async def migrate_preview(quote_id: int, db: Session = Depends(get_db)):
     return _build_migration_preview(db, new_q)
 
 
-@router.post("/api/{quote_id}/migrate-job")
+@router.post("/api/{quote_id}/migrate-job", dependencies=[RequireApproveQuotes])
 async def migrate_job(
     quote_id: int,
     request: Request,

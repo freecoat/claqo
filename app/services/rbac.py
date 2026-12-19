@@ -34,6 +34,9 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "edit_projects":    ["Modifica progetti"],
         "create_projects":  ["Crea nuovi progetti"],
         "delete_projects":  ["Elimina progetti (cestino)"],
+        # α.172.378 — fase 3a: vede tutti i progetti e i loro file anche
+        # senza essere assegnato (producer/manager). Senza: need-to-know TPN.
+        "access_all_projects": ["Vede tutti i progetti e i loro file, anche senza assegnazione"],
     },
     "Acquisizioni": {
         "view_acquisitions":   ["Visualizza acquisizioni/trattative"],
@@ -63,6 +66,9 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "view_quotes":      ["Visualizza quotazioni"],
         "edit_quotes":      ["Crea/modifica quotazioni"],
         "delete_quotes":    ["Elimina quotazioni (cestino)"],
+        # α.172.378 — fase 3a: approvare il preventivo avvia il job
+        # (account manager). edit_quotes da solo non basta più.
+        "approve_quotes":   ["Approva quotazioni (avvia le lavorazioni)"],
         "view_pricelist":   ["Visualizza listino prezzi"],
         "edit_pricelist":   ["Modifica listino prezzi"],
         "view_cost_report": ["Visualizza cost report"],
@@ -131,7 +137,7 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         # possibilità di consultare gli orari lavorativi (read-only) senza
         # poterli modificare.
         "view_settings_global":    ["Visualizza impostazioni globali (orari, AI, anagrafica)"],
-        "manage_settings_global":  ["Modifica impostazioni globali (orari, AI, anagrafica)"],
+        "manage_settings_global":  ["Modifica impostazioni operative (template consegne, notifiche). Orari, AI e dati azienda: solo admin"],
         "manage_users":            ["Gestione utenti"],
         "manage_roles":            ["Gestione ruoli e permessi"],
         # Integrazione PAWS fase A — chiavi API per sistemi esterni.
@@ -163,10 +169,11 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "approve_overtime",
         "view_punches_own", "view_punches_all", "edit_punches_own", "edit_punches_all",
         "approve_unavailability",
-        "view_finance", "view_quotes", "edit_quotes", "delete_quotes",
+        "view_finance", "view_quotes", "edit_quotes", "delete_quotes", "approve_quotes",
         "view_pricelist", "edit_pricelist",
         "view_cost_report", "edit_cost_lines",
         "view_invoices", "edit_invoices",
+        "access_all_projects",  # α.172.378
         # v3.5.0-alpha.87 — pozzo costi / spese aziendali
         "view_overhead", "edit_overhead",
         "view_resources", "edit_resources",
@@ -195,6 +202,9 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_pricelist",
         "view_cost_report", "edit_cost_lines",
         "view_overhead",  # v3.5.0-alpha.87 — producer read-only
+        # α.172.378 — il producer vede quasi tutto, file compresi (Matteo
+        # 19/12). Non approva i preventivi: lo fa l'account manager.
+        "access_all_projects",
         "view_resources",
         # v3.5.0-alpha.21: producer ha read-only sugli orari (vede regole CCNL)
         "view_settings_global",
@@ -210,7 +220,8 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_calendar",
         "view_planning",
         "view_punches_all",
-        "view_finance", "view_quotes", "edit_quotes", "delete_quotes",
+        # α.172.378 — la contabilità legge i preventivi ma non li crea né approva
+        "view_finance", "view_quotes",
         "view_pricelist",
         "view_cost_report", "edit_cost_lines",
         "view_invoices", "edit_invoices",
@@ -218,6 +229,24 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_overhead", "edit_overhead",
         "view_settings_global",
         # v3.5.0-alpha.172.3 — read-only Deliverable per accounting
+        "view_deliverables",
+    ],
+    # α.172.378 — fase 3a: account manager / commerciale (Matteo 19/12).
+    # Crea clienti e preventivi, approva il preventivo (avvia le lavorazioni),
+    # valida il cost report del producer. Non pianifica e non emette fatture.
+    "account_manager": [
+        "view_clients", "edit_clients",
+        "view_projects", "edit_projects", "create_projects",
+        "view_acquisitions", "manage_acquisitions",
+        "view_calendar", "manage_calendar",
+        "view_planning",
+        "view_punches_own", "edit_punches_own",
+        "view_finance", "view_quotes", "edit_quotes", "delete_quotes", "approve_quotes",
+        "view_pricelist",
+        "view_cost_report",
+        "view_invoices",
+        "view_anomalies",
+        "view_settings_global",
         "view_deliverables",
     ],
     "operator": [
@@ -243,11 +272,15 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
 PRESET_DESCRIPTIONS: Dict[str, str] = {
     "admin":      "Amministratore di sistema — accesso completo a tutto",
     "manager":    "Manager / produzione esecutiva — full progetto + finanza, no impostazioni globali",
-    "producer":   "Producer / project manager — full progetto, no editing listino, no fatture",
-    "accounting": "Contabilità — finanza + fatturazione, no editing operativo",
+    "producer":   "Producer / project manager — tutti i progetti e i file, task e cost report; non approva preventivi, no fatture",
+    "account_manager": "Account manager / commerciale — clienti, preventivi e loro approvazione, validazione cost report",
+    "accounting": "Contabilità — fatture e pagamenti, preventivi in sola lettura",
     "operator":   "Tecnico / risorsa — solo info tecniche progetti, propria pianificazione e timbrature",
     "viewer":     "Sola lettura — accesso in lettura ai dati operativi",
 }
+
+
+PRESET_NAMES: Dict[str, str] = {"account_manager": "Account manager"}
 
 
 # ── Set di convenienza per logica legacy (mantieni per back-compat) ─
@@ -466,7 +499,7 @@ def ensure_built_in_roles(db: Session, tenant_id: int = 1) -> None:
             db.add(Role(
                 tenant_id=tenant_id,
                 code=code,
-                name=code.capitalize(),
+                name=PRESET_NAMES.get(code, code.capitalize()),
                 description=PRESET_DESCRIPTIONS.get(code),
                 permissions=perms,
                 is_system=True,

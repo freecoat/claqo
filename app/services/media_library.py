@@ -17,7 +17,7 @@ from app.models.models import (
     DeliveryTemplate, AssetContentState, AssetMembership,
 )
 from app.context import current_tenant_id
-from app.services.rbac import is_admin
+from app.services.project_access import sees_all_projects
 from app.services.project_access import accessible_project_ids
 
 
@@ -166,7 +166,7 @@ def row_from_asset(a: Asset, *, project=None, client=None) -> dict:
 def _visible_project_filter(q, user, db):
     """Applica la visibilità TPN come dam.py: admin vede tutto; altrimenti
     progetti accessibili + coda interna (project_id NULL) solo propria."""
-    if is_admin(user):
+    if sees_all_projects(user):
         return q
     proj_ids = accessible_project_ids(user, db)
     filters = []
@@ -326,8 +326,8 @@ def _physical_query(db, user, f: dict):
         q = q.filter(or_(PhysicalAsset.label.like(like),
                          PhysicalAsset.serial_number.like(like),
                          PhysicalAsset.location.like(like)))
-    # visibilità TPN: admin tutto; altrimenti solo progetti accessibili.
-    if not is_admin(user):
+    # visibilità TPN: chi vede tutti i progetti tutto; altrimenti solo progetti accessibili.
+    if not sees_all_projects(user):
         proj_ids = accessible_project_ids(user, db)
         q = (q.filter(PhysicalAsset.project_id.in_(proj_ids))
              if proj_ids else q.filter(PhysicalAsset.id < 0))
@@ -466,7 +466,7 @@ def filter_options(db: Session, user) -> dict:
     """Valori distinti reali per popolare i dropdown dei filtri. Scoped al
     tenant + visibilità TPN (progetti/clienti/job accessibili)."""
     tid = current_tenant_id()
-    admin = is_admin(user)
+    admin = sees_all_projects(user)
     if admin:
         projects = db.query(Project).filter(Project.tenant_id == tid).all()
     else:
@@ -564,7 +564,7 @@ def _deliverables_list(db, *, asset_id=None, physical_asset_id=None) -> list:
 
 
 def _digital_accessible(a: Asset, user, db) -> bool:
-    if is_admin(user):
+    if sees_all_projects(user):
         return True
     if a.project_id is None:
         return bool(user) and a.uploaded_by == user.id
@@ -572,7 +572,7 @@ def _digital_accessible(a: Asset, user, db) -> bool:
 
 
 def _physical_accessible(pa: PhysicalAsset, user, db) -> bool:
-    if is_admin(user):
+    if sees_all_projects(user):
         return True
     return bool(pa.project_id) and pa.project_id in accessible_project_ids(user, db)
 
@@ -602,7 +602,7 @@ def asset_detail(db: Session, user, nature: str, asset_id: int) -> Optional[dict
         pids = asset_project_ids(db, [a.id]).get(a.id) or []
         if a.project_id:
             pids = [a.project_id] + [p for p in pids if p != a.project_id]
-        if not is_admin(user):
+        if not sees_all_projects(user):
             ok = accessible_project_ids(user, db)
             pids = [p for p in pids if p in ok]
         projs = {p.id: p for p in db.query(Project).filter(Project.id.in_(pids)).all()} if pids else {}
