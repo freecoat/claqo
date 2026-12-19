@@ -33,6 +33,20 @@ CURRENT_TENANT = 1
 router = APIRouter(prefix="/storage", tags=["storage"])
 
 RequireStorage = Depends(requires_permission("edit_planning_all"))
+# α.172.376 — volumi e agent decidono quali cartelle del server Media può
+# sfogliare, acquisire e far scaricare: solo chi ha manage_storage (admin).
+RequireStorageAdmin = Depends(requires_permission("manage_storage"))
+
+
+def _check_mount_path(mount_path: str) -> str:
+    from app.services.storage_paths import forbidden_reason
+    mp = (mount_path or "").strip()
+    if not mp:
+        raise HTTPException(400, "Percorso del volume obbligatorio")
+    why = forbidden_reason(mp)
+    if why:
+        raise HTTPException(400, f"Percorso non consentito per un volume: {why}")
+    return mp
 
 
 def _tpl():
@@ -74,7 +88,7 @@ def list_volumes(db: Session = Depends(get_db)):
     ]
 
 
-@router.post("/api/volumes", dependencies=[RequireStorage])
+@router.post("/api/volumes", dependencies=[RequireStorageAdmin])
 def create_volume(
     name: str = Form(...),
     mount_path: str = Form(...),
@@ -84,6 +98,7 @@ def create_volume(
     db: Session = Depends(get_db),
 ):
     dirs = [d.strip() for d in watch_dirs.split(",") if d.strip()]
+    mount_path = _check_mount_path(mount_path)
     v = StorageVolume(
         tenant_id=CURRENT_TENANT,
         name=name,
@@ -97,7 +112,7 @@ def create_volume(
     return {"ok": True, "id": v.id}
 
 
-@router.put("/api/volumes/{vol_id}", dependencies=[RequireStorage])
+@router.put("/api/volumes/{vol_id}", dependencies=[RequireStorageAdmin])
 def update_volume(
     vol_id: int,
     name: str = Form(...),
@@ -112,7 +127,7 @@ def update_volume(
     if v is None or v.tenant_id != CURRENT_TENANT:
         raise HTTPException(404)
     v.name = name
-    v.mount_path = mount_path
+    v.mount_path = _check_mount_path(mount_path)
     v.watch_dirs = [d.strip() for d in watch_dirs.split(",") if d.strip()]
     v.read_only = read_only
     v.is_active = is_active
@@ -185,7 +200,7 @@ def list_agents(db: Session = Depends(get_db)):
     ]
 
 
-@router.post("/api/agents", dependencies=[RequireStorage])
+@router.post("/api/agents", dependencies=[RequireStorageAdmin])
 def create_agent(name: str = Form(...), db: Session = Depends(get_db)):
     plain, token_hash = generate_agent_token()
     a = AgentNode(tenant_id=CURRENT_TENANT, name=name, auth_token_hash=token_hash)
@@ -194,7 +209,7 @@ def create_agent(name: str = Form(...), db: Session = Depends(get_db)):
     return {"ok": True, "id": a.id, "token": plain}
 
 
-@router.post("/api/agents/{agent_id}/installer", dependencies=[RequireStorage])
+@router.post("/api/agents/{agent_id}/installer", dependencies=[RequireStorageAdmin])
 def download_installer(agent_id: int, request: Request,
                        server_url: Optional[str] = Form(None),
                        db: Session = Depends(get_db)):
@@ -225,7 +240,7 @@ def download_installer(agent_id: int, request: Request,
     )
 
 
-@router.delete("/api/agents/{agent_id}", dependencies=[RequireStorage])
+@router.delete("/api/agents/{agent_id}", dependencies=[RequireStorageAdmin])
 def revoke_agent(agent_id: int, db: Session = Depends(get_db)):
     a = db.get(AgentNode, agent_id)
     if a is None or a.tenant_id != CURRENT_TENANT:

@@ -23,6 +23,9 @@ router = APIRouter(prefix="/finance", tags=["finance"])
 # v3.5.0-alpha.66.16.0 — Sprint R3 (permission gate sweep). Pattern
 # identico a quotes.RequireEditQuotes (α.66.14.5).
 RequireEditInvoices = Depends(requires_permission("edit_invoices"))
+# α.172.376 — elenco, dettaglio, incassi e PDF delle fatture: prima bastava
+# vedere la finanza (il producer leggeva tutte le fatture).
+RequireViewInvoices = Depends(requires_permission("view_invoices"))
 RequireEditPlanningOwn = Depends(requires_permission("edit_planning_own"))
 
 
@@ -145,7 +148,7 @@ async def add_expense(
 
 # ── Fatture API ───────────────────────────────────────────────────────
 
-@router.get("/api/invoices")
+@router.get("/api/invoices", dependencies=[RequireViewInvoices])
 async def list_invoices(
     status: Optional[InvoiceStatus] = None,
     client_id: Optional[int] = None,
@@ -1797,7 +1800,7 @@ async def project_billing_summary(db: Session = Depends(get_db)):
     return {"rows": rows, "count": len(rows)}
 
 
-@router.get("/api/invoices/{invoice_id}")
+@router.get("/api/invoices/{invoice_id}", dependencies=[RequireViewInvoices])
 async def get_invoice_detail(invoice_id: int, db: Session = Depends(get_db)):
     """v3.5.0-alpha.121 (F18) — dettaglio fattura per drawer UI lista.
     Ritorna invoice + lines + payments + transitions allowed (UI hide
@@ -1854,7 +1857,7 @@ async def get_invoice_detail(invoice_id: int, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/api/invoices/{invoice_id}/payments")
+@router.get("/api/invoices/{invoice_id}/payments", dependencies=[RequireViewInvoices])
 async def list_invoice_payments(invoice_id: int, db: Session = Depends(get_db)):
     """Lista pagamenti registrati per una fattura."""
     # v3.5.0-alpha.172.35 (Sprint 1) — tenant guard
@@ -2819,7 +2822,7 @@ async def send_invoice_email(invoice_id: int, db: Session = Depends(get_db)):
     return {"ok": True, **result}
 
 
-@router.get("/api/invoices/{invoice_id}/pdf")
+@router.get("/api/invoices/{invoice_id}/pdf", dependencies=[RequireViewInvoices])
 async def download_invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
     """Genera e scarica il PDF della fattura."""
     from app.services.pdf_export import generate_invoice_pdf

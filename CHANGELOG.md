@@ -1,5 +1,17 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.376 — Correzioni di sicurezza dal test end-to-end (19 dic 2026)
+
+Fase 1 del piano nato dal test end-to-end del 19 dicembre: sei punti in cui un ruolo poteva fare più di quanto dicono i suoi permessi.
+
+- **Volumi di storage solo per l'amministratore.** Registrare o modificare un volume, e creare o revocare un agent, richiede il permesso nuovo "Gestione volumi di storage e agent" (gruppo "File e archivio"), che di base ha solo l'admin. Prima bastava poter modificare la pianificazione di tutti: un producer poteva registrare la cartella di Claqo e scaricarne i file.
+- **Cartelle vietate.** Un volume non può puntare alla cartella di Claqo, a una che la contiene, alla cartella utente del server, a sue sottocartelle riservate (.ssh, AppData…) o a cartelle di sistema. Le stesse cartelle restano chiuse anche dentro un volume già registrato: non compaiono in Media, non si sfogliano, e i loro file non si scaricano, nemmeno dall'admin. Restano consentite la cartella dei file caricati e quella temporanea.
+- **Progetti.** Modificare un progetto, il suo team e le milestone richiede "Modifica progetti" (prima nessun controllo: anche viewer e operatore salvavano). I percorsi di storage del progetto (backend, storage_root, bucket S3, cartelle di scansione) richiedono il permesso dei volumi e rifiutano le cartelle vietate. Creare un progetto richiede "Crea nuovi progetti" (prima bastava vedere la finanza, quindi anche la contabilità).
+- **Clienti.** Creare, modificare, eliminare e arricchire clienti e filmografie richiede "Crea/modifica clienti" (prima bastava vedere la finanza).
+- **Fatture.** Elenco, dettaglio, incassi e PDF delle fatture richiedono "Visualizza fatture" (prima il producer le leggeva tutte).
+- **Creazione utenti.** Tolto il vecchio `POST /auth/api/users`, che creava utenti con il solo ruolo legacy, senza controllo dei ruoli concedibili. Gli utenti si creano da Amministrazione → Utenti. Al suo posto `GET /auth/api/users` dà l'elenco dei colleghi (id e nome) a chi gestisce le anomalie: il menu "destinatario" delle anomalie in Finanza, che chiamava questo indirizzo inesistente, ora si riempie.
+- Test nuovo `tests/test_role_access_matrix.py`: ogni ruolo preset prova queste azioni. Gli script della simulazione completa sono in `tools/e2e/` (vedi il README: scrivono nel DB, solo su un DB di prova).
+
 ## v3.5.0-alpha.172.375 — Backup automatico di tutto Claqo (16 dic 2026)
 
 - **Ogni giorno Claqo fa da solo un backup** del database e dei file caricati. Si imposta in Impostazioni → Dati → Backup automatico: cartella (meglio un altro disco o un NAS), ora (di base le 3:00), quanti backup giornalieri e mensili tenere (di base 14 e 12).

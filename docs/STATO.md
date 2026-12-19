@@ -8,9 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.375** — 16 dicembre 2026 — Backup automatico di tutto Claqo
+**v3.5.0-alpha.172.376** — 19 dicembre 2026 — Correzioni di sicurezza dal test end-to-end
 
-### α.172.375 ✅ (16 dic, main NON pushato)
+### α.172.376 ✅ (19 dic)
+
+Test end-to-end completo (19/12, su DB temporaneo): report Claude Doc "Claqo: test end-to-end e piano correzioni" (https://claude.ai/artifact/96Q5Ru8prDRNX9Qw8YTmLo), 21 problemi, piano in 4 fasi. Fatta la fase 1 (sicurezza): permesso nuovo `manage_storage` (solo admin) su creazione/modifica volumi e agent; `services/storage_paths.py` (`forbidden_reason`: cartella app e antenati, home e antenati, sottocartelle riservate della home, cartelle di sistema; consentiti upload_dir e tempdir) usato in storage_admin, `media_ingest._validate_path`/`list_browse_roots`, `dam.download_asset`, `projects.update_project`. Projects: PUT, assignments, milestones, cross-check con `edit_projects`; campi storage con `manage_storage`; POST con `create_projects`. Clients: tutte le 12 rotte di scrittura con `edit_clients`. Finance/billing: GET fatture, incassi, PDF con `view_invoices`. Tolto POST /auth/api/users legacy, ora GET elenco colleghi (handle_anomalies/manage_users) per il picker anomalie di finance.html. Test `tests/test_role_access_matrix.py` (17); `test_security_tpn` aggiornato. Script E2E in `tools/e2e/` (output in %TEMP%\claqo-e2e). DB temporaneo: disattivati volumi su cartelle vietate e TEST-1, disattivati utenti e2e.legacy*; copie in scratchpad.
+
+**Prossimo step**: fase 2 (fatturazione: F1 sconto di riga perso nel maturato/fattura con ricalcolo job esistenti, F3 indirizzo azienda in Impostazioni, F4 sconto 0–1, R4 incassi solo su fatture emesse + scadenza, B1 "Srl Srl"). Fase 3 aspetta le sei decisioni di Matteo nel report (pausa pranzo/straordinari, consegne in fattura, compiti contabilità, file per il producer, viewer e clienti, manager e dati azienda).
+
+### α.172.375 ✅ (16 dic)
 
 Backup periodico (richiesta Matteo 16/12). `services/backup.py`: config/stato in `.claqo_backup.json` / `.claqo_backup_status.json` accanto al DB (gitignored, come `backups/`); ZIP `claqo-backup-AAAAMMGG-HHMMSS.zip` con DB via sqlite3 backup API + metadata.json (+ .env opzionale, default no); uploads in copia speculare `dest/uploads` con file spariti spostati in `dest/uploads_tolti/AAAAMMGG` (cancellati dopo keep_daily giorni); rotazione keep_daily + primo di ogni mese per keep_monthly mesi; is_due (dopo l'ora scelta, 1 volta/giorno, retry ogni ora dopo errore). Loop nel lifespan ogni 10 min, notifica `backup_failed` a chi ha manage_roles 1/giorno. API GET/POST /settings/admin/data/backup, POST /backup/run; card in Impostazioni → Dati (sdata.bk.*). Fix: i select grafici (mf-ss) vanno aggiornati con evento change. Test `tests/test_backup.py` (9). Prova browser su copia DB: backup fatto, card ok.
 

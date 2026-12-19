@@ -485,6 +485,16 @@ async def download_asset(
         raise HTTPException(403, "Accesso negato (TPN compartimentalizzazione)")
     if not is_s3 and not os.path.exists(a.file_path):
         raise HTTPException(404, "Asset non trovato")
+    # α.172.376 — un asset registrato da una cartella vietata (app Claqo,
+    # sistema, home riservata) non si scarica, qualunque sia il volume.
+    if not is_s3:
+        from app.services.storage_paths import forbidden_reason
+        why = forbidden_reason(a.file_path)
+        if why:
+            log_asset_access(db, user=user, action=AssetAccessAction.deny,
+                             asset_id=asset_id, project_id=a.project_id, request=request,
+                             extra=f"forbidden path: {why}")
+            raise HTTPException(403, f"File in una cartella non consentita: {why}")
     # v3.5.0-alpha.70.3 — IP allowlist per progetto
     if not check_project_ip_allowlist(a.project_id, request, db):
         log_asset_access(db, user=user, action=AssetAccessAction.deny,

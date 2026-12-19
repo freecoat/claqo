@@ -62,6 +62,15 @@ def _require_finance(request: Request):
     return user
 
 
+def _require_invoices(request: Request):
+    """α.172.376 — PDF di fatture emesse: serve view_invoices, non solo la finanza."""
+    from app.services.rbac import has_permission
+    user = current_user_optional(request)
+    if not has_permission(user, "view_invoices"):
+        raise HTTPException(403, "Permesso richiesto: view_invoices")
+    return user
+
+
 def _require_manager(request: Request):
     user = current_user_optional(request)
     if not (is_admin(user) or is_manager(user)):
@@ -2329,7 +2338,7 @@ async def get_invoice_pdf_direct(
 ):
     """v3.5.0-alpha.111 — PDF formale dato invoice_id (link diretto da
     elenco fatture / batch list). Snapshot fiscali immutabili."""
-    _require_finance(request)
+    _require_invoices(request)
     invoice = db.query(Invoice).options(joinedload(Invoice.lines)).join(
         Client, Invoice.client_id == Client.id,
     ).filter(
@@ -2363,7 +2372,7 @@ async def get_invoice_pdf(
     ma le slice contengono già un invoice_id (caso batch riassegnato/
     rollback parziale). Errore più descrittivo se davvero non c'è fattura.
     """
-    _require_finance(request)
+    _require_invoices(request)
     batch = db.query(BillingBatch).options(joinedload(BillingBatch.lines)).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
     ).first()

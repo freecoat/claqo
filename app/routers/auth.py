@@ -9,10 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Form, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.services.auth import authenticate_user, create_access_token, hash_password
+from app.services.auth import authenticate_user, create_access_token
 from app.services import security as sec
-from app.services.rbac import current_user, has_permission
-from app.models import User, UserRole, UserSession
+from app.services.rbac import current_user, has_any, has_permission
+from app.models import User, UserSession
 from app.config import settings
 import base64
 
@@ -416,30 +416,22 @@ async def logout(request: Request, db: Session = Depends(get_db)):
 
 # ── API JSON ──────────────────────────────────────────────────────────
 
-@router.post("/api/users", tags=["users"])
-async def create_user(
-    email: str = Form(...),
-    full_name: str = Form(...),
-    password: str = Form(...),
-    role: UserRole = Form(UserRole.staff),
+@router.get("/api/users", tags=["users"])
+async def list_user_directory(
     db: Session = Depends(get_db),
     me: User = Depends(current_user),
 ):
-    # v3.5.0-alpha.172.318 — era raggiungibile senza login (/auth/ è pubblico):
-    # chiunque poteva creare un utente, anche admin. Ora serve manage_users.
-    if not has_permission(me, "manage_users"):
-        raise HTTPException(403, "Permesso 'manage_users' richiesto")
-    existing = db.query(User).filter(User.email == email).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Email già registrata")
-    user = User(
-        tenant_id=me.tenant_id,
-        email=email,
-        full_name=full_name,
-        hashed_password=hash_password(password),
-        role=role,
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    return {"id": user.id, "email": user.email, "role": user.role}
+    """α.172.376 — elenco minimo dei colleghi (id, nome) per i menu di scelta,
+    es. il destinatario di un'anomalia di fatturazione in Finanza.
+
+    Sostituisce il vecchio POST /auth/api/users, che creava utenti con il solo
+    ruolo legacy (niente role_id, niente controllo dei ruoli concedibili né
+    policy password): gli utenti si creano da /admin/api/users."""
+    if not has_any(me, "handle_anomalies", "manage_users"):
+        raise HTTPException(403, "Permesso negato")
+    rows = (db.query(User)
+            .filter(User.tenant_id == me.tenant_id, User.is_active.is_(True))
+            .all())
+    rows.sort(key=lambda u: (u.full_name or u.email or "").lower())
+    return [{"id": u.id, "full_name": u.full_name, "email": u.email, "is_active": True}
+            for u in rows]

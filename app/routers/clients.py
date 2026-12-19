@@ -42,6 +42,11 @@ from datetime import datetime
 import json
 import re
 
+# α.172.376 — prima nessuna rotta di scrittura controllava il permesso:
+# bastava vedere la finanza (filtro /clients in main.py).
+from app.services.rbac import requires_permission as _requires_permission
+RequireEditClients = Depends(_requires_permission("edit_clients"))
+
 router = APIRouter(prefix="/clients", tags=["clients"])
 
 
@@ -237,7 +242,7 @@ async def check_duplicate(
     return find_duplicate_candidates(db, name, exclude_id=exclude_id)
 
 
-@router.post("/api")
+@router.post("/api", dependencies=[RequireEditClients])
 async def create_client(
     name: str = Form(...),
     legal_form: Optional[str] = Form(None),
@@ -286,7 +291,7 @@ async def create_client(
     return {"id": c.id, "name": c.name}
 
 
-@router.put("/api/{client_id}")
+@router.put("/api/{client_id}", dependencies=[RequireEditClients])
 async def update_client(
     client_id: int,
     name: Optional[str] = Form(None),
@@ -332,7 +337,7 @@ async def update_client(
     return {"id": c.id, "name": c.name}
 
 
-@router.delete("/api/{client_id}")
+@router.delete("/api/{client_id}", dependencies=[RequireEditClients])
 async def delete_client(client_id: int, db: Session = Depends(get_db)):
     c = db.query(Client).filter(
         Client.id == client_id, Client.tenant_id == current_tenant_id()
@@ -347,7 +352,7 @@ async def delete_client(client_id: int, db: Session = Depends(get_db)):
 
 # ── AI Enrichment ────────────────────────────────────────────
 
-@router.post("/api/{client_id}/cross-check")
+@router.post("/api/{client_id}/cross-check", dependencies=[RequireEditClients])
 async def cross_check_client(
     client_id: int,
     access_token: Optional[str] = Cookie(None),
@@ -387,7 +392,7 @@ async def cross_check_client(
     }
 
 
-@router.post("/api/{client_id}/enrich-preview")
+@router.post("/api/{client_id}/enrich-preview", dependencies=[RequireEditClients])
 async def enrich_client_preview(
     client_id: int,
     use_name_only: bool = Form(True),
@@ -443,7 +448,7 @@ async def enrich_client_preview(
     }
 
 
-@router.post("/api/{client_id}/enrich-apply")
+@router.post("/api/{client_id}/enrich-apply", dependencies=[RequireEditClients])
 async def enrich_client_apply(
     client_id: int,
     fields_json: str = Form(...),  # JSON: {field: proposed_value, ...}
@@ -489,7 +494,7 @@ async def enrich_client_apply(
     }
 
 
-@router.post("/api/{client_id}/enrich")
+@router.post("/api/{client_id}/enrich", dependencies=[RequireEditClients])
 async def enrich_client_api(
     client_id: int,
     use_name_only: bool = Form(True),
@@ -550,7 +555,7 @@ async def enrich_client_api(
     }
 
 
-@router.post("/api/search-enrich")
+@router.post("/api/search-enrich", dependencies=[RequireEditClients])
 async def search_and_create(
     name: str = Form(...),
     access_token: Optional[str] = Cookie(None),
@@ -647,7 +652,7 @@ async def list_client_works(client_id: int, db: Session = Depends(get_db)):
     return [_work_dict(w) for w in items]
 
 
-@router.post("/api/{client_id}/works")
+@router.post("/api/{client_id}/works", dependencies=[RequireEditClients])
 async def create_client_work(
     client_id: int,
     title: str = Form(...),
@@ -751,7 +756,7 @@ async def create_client_work(
     return {"ok": True, "duplicate": False, **_work_dict(w)}
 
 
-@router.put("/api/{client_id}/works/{work_id}")
+@router.put("/api/{client_id}/works/{work_id}", dependencies=[RequireEditClients])
 async def update_client_work(
     client_id: int,
     work_id: int,
@@ -840,7 +845,7 @@ async def update_client_work(
     return _work_dict(w)
 
 
-@router.delete("/api/{client_id}/works/{work_id}")
+@router.delete("/api/{client_id}/works/{work_id}", dependencies=[RequireEditClients])
 async def delete_client_work(
     client_id: int, work_id: int, db: Session = Depends(get_db),
 ):
@@ -859,7 +864,7 @@ async def delete_client_work(
     return {"ok": True}
 
 
-@router.post("/api/{client_id}/search-filmography")
+@router.post("/api/{client_id}/search-filmography", dependencies=[RequireEditClients])
 async def search_filmography_api(
     client_id: int,
     extra_hint: Optional[str] = Form(None),

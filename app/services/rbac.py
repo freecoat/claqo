@@ -117,6 +117,9 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "delete_assets":       ["Chiede l'eliminazione di file e la segna come fatta"],
         # v3.5.0-alpha.172.216 — F6 Distruzione asset (TPN doppia conferma).
         "approve_destruction": ["Approva l'eliminazione di file (seconda conferma)"],
+        # α.172.376 — volumi e agent decidono quali cartelle del server sono
+        # raggiungibili da Media: solo admin (prima bastava edit_planning_all).
+        "manage_storage":      ["Gestione volumi di storage e agent (cartelle del server)"],
     },
     "Risorse": {
         "view_resources":   ["Visualizza anagrafica risorse"],

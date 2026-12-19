@@ -43,7 +43,11 @@ def list_browse_roots(db: Session, user) -> list[dict]:
         .order_by(StorageVolume.name)
         .all()
     )
-    return [{"id": v.id, "name": v.name, "mount_path": v.mount_path} for v in vols]
+    # α.172.376 — un volume su una cartella vietata (app, sistema, home) non
+    # compare tra le radici, anche se è stato registrato prima del controllo.
+    from app.services.storage_paths import is_forbidden
+    return [{"id": v.id, "name": v.name, "mount_path": v.mount_path}
+            for v in vols if not is_forbidden(v.mount_path)]
 
 
 def _validate_path(db: Session, user, path: str) -> tuple[Path, StorageVolume]:
@@ -66,6 +70,12 @@ def _validate_path(db: Session, user, path: str) -> tuple[Path, StorageVolume]:
             resolved.relative_to(vol_root)
         except ValueError:
             continue
+        # α.172.376 — anche dentro un volume, mai cartelle dell'app, di
+        # sistema o riservate della home (es. volume registrato su C:\Users).
+        from app.services.storage_paths import forbidden_reason
+        why = forbidden_reason(resolved)
+        if why:
+            raise PathNotAllowedError(f"Percorso non consentito ({why}): {path}")
         return resolved, v
     raise PathNotAllowedError(f"Percorso non consentito: {path}")
 

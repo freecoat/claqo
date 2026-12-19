@@ -16,6 +16,10 @@ from app.services.rbac import can_view_finance, current_user_optional, is_admin
 from app.services.project_access import log_asset_access
 from app.context import current_tenant_id
 
+# α.172.376 — modifica progetto, team e milestone: prima senza controllo.
+from app.services.rbac import requires_permission as _requires_permission
+RequireEditProjects = Depends(_requires_permission("edit_projects"))
+
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
@@ -92,7 +96,9 @@ async def create_project(
     description: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    if not can_view_finance(current_user_optional(request)):
+    # α.172.376 — era can_view_finance: la contabilità creava progetti.
+    from app.services.rbac import has_permission
+    if not has_permission(current_user_optional(request), "create_projects"):
         raise HTTPException(403, "Permesso negato")
     # v3.5.0-alpha.66.15.4 — pre-check soft-delete-aware: se esiste un
     # Project (anche in cestino) con questo code, l'INSERT violerebbe UNIQUE
@@ -206,9 +212,10 @@ async def get_project(project_id: int, db: Session = Depends(get_db)):
     }
 
 
-@router.put("/api/{project_id}")
+@router.put("/api/{project_id}", dependencies=[RequireEditProjects])
 async def update_project(
     project_id: int,
+    request: Request,
     title: Optional[str] = Form(None),
     project_type: Optional[str] = Form(None),
     episodes_count: Optional[int] = Form(None),
@@ -235,6 +242,19 @@ async def update_project(
     p = db.query(Project).filter(Project.id == project_id, Project.tenant_id == current_tenant_id()).first()
     if not p:
         raise HTTPException(404)
+    # α.172.376 — i campi di storage decidono dove Claqo legge e scrive file
+    # del progetto: solo chi gestisce lo storage, e mai cartelle vietate.
+    storage_fields = {"storage_backend": storage_backend, "storage_root": storage_root,
+                      "s3_bucket": s3_bucket, "fs_scan_paths_json": fs_scan_paths_json}
+    if any(v is not None for v in storage_fields.values()):
+        from app.services.rbac import has_permission
+        if not has_permission(current_user_optional(request), "manage_storage"):
+            raise HTTPException(403, "Solo chi gestisce lo storage può cambiare i percorsi del progetto")
+    from app.services.storage_paths import forbidden_reason
+    if storage_root:
+        why = forbidden_reason(storage_root)
+        if why:
+            raise HTTPException(400, f"storage_root non consentito: {why}")
     # Special handling fs_scan_paths_json (JSON array → list)
     if fs_scan_paths_json is not None:
         import json as _json
@@ -247,6 +267,9 @@ async def update_project(
         clean = []
         for x in paths:
             if isinstance(x, str) and x.strip() and ".." not in x:
+                why = forbidden_reason(x.strip())
+                if why:
+                    raise HTTPException(400, f"Percorso di scansione non consentito ({why}): {x.strip()}")
                 clean.append(x.strip())
         p.fs_scan_paths = clean or None
     # Validazione storage_backend
@@ -268,7 +291,7 @@ async def update_project(
     return {"id": p.id}
 
 
-@router.post("/api/{project_id}/cross-check")
+@router.post("/api/{project_id}/cross-check", dependencies=[RequireEditProjects])
 async def cross_check_project(
     project_id: int,
     request: Request,
@@ -483,7 +506,7 @@ async def list_project_assignments(project_id: int, db: Session = Depends(get_db
     return {"project_id": p.id, "jobs": jobs_out, "available_resources": available}
 
 
-@router.post("/api/{project_id}/assignments")
+@router.post("/api/{project_id}/assignments", dependencies=[RequireEditProjects])
 async def create_assignment(
     project_id: int,
     job_id: int = Form(...),
@@ -520,7 +543,7 @@ async def create_assignment(
     return {"id": a.id, "duplicate": False}
 
 
-@router.put("/api/{project_id}/assignments/{assignment_id}")
+@router.put("/api/{project_id}/assignments/{assignment_id}", dependencies=[RequireEditProjects])
 async def update_assignment(
     project_id: int,
     assignment_id: int,
@@ -547,7 +570,7 @@ async def update_assignment(
     return {"id": a.id}
 
 
-@router.delete("/api/{project_id}/assignments/{assignment_id}")
+@router.delete("/api/{project_id}/assignments/{assignment_id}", dependencies=[RequireEditProjects])
 async def delete_assignment(project_id: int, assignment_id: int, db: Session = Depends(get_db)):
     a = db.query(JobResourceAssignment).join(Job).filter(
         JobResourceAssignment.id == assignment_id,
@@ -599,7 +622,7 @@ async def list_milestones(project_id: int, db: Session = Depends(get_db)):
 # Vedi blocco α.172.67 sopra (riga ~107).
 
 
-@router.post("/api/{project_id}/milestones")
+@router.post("/api/{project_id}/milestones", dependencies=[RequireEditProjects])
 async def create_milestone(
     project_id: int,
     request: Request,
@@ -627,7 +650,7 @@ async def create_milestone(
     return _milestone_dict(m)
 
 
-@router.put("/api/{project_id}/milestones/{milestone_id}")
+@router.put("/api/{project_id}/milestones/{milestone_id}", dependencies=[RequireEditProjects])
 async def update_milestone(
     project_id: int, milestone_id: int,
     title: Optional[str] = Form(None),

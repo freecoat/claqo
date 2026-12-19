@@ -259,10 +259,8 @@ def test_unverified_session_blocked_on_privileged_auth_endpoints(env):
     env["s"].commit()
     ca, r = login(env, "admin@t1.it")
     assert r.headers["location"].startswith("/auth/mfa-required")
-    data = {"email": "x2@evil.it", "full_name": "X", "password": "p", "role": "admin"}
-    r = ca.post("/auth/api/users", data=data)
+    r = ca.get("/auth/api/users")
     assert r.status_code == 403 and r.json()["mfa_required"] is True
-    assert env["s"].query(User).filter_by(email="x2@evil.it").first() is None
     assert ca.get("/auth/api/mfa/status").status_code == 200
     assert ca.get("/auth/api/session/status").status_code == 200
     assert ca.get("/auth/mfa-required").status_code == 200
@@ -279,15 +277,16 @@ def test_role_mfa_switched_on_after_login(env):
 
 # ── Creazione utente non più pubblica ───────────────────────
 
-def test_auth_users_endpoint_requires_manage_users(env):
+def test_auth_users_endpoint_no_longer_creates_users(env):
+    # α.172.376 — il POST legacy è rimosso; resta un GET di sola lettura
     data = {"email": "x@evil.it", "full_name": "X", "password": "p", "role": "admin"}
-    assert _client(env).post("/auth/api/users", data=data).status_code == 401
+    assert _client(env).get("/auth/api/users").status_code == 401
     c, _ = login(env, "op@t1.it")
-    assert c.post("/auth/api/users", data=data).status_code == 403
+    assert c.get("/auth/api/users").status_code == 403
     ca, _ = login(env, "admin@t1.it")
-    r = ca.post("/auth/api/users", data=data)
-    assert r.status_code == 200
-    assert env["s"].query(User).filter_by(email="x@evil.it").one().tenant_id == 1
+    assert ca.post("/auth/api/users", data=data).status_code == 405
+    assert env["s"].query(User).filter_by(email="x@evil.it").first() is None
+    assert [u["full_name"] for u in ca.get("/auth/api/users").json()][0] == "=CMD()"
 
 
 # ── Amministrazione ─────────────────────────────────────────
