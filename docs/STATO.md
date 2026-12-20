@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.388** — 20 dicembre 2026 — Integrità del dato
+**v3.5.0-alpha.172.389** — 20 dicembre 2026 — Titoli del menu leggibili
+
+### α.172.389 ✅ (20 dic)
+
+sleek.css `body.sleek-mode .nav-section-label` (specificità più alta) forzava 10,5px uppercase text3: ora usa `--nav-sec-fs`, niente maiuscolo, colore text. `--nav-sec-fs` 14,5 / 16 / 18 px. Verificato nel browser.
 
 ### α.172.388 ✅ (20 dic)
 

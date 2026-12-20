@@ -128,12 +128,14 @@ body.sleek-mode .nav-item.active {
   border-left: 2px solid var(--indigo);
   padding-left: 10px;
 }
+/* α.172.389: titoli di sezione leggibili (prima 10,5px maiuscoli grigio scuro,
+   che annullavano anche la grandezza scelta in Impostazioni → Aspetto) */
 body.sleek-mode .nav-section-label {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 10.5px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--nav-sec-fs);
   font-weight: 600;
-  color: var(--text3);
+  color: var(--text);
 }
 
 /* Topbar frosted */

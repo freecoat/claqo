@@ -71,7 +71,7 @@
   /* α.172.387 — grandezza del menu laterale (Impostazioni → Aspetto) */
   --nav-fs: 14.5px;       /* voci */
   --nav-sub-fs: 13.5px;   /* sotto-voci */
-  --nav-sec-fs: 12.5px;   /* titoli di sezione */
+  --nav-sec-fs: 14.5px;   /* titoli di sezione */
   --nav-ic: 18px;         /* icone delle voci */
   --nav-rail-ic: 21px;    /* icone della barra ridotta */
   --topbar-h:  56px;
@@ -604,7 +604,7 @@ a:hover { text-decoration: underline; }
   display: flex; align-items: center; justify-content: space-between;
   cursor: pointer; user-select: none; border-radius: 6px; padding: 5px 10px; margin-bottom: 2px;
 }
-.nav-section-label.nav-toggle:hover { color: var(--text2); background: var(--bg3); }
+.nav-section-label.nav-toggle:hover { color: var(--text); background: var(--bg3); }
 .nav-section-label.nav-toggle:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }
 .nav-section-label.nav-toggle::after {
   content: ""; width: 6px; height: 6px; margin-right: 2px;
@@ -697,9 +697,9 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 
 /* α.172.387 — grandezze del menu: Grande e Molto grande */
 html.nav-lg { --sidebar-w: 260px; --sidebar-w-collapsed: 72px; --nav-fs: 16px; --nav-sub-fs: 15px;
-              --nav-sec-fs: 14px; --nav-ic: 20px; --nav-rail-ic: 23px; }
+              --nav-sec-fs: 16px; --nav-ic: 20px; --nav-rail-ic: 23px; }
 html.nav-xl { --sidebar-w: 292px; --sidebar-w-collapsed: 80px; --nav-fs: 17.5px; --nav-sub-fs: 16.5px;
-              --nav-sec-fs: 15.5px; --nav-ic: 22px; --nav-rail-ic: 25px; }
+              --nav-sec-fs: 18px; --nav-ic: 22px; --nav-rail-ic: 25px; }
 .sidebar .nav-item { font-size: var(--nav-fs); }
 .sidebar .nav-item .nav-icon { width: var(--nav-ic); }
 .sidebar .nav-item .nav-icon svg { width: var(--nav-ic) !important; height: var(--nav-ic) !important; }
@@ -710,7 +710,8 @@ html.nav-xl { --sidebar-w: 292px; --sidebar-w-collapsed: 80px; --nav-fs: 17.5px;
    sopra (o con clic / Invio) si apre il pannello con le voci. */
 .nav-section-label {
   display: flex; align-items: center; gap: 8px;
-  font-size: var(--nav-sec-fs); letter-spacing: .05em; color: var(--text2); font-weight: 600;
+  font-size: var(--nav-sec-fs); letter-spacing: 0; color: var(--text); font-weight: 600;
+  text-transform: none;   /* α.172.389: "Anagrafica", non "ANAGRAFICA": più leggibile */
 }
 .nav-section-icon { display: inline-flex; width: var(--nav-ic); justify-content: center; opacity: .8; flex-shrink: 0; }
 .nav-section-icon svg { width: calc(var(--nav-ic) - 2px) !important; height: calc(var(--nav-ic) - 2px) !important; }
@@ -770,7 +771,7 @@ html.nav-xl { --sidebar-w: 292px; --sidebar-w-collapsed: 80px; --nav-fs: 17.5px;
 #mf-nav-flyout.visible { display: block; }
 #mf-nav-flyout .mf-flyout-title {
   display: flex; align-items: center; gap: 8px; padding: 6px 10px 8px; margin-bottom: 4px;
-  font-size: var(--nav-sec-fs); font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+  font-size: var(--nav-sec-fs); font-weight: 600; letter-spacing: 0; text-transform: none;
   color: var(--text2); border-bottom: 1px solid var(--border);
 }
 #mf-nav-flyout .mf-flyout-title svg { width: var(--nav-ic); height: var(--nav-ic); }

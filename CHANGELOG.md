@@ -1,5 +1,9 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.389 — Titoli del menu leggibili (20 dic 2026)
+
+- I titoli di sezione del menu laterale (Anagrafica, Operativo, Preventivi…) erano 10,5 px, maiuscoli e grigio scuro: lo stile "sleek", attivo di default, li forzava così e annullava anche la grandezza scelta in Impostazioni. Ora sono in minuscolo normale, bianchi, in grassetto: 14,5 px (Normale), 16 px (Grande), 18 px (Molto grande).
+
 ## v3.5.0-alpha.172.388 — Controllo d'integrità del dato e 3 correzioni in fatturazione (20 dic 2026)
 
 **Correzioni (trovate dal nuovo test del flusso completo):**
