@@ -92,3 +92,23 @@ def apply_totals_to_invoice(invoice, totals: dict) -> None:
     """
     invoice.subtotal = totals.get("subtotal", 0.0)
     invoice.total = totals.get("total", 0.0)
+
+
+def invoice_line_qty(total: float, unit_price: float, fallback_qty: float = 1.0):
+    """α.172.388 — Quantità e prezzo di una riga di fattura con importo dato.
+
+    Lo SDI scarta la fattura (00423) se PrezzoTotale non è Quantita ×
+    PrezzoUnitario entro un centesimo. Con un importo rettificato (es. 1.335 €
+    su un prezzo di 1.485 €/giorno) la quantità a 4 decimali (0,899) dava
+    1.335,015. Qui la quantità ha 8 decimali (il massimo del tracciato); se
+    comunque non torna, la riga diventa 1 × importo.
+
+    Ritorna (quantity, unit_price).
+    """
+    total = float(total or 0)
+    if unit_price and unit_price > 0:
+        q = round(total / unit_price, 8)
+        if abs(round(q * unit_price, 2) - round(total, 2)) <= 0.01:
+            return q, unit_price
+        return 1.0, round(total, 2)
+    return (fallback_qty or 1.0), unit_price

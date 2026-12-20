@@ -76,10 +76,13 @@ def _fmt_unit_price(value) -> str:
 
 
 def _fmt_qty(value) -> str:
-    """Format quantity as SDI string (5 decimal supported, trim trailing 0)."""
-    d = to_decimal(value).quantize(Decimal("0.00001"))
-    s = f"{d:.5f}".rstrip("0").rstrip(".")
-    return s or "0"
+    """Quantita nel tracciato FatturaPA: da 2 a 8 decimali ("5.00", "0.89898990").
+    α.172.388: prima usciva "5" (formato non valido, lunghezza minima 4) e al
+    massimo 5 decimali."""
+    d = to_decimal(value).quantize(Decimal("0.00000001"))
+    s = f"{d:.8f}".rstrip("0")
+    whole, _, dec = s.partition(".")
+    return f"{whole}.{dec.ljust(2, '0')}"
 
 
 def _split_name(legal_name: Optional[str]) -> Tuple[Optional[str], Optional[str], Optional[str]]:

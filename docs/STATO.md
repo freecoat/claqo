@@ -8,7 +8,14 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.387** — 20 dicembre 2026 — Dimensione menu e testo
+**v3.5.0-alpha.172.388** — 20 dicembre 2026 — Integrità del dato
+
+### α.172.388 ✅ (20 dic)
+
+- `tools/db_integrity_audit.py`: `run(path)` / `audit_connection(conn)`, finding {check, severity, table, id, detail}. Livelli: sqlite integrity/fk, riferimenti ORM (anche colonne ALTER senza vincolo) + tenant (genitore con tenant NULL = catalogo globale, escluso), regole di business (chain.*, quote.*, jcl.* incl. `jcl.overclosed`, batch.*, invoice.*, payment.*, slice.*, advance.*, loss.*, booking.*, config.*).
+- Correzioni: `billing_slice_guard.closed_bulk` (slice + LossEntry) usata in anteprima e invio del lotto (billing.py) e in `maybe_notify_extra_after_billed`; `invoice_totals.invoice_line_qty` nei 3 punti di emissione; `sdi_xml._fmt_qty` 2–8 decimali.
+- Test `tests/test_data_integrity_flow.py` (flusso a 11 passaggi + controllo che rileva dati rotti + SDI).
+- DB reale (copia): 0 riferimenti rotti, 0 tenant incoerenti. Errori: lotti 2 e 3 "fatturati" con fattura in bozza (pre-3c; 2026-00001 = fattura di prova). Da confermare con Matteo: FUME26 e KTCE25 hanno preventivo/job intestati a un cliente diverso da quello del progetto (committente ≠ produttore). Configurazione: GM non impostato, 4 reparti senza responsabile, 28 progetti senza account manager.
 
 ### α.172.387 ✅ (20 dic)
 

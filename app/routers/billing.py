@@ -454,7 +454,9 @@ async def preview_transmission(
     # v3.5.0-alpha.168 — Calcolo already_filled per filtro saturati.
     from app.services.billing_slice_guard import billed_locked_bulk
     raw_ids = [c.id for c in raw_candidates]
-    billed_locked_map = billed_locked_bulk(db, raw_ids) if raw_ids else {}
+    # α.172.388: fatturato + perdite definitive (lo sconto concesso non torna da fatturare)
+    from app.services.billing_slice_guard import closed_bulk
+    billed_locked_map = closed_bulk(db, raw_ids) if raw_ids else {}
     advance_paid_map: dict[int, float] = {}
     if raw_ids:
         from app.models import AdvancePaymentAllocation as _APA
@@ -681,7 +683,9 @@ def _transmit_core(
     # Slice via billed_locked_bulk. Advance coverage via APA × ratio paid/total.
     from app.services.billing_slice_guard import billed_locked_bulk
     cand_ids = [c.id for c in raw_candidates]
-    billed_locked_map = billed_locked_bulk(db, cand_ids) if cand_ids else {}
+    # α.172.388: fatturato + perdite definitive (lo sconto concesso non torna da fatturare)
+    from app.services.billing_slice_guard import closed_bulk
+    billed_locked_map = closed_bulk(db, cand_ids) if cand_ids else {}
     advance_paid_map: dict[int, float] = {}
     if cand_ids:
         from app.models import AdvancePaymentAllocation
@@ -1522,15 +1526,14 @@ async def emit_invoice(
         # fatturate o con total_approved < quoted). Garantisce qty × prezzo =
         # total (coerenza interna) e mostra solo la quota effettivamente
         # fatturata in questa specifica fattura (Matteo Bug 4).
-        if bl.unit_price and bl.unit_price > 0:
-            inv_qty = round(bl.total_approved / bl.unit_price, 4)
-        else:
-            inv_qty = bl.quantity  # fallback se unit_price=0 (improbabile)
+        # α.172.388: quantità a 8 decimali, coerente col totale per lo SDI
+        from app.services.invoice_totals import invoice_line_qty
+        inv_qty, inv_price = invoice_line_qty(bl.total_approved, bl.unit_price, bl.quantity)
         il = InvoiceLine(
             invoice_id=invoice.id,
             description=bl.description + period_lbl + (" [extra]" if bl.is_extra else ""),
             quantity=inv_qty,
-            unit_price=bl.unit_price,
+            unit_price=inv_price,
             total=bl.total_approved,
             vat_rate=vat_rate,  # uniforme da emit; UI futura potrà differenziare
             discount_pct=0.0,
@@ -1779,15 +1782,14 @@ async def compose_invoice_from_batches(
             if batch.period_start and batch.period_end:
                 period_lbl = f" [{batch.period_start.isoformat()} → {batch.period_end.isoformat()}]"
             # v3.5.0-alpha.169 — quantity recomputed da total_approved (Bug 4)
-            if bl.unit_price and bl.unit_price > 0:
-                inv_qty = round(bl.total_approved / bl.unit_price, 4)
-            else:
-                inv_qty = bl.quantity
+            # α.172.388: quantità a 8 decimali, coerente col totale per lo SDI
+            from app.services.invoice_totals import invoice_line_qty
+            inv_qty, inv_price = invoice_line_qty(bl.total_approved, bl.unit_price, bl.quantity)
             il = InvoiceLine(
                 invoice_id=invoice.id,
                 description=f"[{batch.code}]{period_lbl} " + bl.description + (" [extra]" if bl.is_extra else ""),
                 quantity=inv_qty,
-                unit_price=bl.unit_price,
+                unit_price=inv_price,
                 total=bl.total_approved,
                 vat_rate=vat_rate,
                 discount_pct=0.0,
@@ -2101,15 +2103,14 @@ async def emit_closing_invoice(
             if batch.period_start and batch.period_end:
                 period_lbl = f" [{batch.period_start.isoformat()} → {batch.period_end.isoformat()}]"
             # v3.5.0-alpha.169 — quantity recomputed da total_approved (Bug 4)
-            if bl.unit_price and bl.unit_price > 0:
-                inv_qty = round(bl.total_approved / bl.unit_price, 4)
-            else:
-                inv_qty = bl.quantity
+            # α.172.388: quantità a 8 decimali, coerente col totale per lo SDI
+            from app.services.invoice_totals import invoice_line_qty
+            inv_qty, inv_price = invoice_line_qty(bl.total_approved, bl.unit_price, bl.quantity)
             il = InvoiceLine(
                 invoice_id=invoice.id,
                 description=f"[{batch.code}]{period_lbl} " + bl.description + (" [extra]" if bl.is_extra else ""),
                 quantity=inv_qty,
-                unit_price=bl.unit_price,
+                unit_price=inv_price,
                 total=bl.total_approved,
                 vat_rate=vat_rate,
                 discount_pct=0.0,

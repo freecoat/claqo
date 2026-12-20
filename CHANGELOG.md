@@ -1,5 +1,18 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.388 — Controllo d'integrità del dato e 3 correzioni in fatturazione (20 dic 2026)
+
+**Correzioni (trovate dal nuovo test del flusso completo):**
+- **Lo sconto concesso tornava da fatturare.** Se l'account manager riduceva una riga del cost report (es. −150 € di sconto), al giro successivo sullo stesso periodo quei 150 € ricomparivano come residuo da fatturare: approvandoli, il cliente avrebbe pagato lo sconto. Ora il residuo è maturato − fatturato − perdite definitive (rettifiche validate, stralci da anomalia). Corretto anche l'avviso "lavoro maturato dopo la fatturazione", che segnalava lo sconto come lavoro nuovo. Sui dati attuali nessuna riga risulta già fatturata due volte.
+- **Fattura elettronica scartabile (SDI 00423)** sulle righe rettificate: la quantità era arrotondata a 4 decimali (1.335 € su 1.485 €/giorno → 0,899 × 1.485 = 1.335,015). Ora 8 decimali, il massimo del tracciato; se il conto non torna comunque, la riga diventa 1 × importo.
+- **Quantità nell'XML FatturaPA** sempre con 2–8 decimali ("5.00"): prima usciva "5", che non rispetta il formato.
+
+**Controllo d'integrità** (`tools/db_integrity_audit.py`, sola lettura):
+- verifica ogni riferimento tra tabelle (482 collegamenti), la coerenza dei tenant, totali di preventivi, lotti, fatture, incassi e acconti, stati di fatturazione, quote fatturate per periodo (doppie fatturazioni), prenotazioni e configurazione;
+- si lancia su qualsiasi copia del DB: `python tools/db_integrity_audit.py percorso.db`.
+
+**Nuovo test del flusso completo** (`tests/test_data_integrity_flow.py`): cliente → progetto → preventivo → approvazione dell'account manager → job → lavoro fatto → cost report → rettifica e validazione → fattura → incassi → secondo periodo rimandato e reinviato. Usa le API vere con il ruolo giusto per ogni passaggio, rilancia il controllo dopo ogni passaggio e verifica che gli importi si conservino.
+
 ## v3.5.0-alpha.172.387 — Dimensione del menu e del testo (20 dic 2026)
 
 - **Impostazioni → Aspetto → Dimensioni** (nuovo):

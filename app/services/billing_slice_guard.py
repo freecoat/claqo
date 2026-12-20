@@ -218,6 +218,31 @@ def billed_locked_bulk(db: Session, jcl_ids) -> dict:
     return {row[0]: round(row[1] or 0.0, 2) for row in rows}
 
 
+def closed_bulk(db: Session, jcl_ids) -> dict:
+    """α.172.388 — Importo già chiuso per riga di costo: fatturato (quote non
+    annullate) + perdite definitive (sconti e stralci validati, LossEntry).
+
+    Una perdita resta solo se la rettifica è definitiva: rinvio, rimando al
+    producer e annullamento del lotto la cancellano. Senza questo conteggio
+    lo sconto concesso dall'account manager tornava "da fatturare" al giro
+    successivo e il cliente lo avrebbe pagato."""
+    jcl_ids = list(set(jcl_ids or []))
+    if not jcl_ids:
+        return {}
+    from sqlalchemy import func as _f
+    from app.models import LossEntry
+    out = dict(billed_locked_bulk(db, jcl_ids))
+    rows = (
+        db.query(LossEntry.job_cost_line_id, _f.coalesce(_f.sum(LossEntry.amount), 0.0))
+        .filter(LossEntry.job_cost_line_id.in_(jcl_ids))
+        .group_by(LossEntry.job_cost_line_id)
+        .all()
+    )
+    for jid, amt in rows:
+        out[jid] = round((out.get(jid, 0.0) or 0.0) + (amt or 0.0), 2)
+    return out
+
+
 def maybe_notify_extra_after_billed(db: Session, jcl) -> bool:
     """v3.5.0-alpha.61 — Se la JCL ha almeno una slice E un maturato
     eccedente il già fatturato, emette notifica `extra_after_billed`.
@@ -237,7 +262,8 @@ def maybe_notify_extra_after_billed(db: Session, jcl) -> bool:
     if jcl is None or not jcl.id:
         return False
     accrued = jcl.total_accrued or 0.0
-    billed = billed_locked_for_jcl(db, jcl.id)
+    # α.172.388: lo sconto/stralcio già deciso non è lavoro nuovo da fatturare
+    billed = closed_bulk(db, [jcl.id]).get(jcl.id, 0.0)
     extra = round(accrued - billed, 2)
     if extra <= 0.001:
         return False
