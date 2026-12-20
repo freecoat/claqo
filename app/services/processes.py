@@ -171,26 +171,47 @@ def recipients(db: Session, process: str, step: str,
 def notify_step(db: Session, process: str, step: str, project: Optional[Project], *,
                 title: str, body: Optional[str] = None, link: Optional[str] = None,
                 kind: str, actor_user_id: Optional[int] = None,
-                extra_user_ids: tuple = ()) -> int:
+                extra_user_ids: tuple = (), severity: str = "info",
+                payload: Optional[dict] = None, commit: bool = False) -> int:
     """α.172.384 (3d) — avvisa chi deve eseguire il passaggio (campanella e,
     se il passaggio lo prevede, email riassuntiva). Non solleva mai."""
     from app.models import Notification
     try:
         ids, email = recipients(db, process, step, project, exclude_user_id=actor_user_id)
-        ids = sorted(set(ids) | {int(i) for i in extra_user_ids if i and i != actor_user_id})
+        extra = {int(i) for i in extra_user_ids if i and i != actor_user_id}
+        ids = sorted(set(ids) | extra)
+        if project is not None and process != "invoice":
+            # α.172.385: avvisi con nome del progetto solo a chi può vederlo.
+            # Le fatture no: la contabilità lavora su tutti i lotti da Finanza
+            # (view_finance) senza vedere i progetti.
+            from app.services.project_access import user_can_access_project
+            users = {u.id: u for u in db.query(User).filter(User.id.in_(ids)).all()} if ids else {}
+            ids = [i for i in ids if i in users
+                   and user_can_access_project(users[i], project.id, db)]
         for uid in ids:
             db.add(Notification(
                 tenant_id=current_tenant_id(), user_id=uid, actor_user_id=actor_user_id,
-                kind=kind, severity="info", title=title[:255], body=body, link=link,
-                payload={"process": process, "step": step,
+                kind=kind, severity=severity, title=title[:255], body=body, link=link,
+                payload={**(payload or {}), "process": process, "step": step,
                          "project_id": project.id if project is not None else None},
                 email_pending=bool(email),
             ))
+        if commit:
+            db.commit()
         return len(ids)
     except Exception:  # pragma: no cover — un avviso non blocca il flusso
         import logging
         logging.getLogger(__name__).exception("notify_step %s.%s", process, step)
         return 0
+
+
+def referent_ids(db: Session, project: Optional[Project]) -> tuple:
+    """L'account manager del progetto o chi lo sostituisce (per gli avvisi)."""
+    if project is None:
+        return ()
+    from app.services.account_manager import effective_referent
+    ref = effective_referent(db, project)
+    return (ref.user.id,) if ref.user else ()
 
 
 def invoice_project(db: Session, invoice) -> Optional[Project]:

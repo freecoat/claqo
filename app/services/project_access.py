@@ -149,7 +149,22 @@ def user_can_access_project(
     # su un Job del project
     if _has_assignment_in_project(user, project_id, db):
         return True
+    # α.172.385 (3d): l'account manager del progetto e chi oggi lo sostituisce
+    if _is_project_referent(user, project_id, db):
+        return True
     return False
+
+
+def _is_project_referent(user: User, project_id: int, db: Session) -> bool:
+    p = db.query(Project).filter(Project.id == project_id,
+                                 Project.tenant_id == CURRENT_TENANT).first()
+    if p is None:
+        return False
+    if p.account_manager_user_id == user.id:
+        return True
+    from app.services.account_manager import effective_referent
+    ref = effective_referent(db, p)
+    return ref.user is not None and ref.user.id == user.id
 
 
 def _has_assignment_in_project(user: User, project_id: int, db: Session) -> bool:
@@ -193,6 +208,11 @@ def accessible_project_ids(user: Optional[User], db: Session) -> Set[int]:
         ProjectAccessGrant.tenant_id == CURRENT_TENANT,
     ).all()
     out.update(g[0] for g in grants)
+    # α.172.385 (3d): progetti di cui è account manager
+    out.update(r[0] for r in db.query(Project.id).filter(
+        Project.tenant_id == CURRENT_TENANT,
+        Project.account_manager_user_id == user.id,
+    ).all())
     # Auto-grants via Resource.user_id → JobResourceAssignment → Job.project_id
     resources = db.query(Resource.id).filter(
         Resource.user_id == user.id,

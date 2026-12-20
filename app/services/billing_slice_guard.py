@@ -298,10 +298,12 @@ def maybe_notify_extra_after_billed(db: Session, jcl) -> bool:
         "billed_locked": billed,
         "extra_amount": extra,
     }
-    from app.services import notifications as notif_svc
-    notif_svc.notify_role(
-        db,
-        role_codes=["admin", "manager", "producer", "accounting"],
+    # α.172.385 (3d): chi invia il cost report del progetto e il suo
+    # account manager (o chi lo sostituisce)
+    from app.services import processes as _proc
+    _proc.notify_step(
+        db, "cost_report", "submit", project,
+        extra_user_ids=_proc.referent_ids(db, project), commit=True,
         kind=NotificationKind.extra_after_billed.value,
         severity=NotificationSeverity.action_required.value,
         title=title,

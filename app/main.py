@@ -2659,9 +2659,10 @@ async def lifespan(app: FastAPI):
                 _db = SessionLocal()
                 try:
                     mese_lbl = f"{ref_month.year}-{ref_month.month:02d}"
-                    notif_svc.notify_role(
-                        _db,
-                        role_codes=["producer", "manager", "admin"],
+                    # α.172.385 (3d): a chi invia i cost report (Impostazioni → Processi)
+                    from app.services import processes as _proc
+                    _proc.notify_step(
+                        _db, "cost_report", "submit", None,
                         kind=NotificationKind.cr_eom_review.value,
                         severity=NotificationSeverity.action_required.value,
                         title=f"📅 Verifica CR fine mese {mese_lbl}",
@@ -2942,7 +2943,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.384", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.385", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

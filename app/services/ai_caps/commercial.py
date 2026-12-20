@@ -215,8 +215,18 @@ def _resolve_quote(db: Session, data: dict) -> Quote:
     raise ValueError(f"Quote non trovata (quote_id={qid!r}, quote_number={number!r}).")
 
 
+def _default_am(db: Session, data: dict, user) -> Optional[int]:
+    from app.services.account_manager import default_for
+    raw = data.get("account_manager_user_id")
+    wanted = int(raw) if (isinstance(raw, int) or (isinstance(raw, str) and raw.isdigit())) else None
+    if wanted is not None and default_for(db, wanted) is None:
+        raise ValueError("L'account manager indicato non può esserlo (deve approvare preventivi "
+                         "o validare cost report)")
+    return default_for(db, wanted, user.id if user else None)
+
+
 @ai_capability("propose_project")
-def _h_propose_project(db: Session, data: dict) -> dict:
+def _h_propose_project(db: Session, data: dict, *, user=None) -> dict:
     code = (data.get("code") or "").strip()
     title = (data.get("title") or "").strip()
     if not code:
@@ -250,6 +260,9 @@ def _h_propose_project(db: Session, data: dict) -> dict:
         delivery_format=data.get("delivery_format"),
         director=data.get("director"),
         description=data.get("description"),
+        # α.172.385 (3d): account manager indicato (se può esserlo) oppure
+        # chi applica l'azione; altrimenti se ne occupa il general manager
+        account_manager_user_id=_default_am(db, data, user),
     )
     db.add(p); db.flush()
     return {"created": True, "project_id": p.id, "code": p.code, "title": p.title,

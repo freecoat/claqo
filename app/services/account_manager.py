@@ -105,6 +105,26 @@ def effective_referent(db: Session, project: Optional[Project],
     return Referent(sub, reason if sub else NOBODY, am)
 
 
+def candidates(db: Session) -> list[User]:
+    """Chi può essere account manager: utenti attivi che approvano preventivi
+    o validano cost report."""
+    from app.services.rbac import has_any
+    users = db.query(User).filter(
+        User.tenant_id == current_tenant_id(), User.is_active == True,  # noqa: E712
+    ).order_by(User.full_name).all()
+    return [u for u in users if has_any(u, "approve_quotes", "validate_cost_report")]
+
+
+def default_for(db: Session, *user_ids: Optional[int]) -> Optional[int]:
+    """Primo fra gli id indicati che può essere account manager (α.172.385:
+    progetti creati da acquisizioni e copilot). Nessuno: None (→ general manager)."""
+    ok = {u.id for u in candidates(db)}
+    for uid in user_ids:
+        if uid and int(uid) in ok:
+            return int(uid)
+    return None
+
+
 def referent_dict(db: Session, project: Optional[Project]) -> dict:
     r = effective_referent(db, project)
     return {

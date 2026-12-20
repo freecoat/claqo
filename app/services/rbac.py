@@ -86,8 +86,9 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "edit_cost_lines":  ["Modifica righe di costo job (forecast, note, outsourced)"],
         "view_invoices":    ["Visualizza fatture"],
         "edit_invoices":    ["Crea/modifica fatture"],
-        # α.172.381 (3p) — prima entrambi richiedevano il ruolo manager/admin.
-        "approve_billing":  ["Approva i lotti di fatturazione (rettifica, rinvia, ritira righe)"],
+        # α.172.381 (3p) — prima richiedeva il ruolo manager/admin.
+        # α.172.385 (3d): "approve_billing" tolto — approvare e rettificare un
+        # lotto è la validazione del cost report (validate_cost_report).
         "emit_invoices":    ["Emette le fatture dai lotti, la fattura di chiusura e gli storni"],
         # v3.5.0-alpha.87 — Pozzo costi generici / Spese aziendali (OverheadCost).
         # Costi non fatturabili al cliente che vivono nel quadro finanziario tenant.
@@ -176,7 +177,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_acquisitions", "manage_acquisitions",
         "view_calendar", "manage_calendar",
         "view_planning", "edit_planning_own", "edit_planning_all", "assign_resources", "edit_post_monitor",
-        "approve_overtime", "approve_overtime_self", "approve_billing", "emit_invoices",
+        "approve_overtime", "approve_overtime_self", "emit_invoices",
         "access_internal_queue", "submit_cost_report", "validate_cost_report",
         "view_punches_own", "view_punches_all", "edit_punches_own", "edit_punches_all",
         "approve_unavailability",

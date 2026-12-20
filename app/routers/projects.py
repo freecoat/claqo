@@ -174,9 +174,12 @@ async def list_milestones_all(
 @router.get("/api/account-manager-candidates")
 async def account_manager_candidates(request: Request, db: Session = Depends(get_db)):
     """α.172.383 — utenti che possono essere account manager (nuovo progetto)."""
-    if not current_user_optional(request):
-        raise HTTPException(401)
+    from app.services.rbac import has_any
     me = current_user_optional(request)
+    if not me:
+        raise HTTPException(401)
+    if not has_any(me, "create_projects", "edit_projects"):
+        raise HTTPException(403, "Permesso richiesto: crea o modifica progetti")
     return {"candidates": _account_manager_candidates(db), "me": me.id if me else None}
 
 
@@ -188,13 +191,8 @@ def _referent(db: Session, p) -> dict:
 def _account_manager_candidates(db: Session) -> list[dict]:
     """α.172.382 (3p) — utenti attivi che approvano preventivi o validano
     cost report: possono essere l'account manager di un progetto."""
-    from app.models import User
-    from app.services.rbac import has_any
-    users = db.query(User).filter(
-        User.tenant_id == current_tenant_id(), User.is_active == True,  # noqa: E712
-    ).order_by(User.full_name).all()
-    return [{"id": u.id, "name": u.full_name or u.email} for u in users
-            if has_any(u, "approve_quotes", "validate_cost_report")]
+    from app.services.account_manager import candidates
+    return [{"id": u.id, "name": u.full_name or u.email} for u in candidates(db)]
 
 
 @router.get("/api/{project_id}")

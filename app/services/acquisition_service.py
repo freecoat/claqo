@@ -111,7 +111,7 @@ def apply_stage_change(db, acq, new_stage):
     db.commit()
 
 
-def convert_to_project(db, acq, *, code, title=None):
+def convert_to_project(db, acq, *, code, title=None, actor_user_id=None):
     from app.models.models import Project, Client
     if acq.client_id is None:
         cl = Client(tenant_id=acq.tenant_id, name=(acq.prospect_name or acq.title))
@@ -119,9 +119,13 @@ def convert_to_project(db, acq, *, code, title=None):
         acq.client_id = cl.id
     if acq.project_id:
         return db.query(Project).filter(Project.id == acq.project_id).first()
+    # α.172.385 (3d): account manager = responsabile dell'acquisizione, poi
+    # chi converte (se possono esserlo); altrimenti il general manager
+    from app.services.account_manager import default_for
     p = Project(tenant_id=acq.tenant_id, code=code, title=title or acq.title,
                 client_id=acq.client_id,
-                status=STAGE_TO_PROJECT_STATUS.get(acq.stage, ProjectStatus.prospect))
+                status=STAGE_TO_PROJECT_STATUS.get(acq.stage, ProjectStatus.prospect),
+                account_manager_user_id=default_for(db, acq.owner_user_id, actor_user_id))
     db.add(p); db.flush()
     acq.project_id = p.id
     db.commit()

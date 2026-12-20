@@ -3877,6 +3877,16 @@ from app.services.rbac import has_permission
 from app.context import current_tenant_id
 
 
+def _booking_project(db, b):
+    """α.172.385 — progetto della prenotazione (via job), per gli avvisi."""
+    from app.models import Job, Project
+    pid = getattr(b, "project_id", None)
+    if not pid and getattr(b, "job_id", None):
+        job = db.query(Job).filter(Job.id == b.job_id).first()
+        pid = job.project_id if job else None
+    return db.query(Project).filter(Project.id == pid).first() if pid else None
+
+
 def _booking_short_label(b: Booking) -> str:
     """Etichetta breve per titoli notifica."""
     parts = []
@@ -4000,10 +4010,11 @@ async def update_booking_state(
         )
         link = f"/jobs/{b.job_id}" if b.job_id else "/planning?view=jobs"
         try:
-            notif_svc.notify_role(
-                db,
-                role_codes=["producer", "manager", "admin"],
-                exclude_user_ids=[user.id] if user else None,
+            # α.172.385 (3d): chi invia il cost report del progetto
+            from app.services import processes as _proc
+            _proc.notify_step(
+                db, "cost_report", "submit", _booking_project(db, b),
+                actor_user_id=user.id if user else None,
                 kind=NotificationKind.booking_status_changed.value,
                 severity=(
                     NotificationSeverity.action_required.value
@@ -4013,7 +4024,6 @@ async def update_booking_state(
                 title=title,
                 body=body,
                 link=link,
-                actor_user_id=user.id if user else None,
                 payload={"booking_id": b.id, "state": state.value},
             )
         except Exception as e:
@@ -4134,10 +4144,11 @@ async def update_booking_execution(
         )
         link = f"/jobs/{b.job_id}" if b.job_id else "/planning?view=jobs"
         try:
-            notif_svc.notify_role(
-                db,
-                role_codes=["producer", "manager", "admin"],
-                exclude_user_ids=[user.id] if user else None,
+            # α.172.385 (3d): chi invia il cost report del progetto
+            from app.services import processes as _proc
+            _proc.notify_step(
+                db, "cost_report", "submit", _booking_project(db, b),
+                actor_user_id=user.id if user else None,
                 kind=NotificationKind.booking_status_changed.value,
                 severity=(
                     NotificationSeverity.action_required.value
@@ -4147,7 +4158,6 @@ async def update_booking_execution(
                 title=title,
                 body=body,
                 link=link,
-                actor_user_id=user.id if user else None,
                 payload={
                     "booking_id": b.id, "execution_status": execution_status.value,
                     "not_done_reason": b.not_done_reason,

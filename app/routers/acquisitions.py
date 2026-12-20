@@ -226,15 +226,17 @@ async def change_stage(aid: int, stage: str = Form(...), db: Session = Depends(g
 
 
 @router.post("/acquisitions/api/{aid}/convert", dependencies=[RequireManage])
-async def convert(aid: int, code: str = Form(...), title: Optional[str] = Form(None),
-                  db: Session = Depends(get_db)):
+async def convert(aid: int, request: Request, code: str = Form(...),
+                  title: Optional[str] = Form(None), db: Session = Depends(get_db)):
     acq = (db.query(Acquisition)
            .options(selectinload(Acquisition.departments), selectinload(Acquisition.client))
            .filter(Acquisition.id == aid, Acquisition.tenant_id == current_tenant_id(),
                    Acquisition.is_active == True).first())  # noqa: E712
     if not acq:
         raise HTTPException(404, "Acquisizione non trovata")
-    p = convert_to_project(db, acq, code=code.strip(), title=title)
+    _me = getattr(request.state, "current_user", None)
+    p = convert_to_project(db, acq, code=code.strip(), title=title,
+                           actor_user_id=_me.id if _me else None)
     db.refresh(acq)
     out = _acq_dict(acq)
     out["project_id"] = p.id

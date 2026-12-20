@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.384** — 20 dicembre 2026 — Flusso del cost report
+**v3.5.0-alpha.172.385** — 20 dicembre 2026 — Tutto segue i processi
+
+### α.172.385 ✅ (20 dic)
+
+Fase 3d-3 (allineamento + controlli). billing: PATCH `/jcl/{id}/billing-status` → `_perm_first(validate_cost_report|edit_invoices)` + process (paid → invoice.payment, altro → cost_report.validate); POST `/refer-to-sales` → validate_cost_report + cost_report.validate sul progetto della JCL; `_require_manager` rimosso; permesso `approve_billing` tolto da PERMISSIONS/preset (resta inerte nei ruoli salvati e in PERMISSIONS_ADDED_381). `notify_role` non più usato: cr_eom_review (main lifespan) → cost_report.submit; booking_status_changed (2 siti planning, helper `_booking_project`) → cost_report.submit del progetto; extra_after_billed → cost_report.submit + `processes.referent_ids`. `notify_step`: severity, payload, commit; filtro `user_can_access_project` tranne process "invoice". project_access: AM assegnato (e referente effettivo, per singolo progetto) ha accesso; `accessible_project_ids` include i progetti di cui è AM. `account_manager.candidates/default_for`; acquisizioni (owner → chi converte) e copilot propose_project (`account_manager_user_id` o chi applica) impostano l'AM. GET candidati: create_projects|edit_projects. Suite completa a blocchi: 300 file, 2.370 test verdi.
+
+**Prossimo step**: prova del flusso nel browser con Matteo (impostare GM, responsabili di reparto, AM sui 28 progetti); poi push (9+1 commit) e correzione `admin_data.py` (cross-tenant, aperto dal 17/12).
 
 ### α.172.384 ✅ (20 dic)
 

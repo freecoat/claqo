@@ -93,8 +93,10 @@ def test_cannot_manage_more_powerful_user(env):  # noqa: F811
 def test_billing_rights_follow_permissions(env):  # noqa: F811
     from app.services.rbac import has_permission
     assert has_permission(_user(env, "accounting"), "emit_invoices")
-    assert not has_permission(_user(env, "accounting"), "approve_billing")
-    assert has_permission(_user(env, "manager"), "approve_billing")
+    # α.172.385: approvare un lotto è validare il cost report
+    from app.services.rbac import ALL_PERMISSION_KEYS
+    assert "approve_billing" not in ALL_PERMISSION_KEYS
+    assert not has_permission(_user(env, "accounting"), "validate_cost_report")
     # la contabilità non approva un lotto
     acc = as_role(env, "accounting")
     r = acc.post("/finance/api/billing/999999/approve")
@@ -132,7 +134,7 @@ def test_existing_roles_get_new_permissions_once(env):  # noqa: F811
     ensure_built_in_roles(s)
     s.expire_all()
     mgr = s.query(Role).filter_by(code="manager").first()
-    assert {"approve_billing", "emit_invoices", "access_internal_queue",
+    assert {"emit_invoices", "access_internal_queue",
             "approve_overtime_self"} <= set(mgr.permissions)
     # l'admin glielo toglie: alla sincronizzazione dopo resta tolto
     mgr.permissions = sorted(set(mgr.permissions) - {"emit_invoices"})

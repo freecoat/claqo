@@ -75,16 +75,6 @@ def _require_invoices(request: Request):
     return user
 
 
-def _require_manager(request: Request):
-    """α.172.381 (3p): approvare/rettificare i lotti = permesso approve_billing
-    (prima ruolo manager/admin cablato)."""
-    from app.services.rbac import has_permission
-    user = current_user_optional(request)
-    if not has_permission(user, "approve_billing"):
-        raise HTTPException(403, "Permesso richiesto: approva lotti di fatturazione")
-    return user
-
-
 def _proc_require(db: Session, request: Request, step: str, project_id: Optional[int]) -> None:
     """α.172.382 (3p) — chi esegue il passaggio lo decide Impostazioni → Processi."""
     from app.services import processes as _proc
@@ -2264,7 +2254,9 @@ async def set_jcl_billing_status(
     Usato tipicamente per: (billed → paid) quando la fattura è stata pagata,
     oppure (in_batch → lost) per write-off senza passare dal batch.
     NON sostituisce il flow normale; è una via d'uscita per casi limite."""
-    _require_manager(request)
+    # α.172.385 (3d): pagata = passaggio "incassi"; ogni altro cambio è una
+    # rettifica del cost report (account manager del progetto o sostituto)
+    _perm_first(request, "validate_cost_report", "edit_invoices")
     try:
         st = JCLBillingStatus(new_status)
     except ValueError:
@@ -2278,6 +2270,12 @@ async def set_jcl_billing_status(
     ).first()
     if not jcl:
         raise HTTPException(404, "JCL non trovata")
+    from app.services import processes as _proc
+    _project = jcl.job.project if jcl.job else None
+    if st == JCLBillingStatus.paid:
+        _proc.require(db, current_user_optional(request), "invoice", "payment", _project)
+    else:
+        _proc.require(db, current_user_optional(request), "cost_report", "validate", _project)
     old = jcl.billing_status.value
     jcl.billing_status = st
     db.commit()
@@ -2333,9 +2331,17 @@ async def refer_to_sales(
     QuoteLine derivata dalla JCL (descrizione, qty=accrued_post_period,
     unit_price snapshot) — il commerciale poi rivede e invia al cliente.
 
-    Manager+ richiesto. Ritorna `{quote_id, quote_number, quote_url, mode}`.
+    α.172.385 (3d): è una rettifica del cost report — account manager del
+    progetto o sostituto. Ritorna `{quote_id, quote_number, quote_url, mode}`.
     """
-    user = _require_manager(request)
+    _perm_first(request, "validate_cost_report")
+    _jcl = db.query(JobCostLine).join(Job, JobCostLine.job_id == Job.id).join(
+        Project, Job.project_id == Project.id
+    ).filter(JobCostLine.id == jcl_id, Project.tenant_id == current_tenant_id()).first()
+    if _jcl is not None:
+        from app.services import processes as _proc
+        _proc.require(db, current_user_optional(request), "cost_report", "validate",
+                      _jcl.job.project if _jcl.job else None)
     try:
         return _refer_jcl_to_sales_core(db, jcl_id, mode, notes)
     except ValueError as e:

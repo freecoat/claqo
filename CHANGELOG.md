@@ -1,5 +1,25 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.385 — Tutto segue i processi (20 dic 2026)
+
+Chiusura della fase 3d: allineamento del codice e controlli.
+
+- **Rettifiche sulle righe del cost report** fuori dal lotto ("stato di fatturazione", "passa al commerciale"): ora sono una validazione del cost report (account manager del progetto o sostituto). Segnare una riga come pagata segue invece il passaggio "incassi".
+- **Il permesso "Approva i lotti di fatturazione" sparisce**: non governava più niente, approvare un lotto è validare il cost report.
+- **Avvisi**, prima mandati per ruolo e ora a chi esegue il passaggio in Impostazioni → Processi:
+  - promemoria di fine mese → chi invia i cost report;
+  - lavorazione fatta / non fatta → chi invia il cost report di quel progetto;
+  - extra emerso dopo la fattura → chi invia il cost report e l'account manager del progetto.
+- Gli avvisi di preventivo e cost report arrivano solo a chi può vedere il progetto. Quelli di fattura no, perché la contabilità lavora da Finanza su tutti i lotti.
+- **L'account manager vede i suoi progetti** (anche i file) senza assegnazione; anche chi lo sostituisce oggi.
+- **Progetti creati da acquisizioni e copilot** ricevono un account manager:
+  - acquisizioni: il responsabile dell'acquisizione, poi chi converte;
+  - copilot: quello indicato, poi chi applica l'azione;
+  - se nessuno può esserlo: il general manager.
+- L'elenco dei possibili account manager si legge solo con il permesso di creare o modificare progetti.
+- Suite completa eseguita: 300 file, 2.370 test, tutti verdi.
+- Test nuovi `tests/test_process_alignment_3d.py` (10).
+
 ## v3.5.0-alpha.172.384 — Flusso del cost report (20 dic 2026)
 
 Fase 3d (seconda parte), secondo le decisioni di Matteo del 19-20 dicembre.
