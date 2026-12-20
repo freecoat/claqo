@@ -159,3 +159,18 @@ def test_migration_adds_columns(tmp_path, monkeypatch):
     ins = inspect(eng)
     assert "revoked_permissions" in {c["name"] for c in ins.get_columns("users")}
     assert "permissions_seen" in {c["name"] for c in ins.get_columns("roles")}
+
+
+def test_cannot_remove_added_permission_from_more_powerful_user(env):  # noqa: F811
+    # il responsabile utenti non può togliere un permesso AGGIUNTO a chi ha più diritti
+    s = env["s"]
+    mgr = _user(env, "manager")
+    mgr.extra_permissions = ["manage_users"]
+    acc = _user(env, "accounting")
+    acc.extra_permissions = ["manage_roles"]   # ora ha un diritto che il manager non ha
+    s.commit()
+    c = as_role(env, "manager")
+    assert _put(c, env["users"]["accounting"], extra="").status_code == 403
+    assert _user(env, "accounting").extra_permissions == ["manage_roles"]
+    # l'admin invece può
+    assert _put(as_role(env, "admin"), env["users"]["accounting"], extra="").status_code == 200

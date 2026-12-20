@@ -386,15 +386,22 @@ async def update_user_extra_permissions(
         raise HTTPException(403, "Non puoi cambiare i tuoi permessi: chiedi a un altro amministratore")
     mine = set(_user_permissions(_))
     _assert_grantable(_, set(perms))
+    # Diritti effettivi prima e dopo: ogni permesso che l'utente perde (tolto
+    # dal ruolo o tolto dagli aggiunti) va controllato. Non si toglie nulla a
+    # chi ha diritti che tu non hai, né un permesso che tu non hai.
     rp_now = set((u.role_obj.permissions or []) if u.role_obj else [])
-    revoked_changes = revoked is not None and sorted(set(revoked) & rp_now) != sorted(u.revoked_permissions or [])
-    if revoked_changes:
-        # togliere diritti a chi ne ha più di te: no (es. il responsabile utenti
-        # che toglie permessi a un amministratore)
-        beyond = sorted(set(_user_permissions(u)) - mine)
+    old_eff = set(_user_permissions(u))
+    new_extra = set(perms) - rp_now
+    new_rev = (set(revoked) & rp_now) if revoked is not None else (set(u.revoked_permissions or []) & rp_now)
+    from app.services.rbac import permission_sources
+    role_base = {k for k, v in permission_sources(u).items() if v in ("role", "revoked")}
+    new_eff = (role_base | new_extra) - new_rev
+    lost = old_eff - new_eff
+    if lost:
+        beyond = sorted(old_eff - mine)
         if beyond:
             raise HTTPException(403, "Questo utente ha diritti che tu non hai: non puoi togliergli permessi")
-        not_mine = sorted(set(revoked) - mine)
+        not_mine = sorted(lost - mine)
         if not_mine:
             raise HTTPException(403, f"Non puoi togliere permessi che non hai: {', '.join(not_mine)}")
     # Pulizia: extra già nel ruolo sono ridondanti; tolti solo se il ruolo li dà
