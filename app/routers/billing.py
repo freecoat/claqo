@@ -75,9 +75,21 @@ def _require_invoices(request: Request):
 
 
 def _require_manager(request: Request):
+    """α.172.381 (3p): approvare/rettificare i lotti = permesso approve_billing
+    (prima ruolo manager/admin cablato)."""
+    from app.services.rbac import has_permission
     user = current_user_optional(request)
-    if not (is_admin(user) or is_manager(user)):
-        raise HTTPException(403, "Solo manager o admin possono eseguire questa azione")
+    if not has_permission(user, "approve_billing"):
+        raise HTTPException(403, "Permesso richiesto: approva lotti di fatturazione")
+    return user
+
+
+def _require_emit(request: Request):
+    """α.172.381 (3p): emettere fatture da lotto, chiusura, storno."""
+    from app.services.rbac import has_permission
+    user = current_user_optional(request)
+    if not has_permission(user, "emit_invoices"):
+        raise HTTPException(403, "Permesso richiesto: emette fatture")
     return user
 
 
@@ -1200,7 +1212,7 @@ async def emit_invoice(
     v3.5.0-alpha.168 — `invoice_number` ora opzionale: se omesso/vuoto,
     auto-generato via _next_invoice_number (naming {anno}-{NNNNN}). Override
     manuale conservato per coerenza con gestionale fiscale esterno."""
-    _require_manager(request)
+    _require_emit(request)
     batch = db.query(BillingBatch).options(joinedload(BillingBatch.lines)).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
     ).first()
@@ -1459,7 +1471,7 @@ async def compose_invoice_from_batches(
     4. Linka tutti i batch a Invoice + status=invoiced
     5. Marca JCL come billed/lost come emit_invoice singolo
     """
-    _require_manager(request)
+    _require_emit(request)
     # v3.5.0-alpha.168 — Auto numero se non fornito (Bug 3).
     from app.routers.finance import _next_invoice_number
     num = (invoice_number or "").strip()
@@ -1784,7 +1796,7 @@ async def emit_closing_invoice(
       questa invoice (finance_closing_invoice_id).
     - Invoice.is_closing=True per il PDF (sezione riepilogo).
     """
-    _require_manager(request)
+    _require_emit(request)
     # v3.5.0-alpha.114 A7: row-lock per prevenire double-close race.
     # SQLite WAL serializza i writer; with_for_update no-op su SQLite ma
     # forward-compatible con PostgreSQL.
@@ -2537,7 +2549,7 @@ async def storno_invoice(
 
     Manager+ richiesto. Numero NC manuale, univoco a livello tenant.
     """
-    _require_manager(request)
+    _require_emit(request)
     src = db.query(Invoice).options(joinedload(Invoice.lines)).join(
         Client, Invoice.client_id == Client.id,
     ).filter(

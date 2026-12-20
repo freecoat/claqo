@@ -1554,6 +1554,19 @@ def _backfill_resource_assignments():
         print(f"[backfill] resource_assignments failed: {e}")
 
 
+def _auto_migrate_user_permission_exceptions():
+    """α.172.381 (3p) — users.revoked_permissions e roles.permissions_seen."""
+    from sqlalchemy import text as _text
+    from app.database import engine
+    with engine.begin() as conn:
+        def cols(table):
+            return {r[1] for r in conn.execute(_text(f"PRAGMA table_info({table})"))}
+        if "revoked_permissions" not in cols("users"):
+            conn.execute(_text("ALTER TABLE users ADD COLUMN revoked_permissions JSON"))
+        if "permissions_seen" not in cols("roles"):
+            conn.execute(_text("ALTER TABLE roles ADD COLUMN permissions_seen JSON"))
+
+
 def _auto_migrate_batch_line_deliverable():
     """α.172.380 (3c) — billing_batch_lines: job_cost_line_id diventa
     facoltativo e nasce job_deliverable_id (le consegne entrano nel lotto).
@@ -2158,6 +2171,11 @@ async def lifespan(app: FastAPI):
         _auto_migrate_columns()
     except Exception as e:
         print(f"[lifespan] _auto_migrate_columns failed: {e}")
+    # α.172.381 (3p) — eccezioni di permesso per utente
+    try:
+        _auto_migrate_user_permission_exceptions()
+    except Exception as e:
+        print(f"[lifespan] _auto_migrate_user_permission_exceptions failed: {e}")
     # α.172.380 (3c) — consegne nel lotto di fatturazione
     try:
         _auto_migrate_batch_line_deliverable()
@@ -2909,7 +2927,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.380", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.381", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

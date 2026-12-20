@@ -1,5 +1,21 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.381 — Diritti per singolo utente (20 dic 2026)
+
+Fase 3p (prima parte), decisa da Matteo il 20 dicembre: il ruolo dà la base, a ogni utente si può aggiungere o togliere qualsiasi permesso.
+
+- **Admin → Utenti: si possono anche togliere permessi.** Nella scheda dell'utente ogni permesso ha una spunta: su quelli del ruolo toglierla li toglie solo a quell'utente, sugli altri metterla li aggiunge. Accanto a ogni permesso si vede da dove viene: dal ruolo, aggiunto o tolto.
+- Regole: nessuno cambia i propri permessi; si concede e si toglie solo ciò che si ha; non si tolgono permessi a chi ha diritti che chi modifica non ha.
+- **Controlli che guardavano il ruolo "manager" ora guardano permessi**, così le eccezioni valgono ovunque. Permessi nuovi:
+  - "Approva i lotti di fatturazione" (manager): approvare, rettificare, rinviare e ritirare le righe di un lotto;
+  - "Emette le fatture" (manager e **contabilità**): fattura da lotto, fattura da più lotti, fattura di chiusura, storno. Come deciso il 19/12, la contabilità ora emette le fatture;
+  - "I suoi straordinari sono approvati in automatico" (manager);
+  - "Vede la coda interna" (manager): i file non ancora assegnati a un progetto.
+  Anche "vede tutti i progetti", le preimpostazioni del planning e le viste riservate del planning ora seguono solo i permessi.
+- Gli avvisi di straordinario automatico vanno a chi può approvare gli straordinari.
+- **Ruoli esistenti:** un permesso nuovo che il ruolo di sistema prevede si aggiunge da solo all'avvio, una volta sola; se poi l'admin lo toglie, resta tolto.
+- Test nuovo `tests/test_user_permission_exceptions_3p.py` (10).
+
 ## v3.5.0-alpha.172.380 — Consegne in fattura, fatture da lotto emesse (20 dic 2026)
 
 Fase 3c del piano nato dal test end-to-end, secondo le decisioni del 19 dicembre.

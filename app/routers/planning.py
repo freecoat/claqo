@@ -253,11 +253,8 @@ async def _planning_render(
             cur_resource_id = my_res.id
     user_is_elevated = False
     if cur_user:
-        from app.services.rbac import is_admin, is_manager, is_producer, has_permission
-        user_is_elevated = (
-            is_admin(cur_user) or is_manager(cur_user) or is_producer(cur_user)
-            or has_permission(cur_user, "edit_planning")
-        )
+        from app.services.rbac import has_any
+        user_is_elevated = has_any(cur_user, "edit_planning_all", "assign_resources")  # α.172.381
     return _tpl().TemplateResponse(
         "pages/planning.html",
         {
@@ -916,9 +913,9 @@ async def update_resource_preset(
     ).first()
     if not p:
         raise HTTPException(404, "Preset non trovato")
-    from app.services.rbac import is_admin, is_manager
-    if p.created_by != user.id and not (is_admin(user) or is_manager(user)):
-        raise HTTPException(403, "Solo il creatore o admin/manager può modificare")
+    from app.services.rbac import has_permission
+    if p.created_by != user.id and not has_permission(user, "edit_planning_all"):  # α.172.381
+        raise HTTPException(403, "Solo il creatore o chi modifica il planning di tutti")
     if name is not None and name.strip():
         p.name = name.strip()
     if resource_ids is not None:
@@ -948,9 +945,9 @@ async def delete_resource_preset(
     ).first()
     if not p:
         raise HTTPException(404)
-    from app.services.rbac import is_admin, is_manager
-    if p.created_by != user.id and not (is_admin(user) or is_manager(user)):
-        raise HTTPException(403, "Solo il creatore o admin/manager può eliminare")
+    from app.services.rbac import has_permission
+    if p.created_by != user.id and not has_permission(user, "edit_planning_all"):  # α.172.381
+        raise HTTPException(403, "Solo il creatore o chi modifica il planning di tutti")
     db.delete(p); db.commit()
     return {"ok": True}
 
@@ -2626,9 +2623,9 @@ def _sync_overtime_flags(db: Session, request: Request, bookings) -> dict:
     tornato tutto in orario esce da pending/approved. Una sola notifica agli
     approvatori per chiamata."""
     from app.services.cost_line_sync import booking_outside_hours
-    from app.services.rbac import is_manager, is_admin
+    from app.services.rbac import has_permission
     user = current_user_optional(request)
-    can_auto_approve = is_manager(user) or is_admin(user)
+    can_auto_approve = has_permission(user, "approve_overtime_self")  # α.172.381
     pending, approved = [], []
     for b in bookings:
         if b is None:
@@ -2723,8 +2720,8 @@ def _maybe_flag_overtime_on_assignment_change(
     user = current_user_optional(request)
     # v3.4.32.2: auto-approve solo manager/admin (non producer). Vedi commento
     # in extend_booking per la motivazione governance.
-    from app.services.rbac import is_manager, is_admin
-    can_auto_approve = is_manager(user) or is_admin(user)
+    from app.services.rbac import has_permission
+    can_auto_approve = has_permission(user, "approve_overtime_self")  # α.172.381
     if can_auto_approve:
         b.overtime_status = BookingOvertimeStatus.approved
         _log_change(db, b.id, "overtime_auto_approved",
@@ -2735,7 +2732,7 @@ def _maybe_flag_overtime_on_assignment_change(
         try:
             other_admins = [
                 u.id for u in db.query(User).filter(User.is_active == True).all()  # noqa: E712
-                if (is_manager(u) or is_admin(u)) and u.id != (user.id if user else -1)
+                if has_permission(u, "approve_overtime") and u.id != (user.id if user else -1)
             ]
             if other_admins:
                 notif_svc.notify(
@@ -4216,8 +4213,8 @@ async def extend_booking(
     # Producer ha permesso `approve_overtime` ma estendendo va sempre in pending
     # → dev'essere il manager a confermare. Questo riflette la decisione
     # governance: "approvazione straordinari deve darla il manager".
-    from app.services.rbac import is_manager, is_admin
-    can_auto_approve = is_manager(user) or is_admin(user)
+    from app.services.rbac import has_permission
+    can_auto_approve = has_permission(user, "approve_overtime_self")  # α.172.381
     auto_approved_ids: list[int] = []
     if can_auto_approve and result.overtime_pending_booking_ids:
         for bid in result.overtime_pending_booking_ids:
@@ -4235,7 +4232,7 @@ async def extend_booking(
         try:
             other_admins = [
                 u.id for u in db.query(User).filter(User.is_active == True).all()  # noqa: E712
-                if (is_manager(u) or is_admin(u)) and u.id != (user.id if user else -1)
+                if has_permission(u, "approve_overtime") and u.id != (user.id if user else -1)
             ]
             if other_admins and auto_approved_ids:
                 for bid in auto_approved_ids:
@@ -4472,8 +4469,8 @@ async def project_bookings(
     user = current_user_optional(request)
     if not user:
         raise HTTPException(401, "Non autenticato")
-    from app.services.rbac import is_admin, is_manager, is_producer, has_permission
-    if not (is_admin(user) or is_manager(user) or is_producer(user) or has_permission(user, "edit_planning")):
+    from app.services.rbac import has_any
+    if not has_any(user, "edit_planning_all", "assign_resources"):  # α.172.381
         raise HTTPException(403, "Vista riservata a manager / producer / admin")
 
     q = db.query(BookingAssignment).options(

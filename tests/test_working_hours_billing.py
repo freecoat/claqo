@@ -213,7 +213,7 @@ def web(monkeypatch):
              "approve_overtime", "view_projects"]
     roles = {"producer": Role(tenant_id=1, code="producer", name="Producer", permissions=perms,
                               is_system=True, is_active=True),
-             "admin": Role(tenant_id=1, code="admin", name="Admin", permissions=perms + ["manage_roles"],
+             "admin": Role(tenant_id=1, code="admin", name="Admin", permissions=perms + ["manage_roles", "approve_overtime_self"],
                            is_system=True, is_active=True)}
     s.add_all(roles.values()); s.flush()
     users = {}

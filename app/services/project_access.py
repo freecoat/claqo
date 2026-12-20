@@ -111,13 +111,14 @@ def sees_all_projects(user: Optional[User]) -> bool:
     """Bypass need-to-know: vede tutti i progetti del tenant e i loro file
     (l'audit trail li traccia comunque). α.172.378: oltre ad admin/manager
     legacy, chiunque abbia `access_all_projects` (preset manager e producer)."""
-    return is_admin(user) or is_manager(user) or has_permission(user, "access_all_projects")
+    # α.172.381 (3p): solo permessi, così un'eccezione per utente vale
+    return has_permission(user, "access_all_projects")
 
 
 def sees_internal_queue(user: Optional[User]) -> bool:
     """Coda interna (asset senza progetto): solo admin/manager, oltre
     all'uploader. access_all_projects NON la apre: vale solo per i progetti."""
-    return is_admin(user) or is_manager(user)
+    return has_permission(user, "access_internal_queue")  # α.172.381 (3p)
 
 
 def _is_elevated(user: Optional[User]) -> bool:

@@ -544,6 +544,10 @@ class Role(SyncIdentityMixin, UpdatedAtMixin, Base):
     description: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     # Lista permessi (vedi rbac.PERMISSIONS per i key validi)
     permissions: Mapped[list] = mapped_column(JSON, default=list)
+    # α.172.381 (3p) — chiavi di permesso già note all'ultima sincronizzazione
+    # del ruolo di sistema: un permesso nuovo del preset si aggiunge una volta
+    # sola, poi le modifiche fatte dall'admin restano.
+    permissions_seen: Mapped[Optional[list]] = mapped_column(JSON, nullable=True, default=None)
     # is_system=True: preset built-in, non eliminabili. Permessi però sono editabili
     # tranne 'admin' che resta sempre con tutti i permessi.
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
@@ -585,6 +589,9 @@ class User(SyncIdentityMixin, UpdatedAtMixin, Base):
     # Permessi extra (additivi sopra il ruolo) — v3.4.25.
     # Lista di chiavi PERMISSIONS aggiunte al singolo utente sopra quelle del ruolo.
     extra_permissions: Mapped[Optional[list]] = mapped_column(JSON, nullable=True, default=None)
+    # α.172.381 (3p) — permessi TOLTI al singolo utente anche se il ruolo li dà.
+    # Diritti effettivi = ruolo + extra_permissions − revoked_permissions.
+    revoked_permissions: Mapped[Optional[list]] = mapped_column(JSON, nullable=True, default=None)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
     last_login: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

@@ -37,6 +37,8 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         # α.172.378 — fase 3a: vede tutti i progetti e i loro file anche
         # senza essere assegnato (producer/manager). Senza: need-to-know TPN.
         "access_all_projects": ["Vede tutti i progetti e i loro file, anche senza assegnazione"],
+        # α.172.381 (3p) — file senza progetto (coda interna): prima ruolo manager/admin.
+        "access_internal_queue": ["Vede la coda interna (file non ancora assegnati a un progetto)"],
     },
     "Acquisizioni": {
         "view_acquisitions":   ["Visualizza acquisizioni/trattative"],
@@ -52,6 +54,8 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "edit_planning_all":     ["Modifica booking di tutti"],
         "assign_resources":      ["Assegna risorse a job (kanban)"],
         "approve_overtime":      ["Approva straordinari sui booking"],
+        # α.172.381 (3p) — prima: ruolo manager/admin cablato nel codice.
+        "approve_overtime_self": ["I suoi straordinari sono approvati in automatico"],
         "edit_post_monitor":     ["Modifica la lavagna del Post Monitor"],  # α.172.325
     },
     "HR / Timbrature": {
@@ -79,6 +83,9 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "edit_cost_lines":  ["Modifica righe di costo job (forecast, note, outsourced)"],
         "view_invoices":    ["Visualizza fatture"],
         "edit_invoices":    ["Crea/modifica fatture"],
+        # α.172.381 (3p) — prima entrambi richiedevano il ruolo manager/admin.
+        "approve_billing":  ["Approva i lotti di fatturazione (rettifica, rinvia, ritira righe)"],
+        "emit_invoices":    ["Emette le fatture dai lotti, la fattura di chiusura e gli storni"],
         # v3.5.0-alpha.87 — Pozzo costi generici / Spese aziendali (OverheadCost).
         # Costi non fatturabili al cliente che vivono nel quadro finanziario tenant.
         "view_overhead":    ["Visualizza spese aziendali (pozzo costi)"],
@@ -166,7 +173,8 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_acquisitions", "manage_acquisitions",
         "view_calendar", "manage_calendar",
         "view_planning", "edit_planning_own", "edit_planning_all", "assign_resources", "edit_post_monitor",
-        "approve_overtime",
+        "approve_overtime", "approve_overtime_self", "approve_billing", "emit_invoices",
+        "access_internal_queue",
         "view_punches_own", "view_punches_all", "edit_punches_own", "edit_punches_all",
         "approve_unavailability",
         "view_finance", "view_quotes", "edit_quotes", "delete_quotes", "approve_quotes",
@@ -224,7 +232,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_finance", "view_quotes",
         "view_pricelist",
         "view_cost_report", "edit_cost_lines",
-        "view_invoices", "edit_invoices",
+        "view_invoices", "edit_invoices", "emit_invoices",
         # v3.5.0-alpha.87 — accounting cura pozzo costi
         "view_overhead", "edit_overhead",
         "view_settings_global",
@@ -282,6 +290,12 @@ PRESET_DESCRIPTIONS: Dict[str, str] = {
 
 PRESET_NAMES: Dict[str, str] = {"account_manager": "Account manager"}
 
+# α.172.381 (3p) — permessi introdotti in questa versione: sui DB esistenti
+# si aggiungono una volta ai ruoli di sistema che li prevedono nel preset.
+PERMISSIONS_ADDED_381: Set[str] = {
+    "approve_overtime_self", "approve_billing", "emit_invoices", "access_internal_queue",
+}
+
 
 # ── Set di convenienza per logica legacy (mantieni per back-compat) ─
 ELEVATED_ROLE_CODES: Set[str] = {"admin", "manager", "producer"}
@@ -312,7 +326,36 @@ def _user_permissions(user: Optional[User]) -> Set[str]:
     extra = getattr(user, "extra_permissions", None) or []
     if isinstance(extra, list):
         base = base | set(extra)
+    # 3. α.172.381 (3p) — permessi tolti al singolo utente
+    revoked = getattr(user, "revoked_permissions", None) or []
+    if isinstance(revoked, list) and revoked:
+        base = base - set(revoked)
     return base
+
+
+def permission_sources(user: Optional[User]) -> Dict[str, str]:
+    """Per ogni permesso: 'role' (dal ruolo), 'added' (aggiunto all'utente),
+    'revoked' (il ruolo lo dà ma è tolto all'utente), 'none'."""
+    if not user:
+        return {k: "none" for k in ALL_PERMISSION_KEYS}
+    if user.role_id and user.role_obj and user.role_obj.is_active:
+        role_perms = set(user.role_obj.permissions or [])
+    else:
+        code = (user.role.value if hasattr(user.role, "value") else str(user.role or "")).lower()
+        role_perms = set(PRESET_PERMISSIONS.get("operator" if code == "staff" else code, []))
+    extra = set(getattr(user, "extra_permissions", None) or [])
+    revoked = set(getattr(user, "revoked_permissions", None) or [])
+    out: Dict[str, str] = {}
+    for k in ALL_PERMISSION_KEYS:
+        if k in revoked and k in role_perms:
+            out[k] = "revoked"
+        elif k in role_perms:
+            out[k] = "role"
+        elif k in extra:
+            out[k] = "added"
+        else:
+            out[k] = "none"
+    return out
 
 
 def has_permission(user: Optional[User], permission: str) -> bool:
@@ -502,6 +545,7 @@ def ensure_built_in_roles(db: Session, tenant_id: int = 1) -> None:
                 name=PRESET_NAMES.get(code, code.capitalize()),
                 description=PRESET_DESCRIPTIONS.get(code),
                 permissions=perms,
+                permissions_seen=sorted(ALL_PERMISSION_KEYS),
                 is_system=True,
                 is_active=True,
             ))
@@ -513,6 +557,19 @@ def ensure_built_in_roles(db: Session, tenant_id: int = 1) -> None:
                 if current != expected:
                     r.permissions = list(expected)
             # Non sovrascriviamo permessi degli altri preset (l'admin potrebbe averli editati).
+            # α.172.381 (3p) — ma un permesso NUOVO (mai visto da questo ruolo)
+            # che il preset prevede si aggiunge una volta sola.
+            elif code != "admin":
+                seen = r.permissions_seen
+                if seen is None:
+                    seen = sorted(ALL_PERMISSION_KEYS - PERMISSIONS_ADDED_381)
+                new_keys = ALL_PERMISSION_KEYS - set(seen)
+                if new_keys:
+                    add = new_keys & set(perms)
+                    if add:
+                        r.permissions = sorted(set(r.permissions or []) | add)
+                if set(seen) != ALL_PERMISSION_KEYS:
+                    r.permissions_seen = sorted(ALL_PERMISSION_KEYS)
             # Aggiorniamo solo description se vuota e tenant_id se mancante.
             if not r.description:
                 r.description = PRESET_DESCRIPTIONS.get(code)

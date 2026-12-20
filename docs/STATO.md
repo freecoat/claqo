@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.380** — 20 dicembre 2026 — Consegne in fattura, fatture da lotto emesse
+**v3.5.0-alpha.172.381** — 20 dicembre 2026 — Diritti per singolo utente
+
+### α.172.381 ✅ (20 dic)
+
+Fase 3p-1 (decisione di Matteo 20/12: ruolo + eccezioni per utente; processi configurabili; prima della 3d). `User.revoked_permissions`, `Role.permissions_seen` (auto-migrazione `_auto_migrate_user_permission_exceptions`). rbac: `_user_permissions` = ruolo + extra − tolti; `permission_sources`; permessi nuovi `approve_billing`, `emit_invoices` (anche accounting), `approve_overtime_self`, `access_internal_queue`; `ensure_built_in_roles` aggiunge una volta ai ruoli di sistema i permessi nuovi del preset (`PERMISSIONS_ADDED_381` per i ruoli senza permissions_seen). billing `_require_manager` → approve_billing, `_require_emit` su emit/compose/closing/storno. planning: auto-approvazione straordinari con approve_overtime_self, avvisi a chi ha approve_overtime, preset e viste con permessi. project_access solo permessi. admin PUT permissions: `revoked_permissions` + `revoked_set` (campo vuoto = assente in FastAPI), niente modifica dei propri permessi (salvataggio invariato ok), togliere solo a chi non ha più diritti e solo ciò che si ha. admin_users.html: una spunta per permesso con origine (chiavi usr.perm.*). DB temporaneo: migrato, accounting +emit_invoices, manager +4 permessi; backup `mediaflow_pre_fase3p.db`. Test nuovi 10; regressione in 4 blocchi ~900 ok (corretti fixture di test_working_hours_billing e un mio controllo troppo severo emerso da test_pentest_fixes).
+
+**Prossimo step**: 3p-2 Impostazioni → Processi (preventivo, cost report, fattura: obbligatorio, chi esegue, chi è avvisato; account manager del progetto), poi 3d.
 
 ### α.172.380 ✅ (20 dic)
 

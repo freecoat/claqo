@@ -60,11 +60,11 @@
       <!-- Permessi extra (additivi sul ruolo) — solo in edit mode -->
       <div class="form-group" id="u-extra-perms-group" style="display:none;">
         <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
-          <span>Permessi extra <span class="text-muted text-sm" style="font-weight:normal;">(additivi al ruolo)</span></span>
-          <span class="text-muted text-sm" id="u-extra-count">0 attivi</span>
+          <span data-i18n="usr.perm.title">Permessi di questo utente</span>
+          <span class="text-muted text-sm" id="u-extra-count"></span>
         </label>
-        <p class="text-sm text-muted" style="margin-top:0;">
-          Sono permessi concessi solo a questo utente, in aggiunta a quelli del ruolo. I permessi già coperti dal ruolo (in grigio) non sono modificabili da qui.
+        <p class="text-sm text-muted" style="margin-top:0;" data-i18n="usr.perm.help">
+          Il ruolo dà la base. Spunta un permesso per aggiungerlo solo a questo utente, togli la spunta a uno del ruolo per toglierglielo.
         </p>
         <div id="u-extra-perms-matrix" style="margin-top:8px; max-height:240px; overflow-y:auto; border:1px solid var(--border); border-radius:6px; padding:8px;"></div>
       </div>
@@ -133,40 +133,62 @@ function renderExtraPermsMatrix() {
   const role = ROLES.find(r => r.id == document.getElementById('u-role').value);
   const rolePerms = new Set((role && role.permissions) || []);
   const userExtras = new Set(u.extra_permissions || []);
+  const userRevoked = new Set(u.revoked_permissions || []);
+  // α.172.381 (3p): ruolo + eccezioni. Una spunta per permesso: sui permessi
+  // del ruolo toglierla = tolto a questo utente; sugli altri metterla = aggiunto.
   let html = '';
-  let count = 0;
   for (const [cat, perms] of Object.entries(PERMS_CATALOG)) {
     html += `<div style="margin-bottom:10px;"><div style="font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text2); margin-bottom:4px; padding:3px 6px; background:rgba(98,114,245,0.06); border-radius:3px;">${escapeHtml(cat)}</div>`;
     for (const [key, [label]] of Object.entries(perms)) {
       const inRole = rolePerms.has(key);
-      const isExtra = userExtras.has(key);
-      if (isExtra) count++;
-      const checked = inRole || isExtra ? 'checked' : '';
-      const disabled = inRole ? 'disabled' : '';
-      const lblColor = inRole ? 'var(--text3)' : 'var(--text)';
-      const note = inRole ? ' <span class="text-xs text-muted">(da ruolo)</span>' : '';
-      html += `<label style="display:flex; align-items:center; gap:8px; padding:4px 6px; cursor:${inRole ? 'not-allowed' : 'pointer'}; border-radius:3px;" onmouseenter="this.style.background='${inRole ? '' : 'rgba(98,114,245,0.05)'}'" onmouseleave="this.style.background=''">
-        <input type="checkbox" data-extra-perm="${escapeHtml(key)}" ${checked} ${disabled} onchange="updateExtraCount()">
-        <span style="flex:1; color:${lblColor};">${escapeHtml(label)}${note}</span>
+      const checked = inRole ? !userRevoked.has(key) : userExtras.has(key);
+      html += `<label style="display:flex; align-items:center; gap:8px; padding:4px 6px; cursor:pointer; border-radius:3px;" onmouseenter="this.style.background='rgba(98,114,245,0.05)'" onmouseleave="this.style.background=''">
+        <input type="checkbox" data-extra-perm="${escapeHtml(key)}" data-in-role="${inRole ? '1' : '0'}" ${checked ? 'checked' : ''} onchange="updateExtraCount()">
+        <span style="flex:1;">${escapeHtml(label)} <span class="text-xs" data-perm-src></span></span>
         <span class="mono text-xs text-muted">${escapeHtml(key)}</span>
       </label>`;
     }
     html += '</div>';
   }
   host.innerHTML = html;
-  document.getElementById('u-extra-count').textContent = `${count} attivi`;
+  updateExtraCount();
+}
+
+function _permState(cb) {
+  const inRole = cb.dataset.inRole === '1';
+  if (inRole) return cb.checked ? 'role' : 'revoked';
+  return cb.checked ? 'added' : 'none';
 }
 
 function updateExtraCount() {
-  const checked = document.querySelectorAll('#u-extra-perms-matrix [data-extra-perm]:checked:not(:disabled)');
-  document.getElementById('u-extra-count').textContent = `${checked.length} attivi`;
+  let added = 0, revoked = 0;
+  document.querySelectorAll('#u-extra-perms-matrix [data-extra-perm]').forEach(cb => {
+    const st = _permState(cb);
+    const src = cb.parentElement.querySelector('[data-perm-src]');
+    if (st === 'added') added++;
+    if (st === 'revoked') revoked++;
+    if (src) {
+      src.textContent = st === 'role' ? '(' + mfT('usr.perm.from_role') + ')'
+        : st === 'revoked' ? '(' + mfT('usr.perm.revoked') + ')'
+        : st === 'added' ? '(' + mfT('usr.perm.added') + ')' : '';
+      src.style.color = st === 'revoked' ? 'var(--rose)' : st === 'added' ? 'var(--indigo2)' : 'var(--text3)';
+    }
+  });
+  document.getElementById('u-extra-count').textContent =
+    mfT('usr.perm.count').replace('{a}', added).replace('{r}', revoked);
 }
 
 async function saveExtraPermissions(userId) {
-  const checked = document.querySelectorAll('#u-extra-perms-matrix [data-extra-perm]:checked:not(:disabled)');
-  const perms = Array.from(checked).map(cb => cb.dataset.extraPerm);
+  const extra = [], revoked = [];
+  document.querySelectorAll('#u-extra-perms-matrix [data-extra-perm]').forEach(cb => {
+    const st = _permState(cb);
+    if (st === 'added') extra.push(cb.dataset.extraPerm);
+    if (st === 'revoked') revoked.push(cb.dataset.extraPerm);
+  });
   const fd = new FormData();
-  fd.append('extra_permissions', perms.join(','));
+  fd.append('extra_permissions', extra.join(','));
+  fd.append('revoked_permissions', revoked.join(','));
+  fd.append('revoked_set', '1');
   await api('PUT', `/admin/api/users/${userId}/permissions`, fd);
 }
 

@@ -245,6 +245,7 @@ def _user_dict(u: User) -> dict:
         "role_code": role_obj.code if role_obj else (u.role.value if hasattr(u.role, "value") else None),
         "role_name": role_obj.name if role_obj else None,
         "extra_permissions": u.extra_permissions or [],
+        "revoked_permissions": u.revoked_permissions or [],  # α.172.381 (3p)
         "created_at": u.created_at.isoformat() if u.created_at else None,
         "last_login": u.last_login.isoformat() if u.last_login else None,
         "linked_resource_id": next((r.id for r in u.resources), None) if u.resources else None,
@@ -349,27 +350,62 @@ async def update_user(
 async def update_user_extra_permissions(
     user_id: int, request: Request,
     extra_permissions: str = Form(""),  # CSV
+    # α.172.381 (3p): permessi del ruolo TOLTI a questo utente (CSV). Assente =
+    # invariati (compatibilità con i client che mandano solo gli extra).
+    revoked_permissions: Optional[str] = Form(None),
+    # un campo vuoto arriva come assente: revoked_set=1 dice che la lista c'è
+    # (anche vuota = nessun permesso tolto)
+    revoked_set: bool = Form(False),
     db: Session = Depends(get_db),
     _: User = Depends(requires_permission("manage_users")),
 ):
-    """Aggiorna i permessi extra (additivi) per un utente specifico.
+    """Eccezioni di permesso per un utente: diritti = ruolo + extra − tolti.
 
-    I permessi base sono dati dal ruolo. Questa lista è ADDITIVA: chiavi
-    qui presenti vengono concesse al singolo utente in aggiunta a quelle
-    del ruolo. Non è possibile sottrarre permessi del ruolo da qui.
+    Guardie (α.172.381): non si cambiano i propri permessi; non si gestisce
+    un utente che ha diritti che chi modifica non ha; non si concede né si
+    toglie un permesso che non si ha.
     """
+    from app.services.rbac import _user_permissions
     u = _user_in_tenant(db, user_id)
-    perms = [p.strip() for p in extra_permissions.split(",") if p.strip()]
-    invalid = [p for p in perms if p not in ALL_PERMISSION_KEYS]
+
+    def _csv(s):
+        return [p.strip() for p in (s or "").split(",") if p.strip()]
+
+    perms = _csv(extra_permissions)
+    revoked = _csv(revoked_permissions) if (revoked_set or revoked_permissions is not None) else None
+    invalid = [p for p in perms + (revoked or []) if p not in ALL_PERMISSION_KEYS]
     if invalid:
         raise HTTPException(400, f"Permessi non validi: {', '.join(invalid)}")
+    if u.id == _.id:
+        # salvare il proprio profilo rimanda gli stessi permessi: ok se invariati
+        rp = set((u.role_obj.permissions or []) if u.role_obj else [])
+        same_extra = sorted(set(perms) - rp) == sorted(u.extra_permissions or [])
+        same_rev = revoked is None or sorted(set(revoked) & rp) == sorted(u.revoked_permissions or [])
+        if same_extra and same_rev:
+            return _user_dict(u)
+        raise HTTPException(403, "Non puoi cambiare i tuoi permessi: chiedi a un altro amministratore")
+    mine = set(_user_permissions(_))
     _assert_grantable(_, set(perms))
-    # Pulizia: scarta quelli già presenti nel ruolo (ridondanti)
+    rp_now = set((u.role_obj.permissions or []) if u.role_obj else [])
+    revoked_changes = revoked is not None and sorted(set(revoked) & rp_now) != sorted(u.revoked_permissions or [])
+    if revoked_changes:
+        # togliere diritti a chi ne ha più di te: no (es. il responsabile utenti
+        # che toglie permessi a un amministratore)
+        beyond = sorted(set(_user_permissions(u)) - mine)
+        if beyond:
+            raise HTTPException(403, "Questo utente ha diritti che tu non hai: non puoi togliergli permessi")
+        not_mine = sorted(set(revoked) - mine)
+        if not_mine:
+            raise HTTPException(403, f"Non puoi togliere permessi che non hai: {', '.join(not_mine)}")
+    # Pulizia: extra già nel ruolo sono ridondanti; tolti solo se il ruolo li dà
     role_perms: set = set()
     if u.role_obj and u.role_obj.permissions:
         role_perms = set(u.role_obj.permissions)
     cleaned = sorted(set(perms) - role_perms)
     u.extra_permissions = cleaned if cleaned else None
+    if revoked is not None:
+        rv = sorted(set(revoked) & role_perms)
+        u.revoked_permissions = rv if rv else None
     db.commit(); db.refresh(u)
     return _user_dict(u)
 
