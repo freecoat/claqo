@@ -25,7 +25,7 @@ from app.models.models import (
     DeliveryUpload, DeliveryUploadStatus,
     Supplier, SupplierInvoice, SupplierInvoiceStatus, SupplierInvoicePayment,
     JCLBillingStatus, BillingBatch, BillingBatchLine, BillingBatchStatus,
-    ProcessStepConfig,
+    ProcessStepConfig, BillingBatchEvent,
     LossEntry, LossReason,
     JCLBilledSlice,
     Asset, AssetType, AssetStatus, Tag, AssetTag, AssetProject,

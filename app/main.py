@@ -1565,6 +1565,13 @@ def _auto_migrate_user_permission_exceptions():
             conn.execute(_text("ALTER TABLE users ADD COLUMN revoked_permissions JSON"))
         if cols("roles") and "permissions_seen" not in cols("roles"):
             conn.execute(_text("ALTER TABLE roles ADD COLUMN permissions_seen JSON"))
+        # α.172.384 — cost report rimandato al producer
+        if cols("billing_batches"):
+            have = cols("billing_batches")
+            for c, ddl in (("returned_note", "TEXT"), ("returned_at", "DATETIME"),
+                           ("returned_by_user_id", "INTEGER REFERENCES users(id)")):
+                if c not in have:
+                    conn.execute(_text(f"ALTER TABLE billing_batches ADD COLUMN {c} {ddl}"))
         # α.172.383 — general manager
         if cols("tenants") and "general_manager_user_id" not in cols("tenants"):
             conn.execute(_text("ALTER TABLE tenants ADD COLUMN general_manager_user_id "
@@ -2935,7 +2942,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.383", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.384", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

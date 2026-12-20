@@ -409,7 +409,7 @@ def send_email_digests(db: Session, *, sender: Optional[Callable[[str, str, str]
         k = len(items)
         subject = f"Claqo: {k} {'notifica nuova' if k == 1 else 'notifiche nuove'}"
         text = (f"Ciao {u.full_name or ''},\n\n"
-                f"hai {k} {'notifica nuova' if k == 1 else 'notifiche nuove'} sull'archivio in Claqo.\n"
+                f"hai {k} {'notifica nuova' if k == 1 else 'notifiche nuove'} in Claqo.\n"
                 f"Aprile qui: {url}/notifications/\n\n"
                 "Per scelta, questa email non contiene dettagli: li trovi solo dentro la piattaforma.\n"
                 f"Puoi cambiare cosa ricevere via email da: {url}/notifications/?tab=prefs\n")

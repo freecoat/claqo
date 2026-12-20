@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.383** — 20 dicembre 2026 — Ogni progetto ha un referente
+**v3.5.0-alpha.172.384** — 20 dicembre 2026 — Flusso del cost report
+
+### α.172.384 ✅ (20 dic)
+
+Fase 3d-2. Lotto = cost report di periodo. Registry processi: cost_report.submit e .validate applicati (validate: project_am di default, facoltativo), invoice.approve_batch rimosso, invoice.send/payment applicati (status sent/paid, POST payments). billing.py: transmit richiede cost_report.submit (404 progetto prima); edit/defer/refer/approve/return → `_validate_require` (process cost_report.validate) dopo `_perm_first` (403 prima del 404); POST `/{id}/return` (nota obbligatoria, status `returned`, righe rilasciate con `_release_batch_lines`, LossEntry azzerate); cancel: chi valida o chi ha inviato finché draft; emit con validazione facoltativa auto-approva; GET batch con `events`, `actions` (validate/cancel/emit), `referent`. Nuovi: `BillingBatchStatus.returned`, colonne returned_note/at/by, tabella `billing_batch_events` (services/batch_events.py: submitted, line_edited con old/new/reason, line_deferred, line_referred, validated, returned, cancelled, invoiced). `processes.notify_step` (Notification con email_pending = notify_email del passaggio). UI finance: badge (Da validare/Validato/Rimandato), pulsanti per `actions`, Rimanda al producer (prompt), storico, chi valida; cost_report: badge Rimandato + commento. DB temporaneo migrato (backup `mediaflow_pre_fase3d.db`). Test nuovi 8 + aggiornati test_processes_3p; regressione: blocchi 139/227/354/186, reg2 202, altri 82 file collegati 588 — tutto verde.
+
+Non fatto: notify_role ancora per ruolo in cr_eom_review, booking_status_changed, extra_after_billed (da passare ai destinatari dei processi); il manager senza AM-ruolo può ancora rettificare le righe da `/jcl/{id}/billing-status` e `refer-to-sales` (approve_billing).
+
+**Prossimo step**: da concordare con Matteo (prova del flusso nel browser; GM e responsabili di reparto da impostare; account manager sui 28 progetti esistenti).
 
 ### α.172.383 ✅ (20 dic)
 

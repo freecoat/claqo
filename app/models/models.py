@@ -458,6 +458,7 @@ class BillingBatchStatus(str, enum.Enum):
     approved = "approved"       # manager ha approvato gli importi, pronto per emissione
     invoiced = "invoiced"       # fattura emessa, batch chiuso (collegato a Invoice)
     cancelled = "cancelled"     # batch annullato senza emissione (no impatto JCL)
+    returned = "returned"       # α.172.384 (3d) rimandato al producer con commento
 
 
 class LossReason(str, enum.Enum):
@@ -3088,11 +3089,29 @@ class BillingBatch(Base):
     approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     invoice_id: Mapped[Optional[int]] = mapped_column(ForeignKey("invoices.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    # α.172.384 (3d) — rimandato al producer dall'account manager
+    returned_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    returned_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    returned_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     project: Mapped["Project"] = relationship()
     invoice: Mapped[Optional["Invoice"]] = relationship(foreign_keys=[invoice_id])
     lines: Mapped[List["BillingBatchLine"]] = relationship(
         back_populates="batch", cascade="all, delete-orphan"
     )
+
+
+class BillingBatchEvent(Base):
+    """α.172.384 (3d) — storico del cost report di periodo: invio, rettifiche
+    (con importi e motivo), validazione, rimando, emissione."""
+    __tablename__ = "billing_batch_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("billing_batches.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    detail: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
 
 
 class ProcessStepConfig(Base):

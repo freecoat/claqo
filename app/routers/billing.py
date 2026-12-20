@@ -56,6 +56,7 @@ router = APIRouter(prefix="/finance/api/billing", tags=["billing"])
 # ── RBAC helpers ───────────────────────────────────────────────────────
 
 from app.services import batch_line_billing as _blb  # α.172.380 (3c)
+from app.services import batch_events as _bev  # α.172.384 (3d)
 
 
 def _require_finance(request: Request):
@@ -90,6 +91,48 @@ def _proc_require(db: Session, request: Request, step: str, project_id: Optional
     project = (db.query(Project).filter(Project.id == project_id).first()
                if project_id else None)
     _proc.require(db, current_user_optional(request), "invoice", step, project)
+
+
+def _perm_first(request: Request, *perms: str) -> None:
+    """α.172.384 — permesso prima di cercare il lotto: senza permesso 403,
+    non 404 (non si scopre quali lotti esistono)."""
+    from app.services.rbac import has_permission
+    user = current_user_optional(request)
+    if not any(has_permission(user, p) for p in perms):
+        raise HTTPException(403, "Permesso richiesto: valida cost report")
+
+
+def _validate_require(db: Session, request: Request, batch) -> "User":
+    """α.172.384 (3d) — rettificare, rimandare e approvare un lotto in bozza è
+    la validazione del cost report (permesso validate_cost_report; di base
+    l'account manager del progetto o il suo sostituto)."""
+    from app.services import processes as _proc
+    user = current_user_optional(request)
+    project = db.query(Project).filter(Project.id == batch.project_id).first()
+    _proc.require(db, user, "cost_report", "validate", project)
+    return user
+
+
+def _can(db: Session, user, process: str, step: str, project) -> bool:
+    from app.services import processes as _proc
+    return bool(user) and _proc.can_execute(db, user, process, step, project)
+
+
+def _batch_link(b) -> str:
+    return f"/finance#batch-{b.id}"
+
+
+def _notify_batch(db: Session, b, process: str, step: str, *, kind: str, title: str,
+                  body: Optional[str] = None, actor=None, extra_user_ids: tuple = ()) -> None:
+    from app.services import processes as _proc
+    project = db.query(Project).filter(Project.id == b.project_id).first()
+    _proc.notify_step(db, process, step, project, kind=kind, title=title, body=body,
+                      link=_batch_link(b), actor_user_id=actor.id if actor else None,
+                      extra_user_ids=extra_user_ids)
+
+
+def _who(project) -> str:
+    return f"{project.code} · {project.title}" if project else ""
 
 
 def _require_emit(request: Request):
@@ -259,6 +302,8 @@ def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
         "total_approved": b.total_approved,
         "total_lost": b.total_lost,
         "notes": b.notes,
+        "returned_note": b.returned_note,  # α.172.384
+        "returned_at": b.returned_at.isoformat() if b.returned_at else None,
         "transmitted_by_user_id": b.transmitted_by_user_id,
         "transmitted_at": b.transmitted_at.isoformat() if b.transmitted_at else None,
         "approved_by_user_id": b.approved_by_user_id,
@@ -806,6 +851,13 @@ async def transmit_to_billing(
     Se omesso, il comportamento è "tutte le candidate" come pre-α.64.
     """
     user = _require_finance(request)
+    # α.172.384 (3d) — inviare il cost report: permesso submit_cost_report
+    from app.services import processes as _proc
+    _project = db.query(Project).filter(Project.id == project_id,
+                                        Project.tenant_id == current_tenant_id()).first()
+    if not _project:
+        raise HTTPException(404, "Progetto non trovato")
+    _proc.require(db, user, "cost_report", "submit", _project)
     parsed_ids: Optional[list[int]] = None
     parsed_jd: Optional[list[int]] = None
     if deliverable_ids is not None:
@@ -825,7 +877,7 @@ async def transmit_to_billing(
         if not parsed_ids:
             raise HTTPException(400, "jcl_ids vuoto dopo parsing")
     try:
-        return _transmit_core(
+        out = _transmit_core(
             db,
             project_id=project_id,
             period_start=period_start,
@@ -838,6 +890,21 @@ async def transmit_to_billing(
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
+    # α.172.384 (3d) — storico + avviso a chi valida (o, se la validazione è
+    # facoltativa, a chi emette la fattura)
+    b = db.query(BillingBatch).filter(BillingBatch.id == out["id"]).first()
+    if b is not None:
+        _bev.log(db, b, _bev.SUBMITTED, user, note=notes, total=b.total_proposed)
+        if _proc.is_mandatory(db, "cost_report", "validate"):
+            _notify_batch(db, b, "cost_report", "validate", kind="cost_report_submitted",
+                          title=f"Cost report da validare: {_who(_project)}",
+                          body=f"{b.code} · {b.period_start} → {b.period_end}", actor=user)
+        else:
+            _notify_batch(db, b, "invoice", "emit", kind="cost_report_submitted",
+                          title=f"Cost report da fatturare: {_who(_project)}",
+                          body=f"{b.code} · {b.period_start} → {b.period_end}", actor=user)
+        db.commit()
+    return out
 
 
 @router.get("")
@@ -941,7 +1008,29 @@ async def get_batch(batch_id: int, request: Request, db: Session = Depends(get_d
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
-    return _batch_to_dict(batch, with_lines=True)
+    out = _batch_to_dict(batch, with_lines=True)
+    # α.172.384 (3d)
+    user = current_user_optional(request)
+    out["events"] = _bev.events_for(db, batch.id)
+    can_validate = _can(db, user, "cost_report", "validate", batch.project)
+    out["actions"] = {
+        "validate": can_validate and batch.status == BillingBatchStatus.draft,
+        "cancel": (batch.status in (BillingBatchStatus.draft, BillingBatchStatus.approved) and can_validate)
+                  or (batch.status == BillingBatchStatus.draft and user is not None
+                      and batch.transmitted_by_user_id == user.id),
+        "emit": _can(db, user, "invoice", "emit", batch.project) and (
+            batch.status == BillingBatchStatus.approved
+            or (batch.status == BillingBatchStatus.draft
+                and not _is_mandatory_validate(db))),
+    }
+    from app.services.account_manager import referent_dict
+    out["referent"] = referent_dict(db, batch.project)
+    return out
+
+
+def _is_mandatory_validate(db: Session) -> bool:
+    from app.services import processes as _proc
+    return _proc.is_mandatory(db, "cost_report", "validate")
 
 
 @router.patch("/{batch_id}/lines/{line_id}")
@@ -957,13 +1046,13 @@ async def edit_batch_line(
     total_proposed, viene creato (o aggiornato) un LossEntry con il delta.
 
     Solo batch in stato `draft`. Manager+ richiesto."""
-    user = _require_manager(request)
+    _perm_first(request, "validate_cost_report")  # α.172.384
     batch = db.query(BillingBatch).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
-    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
+    user = _validate_require(db, request, batch)  # α.172.384 (3d)
     if batch.status != BillingBatchStatus.draft:
         raise HTTPException(400, f"Batch non modificabile in stato {batch.status.value}")
     line = db.query(BillingBatchLine).filter(
@@ -1008,6 +1097,11 @@ async def edit_batch_line(
         )
         db.add(loss)
 
+    # α.172.384 (3d) — storico: ogni rettifica resta, anche se poi cambiata
+    _bev.log(db, batch, _bev.LINE_EDITED, user, note=notes, line_id=line.id,
+             description=(line.description or "")[:200], proposed=line.total_proposed,
+             old_approved=old_approved, new_approved=total_approved,
+             reason=loss_reason_enum.value if delta > 0.001 else None)
     _recompute_batch_totals(batch)
     db.commit()
     db.refresh(batch)
@@ -1041,13 +1135,13 @@ async def defer_batch_line(
 
     Idempotente: se line_id non appartiene al batch o batch non è draft, 400.
     Manager+ richiesto."""
-    user = _require_manager(request)
+    _perm_first(request, "validate_cost_report")  # α.172.384
     batch = db.query(BillingBatch).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
-    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
+    user = _validate_require(db, request, batch)  # α.172.384 (3d)
     if batch.status != BillingBatchStatus.draft:
         raise HTTPException(
             400, f"Batch non modificabile in stato {batch.status.value}. "
@@ -1074,6 +1168,8 @@ async def defer_batch_line(
         LossEntry.billing_batch_line_id == line.id
     ).delete(synchronize_session=False)
 
+    _bev.log(db, batch, _bev.LINE_DEFERRED, user, line_id=line.id,
+             description=(line.description or "")[:200], proposed=line.total_proposed)
     # Rimuovi la riga dal batch
     db.delete(line)
     db.flush()
@@ -1116,16 +1212,16 @@ async def refer_batch_line_to_sales(
       - JCL collegata DEVE avere `total_accrued > billed_locked` (altrimenti
         ValueError dal core: niente extra da riferire).
     """
-    user = _require_manager(request)
     if mode not in ("extend_existing", "new_linked"):
         raise HTTPException(400, f"mode non valido: {mode}")
 
+    _perm_first(request, "validate_cost_report")  # α.172.384
     batch = db.query(BillingBatch).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
-    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
+    user = _validate_require(db, request, batch)  # α.172.384 (3d)
     if batch.status != BillingBatchStatus.draft:
         raise HTTPException(
             400, f"Batch non modificabile in stato {batch.status.value}. "
@@ -1151,6 +1247,8 @@ async def refer_batch_line_to_sales(
     db.query(LossEntry).filter(
         LossEntry.billing_batch_line_id == line.id
     ).delete(synchronize_session=False)
+    _bev.log(db, batch, _bev.LINE_REFERRED, user, note=notes, line_id=line.id,
+             description=(line.description or "")[:200], proposed=line.total_proposed, mode=mode)
     db.delete(line)
     db.flush()
     db.refresh(batch)
@@ -1182,15 +1280,16 @@ async def refer_batch_line_to_sales(
 
 @router.post("/{batch_id}/approve")
 async def approve_batch(batch_id: int, request: Request, db: Session = Depends(get_db)):
-    """Manager approva il batch (draft → approved). Da qui può essere
-    emessa la fattura. Una volta approvato non è più modificabile."""
-    user = _require_manager(request)
+    """L'account manager valida il cost report = approva il lotto (draft →
+    approved), eventualmente dopo averlo rettificato. Da qui la contabilità
+    emette la fattura. α.172.384 (3d)."""
+    _perm_first(request, "validate_cost_report")  # α.172.384
     batch = db.query(BillingBatch).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
-    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
+    user = _validate_require(db, request, batch)
     if batch.status != BillingBatchStatus.draft:
         raise HTTPException(400, f"Batch non può essere approvato dallo stato {batch.status.value}")
     if not batch.lines:
@@ -1198,9 +1297,70 @@ async def approve_batch(batch_id: int, request: Request, db: Session = Depends(g
     batch.status = BillingBatchStatus.approved
     batch.approved_by_user_id = user.id if user else None
     batch.approved_at = now_utc()
+    _bev.log(db, batch, _bev.VALIDATED, user, proposed=batch.total_proposed,
+             approved=batch.total_approved, lost=batch.total_lost)
+    _project = db.query(Project).filter(Project.id == batch.project_id).first()
+    body = f"{batch.code} · {batch.total_approved:.2f} €"
+    if batch.total_lost > 0.001:
+        body += f" (rettifiche: −{batch.total_lost:.2f} €)"
+    _notify_batch(db, batch, "invoice", "emit", kind="cost_report_validated",
+                  title=f"Cost report validato, da fatturare: {_who(_project)}", body=body,
+                  actor=user, extra_user_ids=(batch.transmitted_by_user_id,))
     db.commit()
     db.refresh(batch)
     return _batch_to_dict(batch, with_lines=True)
+
+
+@router.post("/{batch_id}/return")
+async def return_batch_to_producer(
+    batch_id: int,
+    request: Request,
+    note: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    """α.172.384 (3d) — l'account manager rimanda il cost report al producer
+    con un commento obbligatorio. Le righe tornano da fatturare (come un
+    annullamento): il producer corregge le lavorazioni e lo reinvia."""
+    _perm_first(request, "validate_cost_report")  # α.172.384
+    batch = db.query(BillingBatch).options(joinedload(BillingBatch.lines)).filter(
+        BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
+    ).first()
+    if not batch:
+        raise HTTPException(404, "Batch non trovato")
+    user = _validate_require(db, request, batch)
+    note = (note or "").strip()
+    if not note:
+        raise HTTPException(400, "Scrivi al producer cosa va corretto")
+    if batch.status != BillingBatchStatus.draft:
+        raise HTTPException(400, f"Si rimanda solo un cost report da validare (stato: {batch.status.value})")
+    _release_batch_lines(db, batch)
+    batch.status = BillingBatchStatus.returned
+    batch.returned_note = note
+    batch.returned_by_user_id = user.id if user else None
+    batch.returned_at = now_utc()
+    _bev.log(db, batch, _bev.RETURNED, user, note=note)
+    _project = db.query(Project).filter(Project.id == batch.project_id).first()
+    _notify_batch(db, batch, "cost_report", "submit", kind="cost_report_returned",
+                  title=f"Cost report rimandato: {_who(_project)}", body=note[:500], actor=user,
+                  extra_user_ids=(batch.transmitted_by_user_id,))
+    db.commit()
+    return {"ok": True, "status": batch.status.value}
+
+
+def _release_batch_lines(db: Session, batch) -> None:
+    """Righe del lotto di nuovo da fatturare; il perso ipotizzato si azzera
+    (resta nello storico del lotto)."""
+    for bl in batch.lines:
+        _blb.deliverable_released(db, bl)  # α.172.380 (3c)
+        jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
+        if jcl and jcl.billing_status in (JCLBillingStatus.in_batch, JCLBillingStatus.lost):
+            jcl.billing_status = JCLBillingStatus.not_billed
+            jcl.billing_batch_id = None
+    line_ids = [l.id for l in batch.lines]
+    if line_ids:
+        db.query(LossEntry).filter(
+            LossEntry.billing_batch_line_id.in_(line_ids)
+        ).delete(synchronize_session=False)
 
 
 @router.post("/{batch_id}/invoice")
@@ -1236,7 +1396,7 @@ async def emit_invoice(
     # considera approvato da chi emette).
     if batch.status == BillingBatchStatus.draft and batch.lines:
         from app.services import processes as _proc
-        if not _proc.is_mandatory(db, "invoice", "approve_batch"):
+        if not _proc.is_mandatory(db, "cost_report", "validate"):
             _u = current_user_optional(request)
             batch.status = BillingBatchStatus.approved
             batch.approved_by_user_id = _u.id if _u else None
@@ -1420,6 +1580,10 @@ async def emit_invoice(
                 jcl.billed_amount = 0
 
     batch.status = BillingBatchStatus.invoiced
+    _bev.log(db, batch, _bev.INVOICED, current_user_optional(request), invoice_number=invoice.number)  # α.172.384
+    _notify_batch(db, batch, "invoice", "send", kind="invoice_to_send",
+                  title=f"Fattura {invoice.number} da inviare al cliente",
+                  body=batch.code, actor=current_user_optional(request))
     batch.invoice_id = invoice.id
     # v3.5.0-alpha.138 — Acconti Step 2: scomputo opzionale.
     # Applica DOPO aver creato tutte le invoice line normali (per consistenza
@@ -1666,6 +1830,7 @@ async def compose_invoice_from_batches(
             db.add(slice_)
         # Linka batch → invoice
         batch.status = BillingBatchStatus.invoiced
+        _bev.log(db, batch, _bev.INVOICED, current_user_optional(request))  # α.172.384
         batch.invoice_id = invoice.id
     # v3.5.0-alpha.138 — Scomputo acconti progetto (Step 2)
     consumptions_in = _parse_advance_consumptions_csv(advance_consumptions)
@@ -1981,6 +2146,7 @@ async def emit_closing_invoice(
             )
             db.add(slice_)
         batch.status = BillingBatchStatus.invoiced
+        _bev.log(db, batch, _bev.INVOICED, current_user_optional(request))  # α.172.384
         batch.invoice_id = invoice.id
 
     # v3.5.0-alpha.138 — Acconti Step 2: auto-scompute TUTTI gli acconti open
@@ -2060,34 +2226,29 @@ async def cancel_batch(batch_id: int, request: Request, db: Session = Depends(ge
     """Annulla un batch ancora non fatturato. Riporta le JCL → not_billed
     (le rilibera per future trasmissioni). Cancella le LossEntry collegate
     (il perso non era ancora 'reale')."""
-    _require_manager(request)
+    _perm_first(request, "validate_cost_report", "submit_cost_report")  # α.172.384
     batch = db.query(BillingBatch).options(joinedload(BillingBatch.lines)).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
-    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
+    # α.172.384 (3d) — annulla chi valida; chi l'ha inviato può ritirarlo
+    # finché è da validare
+    user = current_user_optional(request)
+    own_draft = (user is not None and batch.status == BillingBatchStatus.draft
+                 and batch.transmitted_by_user_id == user.id)
+    if not own_draft:
+        user = _validate_require(db, request, batch)
     if batch.status == BillingBatchStatus.invoiced:
         raise HTTPException(400, "Batch già fatturato, impossibile annullare. Usa l'annullamento fattura.")
-    if batch.status == BillingBatchStatus.cancelled:
+    if batch.status in (BillingBatchStatus.cancelled, BillingBatchStatus.returned):
         raise HTTPException(400, "Batch già annullato")
 
     # Rilascia JCL (v3.5.0-alpha.51.1 fix M1: include `lost` per coprire JCL
     # ridotte a 0 dal manager prima del cancel — ritornano disponibili)
-    for bl in batch.lines:
-        _blb.deliverable_released(db, bl)  # α.172.380 (3c)
-        jcl = db.query(JobCostLine).filter(JobCostLine.id == bl.job_cost_line_id).first()
-        if jcl and jcl.billing_status in (JCLBillingStatus.in_batch, JCLBillingStatus.lost):
-            jcl.billing_status = JCLBillingStatus.not_billed
-            jcl.billing_batch_id = None
-    # Cancella LossEntry collegate
-    line_ids = [l.id for l in batch.lines]
-    if line_ids:
-        db.query(LossEntry).filter(
-            LossEntry.billing_batch_line_id.in_(line_ids)
-        ).delete(synchronize_session=False)
-
+    _release_batch_lines(db, batch)
     batch.status = BillingBatchStatus.cancelled
+    _bev.log(db, batch, _bev.CANCELLED, user)
     db.commit()
     return {"ok": True, "released_lines": len(batch.lines)}
 

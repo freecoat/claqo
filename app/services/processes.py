@@ -53,18 +53,18 @@ PROCESSES: tuple[Process, ...] = (
         Step("approve", "Approvazione del preventivo (avvia le lavorazioni)", "approve_quotes",
              default_mode=EXECUTOR_PROJECT_AM),
     )),
+    # α.172.384 (3d): il cost report di periodo è il lotto di fatturazione.
+    # La validazione dell'account manager è l'approvazione del lotto.
     Process("cost_report", "Cost report", (
         Step("submit", "Il producer valida le lavorazioni e invia il cost report",
-             "submit_cost_report", enforced=False),
-        Step("validate", "Validazione del cost report", "validate_cost_report",
-             can_skip=True, enforced=False),
+             "submit_cost_report"),
+        Step("validate", "Validazione del cost report (approva il lotto: rettifiche o rimando al producer)",
+             "validate_cost_report", can_skip=True, default_mode=EXECUTOR_PROJECT_AM),
     )),
     Process("invoice", "Fattura", (
-        Step("approve_batch", "Approvazione del lotto di fatturazione", "approve_billing",
-             can_skip=True),
         Step("emit", "Emissione della fattura", "emit_invoices"),
-        Step("send", "Invio al cliente", "edit_invoices", enforced=False),
-        Step("payment", "Registrazione degli incassi", "edit_invoices", enforced=False),
+        Step("send", "Invio al cliente", "edit_invoices"),
+        Step("payment", "Registrazione degli incassi", "edit_invoices"),
     )),
 )
 
@@ -166,6 +166,31 @@ def recipients(db: Session, process: str, step: str,
         ids += [i for i in cfg.notify_user_ids if i in valid]
     out = sorted({i for i in ids if i != exclude_user_id})
     return out, cfg.notify_email
+
+
+def notify_step(db: Session, process: str, step: str, project: Optional[Project], *,
+                title: str, body: Optional[str] = None, link: Optional[str] = None,
+                kind: str, actor_user_id: Optional[int] = None,
+                extra_user_ids: tuple = ()) -> int:
+    """α.172.384 (3d) — avvisa chi deve eseguire il passaggio (campanella e,
+    se il passaggio lo prevede, email riassuntiva). Non solleva mai."""
+    from app.models import Notification
+    try:
+        ids, email = recipients(db, process, step, project, exclude_user_id=actor_user_id)
+        ids = sorted(set(ids) | {int(i) for i in extra_user_ids if i and i != actor_user_id})
+        for uid in ids:
+            db.add(Notification(
+                tenant_id=current_tenant_id(), user_id=uid, actor_user_id=actor_user_id,
+                kind=kind, severity="info", title=title[:255], body=body, link=link,
+                payload={"process": process, "step": step,
+                         "project_id": project.id if project is not None else None},
+                email_pending=bool(email),
+            ))
+        return len(ids)
+    except Exception:  # pragma: no cover — un avviso non blocca il flusso
+        import logging
+        logging.getLogger(__name__).exception("notify_step %s.%s", process, step)
+        return 0
 
 
 def invoice_project(db: Session, invoice) -> Optional[Project]:

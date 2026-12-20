@@ -377,6 +377,15 @@ async def update_invoice_status(
         from app.services import processes as _proc
         from app.services.rbac import current_user_optional as _cuo
         _proc.require(db, _cuo(request), "invoice", "emit", _proc.invoice_project(db, inv))
+    # α.172.384 (3d) — invio al cliente e incasso: passaggi di Impostazioni → Processi
+    if status == InvoiceStatus.sent and inv.status != InvoiceStatus.sent:
+        from app.services import processes as _proc
+        from app.services.rbac import current_user_optional as _cuo
+        _proc.require(db, _cuo(request), "invoice", "send", _proc.invoice_project(db, inv))
+    if status == InvoiceStatus.paid and inv.status != InvoiceStatus.paid:
+        from app.services import processes as _proc
+        from app.services.rbac import current_user_optional as _cuo
+        _proc.require(db, _cuo(request), "invoice", "payment", _proc.invoice_project(db, inv))
     # v3.5.0-alpha.114 — transizioni stato consentite:
     #   draft → sent (emissione)
     #   sent → paid (pagamento)
@@ -1922,6 +1931,10 @@ async def create_invoice_payment(
     # nascono emesse; bozza resta solo per quelle fatte a mano)
     if inv.status == InvoiceStatus.draft:
         raise HTTPException(409, "Fattura in bozza: emettila prima di registrare un incasso")
+    # α.172.384 (3d) — passaggio "Registrazione degli incassi"
+    from app.services import processes as _proc
+    from app.services.rbac import current_user_optional as _cuo
+    _proc.require(db, _cuo(request), "invoice", "payment", _proc.invoice_project(db, inv))
 
     user = getattr(request.state, "current_user", None)
     payment = InvoicePayment(

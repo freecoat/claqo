@@ -148,6 +148,7 @@
       <option value="approved">✅ Approvato</option>
       <option value="invoiced">💶 Fatturato</option>
       <option value="cancelled">↩ Annullato</option>
+      <option value="returned" data-i18n="bb.st.returned">Rimandato al producer</option>
     </select>
     <label class="text-sm" style="display:flex; align-items:center; gap:6px; cursor:pointer;"
            title="Includi anche batch già fatturati (nascosti di default per ridurre rumore).">
@@ -1327,15 +1328,49 @@ async function submitAdvEmit() {
 }
 
 // ── v3.5.0-alpha.49: Batch fatturazione (Step 4 Cost Report → Billing) ──
+// α.172.384 (3d) — il lotto è il cost report del periodo
 const BB_STATUS = {
-  draft:     { lbl: 'Bozza',      color: '#fbbf24', bg: 'rgba(251,191,36,.18)' },
-  approved:  { lbl: 'Approvato',  color: '#3b82f6', bg: 'rgba(59,130,246,.18)' },
-  invoiced:  { lbl: 'Fatturato',  color: '#22c55e', bg: 'rgba(34,197,94,.18)' },
-  cancelled: { lbl: 'Annullato',  color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' },
+  draft:     { key: 'bb.st.draft',     color: '#fbbf24', bg: 'rgba(251,191,36,.18)' },
+  approved:  { key: 'bb.st.approved',  color: '#3b82f6', bg: 'rgba(59,130,246,.18)' },
+  invoiced:  { key: 'bb.st.invoiced',  color: '#22c55e', bg: 'rgba(34,197,94,.18)' },
+  cancelled: { key: 'bb.st.cancelled', color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' },
+  returned:  { key: 'bb.st.returned',  color: '#f97316', bg: 'rgba(249,115,22,.15)' },
 };
 function bbStatusBadge(st) {
   const m = BB_STATUS[st] || BB_STATUS.draft;
-  return `<span style="display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; color:${m.color}; background:${m.bg};">${m.lbl}</span>`;
+  return `<span style="display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; color:${m.color}; background:${m.bg};">${escapeHtml(mfT(m.key))}</span>`;
+}
+
+const BB_EVENT_KEYS = {
+  submitted: 'bb.ev.submitted', line_edited: 'bb.ev.line_edited', line_deferred: 'bb.ev.line_deferred',
+  line_referred: 'bb.ev.line_referred', validated: 'bb.ev.validated', returned: 'bb.ev.returned',
+  cancelled: 'bb.ev.cancelled', invoiced: 'bb.ev.invoiced',
+};
+function renderBatchHistory(b) {
+  const evs = b.events || [];
+  if (!evs.length) return '';
+  const rows = evs.map(e => {
+    const d = e.detail || {};
+    let what = escapeHtml(mfT(BB_EVENT_KEYS[e.kind] || e.kind));
+    if (e.kind === 'line_edited') {
+      const neg = (d.new_approved ?? 0) < (d.proposed ?? 0) - 0.001;
+      what += ` — ${escapeHtml(d.description || '')}: ${fmtCurrency(d.old_approved)} → <b style="color:${neg ? '#ef4444' : 'inherit'};">${fmtCurrency(d.new_approved)}</b>`;
+      if (d.reason) what += ` <span class="text-muted">(${escapeHtml(mfT('bb.reason.' + d.reason))})</span>`;
+    } else if (e.kind === 'line_deferred' || e.kind === 'line_referred') {
+      what += ` — ${escapeHtml(d.description || '')} (${fmtCurrency(d.proposed)})`;
+    } else if (e.kind === 'validated' && d.lost > 0.001) {
+      what += ` — <span style="color:#ef4444;">${escapeHtml(mfT('bb.lost'))} ${fmtCurrency(d.lost)}</span>`;
+    } else if (e.kind === 'invoiced' && d.invoice_number) {
+      what += ` ${escapeHtml(d.invoice_number)}`;
+    }
+    const when = e.at ? new Date(e.at + (e.at.endsWith('Z') ? '' : 'Z')).toLocaleString() : '';
+    return `<div style="display:flex; gap:10px; padding:4px 0; border-bottom:1px solid var(--border); font-size:12px;">
+      <span class="text-muted" style="min-width:130px;">${escapeHtml(when)}</span>
+      <span style="min-width:120px;">${escapeHtml(e.user_name || '—')}</span>
+      <span style="flex:1;">${what}${e.note ? `<div class="text-muted">“${escapeHtml(e.note)}”</div>` : ''}</span>
+    </div>`;
+  }).join('');
+  return `<details style="margin-top:10px;"><summary class="text-sm" style="cursor:pointer;">${escapeHtml(mfT('bb.history'))} (${evs.length})</summary>${rows}</details>`;
 }
 
 let _batchesCache = [];
@@ -1478,6 +1513,9 @@ async function openBatchDetail(batchId) {
           💡 Per le righe in over o extra puoi <b>fatturare subito</b> (resta nel batch) oppure <b>↪ Rimandare</b> al consuntivo finale (riga per riga). Le rimandate tornano "Da fatturare" e potranno essere incluse in un batch successivo.
         </div>` : ''}
     ${b.notes ? `<div class="text-sm text-muted" style="margin-top:8px;">📝 ${escapeHtml(b.notes)}</div>` : ''}
+    ${b.referent && b.referent.name ? `<div class="text-sm" style="margin-top:8px;">${escapeHtml(mfT('bb.validator'))}: <b>${escapeHtml(b.referent.name)}</b>${b.referent.reason !== 'assigned' && b.referent.assigned_name ? ` <span class="text-muted">(${escapeHtml(mfT('bb.instead_of'))} ${escapeHtml(b.referent.assigned_name)})</span>` : ''}</div>` : ''}
+    ${b.returned_note ? `<div style="margin-top:8px; padding:8px 12px; background:rgba(249,115,22,.08); border-left:3px solid #f97316; border-radius:4px; font-size:12px;">↩ ${escapeHtml(mfT('bb.returned_note'))}: ${escapeHtml(b.returned_note)}</div>` : ''}
+    ${renderBatchHistory(b)}
   `;
   // Lines
   renderBatchLines(b);
@@ -1489,7 +1527,7 @@ async function openBatchDetail(batchId) {
 }
 
 function renderBatchLines(b) {
-  const isDraft = (b.status === 'draft');
+  const isDraft = (b.status === 'draft') && !!(b.actions && b.actions.validate);  // α.172.384: rettifica chi valida
   const tbody = document.getElementById('bd-lines');
   if (!b.lines || !b.lines.length) {
     tbody.innerHTML = '<tr><td colspan="9" class="text-muted text-sm" style="padding:20px; text-align:center;">Batch vuoto</td></tr>';
@@ -1658,11 +1696,21 @@ async function deferBatchLine(lineId, descSnippet) {
 function renderBatchFooter(b) {
   const f = document.getElementById('bd-footer');
   let buttons = `<button class="btn btn-secondary" onclick="closeModal('modal-batch-detail')">Chiudi</button>`;
+  const act = b.actions || {};
   if (b.status === 'draft') {
-    buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'draft')" style="color:#ef4444;">↩ Annulla batch</button>`;
-    buttons += `<button class="btn btn-primary" onclick="approveBatch(${b.id})">✅ Approva</button>`;
+    // α.172.384 (3d) — l'account manager valida (anche dopo rettifiche) o rimanda al producer
+    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'draft')" style="color:#ef4444;">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
+    if (act.validate) {
+      buttons += `<button class="btn btn-secondary" onclick="returnBatch(${b.id})">↩ ${escapeHtml(mfT('bb.btn.return'))}</button>`;
+      buttons += `<button class="btn btn-primary" onclick="approveBatch(${b.id})">✅ ${escapeHtml(mfT('bb.btn.validate'))}</button>`;
+    } else if (act.emit) {
+      buttons += `<button class="btn btn-primary" onclick="openEmitInvoice()">💶 Emetti fattura</button>`;
+    } else {
+      buttons += `<span class="text-sm text-muted" style="align-self:center;">${escapeHtml(mfT('bb.waiting_validation'))}</span>`;
+    }
   } else if (b.status === 'approved') {
-    buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'approved')" style="color:#ef4444;">↩ Annulla batch</button>`;
+    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'approved')" style="color:#ef4444;">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
+    if (!act.emit) { f.innerHTML = buttons + `<span class="text-sm text-muted" style="align-self:center;">${escapeHtml(mfT('bb.waiting_invoice'))}</span>`; return; }
     // v3.5.0-alpha.121 (F20) — Se ci sono ≥2 batch approvati composable
     // sullo stesso progetto, propone aggregazione invece di emit singolo.
     const composableN = b._composableCount || 1;
@@ -1753,14 +1801,30 @@ async function editBatchLine(lineId, newValue, inputEl) {
 }
 
 async function approveBatch(batchId) {
-  if (!confirm('Approvare questo batch?\n\nDopo l\'approvazione le righe non saranno più modificabili (il manager può solo emettere fattura o annullare).')) return;
+  if (!confirm(mfT('bb.confirm_validate'))) return;
   try {
     await api('POST', `/finance/api/billing/${batchId}/approve`);
-    toast('✓ Batch approvato. Pronto per emissione fattura.', 'success');
+    toast(mfT('bb.validated_ok'), 'success');
     await openBatchDetail(batchId);
     await loadBatches();
   } catch(e) {
     toast(e.message || 'Errore approvazione', 'error');
+  }
+}
+
+// α.172.384 (3d) — rimanda il cost report al producer con un commento
+async function returnBatch(batchId) {
+  const note = (prompt(mfT('bb.prompt_return')) || '').trim();
+  if (!note) return;
+  const fd = new FormData();
+  fd.append('note', note);
+  try {
+    await api('POST', `/finance/api/billing/${batchId}/return`, fd);
+    toast(mfT('bb.returned_ok'), 'success');
+    closeModal('modal-batch-detail');
+    await loadBatches();
+  } catch(e) {
+    toast(e.message || 'Errore', 'error');
   }
 }
 

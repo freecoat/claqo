@@ -2143,6 +2143,7 @@ const BATCH_STATUS_BADGE = {
   approved:  { lbl: 'Approvato',  color: '#3b82f6', bg: 'rgba(59,130,246,.18)' },
   invoiced:  { lbl: 'Fatturato',  color: '#22c55e', bg: 'rgba(34,197,94,.18)' },
   cancelled: { lbl: 'Annullato',  color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' },
+  returned:  { lbl: 'Rimandato',  color: '#f97316', bg: 'rgba(249,115,22,.15)' },  // α.172.384
 };
 function renderBillingWidget() {
   const widget = document.getElementById('billing-widget');
@@ -2182,6 +2183,9 @@ function renderBillingWidget() {
       ? `${fmtDate(b.period_start)} → ${fmtDate(b.period_end)}` : '—';
     const inv = b.invoice_number ? ` · Fattura <b>${escapeHtml(b.invoice_number)}</b>` : '';
     const lostBadge = b.total_lost > 0 ? ` · <span style="color:#ef4444;">${fmtCurrency(b.total_lost)} perso</span>` : '';
+    // α.172.384 (3d) — rimandato dall'account manager: il commento al producer
+    const retNote = (b.status === 'returned' && b.returned_note)
+      ? `<div class="text-xs" style="color:#f97316; margin-top:2px;">↩ ${escapeHtml(b.returned_note)}</div>` : '';
     // v3.5.0-alpha.48.1: bottone Ritira valido SOLO finché batch è in
     // approvazione (draft o approved). Una volta invoiced non ha più
     // senso (la fattura è stata emessa, vai per annullamento fattura).
@@ -2192,7 +2196,7 @@ function renderBillingWidget() {
     return `<div onclick="window.open('/finance#batch-${b.id}', '_blank')" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:var(--bg2); border:1px solid var(--border); border-radius:8px; cursor:pointer;" title="Apri batch in /finance">
       <div style="font-weight:600; font-family:'DM Mono', monospace; font-size:13px; color:var(--indigo2);">${escapeHtml(b.code)}</div>
       <span style="display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; color:${meta.color}; background:${meta.bg};">${meta.lbl}</span>
-      <div class="text-sm text-muted" style="flex:1;">${period}${inv}${lostBadge}</div>
+      <div class="text-sm text-muted" style="flex:1;">${period}${inv}${lostBadge}${retNote}</div>
       <div class="mono text-sm">${fmtCurrency(b.total_approved)}</div>
       ${withdrawBtn}
     </div>`;

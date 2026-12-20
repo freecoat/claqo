@@ -25,7 +25,8 @@ def test_list_and_defaults(env):  # noqa: F811
     assert d["can_edit"] is True
     keys = {(p["key"], s["key"]) for p in d["processes"] for s in p["steps"]}
     assert {("quote", "approve"), ("cost_report", "submit"), ("cost_report", "validate"),
-            ("invoice", "approve_batch"), ("invoice", "emit")} <= keys
+            ("invoice", "emit"), ("invoice", "send"), ("invoice", "payment")} <= keys
+    assert ("invoice", "approve_batch") not in keys   # α.172.384: validazione = approvazione
     emit = next(s for p in d["processes"] for s in p["steps"] if s["key"] == "emit")
     assert (emit["executor_mode"], emit["mandatory"], emit["notify_email"]) == ("permission", True, True)
     assert env["users"]["accounting"] in emit["eligible_user_ids"]
@@ -128,7 +129,7 @@ def test_optional_batch_approval_lets_draft_be_emitted(env, monkeypatch):  # noq
     acc = as_role(env, "accounting")
     url = f"/finance/api/billing/{b.id}/invoice"
     assert acc.post(url, data={"issue_date": "2026-12-20"}).status_code == 400   # va approvato
-    assert _put(as_role(env, "admin"), "invoice", "approve_batch", mandatory="false").status_code == 200
+    assert _put(as_role(env, "admin"), "cost_report", "validate", mandatory="false").status_code == 200
     r = acc.post(url, data={"issue_date": "2026-12-20"})
     assert r.status_code == 200, r.text
     assert s.get(Invoice, r.json()["invoice_id"]).status == InvoiceStatus.approved

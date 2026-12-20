@@ -1,5 +1,26 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.384 — Flusso del cost report (20 dic 2026)
+
+Fase 3d (seconda parte), secondo le decisioni di Matteo del 19-20 dicembre.
+
+- **Il cost report del periodo è il lotto di fatturazione.** Lo invia il producer (permesso "invia cost report"; la contabilità non lo invia più).
+- **L'account manager lo valida, e la validazione è l'approvazione del lotto.** Di base valida l'account manager del progetto o, se manca, il suo sostituto (responsabile di reparto, poi general manager); si può cambiare in Impostazioni → Processi, dove la validazione si può anche rendere facoltativa. Il manager non approva più i lotti dei progetti che hanno un account manager.
+- **L'account manager può:**
+  - **rimandarlo al producer** con un commento obbligatorio: le righe tornano da fatturare, il producer corregge e lo reinvia; il lotto resta nello storico come "Rimandato al producer" con il commento, visibile anche nel cost report;
+  - **correggerlo** (rettifiche di importo, righe rimandate al consuntivo o al commerciale) **e passarlo alla contabilità**.
+- **Storico del cost report:** ogni invio, rettifica (importo prima e dopo, motivo: sconto, non riscosso, contestazione…), rimando, validazione, annullamento ed emissione resta registrato con chi e quando, anche se una rettifica viene poi cambiata. Si vede nel dettaglio del lotto in Finanza.
+- **Avvisi** (campanella e, se il passaggio lo prevede, email riassuntiva):
+  - cost report inviato → chi valida (o chi emette, se la validazione è facoltativa);
+  - validato → contabilità e producer;
+  - rimandato → producer;
+  - fattura emessa → chi la invia al cliente.
+- Il producer può ritirare un cost report che ha inviato finché non è validato.
+- **Invio al cliente e incassi** seguono ora i passaggi di Impostazioni → Processi (prima erano solo configurabili).
+- L'email riassuntiva delle notifiche non parla più solo dell'archivio.
+- Il passaggio "Approvazione del lotto di fatturazione" sparisce da Impostazioni → Processi: ora è la validazione del cost report.
+- Test nuovi `tests/test_cost_report_flow_3d.py` (8).
+
 ## v3.5.0-alpha.172.383 — Ogni progetto ha un referente (20 dic 2026)
 
 Fase 3d (prima parte), secondo le decisioni di Matteo del 20 dicembre.
