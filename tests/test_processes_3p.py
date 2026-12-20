@@ -132,3 +132,13 @@ def test_optional_batch_approval_lets_draft_be_emitted(env, monkeypatch):  # noq
     r = acc.post(url, data={"issue_date": "2026-12-20"})
     assert r.status_code == 200, r.text
     assert s.get(Invoice, r.json()["invoice_id"]).status == InvoiceStatus.approved
+
+
+def test_pages_render(env):  # noqa: F811
+    admin = as_role(env, "admin")
+    r = admin.get("/settings/", follow_redirects=True)
+    assert r.status_code == 200 and "pane-processes" in r.text
+    r = admin.get(f"/projects/{env['project']}", follow_redirects=True)
+    assert r.status_code == 200 and 'id="e-am"' in r.text
+    r = admin.get("/admin/users", follow_redirects=True)
+    assert r.status_code == 200 and "revoked_set" in r.text
