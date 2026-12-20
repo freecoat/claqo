@@ -2584,6 +2584,9 @@ async def storno_invoice(
     ).first()
     if not src:
         raise HTTPException(404, "Fattura sorgente non trovata")
+    from app.services import processes as _proc  # α.172.382
+    _proc.require(db, current_user_optional(request), "invoice", "emit",
+                  _proc.invoice_project(db, src))
     if src.doc_type == "TD04":
         raise HTTPException(400, "Non puoi stornare una nota di credito (TD04)")
     if src.status == InvoiceStatus.cancelled:

@@ -259,11 +259,12 @@ async def update_project(
     if not p:
         raise HTTPException(404)
     if account_manager_user_id is not None and (account_manager_user_id or None) != p.account_manager_user_id:
-        # può decidere chi esegue i passaggi (Impostazioni → Processi):
-        # lo cambia chi approva i preventivi o gestisce i permessi
-        from app.services.rbac import has_any
-        if not has_any(current_user_optional(request), "approve_quotes", "manage_roles"):
-            raise HTTPException(403, "Solo chi approva i preventivi può cambiare l'account manager")
+        # può decidere chi esegue i passaggi (Impostazioni → Processi): lo
+        # cambia solo chi gestisce ruoli e permessi, altrimenti chi approva
+        # i preventivi potrebbe assegnarsi il progetto da solo
+        from app.services.rbac import has_permission
+        if not has_permission(current_user_optional(request), "manage_roles"):
+            raise HTTPException(403, "Solo chi gestisce ruoli e permessi può cambiare l'account manager")
         if account_manager_user_id:
             if account_manager_user_id not in {c["id"] for c in _account_manager_candidates(db)}:
                 raise HTTPException(400, "L'account manager deve essere un utente attivo che approva "

@@ -365,11 +365,18 @@ async def add_invoice_line(
 @router.put("/api/invoices/{invoice_id}/status", dependencies=[RequireEditInvoices])
 async def update_invoice_status(
     invoice_id: int,
+    request: Request,
     status: InvoiceStatus = Form(...),
     db: Session = Depends(get_db),
 ):
     # v3.5.0-alpha.172.35 (Sprint 1) — tenant guard
     inv = fetch_invoice_or_404(db, invoice_id)
+    # α.172.382 (3p) — bozza → emessa/inviata è l'emissione: permesso e
+    # passaggio "Emissione della fattura" di Impostazioni → Processi
+    if inv.status == InvoiceStatus.draft and status in (InvoiceStatus.approved, InvoiceStatus.sent):
+        from app.services import processes as _proc
+        from app.services.rbac import current_user_optional as _cuo
+        _proc.require(db, _cuo(request), "invoice", "emit", _proc.invoice_project(db, inv))
     # v3.5.0-alpha.114 — transizioni stato consentite:
     #   draft → sent (emissione)
     #   sent → paid (pagamento)

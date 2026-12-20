@@ -164,6 +164,23 @@ def recipients(db: Session, process: str, step: str,
     return out, cfg.notify_email
 
 
+def invoice_project(db: Session, invoice) -> Optional[Project]:
+    """Progetto di una fattura: job, fattura di chiusura, acconto o lotti."""
+    from app.models import AdvancePayment, BillingBatch, Job
+    pid = None
+    if getattr(invoice, "job_id", None):
+        job = db.query(Job).filter(Job.id == invoice.job_id).first()
+        pid = job.project_id if job else None
+    pid = pid or getattr(invoice, "closing_project_id", None)
+    if not pid:
+        ap = db.query(AdvancePayment).filter(AdvancePayment.invoice_id == invoice.id).first()
+        pid = ap.project_id if ap else None
+    if not pid:
+        b = db.query(BillingBatch).filter(BillingBatch.invoice_id == invoice.id).first()
+        pid = b.project_id if b else None
+    return db.query(Project).filter(Project.id == pid).first() if pid else None
+
+
 def require(db: Session, user: Optional[User], process: str, step: str,
             project: Optional[Project] = None) -> None:
     """403 se l'utente non può eseguire il passaggio."""

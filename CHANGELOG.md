@@ -14,7 +14,8 @@ Fase 3p (seconda parte), decisa da Matteo il 20 dicembre: i processi si definisc
   - **se è obbligatorio**, dove si può saltare: la validazione del cost report e l'approvazione del lotto. Con l'approvazione del lotto facoltativa, la fattura si emette anche da un lotto in bozza.
 - Sono già applicati l'approvazione del preventivo (anche implicita, dal planning e nella migrazione del job) e, nella fatturazione, l'approvazione e la rettifica dei lotti e l'emissione delle fatture (singola, da più lotti, di chiusura). I passaggi del cost report, l'invio e gli incassi si applicano con il flusso cost report (fase 3d); gli avvisi partiranno con quel flusso.
 - Modificano i processi solo gli utenti con il permesso "Gestione ruoli e permessi"; chi vede le impostazioni li legge.
-- **Account manager del progetto**: campo nuovo nella scheda del progetto. Lo cambia chi approva i preventivi o gestisce i permessi; si sceglie tra gli utenti che approvano preventivi o validano cost report.
+- **Account manager del progetto**: campo nuovo nella scheda del progetto. Lo cambia solo chi gestisce ruoli e permessi (chi approva i preventivi non può assegnarsi un progetto da solo); si sceglie tra gli utenti che approvano preventivi o validano cost report.
+- Il passaggio "Emissione della fattura" vale anche per lo storno e per l'emissione di una fattura fatta a mano o di acconto (da bozza a emessa o inviata).
 - Permessi nuovi: "Valida le lavorazioni e invia il cost report" (producer, manager) e "Valida il cost report" (account manager, manager).
 - Test nuovo `tests/test_processes_3p.py` (7).
 

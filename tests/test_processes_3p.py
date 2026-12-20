@@ -142,3 +142,25 @@ def test_pages_render(env):  # noqa: F811
     assert r.status_code == 200 and 'id="e-am"' in r.text
     r = admin.get("/admin/users", follow_redirects=True)
     assert r.status_code == 200 and "revoked_set" in r.text
+
+
+def test_account_manager_cannot_assign_himself(env):  # noqa: F811
+    am = as_role(env, "account_manager")   # approva i preventivi, ma non gestisce i permessi
+    r = am.put(f"/projects/api/{env['project']}",
+               data={"account_manager_user_id": str(env["users"]["account_manager"])})
+    assert r.status_code == 403
+
+
+def test_manual_invoice_emission_follows_process(env):  # noqa: F811
+    from app.models import Invoice, InvoiceStatus
+    s = env["s"]
+    inv = Invoice(tenant_id=1, number="M-9", client_id=env["client"], status=InvoiceStatus.draft,
+                  issue_date=date(2026, 12, 20), subtotal=100, total=122)
+    s.add(inv); s.commit()
+    admin = as_role(env, "admin")
+    assert _put(admin, "invoice", "emit", executor_mode="named",
+                executor_user_ids=str(env["users"]["accounting"])).status_code == 200
+    r = as_role(env, "manager").put(f"/finance/api/invoices/{inv.id}/status", data={"status": "approved"})
+    assert r.status_code == 403
+    r = as_role(env, "accounting").put(f"/finance/api/invoices/{inv.id}/status", data={"status": "approved"})
+    assert r.status_code == 200, r.text
