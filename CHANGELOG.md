@@ -1,5 +1,11 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.391 — Contesto del copilot: permessi per tipo (20 dic 2026)
+
+- Sicurezza. Il tipo e l'id dell'oggetto aperto arrivano dal browser: senza controllo, chiunque avrebbe potuto farsi mostrare dal copilot un cliente, un fornitore, una trattativa, una risorsa o un supporto anche senza averne il permesso. Ora ogni tipo richiede lo stesso permesso di lettura della sua pagina (clienti → vedere clienti, fatture → vedere fatture, lotti → finanza o cost report, ecc.).
+- Senza permesso, o con un tipo non previsto, il copilot riceve solo l'etichetta, nessun dato. Lotti e righe di costo senza progetto o job valido sono negati.
+- Lo stesso controllo vale per preventivi e job passati dalla pagina.
+
 ## v3.5.0-alpha.172.390 — Il copilot vede quello che hai aperto (20 dic 2026)
 
 - **Corretto:** "🔎 Rivedi il preventivo" non vedeva il preventivo aperto dalla lista. La pagina lo teneva in una variabile che il copilot non poteva leggere, quindi arrivava sempre "nessun preventivo".

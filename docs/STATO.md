@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.390** — 20 dicembre 2026 — Copilot: contesto di ciò che è aperto
+**v3.5.0-alpha.172.391** — 20 dicembre 2026 — Contesto copilot: permessi per tipo
+
+### α.172.391 ✅ (20 dic)
+
+Revisione di sicurezza su α.390 (IDOR via contesto AI): `ai_context._FOCUS_PERMS` + `_focus_allowed` (deny di default, utente assente = niente), controllo prima di leggere la riga; billing_batch/job_cost_line senza progetto/job = negato; quote/job in `_entity_context` richiedono view_quotes / view_planning|view_cost_report|view_projects. Test per ogni ruolo senza permesso.
 
 ### α.172.390 ✅ (20 dic)
 

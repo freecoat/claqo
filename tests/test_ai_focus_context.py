@@ -100,3 +100,37 @@ def test_pages_declare_what_is_open():
     cp = (ROOT / "app/static/js/copilot.js").read_text(encoding="utf-8")
     assert "mfAIContext" in cp and "entity_type: ctx.entity_type" in cp
     assert "if (w.currentQuoteId)" not in cp
+
+
+def test_focus_requires_read_permission(env):  # noqa: F811
+    """α.172.391 — tipo e id arrivano dal browser: senza il permesso di lettura
+    del tipo il copilot non riceve dati (deny di default), per ogni ruolo."""
+    from app.services.ai_context import _FOCUS_PERMS
+    from app.services.rbac import PRESET_PERMISSIONS
+    ids = _setup(env)
+    cases = {"client": (env["client"], "Cliente Uno"), "invoice": (ids["invoice"], "2026-00042"),
+             "billing_batch": (ids["batch"], "BB-2026-090"), "quote": (ids["quote"], "Color grading HDR")}
+    checked = 0
+    for role, perms in PRESET_PERMISSIONS.items():
+        if role not in env["users"]:
+            continue
+        for ftype, (fid, secret) in cases.items():
+            if any(p in perms for p in _FOCUS_PERMS[ftype]):
+                continue
+            out = _ctx(env, role, {"type": ftype, "id": fid, "label": "x"})
+            assert secret not in out, (role, ftype)
+            checked += 1
+    assert checked > 0
+
+
+def test_unknown_type_and_anonymous_get_no_data(env):  # noqa: F811
+    from app.models import User
+    from app.services.ai_context import build_page_context
+    ids = _setup(env)
+    s = env["s"]
+    out = build_page_context(s, page="/x", user=None,
+                             focus={"type": "invoice", "id": ids["invoice"], "label": "x"})
+    assert "2026-00042" not in out
+    out = build_page_context(s, page="/x", user=s.get(User, env["users"]["admin"]),
+                             focus={"type": "users", "id": env["users"]["admin"], "label": "utente"})
+    assert "admin@t1.it" not in out

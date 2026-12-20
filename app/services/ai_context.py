@@ -230,7 +230,9 @@ def build_page_context(db: Session,
         parts = _focus_context(db, user, focus) if focus else []
         ftype = (focus or {}).get("type")
         fid = (focus or {}).get("id")
-        if ftype == "quote":
+        if ftype in ("quote", "project", "job") and not _focus_allowed(user, ftype):
+            pass                            # nessun dettaglio senza permesso
+        elif ftype == "quote":
             quote_id = fid
         elif ftype == "project":
             project_id = fid
@@ -270,11 +272,13 @@ def _entity_context(db: Session, project_id, quote_id, job_id, *, user=None) -> 
         project_id = None
     if quote_id:
         _q = db.query(Quote.project_id).filter(Quote.id == quote_id).first()
-        if _q and not _can_see_project(db, user, _q[0]):
+        if (_q and not _can_see_project(db, user, _q[0])) or \
+                (user is not None and not _focus_allowed(user, "quote")):
             quote_id = None
     if job_id:
         _j = db.query(Job.project_id).filter(Job.id == job_id).first()
-        if _j and not _can_see_project(db, user, _j[0]):
+        if (_j and not _can_see_project(db, user, _j[0])) or \
+                (user is not None and not _focus_allowed(user, "job")):
             job_id = None
 
     # Entità in canvas (priorità alta, dettaglio alto)
@@ -347,6 +351,36 @@ def _v(x):
     return getattr(x, "value", x)
 
 
+# α.172.391 — tipo e id arrivano dal browser: per ogni tipo serve lo stesso
+# permesso di lettura della pagina corrispondente (uno qualsiasi della tupla).
+# Tipi non elencati: solo l'etichetta scritta dalla pagina, nessun dato dal DB.
+_FOCUS_PERMS = {
+    "quote": ("view_quotes",),
+    "project": ("view_projects",),
+    "job": ("view_planning", "view_cost_report", "view_projects"),
+    "client": ("view_clients",),
+    "contact": ("view_clients",),
+    "acquisition": ("view_acquisitions",),
+    "invoice": ("view_invoices", "edit_invoices"),
+    "billing_batch": ("view_invoices", "view_finance", "view_cost_report", "validate_cost_report"),
+    "job_cost_line": ("view_cost_report", "edit_cost_lines"),
+    "supplier": ("view_finance",),
+    "resource": ("view_resources",),
+    "physical_asset": ("manage_assets", "view_deliverables"),
+    "asset": ("manage_assets", "view_deliverables"),
+    "delivery_note": ("manage_assets",),
+    "delivery_template": ("view_quotes", "view_settings_global", "view_deliverables"),
+}
+
+
+def _focus_allowed(user, ftype) -> bool:
+    """Senza utente riconosciuto: nessun dettaglio."""
+    if user is None:
+        return False
+    from app.services.rbac import has_permission
+    return any(has_permission(user, perm) for perm in _FOCUS_PERMS.get(ftype, ()))
+
+
 def _focus_context(db: Session, user, focus: dict) -> list[str]:
     """α.172.390 — Dettaglio dell'oggetto che l'utente ha aperto nella pagina
     (editor, finestra di dettaglio), dichiarato dal browser con
@@ -361,6 +395,11 @@ def _focus_context(db: Session, user, focus: dict) -> list[str]:
     tid = current_tenant_id()
     head = f"OGGETTO APERTO DALL'UTENTE (è quello a cui si riferisce con \"questo\"): {label or t} — tipo {t}, id={i}"
     hidden = [f"{head}\n(non visibile con i permessi di questo utente: non usarlo)"]
+
+    if t not in _FOCUS_PERMS:
+        return [head]                       # tipo senza dettaglio: solo l'etichetta
+    if not _focus_allowed(user, t):
+        return hidden                       # controllo prima di leggere qualsiasi riga
 
     def row(model):
         return db.query(model).filter(model.id == i, model.tenant_id == tid).first()
@@ -384,8 +423,6 @@ def _focus_context(db: Session, user, focus: dict) -> list[str]:
         if not inv:
             return [head]
         from app.services.rbac import has_permission
-        if not (has_permission(user, "view_invoices") or has_permission(user, "edit_invoices")) and user is not None:
-            return hidden
         if inv.project_id and not _can_see_project(db, user, inv.project_id) \
                 and not has_permission(user, "edit_invoices"):
             return hidden
@@ -403,9 +440,9 @@ def _focus_context(db: Session, user, focus: dict) -> list[str]:
         b = row(BillingBatch)
         if not b:
             return [head]
-        if not _can_see_project(db, user, b.project_id):
+        if not b.project_id or not _can_see_project(db, user, b.project_id):
             return hidden
-        p = db.get(Project, b.project_id) if b.project_id else None
+        p = db.get(Project, b.project_id)
         lines = [head, f"LOTTO DI FATTURAZIONE / COST REPORT DI PERIODO {b.code} — stato {_v(b.status)}",
                  f"- Progetto: {(p.code + ' ' + p.title) if p else 'n/d'} (id={b.project_id}) | Periodo {b.period_start} → {b.period_end}",
                  f"- Proposto {_short_money(b.total_proposed)} | Approvato {_short_money(b.total_approved)} | Perso {_short_money(b.total_lost)}"]
@@ -421,7 +458,7 @@ def _focus_context(db: Session, user, focus: dict) -> list[str]:
         if not l:
             return [head]
         j = db.get(Job, l.job_id)
-        if j and not _can_see_project(db, user, j.project_id):
+        if not j or not _can_see_project(db, user, j.project_id):
             return hidden
         return ["\n".join([head, f"LAVORAZIONE (riga di costo id={l.id}) del job {j.code if j else '?'} (id={l.job_id})",
                             f"- {l.description} | unità {l.unit} | prezzo {_short_money(l.unit_price)}",
