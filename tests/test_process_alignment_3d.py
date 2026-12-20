@@ -137,3 +137,18 @@ def test_project_notices_only_to_who_sees_project(env):  # noqa: F811
     # nessun AM sul progetto: valida chi ha il permesso, ma l'account manager non vede il progetto
     assert env["users"]["account_manager"] not in cr and env["users"]["manager"] in cr
     assert env["users"]["accounting"] in inv
+
+
+def test_refer_to_sales_other_tenant_is_404(env):  # noqa: F811
+    from app.models import Client, Job, JobCostLine, Project, Tenant
+    s = env["s"]
+    s.add(Tenant(id=2, name="Altro", slug="t2", is_active=True)); s.flush()
+    cl = Client(tenant_id=2, name="Altro cliente"); s.add(cl); s.flush()
+    pr = Project(tenant_id=2, code="X2", title="Altro", client_id=cl.id); s.add(pr); s.flush()
+    job = Job(tenant_id=2, code="J-X2", title="J", project_id=pr.id, client_id=cl.id); s.add(job); s.flush()
+    line = JobCostLine(tenant_id=2, job_id=job.id, description="X", unit="day", unit_price=1,
+                       total_quoted=1, total_accrued=5, is_billable=True)
+    s.add(line); s.commit()
+    r = as_role(env, "admin").post("/finance/api/billing/refer-to-sales",
+                                    data={"jcl_id": str(line.id), "mode": "new_linked"})
+    assert r.status_code == 404

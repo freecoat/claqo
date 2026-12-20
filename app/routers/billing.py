@@ -2296,7 +2296,10 @@ def _refer_jcl_to_sales_core(
     jcl = (
         db.query(JobCostLine)
         .options(joinedload(JobCostLine.job).joinedload(Job.quote))
-        .filter(JobCostLine.id == jcl_id)
+        # alpha.172.385: tenant scope (era senza filtro tenant)
+        .join(Job, JobCostLine.job_id == Job.id)
+        .join(Project, Job.project_id == Project.id)
+        .filter(JobCostLine.id == jcl_id, Project.tenant_id == current_tenant_id())
         .first()
     )
     if not jcl:
@@ -2338,10 +2341,11 @@ async def refer_to_sales(
     _jcl = db.query(JobCostLine).join(Job, JobCostLine.job_id == Job.id).join(
         Project, Job.project_id == Project.id
     ).filter(JobCostLine.id == jcl_id, Project.tenant_id == current_tenant_id()).first()
-    if _jcl is not None:
-        from app.services import processes as _proc
-        _proc.require(db, current_user_optional(request), "cost_report", "validate",
-                      _jcl.job.project if _jcl.job else None)
+    if _jcl is None:
+        raise HTTPException(404, f"JobCostLine #{jcl_id} non trovata")
+    from app.services import processes as _proc
+    _proc.require(db, current_user_optional(request), "cost_report", "validate",
+                  _jcl.job.project if _jcl.job else None)
     try:
         return _refer_jcl_to_sales_core(db, jcl_id, mode, notes)
     except ValueError as e:
