@@ -46,9 +46,13 @@ async def departments_page(request: Request, db: Session = Depends(get_db)):
             .filter(PriceItem.department_id == d.id, PriceItem.is_active == True)
             .count()
         )
+    from app.models import User
+    users = (db.query(User).filter(User.tenant_id == current_tenant_id(), User.is_active == True)  # noqa: E712
+             .order_by(User.full_name).all())
     return _tpl().TemplateResponse(
         "pages/departments.html",
-        {"request": request, "departments": depts}
+        {"request": request, "departments": depts,
+         "head_options": [{"id": u.id, "name": u.full_name or u.email} for u in users]}
     )
 
 
@@ -73,6 +77,7 @@ async def list_departments(db: Session = Depends(get_db)):
             "annual_budget": d.annual_budget,
             "shipping_address": d.shipping_address,
             "shipping_contact": d.shipping_contact,
+            "head_user_id": d.head_user_id,  # α.172.383
             "is_active": d.is_active,
             "resources_count": db.query(Resource).filter(
                 Resource.department_id == d.id, Resource.is_active == True
@@ -85,6 +90,18 @@ async def list_departments(db: Session = Depends(get_db)):
     ]
 
 
+def _valid_head(db: Session, uid: Optional[int]) -> Optional[int]:
+    """Responsabile di reparto: utente attivo del tenant, oppure nessuno."""
+    if not uid:
+        return None
+    from app.models import User
+    u = db.query(User).filter(User.id == uid, User.tenant_id == current_tenant_id(),
+                              User.is_active == True).first()  # noqa: E712
+    if not u:
+        raise HTTPException(400, "Il responsabile deve essere un utente attivo di questo studio")
+    return u.id
+
+
 @router.post("/api")
 async def create_department(
     code: str = Form(...),
@@ -95,6 +112,7 @@ async def create_department(
     annual_budget: Optional[float] = Form(None),
     shipping_address: Optional[str] = Form(None),
     shipping_contact: Optional[str] = Form(None),
+    head_user_id: Optional[int] = Form(None),   # α.172.383 responsabile (0 = nessuno)
     db: Session = Depends(get_db),
 ):
     code = code.strip().upper()
@@ -116,6 +134,7 @@ async def create_department(
         annual_budget=annual_budget,
         shipping_address=(shipping_address or "").strip() or None,
         shipping_contact=(shipping_contact or "").strip() or None,
+        head_user_id=_valid_head(db, head_user_id),
     )
     db.add(d)
     try:
@@ -138,6 +157,7 @@ async def update_department(
     is_active: Optional[bool] = Form(None),
     shipping_address: Optional[str] = Form(None),
     shipping_contact: Optional[str] = Form(None),
+    head_user_id: Optional[int] = Form(None),   # α.172.383 responsabile (0 = nessuno)
     db: Session = Depends(get_db),
 ):
     d = db.query(Department).filter(
@@ -157,6 +177,8 @@ async def update_department(
         d.shipping_address = shipping_address.strip() or None
     if shipping_contact is not None:
         d.shipping_contact = shipping_contact.strip() or None
+    if head_user_id is not None:
+        d.head_user_id = _valid_head(db, head_user_id)
 
     db.commit()
     return {"ok": True, "id": d.id}

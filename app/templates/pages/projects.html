@@ -6,7 +6,7 @@
 
 {% block topbar_actions %}
   {% if can_view_finance(request.state.current_user) %}
-  <button class="btn btn-primary btn-sm" onclick="openModal('modal-new-project')" data-i18n="projects.new">+ Nuovo progetto</button>
+  <button class="btn btn-primary btn-sm" onclick="openNewProject()" data-i18n="projects.new">+ Nuovo progetto</button>
   {% endif %}
 {% endblock %}
 
@@ -147,6 +147,11 @@
           <label class="form-label">Produzione</label>
           <input class="form-input" id="p-producer">
         </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label"><span data-i18n="prj.am">Account manager</span> *</label>
+        <select class="form-select" id="p-am"></select>
+        <div class="form-hint" data-i18n="prj.am.hint">Referente del progetto. Se è assente se ne occupa il responsabile del suo reparto, poi il general manager.</div>
       </div>
 
       <div class="form-row">
@@ -320,11 +325,26 @@ function filterProjects() {
   renderProjects(filtered);
 }
 
+// α.172.383 (3d) — account manager obbligatorio: proposto chi crea, se può esserlo
+async function openNewProject() {
+  openModal('modal-new-project');
+  const sel = document.getElementById('p-am');
+  try {
+    const d = await api('GET', '/projects/api/account-manager-candidates');
+    const c = (d.candidates || []).slice()
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, {sensitivity: 'base'}));
+    sel.innerHTML = `<option value="">—</option>` +
+      c.map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('');
+    if (c.some(x => x.id === d.me)) sel.value = String(d.me);
+  } catch (e) { sel.innerHTML = '<option value="">—</option>'; }
+}
+
 async function createProject() {
   const code = document.getElementById('p-code').value.trim();
   const title = document.getElementById('p-title').value.trim();
   const client_id = document.getElementById('p-client').value;
-  if (!code || !title || !client_id) {
+  const am = document.getElementById('p-am').value;
+  if (!code || !title || !client_id || !am) {
     toast('Compila i campi obbligatori', 'error');
     return;
   }
@@ -333,6 +353,7 @@ async function createProject() {
     fd.append('code', code);
     fd.append('title', title);
     fd.append('client_id', client_id);
+    fd.append('account_manager_user_id', am);
     const optionals = {
       'project_type': 'p-type', 'length_minutes': 'p-length',
       'fps': 'p-fps', 'delivery_format': 'p-delivery',

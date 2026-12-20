@@ -94,6 +94,9 @@ async def create_project(
     shoot_end: Optional[date] = Form(None),
     delivery_deadline: Optional[date] = Form(None),
     description: Optional[str] = Form(None),
+    # α.172.383 (3d): ogni progetto ha un account manager / referente.
+    # Se non indicato: chi crea, se può esserlo; altrimenti errore.
+    account_manager_user_id: Optional[int] = Form(None),
     db: Session = Depends(get_db),
 ):
     # α.172.376 — era can_view_finance: la contabilità creava progetti.
@@ -114,6 +117,15 @@ async def create_project(
     # fetch_or_404 solleva 404 se id sconosciuto OR fuori scope.
     from app.services.tenant_guard import fetch_or_404
     fetch_or_404(db, Client, client_id, error="Cliente non trovato")
+    cand_ids = {c["id"] for c in _account_manager_candidates(db)}
+    if not account_manager_user_id:
+        me = current_user_optional(request)
+        account_manager_user_id = me.id if (me and me.id in cand_ids) else None
+    if not account_manager_user_id:
+        raise HTTPException(400, "Indica l'account manager (referente) del progetto")
+    if account_manager_user_id not in cand_ids:
+        raise HTTPException(400, "L'account manager deve essere un utente attivo che approva "
+                                 "preventivi o valida cost report")
     p = Project(
         tenant_id=current_tenant_id(),
         code=code, title=title, client_id=client_id, project_type=project_type,
@@ -122,6 +134,7 @@ async def create_project(
         delivery_format=delivery_format, director=director, producer=producer,
         shoot_start=shoot_start, shoot_end=shoot_end,
         delivery_deadline=delivery_deadline, description=description,
+        account_manager_user_id=account_manager_user_id,
     )
     db.add(p); db.commit(); db.refresh(p)
     return {"id": p.id, "code": p.code}
@@ -156,6 +169,20 @@ async def list_milestones_all(
         d["project_title"] = p.title
         out.append(d)
     return out
+
+
+@router.get("/api/account-manager-candidates")
+async def account_manager_candidates(request: Request, db: Session = Depends(get_db)):
+    """α.172.383 — utenti che possono essere account manager (nuovo progetto)."""
+    if not current_user_optional(request):
+        raise HTTPException(401)
+    me = current_user_optional(request)
+    return {"candidates": _account_manager_candidates(db), "me": me.id if me else None}
+
+
+def _referent(db: Session, p) -> dict:
+    from app.services.account_manager import referent_dict
+    return referent_dict(db, p)
 
 
 def _account_manager_candidates(db: Session) -> list[dict]:
@@ -193,6 +220,7 @@ async def get_project(project_id: int, db: Session = Depends(get_db)):
         "shooting_format": p.shooting_format, "delivery_format": p.delivery_format,
         "account_manager_user_id": p.account_manager_user_id,  # α.172.382
         "account_manager_candidates": _account_manager_candidates(db),
+        "account_manager_effective": _referent(db, p),
         "director": p.director, "producer": p.producer, "dop": p.dop,
         "shoot_start": str(p.shoot_start) if p.shoot_start else None,
         "shoot_end": str(p.shoot_end) if p.shoot_end else None,

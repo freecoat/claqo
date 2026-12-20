@@ -51,7 +51,7 @@ class Process:
 PROCESSES: tuple[Process, ...] = (
     Process("quote", "Preventivo", (
         Step("approve", "Approvazione del preventivo (avvia le lavorazioni)", "approve_quotes",
-             default_mode=EXECUTOR_PERMISSION),
+             default_mode=EXECUTOR_PROJECT_AM),
     )),
     Process("cost_report", "Cost report", (
         Step("submit", "Il producer valida le lavorazioni e invia il cost report",
@@ -133,8 +133,12 @@ def can_execute(db: Session, user: Optional[User], process: str, step: str,
     if cfg.mode == EXECUTOR_NAMED:
         return user.id in cfg.executor_user_ids
     if cfg.mode == EXECUTOR_PROJECT_AM:
-        am = getattr(project, "account_manager_user_id", None) if project is not None else None
-        return am is None or am == user.id
+        # α.172.383 (3d): account manager del progetto o, se manca, il suo
+        # diretto superiore (head of dept, poi general manager). Se non c'è
+        # nessuno disponibile: chi ha il permesso.
+        from app.services.account_manager import effective_referent
+        ref = effective_referent(db, project)
+        return ref.user is None or ref.user.id == user.id
     return True
 
 

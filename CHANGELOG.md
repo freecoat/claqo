@@ -1,5 +1,17 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.383 — Ogni progetto ha un referente (20 dic 2026)
+
+Fase 3d (prima parte), secondo le decisioni di Matteo del 20 dicembre.
+
+- **L'account manager è obbligatorio quando si crea un progetto.** Viene proposto chi crea, se può esserlo (chi approva preventivi o valida cost report); un producer deve sceglierlo.
+- **Se l'account manager manca se ne occupa il suo diretto superiore**, in automatico: il responsabile del suo reparto (dalla sua scheda risorsa) e, se anche lui manca o è la stessa persona, il general manager. "Manca" vuol dire: progetto senza account manager (va subito al general manager), utente disattivato, oppure assente oggi per ferie, malattia o permesso approvati di giornata intera (un permesso di qualche ora non conta).
+- La scheda del progetto mostra chi se ne sta occupando quando l'account manager manca.
+- **Responsabile del reparto** (head of dept): campo nuovo nella pagina Reparti.
+- **General manager**: si sceglie in Impostazioni → Processi.
+- **L'approvazione del preventivo** ora spetta di base all'account manager del progetto (o al suo sostituto); si può cambiare in Impostazioni → Processi. Se non c'è nessuno disponibile, la può fare chi ha il permesso.
+- Test nuovo `tests/test_account_manager_3d.py` (7).
+
 ## v3.5.0-alpha.172.382 — Processi dello studio nelle impostazioni (20 dic 2026)
 
 Fase 3p (seconda parte), decisa da Matteo il 20 dicembre: i processi si definiscono a monte, nelle impostazioni.

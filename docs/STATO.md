@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.382** — 20 dicembre 2026 — Processi dello studio nelle impostazioni
+**v3.5.0-alpha.172.383** — 20 dicembre 2026 — Ogni progetto ha un referente
+
+### α.172.383 ✅ (20 dic)
+
+Fase 3d-1 (decisioni di Matteo 20/12: AM obbligatorio; se manca — non assegnato, disattivato, assente oggi — subentra head of dept del suo reparto, poi general manager; validazione CR = approvazione lotto; l'AM rimanda al producer con commento oppure corregge e passa all'amministrazione, perdite tracciate). `services/account_manager.py`: `effective_referent` (ASSIGNED / unassigned → GM / inactive / absent → `superior`: head del reparto della risorsa collegata all'utente, poi GM; NOBODY), assenza = ResourceUnavailability approvata senza orari che copre oggi. `Tenant.general_manager_user_id` (migrazione nella stessa funzione delle colonne 3p). processes: project_am usa il referente effettivo (nessuno → chi ha il permesso); quote.approve di default project_am. API PUT `/settings/api/processes/general-manager`; reparti con `head_user_id` (API + select, solo admin come la pagina). Progetti: POST richiede AM (default chi crea se candidato), GET `/projects/api/account-manager-candidates`, GET progetto con `account_manager_effective`; UI nuovo progetto (select obbligatoria) e scheda progetto (chi se ne occupa ora). Chiavi i18n prj.am.*, proc.gm*, dept.head*. DB temporaneo: migrato; 28 progetti tutti senza AM, 4 reparti senza responsabile, GM non impostato (da scegliere: Matteo). Test nuovi 7; regressione ~560 ok. Altre vie di creazione progetto (acquisizioni, AI, watchfolder, contatti) non impostano l'AM: ricadono sul GM.
+
+**Prossimo step**: 3d-2 flusso cost report (lotto = cost report; producer invia → AM valida o rimanda con commento o corregge → contabilità emette; avvisi Claqo + email).
 
 ### α.172.382 ✅ (20 dic)
 

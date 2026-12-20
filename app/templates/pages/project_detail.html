@@ -672,6 +672,7 @@
       <div class="form-group">
         <label class="form-label" data-i18n="prj.am">Account manager</label>
         <select class="form-select" id="e-am"></select>
+        <div class="form-hint" id="e-am-now"></div>
       </div>
       <div class="form-group">
         <label class="form-label">Descrizione</label>
@@ -807,6 +808,14 @@ function renderProject() {
       cands.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
     amSel.value = String(p.account_manager_user_id || 0);
     amSel.dataset.orig = amSel.value;
+  }
+  const amNow = document.getElementById('e-am-now');
+  if (amNow) {
+    const r = p.account_manager_effective || {};
+    const key = {unassigned: 'prj.am.sub_unassigned', inactive: 'prj.am.sub_inactive',
+                 absent: 'prj.am.sub_absent', nobody: 'prj.am.nobody'}[r.reason];
+    amNow.textContent = key ? mfT(key).replace('{n}', r.name || '').replace('{a}', r.assigned_name || '') : '';
+    amNow.style.color = key ? '#fbbf24' : '';
   }
   document.getElementById('e-desc').value = p.description || '';
   document.getElementById('e-notes').value = p.notes || '';

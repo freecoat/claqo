@@ -58,7 +58,10 @@ async def list_processes(request: Request, db: Session = Depends(get_db)):
     if not _can_view(user):
         raise HTTPException(403, "Permesso negato")
     users = _tenant_users(db)
+    from app.models import Tenant
+    t = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
     return {
+        "general_manager_user_id": getattr(t, "general_manager_user_id", None),
         "can_edit": has_permission(user, "manage_roles"),
         "users": [{"id": u.id, "name": u.full_name or u.email} for u in users],
         "processes": [
@@ -67,6 +70,26 @@ async def list_processes(request: Request, db: Session = Depends(get_db)):
             for p in proc.PROCESSES
         ],
     }
+
+
+@router.put("/general-manager")
+async def set_general_manager(
+    request: Request,
+    user_id: int = Form(0),   # 0 = nessuno
+    db: Session = Depends(get_db),
+):
+    """α.172.383 (3d) — general manager: sostituisce l'account manager assente
+    quando manca il responsabile di reparto."""
+    from app.models import Tenant
+    user = current_user(request)
+    if not has_permission(user, "manage_roles"):
+        raise HTTPException(403, "Solo chi gestisce ruoli e permessi sceglie il general manager")
+    if user_id and user_id not in {u.id for u in _tenant_users(db)}:
+        raise HTTPException(400, "Il general manager deve essere un utente attivo di questo studio")
+    t = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
+    t.general_manager_user_id = user_id or None
+    db.commit()
+    return {"general_manager_user_id": t.general_manager_user_id}
 
 
 def _ids(csv: Optional[str]) -> list[int]:

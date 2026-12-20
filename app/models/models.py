@@ -674,6 +674,10 @@ class Tenant(Base):
     __tablename__ = "tenants"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
+    # α.172.383 (3d) — general manager: superiore di ultima istanza (sostituisce
+    # l'account manager assente se manca il responsabile di reparto)
+    general_manager_user_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", use_alter=True, name="fk_tenant_gm"), nullable=True)
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     # Info aziendali
     legal_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
