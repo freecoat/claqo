@@ -397,6 +397,10 @@ async def update_user_extra_permissions(
     role_base = {k for k, v in permission_sources(u).items() if v in ("role", "revoked")}
     new_eff = (role_base | new_extra) - new_rev
     lost = old_eff - new_eff
+    # anche ridare un permesso del ruolo che era stato tolto è una concessione
+    gained_not_mine = sorted((new_eff - old_eff) - mine)
+    if gained_not_mine:
+        raise HTTPException(403, f"Non puoi concedere permessi che non hai: {', '.join(gained_not_mine)}")
     if lost:
         beyond = sorted(old_eff - mine)
         if beyond:

@@ -174,3 +174,17 @@ def test_cannot_remove_added_permission_from_more_powerful_user(env):  # noqa: F
     assert _user(env, "accounting").extra_permissions == ["manage_roles"]
     # l'admin invece può
     assert _put(as_role(env, "admin"), env["users"]["accounting"], extra="").status_code == 200
+
+
+def test_cannot_restore_revoked_permission_you_do_not_have(env):  # noqa: F811
+    s = env["s"]
+    mgr = _user(env, "manager")
+    mgr.extra_permissions = ["manage_users"]
+    mgr.revoked_permissions = ["emit_invoices"]       # il manager non emette fatture
+    acc = _user(env, "accounting")
+    acc.revoked_permissions = ["emit_invoices"]       # e alla contabilità è stato tolto
+    s.commit()
+    c = as_role(env, "manager")
+    r = _put(c, env["users"]["accounting"], revoked="")
+    assert r.status_code == 403
+    assert _user(env, "accounting").revoked_permissions == ["emit_invoices"]
