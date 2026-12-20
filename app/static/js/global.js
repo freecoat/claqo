@@ -139,6 +139,22 @@ function setFontScale(v) {
 // Applica subito (prima del DOMContentLoaded) per evitare FOUC.
 applyFontScale();
 
+// α.172.387 — grandezza del menu laterale: md (normale) | lg | xl.
+function mfNavSize() {
+  const v = localStorage.getItem('mf_nav_size');
+  return (v === 'lg' || v === 'xl') ? v : 'md';
+}
+function setNavSize(v) {
+  if (!['md', 'lg', 'xl'].includes(v)) return;
+  if (v === 'md') localStorage.removeItem('mf_nav_size'); else localStorage.setItem('mf_nav_size', v);
+  document.documentElement.classList.remove('nav-lg', 'nav-xl');
+  if (v !== 'md') document.documentElement.classList.add('nav-' + v);
+  if (window.mfHideNavFlyout) window.mfHideNavFlyout();
+}
+window.setNavSize = setNavSize;
+window.mfNavSize = mfNavSize;
+window.setFontScale = setFontScale;
+
 function topbarZoomToggleOpen(ev) {
   if (ev) ev.stopPropagation();
   const wrap = document.getElementById('topbar-zoom-wrap');

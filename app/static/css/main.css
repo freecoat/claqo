@@ -66,8 +66,14 @@
   --status-cancelled: #f43f5e;
 
   /* Layout */
-  --sidebar-w: 220px;
+  --sidebar-w: 232px;
   --sidebar-w-collapsed: 64px;
+  /* α.172.387 — grandezza del menu laterale (Impostazioni → Aspetto) */
+  --nav-fs: 14.5px;       /* voci */
+  --nav-sub-fs: 13.5px;   /* sotto-voci */
+  --nav-sec-fs: 12.5px;   /* titoli di sezione */
+  --nav-ic: 18px;         /* icone delle voci */
+  --nav-rail-ic: 21px;    /* icone della barra ridotta */
   --topbar-h:  56px;
   --radius:    8px;
   --radius-lg: 14px;
@@ -689,16 +695,25 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .sidebar.collapsed .nav-section { margin-bottom: 14px; }
 .sidebar.collapsed .sidebar-footer { padding: 12px 6px; }
 
+/* α.172.387 — grandezze del menu: Grande e Molto grande */
+html.nav-lg { --sidebar-w: 260px; --sidebar-w-collapsed: 72px; --nav-fs: 16px; --nav-sub-fs: 15px;
+              --nav-sec-fs: 14px; --nav-ic: 20px; --nav-rail-ic: 23px; }
+html.nav-xl { --sidebar-w: 292px; --sidebar-w-collapsed: 80px; --nav-fs: 17.5px; --nav-sub-fs: 16.5px;
+              --nav-sec-fs: 15.5px; --nav-ic: 22px; --nav-rail-ic: 25px; }
+.sidebar .nav-item { font-size: var(--nav-fs); }
+.sidebar .nav-item .nav-icon { width: var(--nav-ic); }
+.sidebar .nav-item .nav-icon svg { width: var(--nav-ic) !important; height: var(--nav-ic) !important; }
+
 /* ── α.172.386 — barra laterale più leggibile ─────────────────
    Aperta: titoli di sezione con icona, sezione attiva evidenziata, voci
    allineate sotto il titolo. A icone: un'icona per sezione; passandoci
    sopra (o con clic / Invio) si apre il pannello con le voci. */
 .nav-section-label {
   display: flex; align-items: center; gap: 8px;
-  font-size: 11px; letter-spacing: .06em; color: var(--text2);
+  font-size: var(--nav-sec-fs); letter-spacing: .05em; color: var(--text2); font-weight: 600;
 }
-.nav-section-icon { display: inline-flex; width: 16px; justify-content: center; opacity: .75; flex-shrink: 0; }
-.nav-section-icon svg { width: 15px !important; height: 15px !important; }
+.nav-section-icon { display: inline-flex; width: var(--nav-ic); justify-content: center; opacity: .8; flex-shrink: 0; }
+.nav-section-icon svg { width: calc(var(--nav-ic) - 2px) !important; height: calc(var(--nav-ic) - 2px) !important; }
 .nav-section-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-section-label.nav-toggle::after { flex-shrink: 0; }
 .nav-section:has(.nav-item.active) > .nav-section-label { color: var(--indigo2); }
@@ -707,13 +722,13 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .sidebar:not(.collapsed) .nav-section:not(.nav-closed):not(.nav-section--flat) { margin-bottom: 14px; }
 .sidebar:not(.collapsed) .nav-section > .nav-item {
   margin-left: 17px; padding-left: 10px; border-radius: 0 var(--radius) var(--radius) 0;
-  border-left: 1px solid var(--border); font-size: 13.5px;
+  border-left: 1px solid var(--border); font-size: var(--nav-fs);
 }
 .sidebar:not(.collapsed) .nav-section > .nav-item.active { border-left: 2px solid var(--indigo); }
-.sidebar:not(.collapsed) .nav-section > .nav-item.nav-subitem { margin-left: 34px; font-size: 12.5px; }
+.sidebar:not(.collapsed) .nav-section > .nav-item.nav-subitem { margin-left: 34px; font-size: var(--nav-sub-fs); }
 .nav-section--flat > .nav-section-label { display: none !important; }
 .sidebar:not(.collapsed) .nav-section--flat { margin-bottom: 14px; }
-.sidebar:not(.collapsed) .nav-section--flat > .nav-item { margin-left: 0; border-left: 0; border-radius: var(--radius); font-size: 14px; padding-left: 10px; }
+.sidebar:not(.collapsed) .nav-section--flat > .nav-item { margin-left: 0; border-left: 0; border-radius: var(--radius); font-size: var(--nav-fs); padding-left: 10px; }
 .sidebar:not(.collapsed) .nav-section--flat > .nav-item:not(.active) { border: 1px solid transparent; }
 .sidebar:not(.collapsed) .sidebar-nav:not(.nav-ready) .nav-section--flat > .nav-item { display: flex !important; }
 
@@ -726,8 +741,9 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 }
 .sidebar.collapsed .nav-section-label .nav-section-text,
 .sidebar.collapsed .nav-section-label.nav-toggle::after { display: none; }
-.sidebar.collapsed .nav-section-label .nav-section-icon { width: 22px; opacity: .85; }
-.sidebar.collapsed .nav-section-label .nav-section-icon svg { width: 20px; height: 20px; }
+.sidebar.collapsed .nav-section-label .nav-section-icon { width: var(--nav-rail-ic); opacity: .85; }
+.sidebar.collapsed .nav-section-label .nav-section-icon svg { width: var(--nav-rail-ic) !important; height: var(--nav-rail-ic) !important; }
+.sidebar.collapsed .nav-section--flat > .nav-item .nav-icon svg { width: var(--nav-rail-ic) !important; height: var(--nav-rail-ic) !important; }
 .sidebar.collapsed .nav-section-label:hover,
 .sidebar.collapsed .nav-section-label.nav-flyout-open { background: var(--bg3); color: var(--text); }
 .sidebar.collapsed .nav-section:has(.nav-item.active) > .nav-section-label {
@@ -737,13 +753,13 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .sidebar.collapsed .nav-section--flat + .nav-section { border-top: 1px solid var(--border); padding-top: 8px; }
 
 /* su mobile la barra si apre sempre intera, anche se sul computer era a icone */
-.sidebar.collapsed.open .nav-section > .nav-item { display: flex; font-size: 14px; justify-content: flex-start; gap: 10px; padding: 8px 10px; }
+.sidebar.collapsed.open .nav-section > .nav-item { display: flex; font-size: var(--nav-fs); justify-content: flex-start; gap: 10px; padding: 8px 10px; }
 .sidebar.collapsed.open .nav-section.nav-closed > .nav-item { display: none; }
 .sidebar.collapsed.open .nav-section:not(.nav-section--flat) > .nav-section-label { justify-content: flex-start; padding: 5px 10px; background: none; border-color: transparent; }
 .sidebar.collapsed.open .nav-section-label .nav-section-text,
 .sidebar.collapsed.open .nav-section-label.nav-toggle::after,
 .sidebar.collapsed.open .logo-text { display: initial; }
-.sidebar.collapsed.open .sidebar-footer .nav-item { font-size: 14px; justify-content: flex-start; gap: 10px; padding: 8px 10px; }
+.sidebar.collapsed.open .sidebar-footer .nav-item { font-size: var(--nav-fs); justify-content: flex-start; gap: 10px; padding: 8px 10px; }
 
 /* pannello delle voci accanto alla barra a icone */
 #mf-nav-flyout {
@@ -754,12 +770,24 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 #mf-nav-flyout.visible { display: block; }
 #mf-nav-flyout .mf-flyout-title {
   display: flex; align-items: center; gap: 8px; padding: 6px 10px 8px; margin-bottom: 4px;
-  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--text3); border-bottom: 1px solid var(--border);
+  font-size: var(--nav-sec-fs); font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--text2); border-bottom: 1px solid var(--border);
 }
-#mf-nav-flyout .mf-flyout-title svg { width: 14px; height: 14px; }
-#mf-nav-flyout .nav-item { font-size: 13.5px; padding: 7px 10px; }
-#mf-nav-flyout .nav-item.nav-subitem { padding-left: 30px; font-size: 12.5px; }
+#mf-nav-flyout .mf-flyout-title svg { width: var(--nav-ic); height: var(--nav-ic); }
+#mf-nav-flyout .nav-item { font-size: var(--nav-fs); padding: 8px 10px; }
+#mf-nav-flyout .nav-item .nav-icon svg { width: var(--nav-ic) !important; height: var(--nav-ic) !important; }
+#mf-nav-flyout .nav-item.nav-subitem { padding-left: 30px; font-size: var(--nav-sub-fs); }
+html.nav-lg #mf-nav-flyout { min-width: 240px; max-width: 320px; }
+html.nav-xl #mf-nav-flyout { min-width: 270px; max-width: 360px; }
+
+/* α.172.387 — Impostazioni → Aspetto: scelta delle grandezze */
+.mf-size-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.mf-size-btn {
+  min-width: 64px; padding: 8px 14px; border-radius: var(--radius); cursor: pointer;
+  border: 1px solid var(--border); background: var(--bg3); color: var(--text2); font: inherit;
+}
+.mf-size-btn:hover { color: var(--text); border-color: var(--border2); }
+.mf-size-btn.active { background: var(--indigo-bg); border-color: var(--indigo-border); color: var(--indigo2); font-weight: 600; }
 
 /* Tooltip flottante per icona collassata (v3.5.0-alpha.43) */
 #mf-sidebar-tip {

@@ -40,6 +40,8 @@
         d.classList.add('font-' + (fonts.indexOf(f) >= 0 ? f : 'dmsans'));
         var s = parseFloat(ls.getItem('mf_font_scale') || '1');
         if (s >= 1 && s <= 1.5) d.style.setProperty('--font-scale', String(s));
+        var ns = ls.getItem('mf_nav_size');   // α.172.387: grandezza menu
+        if (ns === 'lg' || ns === 'xl') d.classList.add('nav-' + ns);
       } catch(e) {}
     })();
     // v3.5.0-alpha.172.316 — Modalità mobile (auto ≤820px | sempre | mai),

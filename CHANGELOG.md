@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.387 — Dimensione del menu e del testo (20 dic 2026)
+
+- **Impostazioni → Aspetto → Dimensioni** (nuovo):
+  - **Menu laterale:** Normale, Grande o Molto grande. Cambiano voci, titoli di sezione, icone, larghezza del menu, barra a icone e pannello delle voci;
+  - **Tutta l'interfaccia:** da 100% a 150% (lo stesso zoom della lente in alto, prima difficile da trovare).
+  - Le scelte valgono in questo browser e si applicano prima che la pagina compaia, senza sfarfallii.
+- Menu "Normale" più grande di prima: voci 14,5 px (erano 13,5), titoli di sezione 12,5 px (erano 11), menu largo 232 px (era 220).
+- Tradotto nelle 5 lingue.
+
 ## v3.5.0-alpha.172.386 — Menu laterale più leggibile (20 dic 2026)
 
 - **Menu ridotto a icone:** un'icona per sezione (11 invece di 45, ci stanno senza scorrere). Passando sopra, con un clic o con Invio si apre accanto un pannello con le voci della sezione e i loro nomi. La sezione della pagina attuale è evidenziata.

@@ -124,6 +124,20 @@
           <!-- generato da JS -->
         </div>
       </div>
+      <!-- α.172.387 — grandezza del testo e del menu -->
+      <div class="card mb-4">
+        <div class="card-title mb-2" data-i18n="set.size.title">Dimensioni</div>
+        <p class="text-sm text-muted mb-3" data-i18n="set.size.hint">Per leggere meglio: ingrandisci il menu laterale o tutta l'interfaccia. Salvato in questo browser.</p>
+        <div class="mb-2" style="font-weight:600;" data-i18n="set.size.nav">Menu laterale</div>
+        <div class="mf-size-row mb-4" id="nav-size-row">
+          <button type="button" class="mf-size-btn" data-v="md" onclick="pickNavSize('md')" data-i18n="set.size.md">Normale</button>
+          <button type="button" class="mf-size-btn" data-v="lg" onclick="pickNavSize('lg')" style="font-size:1.1em;" data-i18n="set.size.lg">Grande</button>
+          <button type="button" class="mf-size-btn" data-v="xl" onclick="pickNavSize('xl')" style="font-size:1.22em;" data-i18n="set.size.xl">Molto grande</button>
+        </div>
+        <div class="mb-2" style="font-weight:600;" data-i18n="set.size.all">Tutta l'interfaccia</div>
+        <div class="mf-size-row" id="ui-scale-row"></div>
+        <p class="text-sm text-muted mt-2" data-i18n="set.size.all_hint">Ingrandisce tutto: testo, tabelle, pulsanti. Si cambia anche dalla lente in alto.</p>
+      </div>
       <div class="card mb-4">
         <div class="card-title mb-3">Tipografia</div>
         <p class="text-sm text-muted mb-3">Famiglia di caratteri usata in tutta l'interfaccia. Anche questa è salvata nel browser corrente.</p>
@@ -2029,6 +2043,29 @@ function pickFont(id) {
   toast(`Font impostato: ${FONTS.find(f=>f.id===id).name}`, 'success');
 }
 
+// α.172.387 — grandezze (menu laterale + zoom di tutta l'interfaccia)
+function renderSizes() {
+  const nav = mfNavSize();
+  document.querySelectorAll('#nav-size-row .mf-size-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.v === nav));
+  const row = document.getElementById('ui-scale-row');
+  if (!row) return;
+  const cur = parseFloat(localStorage.getItem('mf_font_scale') || '1');
+  row.innerHTML = '';
+  [1.0, 1.1, 1.2, 1.3, 1.4, 1.5].forEach(v => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mf-size-btn' + (Math.abs(cur - v) < 0.001 ? ' active' : '');
+    b.textContent = Math.round(v * 100) + '%';
+    b.addEventListener('click', () => { setFontScale(v); renderSizes(); });
+    row.appendChild(b);
+  });
+}
+function pickNavSize(v) {
+  setNavSize(v);
+  renderSizes();
+}
+
 // ── Suoni (v3.5.0-alpha.29) ──────────────────────────────────
 function initSoundToggles() {
   const cb1 = document.getElementById('snd-notify');
@@ -2292,6 +2329,7 @@ async function adminImportZip() {
 
 renderThemes();
 renderFonts();
+renderSizes();
 renderNavReorder();
 initSoundToggles();
 

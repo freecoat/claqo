@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.386** — 20 dicembre 2026 — Menu laterale più leggibile
+**v3.5.0-alpha.172.387** — 20 dicembre 2026 — Dimensione menu e testo
+
+### α.172.387 ✅ (20 dic)
+
+Impostazioni → Aspetto → card Dimensioni: menu laterale md/lg/xl (localStorage `mf_nav_size`, classe `html.nav-lg|nav-xl` applicata nello script pre-paint di base.html; variabili CSS `--nav-fs --nav-sub-fs --nav-sec-fs --nav-ic --nav-rail-ic` + `--sidebar-w(-collapsed)`), zoom interfaccia 100–150% (`mf_font_scale`, già usato dalla lente). global.js `setNavSize/mfNavSize`. Default del menu ingrandito. Verificato nel browser (Grande aperto, Molto grande a icone con pannello).
 
 ### α.172.386 ✅ (20 dic)
 
