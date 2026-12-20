@@ -1,5 +1,23 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.382 — Processi dello studio nelle impostazioni (20 dic 2026)
+
+Fase 3p (seconda parte), decisa da Matteo il 20 dicembre: i processi si definiscono a monte, nelle impostazioni.
+
+- **Impostazioni → Processi.** Tre processi con i passaggi proposti da Claqo:
+  - Preventivo: approvazione (avvia le lavorazioni);
+  - Cost report: il producer valida le lavorazioni e invia il cost report; validazione del cost report;
+  - Fattura: approvazione del lotto, emissione, invio al cliente, registrazione degli incassi.
+- Per ogni passaggio si sceglie:
+  - **chi lo esegue**: chi ha il permesso del passaggio, solo alcune persone (che devono avere il permesso), oppure l'account manager del progetto (se il progetto non ne ha uno, chi ha il permesso);
+  - **chi viene avvisato**: chi lo esegue, altre persone, e se anche per email;
+  - **se è obbligatorio**, dove si può saltare: la validazione del cost report e l'approvazione del lotto. Con l'approvazione del lotto facoltativa, la fattura si emette anche da un lotto in bozza.
+- Sono già applicati l'approvazione del preventivo (anche implicita, dal planning e nella migrazione del job) e, nella fatturazione, l'approvazione e la rettifica dei lotti e l'emissione delle fatture (singola, da più lotti, di chiusura). I passaggi del cost report, l'invio e gli incassi si applicano con il flusso cost report (fase 3d); gli avvisi partiranno con quel flusso.
+- Modificano i processi solo gli utenti con il permesso "Gestione ruoli e permessi"; chi vede le impostazioni li legge.
+- **Account manager del progetto**: campo nuovo nella scheda del progetto. Lo cambia chi approva i preventivi o gestisce i permessi; si sceglie tra gli utenti che approvano preventivi o validano cost report.
+- Permessi nuovi: "Valida le lavorazioni e invia il cost report" (producer, manager) e "Valida il cost report" (account manager, manager).
+- Test nuovo `tests/test_processes_3p.py` (7).
+
 ## v3.5.0-alpha.172.381 — Diritti per singolo utente (20 dic 2026)
 
 Fase 3p (prima parte), decisa da Matteo il 20 dicembre: il ruolo dà la base, a ogni utente si può aggiungere o togliere qualsiasi permesso.

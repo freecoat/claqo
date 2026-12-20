@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.381** — 20 dicembre 2026 — Diritti per singolo utente
+**v3.5.0-alpha.172.382** — 20 dicembre 2026 — Processi dello studio nelle impostazioni
+
+### α.172.382 ✅ (20 dic)
+
+Fase 3p-2. `services/processes.py`: registro PROCESSES (quote.approve; cost_report.submit/validate; invoice.approve_batch/emit/send/payment), `step_settings`, `can_execute` (permesso sempre; modalità permission / named / project_am con ricaduta su permesso se il progetto non ha AM), `executors`, `recipients` (esecutori + persone, email sì/no), `require` (403 con messaggio che rimanda a Impostazioni → Processi). Modello `ProcessStepConfig` (tabella `process_step_configs`, create_all) e `Project.account_manager_user_id` (in `_auto_migrate_user_permission_exceptions`). `routers/processes.py` GET/PUT `/settings/api/processes` (lettura con view_settings_global, modifica con manage_roles; persone nominate devono avere il permesso). Agganci: quotes (approvazione esplicita, implicita, attach_existing dopo il caricamento del progetto, migrate_job); billing `_proc_require` su edit/defer/refer/approve/cancel (approve_batch) e emit/compose/closing (emit); emit_invoice approva da sé il lotto in bozza se approve_batch è facoltativo. Settings: scheda Processi (chiavi proc.*). Progetto: select account manager (chiavi prj.am*), PUT con controllo (approve_quotes o manage_roles; candidati = approve_quotes o validate_cost_report). Permessi nuovi submit_cost_report (producer, manager) e validate_cost_report (account_manager, manager). DB temporaneo migrato. Dopo la 3p-1 due fix dalla review di sicurezza (97a7cfa: ogni permesso perso è controllato, anche dagli aggiunti; 7888a95: ridare un permesso tolto è una concessione). Test nuovi 7 (+2 in 3p-1); regressione a blocchi ~1070 ok.
+
+**Prossimo step**: 3d sopra i processi: cost report per job e periodo (producer invia → account manager valida → contabilità emette), passaggi obbligatori, avvisi in Claqo ed email secondo `processes.recipients`.
 
 ### α.172.381 ✅ (20 dic)
 

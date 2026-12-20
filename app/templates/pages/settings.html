@@ -93,6 +93,9 @@
     <div class="settings-tab" data-pane="account" onclick="showPane('account')"><i data-lucide="user" style="width:14px;height:14px;vertical-align:-2px;"></i> Account</div>
     <div class="settings-tab" data-pane="claude" onclick="showPane('claude')"><i data-lucide="plug" style="width:14px;height:14px;vertical-align:-2px;"></i> <span data-i18n="mcp.tab">Connettore Claude</span></div>
     <div class="settings-tab" data-pane="mfa" onclick="showPane('mfa')"><i data-lucide="shield-check" style="width:14px;height:14px;vertical-align:-2px;"></i> 🔒 MFA TOTP</div>
+    {% if has_permission(user, 'manage_roles') or has_permission(user, 'view_settings_global') %}
+    <div class="settings-tab" data-pane="processes" onclick="showPane('processes')"><i data-lucide="workflow" style="width:14px;height:14px;vertical-align:-2px;"></i> <span data-i18n="proc.tab">Processi</span></div>
+    {% endif %}
     <div class="settings-tab" data-pane="company" onclick="showPane('company')"><i data-lucide="building-2" style="width:14px;height:14px;vertical-align:-2px;"></i> Azienda</div>
     {% if is_admin(user) %}
     <div class="settings-tab" data-pane="numbering" onclick="showPane('numbering')"><i data-lucide="hash" style="width:14px;height:14px;vertical-align:-2px;"></i> Naming conventions</div>
@@ -661,6 +664,17 @@
     </div>
 
     <!-- ── Pannello Azienda (v3.5.0-alpha.52) ──────────────────── -->
+    <!-- α.172.382 (3p) — Processi dello studio -->
+    <div class="settings-pane" id="pane-processes">
+      <div class="card mb-4">
+        <div class="card-title"><i data-lucide="workflow" style="width:16px;height:16px;vertical-align:-3px;"></i> <span data-i18n="proc.title">Processi dello studio</span></div>
+        <p class="text-sm text-muted" style="margin:4px 0 12px;" data-i18n="proc.help">
+          Per ogni passaggio scegli chi lo esegue e chi viene avvisato. Serve sempre il permesso del passaggio (Admin → Utenti); qui puoi restringerlo a persone precise o all'account manager del progetto.
+        </p>
+        <div id="proc-host"><div class="text-sm text-muted">…</div></div>
+      </div>
+    </div>
+
     <div class="settings-pane" id="pane-company">
       <div class="card mb-4">
         <div class="flex items-center justify-between mb-3">
@@ -1240,10 +1254,83 @@ function showPane(id) {
   if (id === 'storage') { fspReload(); s3StatusReload(); }
   if (id === 'numbering') nmbReload();
   if (id === 'naming') ncLoad();
+  if (id === 'processes') procLoad();
   if (id === 'diag') {
     const cb = document.getElementById('diag-verbose-toggle');
     if (cb && typeof window.mfLogVerboseIsOn === 'function') cb.checked = window.mfLogVerboseIsOn();
   }
+}
+
+// ── α.172.382 (3p) — Processi ──────────────────────────────────────
+let PROC = null;
+async function procLoad() {
+  const host = document.getElementById('proc-host');
+  try { PROC = await api('GET', '/settings/api/processes'); }
+  catch (e) { host.innerHTML = `<div class="text-sm" style="color:var(--rose);">${escapeHtml(e.message || '')}</div>`; return; }
+  const ro = !PROC.can_edit;
+  const userName = Object.fromEntries(PROC.users.map(u => [u.id, u.name]));
+  const userChecks = (field, pk, sk, selected, onlyIds) => {
+    const ids = onlyIds || PROC.users.map(u => u.id);
+    if (!ids.length) return `<div class="text-xs text-muted">${escapeHtml(mfT('proc.nobody'))}</div>`;
+    return ids.map(id => `<label style="display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; font-size:12px;">
+        <input type="checkbox" data-proc-users="${field}" data-p="${pk}" data-s="${sk}" value="${id}" ${selected.includes(id) ? 'checked' : ''} ${ro ? 'disabled' : ''}>
+        ${escapeHtml(userName[id] || ('#' + id))}</label>`).join('');
+  };
+  host.innerHTML = PROC.processes.map(p => `
+    <div style="margin-bottom:18px;">
+      <div style="font-weight:600; font-size:13px; margin-bottom:6px;">${escapeHtml(p.label)}</div>
+      ${p.steps.map((s, i) => `
+        <div class="proc-step" data-p="${p.key}" data-s="${s.key}" style="border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:8px;">
+          <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+            <div><b>${i + 1}.</b> ${escapeHtml(s.label)}
+              ${s.enforced ? '' : `<span class="text-xs" style="margin-left:6px; color:var(--text3);">(${escapeHtml(mfT('proc.soon'))})</span>`}</div>
+            ${s.can_skip ? `<label class="text-xs" style="display:flex; gap:4px; align-items:center;"><input type="checkbox" data-f="mandatory" ${s.mandatory ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${escapeHtml(mfT('proc.mandatory'))}</label>`
+                         : `<span class="text-xs text-muted">${escapeHtml(mfT('proc.always'))}</span>`}
+          </div>
+          <div class="text-xs text-muted" style="margin:4px 0 8px;">${escapeHtml(mfT('proc.perm'))}: ${escapeHtml(s.permission_label)}</div>
+          <div style="display:grid; grid-template-columns: 140px 1fr; gap:6px 10px; font-size:12px; align-items:start;">
+            <div>${escapeHtml(mfT('proc.who'))}</div>
+            <div>
+              <select class="form-select" data-f="executor_mode" style="max-width:360px;" ${ro ? 'disabled' : ''} onchange="procModeChanged(this)">
+                <option value="permission" ${s.executor_mode === 'permission' ? 'selected' : ''}>${escapeHtml(mfT('proc.mode.permission'))}</option>
+                <option value="named" ${s.executor_mode === 'named' ? 'selected' : ''}>${escapeHtml(mfT('proc.mode.named'))}</option>
+                <option value="project_am" ${s.executor_mode === 'project_am' ? 'selected' : ''}>${escapeHtml(mfT('proc.mode.project_am'))}</option>
+              </select>
+              <div data-named style="margin-top:6px; ${s.executor_mode === 'named' ? '' : 'display:none;'}">${userChecks('executor', p.key, s.key, s.executor_user_ids, s.eligible_user_ids)}</div>
+            </div>
+            <div>${escapeHtml(mfT('proc.notify'))}</div>
+            <div>
+              <label style="display:inline-flex; gap:4px; align-items:center; margin-right:12px;"><input type="checkbox" data-f="notify_executors" ${s.notify_executors ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${escapeHtml(mfT('proc.notify_exec'))}</label>
+              <label style="display:inline-flex; gap:4px; align-items:center;"><input type="checkbox" data-f="notify_email" ${s.notify_email ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${escapeHtml(mfT('proc.notify_email'))}</label>
+              <div style="margin-top:4px;"><span class="text-xs text-muted">${escapeHtml(mfT('proc.notify_also'))}</span><br>${userChecks('notify', p.key, s.key, s.notify_user_ids)}</div>
+            </div>
+          </div>
+          ${ro ? '' : `<div style="text-align:right; margin-top:8px;"><button class="btn btn-primary btn-sm" onclick="procSave('${p.key}','${s.key}')">${escapeHtml(mfT('proc.save'))}</button></div>`}
+        </div>`).join('')}
+    </div>`).join('');
+}
+
+function procModeChanged(sel) {
+  const box = sel.closest('.proc-step').querySelector('[data-named]');
+  if (box) box.style.display = sel.value === 'named' ? '' : 'none';
+}
+
+async function procSave(pk, sk) {
+  const box = document.querySelector(`.proc-step[data-p="${pk}"][data-s="${sk}"]`);
+  const val = f => box.querySelector(`[data-f="${f}"]`);
+  const ids = field => Array.from(box.querySelectorAll(`[data-proc-users="${field}"]:checked`)).map(cb => cb.value).join(',');
+  const fd = new FormData();
+  const mand = val('mandatory');
+  fd.append('mandatory', mand ? (mand.checked ? 'true' : 'false') : 'true');
+  fd.append('executor_mode', val('executor_mode').value);
+  fd.append('executor_user_ids', ids('executor'));
+  fd.append('notify_executors', val('notify_executors').checked ? 'true' : 'false');
+  fd.append('notify_user_ids', ids('notify'));
+  fd.append('notify_email', val('notify_email').checked ? 'true' : 'false');
+  try {
+    await api('PUT', `/settings/api/processes/${pk}/${sk}`, fd);
+    toast(mfT('proc.saved'), 'success');
+  } catch (e) { toast(e.message || 'Errore', 'error'); }
 }
 
 // α.172.330 — /settings#ai (link delle notifiche AI) apre direttamente la scheda.

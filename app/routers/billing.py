@@ -84,6 +84,14 @@ def _require_manager(request: Request):
     return user
 
 
+def _proc_require(db: Session, request: Request, step: str, project_id: Optional[int]) -> None:
+    """α.172.382 (3p) — chi esegue il passaggio lo decide Impostazioni → Processi."""
+    from app.services import processes as _proc
+    project = (db.query(Project).filter(Project.id == project_id).first()
+               if project_id else None)
+    _proc.require(db, current_user_optional(request), "invoice", step, project)
+
+
 def _require_emit(request: Request):
     """α.172.381 (3p): emettere fatture da lotto, chiusura, storno."""
     from app.services.rbac import has_permission
@@ -955,6 +963,7 @@ async def edit_batch_line(
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
+    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
     if batch.status != BillingBatchStatus.draft:
         raise HTTPException(400, f"Batch non modificabile in stato {batch.status.value}")
     line = db.query(BillingBatchLine).filter(
@@ -1038,6 +1047,7 @@ async def defer_batch_line(
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
+    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
     if batch.status != BillingBatchStatus.draft:
         raise HTTPException(
             400, f"Batch non modificabile in stato {batch.status.value}. "
@@ -1115,6 +1125,7 @@ async def refer_batch_line_to_sales(
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
+    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
     if batch.status != BillingBatchStatus.draft:
         raise HTTPException(
             400, f"Batch non modificabile in stato {batch.status.value}. "
@@ -1179,6 +1190,7 @@ async def approve_batch(batch_id: int, request: Request, db: Session = Depends(g
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
+    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
     if batch.status != BillingBatchStatus.draft:
         raise HTTPException(400, f"Batch non può essere approvato dallo stato {batch.status.value}")
     if not batch.lines:
@@ -1218,6 +1230,17 @@ async def emit_invoice(
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
+    _proc_require(db, request, "emit", batch.project_id)  # α.172.382
+    # α.172.382 (3p) — se in Impostazioni → Processi l'approvazione del lotto
+    # è facoltativa, la fattura si emette anche dal lotto in bozza (che si
+    # considera approvato da chi emette).
+    if batch.status == BillingBatchStatus.draft and batch.lines:
+        from app.services import processes as _proc
+        if not _proc.is_mandatory(db, "invoice", "approve_batch"):
+            _u = current_user_optional(request)
+            batch.status = BillingBatchStatus.approved
+            batch.approved_by_user_id = _u.id if _u else None
+            batch.approved_at = now_utc()
     if batch.status != BillingBatchStatus.approved:
         raise HTTPException(
             400,
@@ -1490,6 +1513,7 @@ async def compose_invoice_from_batches(
     ).first()
     if not project or not project.client_id:
         raise HTTPException(400, "Progetto senza cliente, impossibile fatturare")
+    _proc_require(db, request, "emit", project.id)  # α.172.382
 
     # Trova batch da aggregare
     q = db.query(BillingBatch).options(joinedload(BillingBatch.lines)).filter(
@@ -1807,6 +1831,7 @@ async def emit_closing_invoice(
         raise HTTPException(404, "Progetto non trovato")
     if proj.finance_status == "closed":
         raise HTTPException(409, "Progetto già chiuso finanziariamente")
+    _proc_require(db, request, "emit", proj.id)  # α.172.382
 
     # Precheck pending lines (HARD BLOCK)
     pending = db.query(JobCostLine).join(Job).filter(
@@ -2041,6 +2066,7 @@ async def cancel_batch(batch_id: int, request: Request, db: Session = Depends(ge
     ).first()
     if not batch:
         raise HTTPException(404, "Batch non trovato")
+    _proc_require(db, request, "approve_batch", batch.project_id)  # α.172.382
     if batch.status == BillingBatchStatus.invoiced:
         raise HTTPException(400, "Batch già fatturato, impossibile annullare. Usa l'annullamento fattura.")
     if batch.status == BillingBatchStatus.cancelled:

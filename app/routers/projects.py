@@ -158,6 +158,18 @@ async def list_milestones_all(
     return out
 
 
+def _account_manager_candidates(db: Session) -> list[dict]:
+    """α.172.382 (3p) — utenti attivi che approvano preventivi o validano
+    cost report: possono essere l'account manager di un progetto."""
+    from app.models import User
+    from app.services.rbac import has_any
+    users = db.query(User).filter(
+        User.tenant_id == current_tenant_id(), User.is_active == True,  # noqa: E712
+    ).order_by(User.full_name).all()
+    return [{"id": u.id, "name": u.full_name or u.email} for u in users
+            if has_any(u, "approve_quotes", "validate_cost_report")]
+
+
 @router.get("/api/{project_id}")
 async def get_project(project_id: int, db: Session = Depends(get_db)):
     # v3.5.0-alpha.103 R-MT4: tenant scope filter (era leak cross-tenant).
@@ -179,6 +191,8 @@ async def get_project(project_id: int, db: Session = Depends(get_db)):
         "episodes_count": p.episodes_count,
         "length_minutes": p.length_minutes, "fps": p.fps,
         "shooting_format": p.shooting_format, "delivery_format": p.delivery_format,
+        "account_manager_user_id": p.account_manager_user_id,  # α.172.382
+        "account_manager_candidates": _account_manager_candidates(db),
         "director": p.director, "producer": p.producer, "dop": p.dop,
         "shoot_start": str(p.shoot_start) if p.shoot_start else None,
         "shoot_end": str(p.shoot_end) if p.shoot_end else None,
@@ -237,11 +251,26 @@ async def update_project(
     storage_root: Optional[str] = Form(None),
     s3_bucket: Optional[str] = Form(None),
     fs_scan_paths_json: Optional[str] = Form(None),    # JSON array
+    # α.172.382 (3p): account manager del progetto; 0 = nessuno
+    account_manager_user_id: Optional[int] = Form(None),
     db: Session = Depends(get_db),
 ):
     p = db.query(Project).filter(Project.id == project_id, Project.tenant_id == current_tenant_id()).first()
     if not p:
         raise HTTPException(404)
+    if account_manager_user_id is not None and (account_manager_user_id or None) != p.account_manager_user_id:
+        # può decidere chi esegue i passaggi (Impostazioni → Processi):
+        # lo cambia chi approva i preventivi o gestisce i permessi
+        from app.services.rbac import has_any
+        if not has_any(current_user_optional(request), "approve_quotes", "manage_roles"):
+            raise HTTPException(403, "Solo chi approva i preventivi può cambiare l'account manager")
+        if account_manager_user_id:
+            if account_manager_user_id not in {c["id"] for c in _account_manager_candidates(db)}:
+                raise HTTPException(400, "L'account manager deve essere un utente attivo che approva "
+                                         "preventivi o valida cost report")
+            p.account_manager_user_id = account_manager_user_id
+        else:
+            p.account_manager_user_id = None
     # α.172.376 — i campi di storage decidono dove Claqo legge e scrive file
     # del progetto: solo chi gestisce lo storage, e mai cartelle vietate.
     storage_fields = {"storage_backend": storage_backend, "storage_root": storage_root,

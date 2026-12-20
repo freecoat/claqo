@@ -76,6 +76,9 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         "view_pricelist":   ["Visualizza listino prezzi"],
         "edit_pricelist":   ["Modifica listino prezzi"],
         "view_cost_report": ["Visualizza cost report"],
+        # α.172.382 (3p) — passaggi del processo cost report (applicati dalla 3d)
+        "submit_cost_report":   ["Valida le lavorazioni e invia il cost report"],
+        "validate_cost_report": ["Valida il cost report (account manager)"],
         # v3.5.0-alpha.172.35 — Sprint 1: edit_cost_lines = mod. campi editabili
         # delle JCL (total_expected/notes/external_outsourced). I valori derivati
         # (quantity_actual/total_accrued) restano lock dai booking — vedi
@@ -174,7 +177,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_calendar", "manage_calendar",
         "view_planning", "edit_planning_own", "edit_planning_all", "assign_resources", "edit_post_monitor",
         "approve_overtime", "approve_overtime_self", "approve_billing", "emit_invoices",
-        "access_internal_queue",
+        "access_internal_queue", "submit_cost_report", "validate_cost_report",
         "view_punches_own", "view_punches_all", "edit_punches_own", "edit_punches_all",
         "approve_unavailability",
         "view_finance", "view_quotes", "edit_quotes", "delete_quotes", "approve_quotes",
@@ -208,7 +211,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "approve_unavailability",
         "view_finance", "view_quotes", "edit_quotes", "delete_quotes",
         "view_pricelist",
-        "view_cost_report", "edit_cost_lines",
+        "view_cost_report", "submit_cost_report", "edit_cost_lines",
         "view_overhead",  # v3.5.0-alpha.87 — producer read-only
         # α.172.378 — il producer vede quasi tutto, file compresi (Matteo
         # 19/12). Non approva i preventivi: lo fa l'account manager.
@@ -251,7 +254,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_punches_own", "edit_punches_own",
         "view_finance", "view_quotes", "edit_quotes", "delete_quotes", "approve_quotes",
         "view_pricelist",
-        "view_cost_report",
+        "view_cost_report", "validate_cost_report",
         "view_invoices",
         "view_anomalies",
         "view_settings_global",
@@ -294,6 +297,8 @@ PRESET_NAMES: Dict[str, str] = {"account_manager": "Account manager"}
 # si aggiungono una volta ai ruoli di sistema che li prevedono nel preset.
 PERMISSIONS_ADDED_381: Set[str] = {
     "approve_overtime_self", "approve_billing", "emit_invoices", "access_internal_queue",
+    # α.172.382
+    "submit_cost_report", "validate_cost_report",
 }
 
 

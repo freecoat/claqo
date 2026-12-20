@@ -1516,6 +1516,10 @@ class Project(SyncIdentityMixin, Base):
     # Crew / ruoli chiave
     director: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     producer: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # α.172.382 (3p) — account manager del progetto (utente Claqo): può essere
+    # l'unico a eseguire un passaggio, se così deciso in Impostazioni → Processi.
+    account_manager_user_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True)
     dop: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     
     # Date chiave
@@ -3085,6 +3089,26 @@ class BillingBatch(Base):
     lines: Mapped[List["BillingBatchLine"]] = relationship(
         back_populates="batch", cascade="all, delete-orphan"
     )
+
+
+class ProcessStepConfig(Base):
+    """α.172.382 (3p) — configurazione di un passaggio di processo scelta
+    dallo studio (Impostazioni → Processi). I passaggi sono definiti nel
+    codice (app/services/processes.py); senza riga valgono i valori proposti."""
+    __tablename__ = "process_step_configs"
+    __table_args__ = (UniqueConstraint("tenant_id", "process", "step", name="uq_process_step"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    process: Mapped[str] = mapped_column(String(40))
+    step: Mapped[str] = mapped_column(String(40))
+    mandatory: Mapped[bool] = mapped_column(Boolean, default=True)
+    executor_mode: Mapped[str] = mapped_column(String(20), default="permission")
+    executor_user_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    notify_executors: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_user_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    notify_email: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
+    updated_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
 class BillingBatchLine(Base):

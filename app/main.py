@@ -1561,10 +1561,14 @@ def _auto_migrate_user_permission_exceptions():
     with engine.begin() as conn:
         def cols(table):
             return {r[1] for r in conn.execute(_text(f"PRAGMA table_info({table})"))}
-        if "revoked_permissions" not in cols("users"):
+        if cols("users") and "revoked_permissions" not in cols("users"):
             conn.execute(_text("ALTER TABLE users ADD COLUMN revoked_permissions JSON"))
-        if "permissions_seen" not in cols("roles"):
+        if cols("roles") and "permissions_seen" not in cols("roles"):
             conn.execute(_text("ALTER TABLE roles ADD COLUMN permissions_seen JSON"))
+        # α.172.382 — account manager del progetto
+        if cols("projects") and "account_manager_user_id" not in cols("projects"):
+            conn.execute(_text("ALTER TABLE projects ADD COLUMN account_manager_user_id "
+                               "INTEGER REFERENCES users(id)"))
 
 
 def _auto_migrate_batch_line_deliverable():
@@ -2927,7 +2931,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.381", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.382", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3571,6 +3575,8 @@ app.include_router(cr.router)
 app.include_router(ai.router)
 app.include_router(departments.router)
 app.include_router(settings_router.router)
+from app.routers import processes as processes_router  # noqa: E402  α.172.382
+app.include_router(processes_router.router)
 app.include_router(hr.router)
 app.include_router(holidays_router.router)  # v3.5.0-alpha.172.29 — Festività custom + leave balance
 app.include_router(tech_sheet_options.router)  # v3.5.0-alpha.172.34 — Dropdown options scheda tecnica

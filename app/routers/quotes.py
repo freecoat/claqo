@@ -880,6 +880,10 @@ async def promote_line_to_cost_line(
             raise HTTPException(
                 403, "Il preventivo non è approvato: solo l'account manager può "
                      "approvarlo (permesso approve_quotes)")
+        # α.172.382 (3p) — chi esegue il passaggio lo decide Impostazioni → Processi
+        from app.services import processes as _proc
+        _proc.require(db, current_user(request), "quote", "approve",
+                      db.query(Project).filter(Project.id == quote.project_id).first())
         quote.status = QuoteStatus.approved
         was_implicit = True
 
@@ -987,6 +991,9 @@ async def reverse_attach(
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(404, "Progetto non trovato")
+    if mode == "attach_existing":  # α.172.382 (3p)
+        from app.services import processes as _proc
+        _proc.require(db, actor, "quote", "approve", project)
     pi = db.query(PriceItem).filter(PriceItem.id == price_item_id).first()
     if not pi:
         raise HTTPException(404, "Voce listino non trovata")
@@ -1237,6 +1244,9 @@ async def update_quote_status(
             raise HTTPException(
                 403, "Solo l'account manager può approvare un preventivo "
                      "o toglierne l'approvazione (permesso approve_quotes)")
+        from app.services import processes as _proc  # α.172.382 (3p)
+        _proc.require(db, current_user(request), "quote", "approve",
+                      db.query(Project).filter(Project.id == q.project_id).first())
 
     if new == QuoteStatus.approved and prev != QuoteStatus.approved:
         # v3.5.0-alpha.172.97.1 — HARD-BLOCK: se la quote ha un parent gia'
@@ -4079,6 +4089,9 @@ async def migrate_job(
     )
     if not new_q:
         raise HTTPException(404)
+    from app.services import processes as _proc  # α.172.382 (3p)
+    _proc.require(db, current_user(request), "quote", "approve",
+                  db.query(Project).filter(Project.id == new_q.project_id).first())
     if not new_q.parent_quote_id:
         raise HTTPException(400, "Quote senza parent: nessuna migrazione possibile")
     if new_q.status not in (QuoteStatus.draft, QuoteStatus.sent):

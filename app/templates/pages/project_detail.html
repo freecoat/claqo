@@ -670,6 +670,10 @@
         </div>
       </div>
       <div class="form-group">
+        <label class="form-label" data-i18n="prj.am">Account manager</label>
+        <select class="form-select" id="e-am"></select>
+      </div>
+      <div class="form-group">
         <label class="form-label">Descrizione</label>
         <textarea class="form-textarea" id="e-desc" rows="2"></textarea>
       </div>
@@ -794,6 +798,16 @@ function renderProject() {
   document.getElementById('e-delivery-date').value = p.delivery_deadline || '';
   document.getElementById('e-director').value = p.director || '';
   document.getElementById('e-producer').value = p.producer || '';
+  // α.172.382 (3p) — account manager del progetto
+  const amSel = document.getElementById('e-am');
+  if (amSel) {
+    const cands = (p.account_manager_candidates || []).slice()
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, {sensitivity: 'base'}));
+    amSel.innerHTML = `<option value="0">— ${escapeHtml(mfT('prj.am.none'))} —</option>` +
+      cands.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    amSel.value = String(p.account_manager_user_id || 0);
+    amSel.dataset.orig = amSel.value;
+  }
   document.getElementById('e-desc').value = p.description || '';
   document.getElementById('e-notes').value = p.notes || '';
 }
@@ -1311,6 +1325,8 @@ async function saveProject() {
       const val = document.getElementById(elId).value;
       if (val !== '') fd.append(field, val);
     }
+    const amSel = document.getElementById('e-am');
+    if (amSel && amSel.value !== amSel.dataset.orig) fd.append('account_manager_user_id', amSel.value);
     await api('PUT', `/projects/api/${PROJECT_ID}`, fd);
     closeModal('modal-edit-project');
     toast('Progetto aggiornato', 'success');
