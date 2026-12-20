@@ -30,6 +30,4 @@ tests/
 /*.png
 *.bak-*
 *.bat
-tools/cloudflared.exe
-awesome-claude-plugins/
 .claude/
