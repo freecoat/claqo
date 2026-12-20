@@ -1,5 +1,22 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.386 — Menu laterale più leggibile (20 dic 2026)
+
+- **Menu ridotto a icone:** un'icona per sezione (11 invece di 45, ci stanno senza scorrere). Passando sopra, con un clic o con Invio si apre accanto un pannello con le voci della sezione e i loro nomi. La sezione della pagina attuale è evidenziata.
+- **Menu aperto:**
+  - ogni sezione ha la sua icona e un titolo più leggibile; quella della pagina attuale è colorata e sempre aperta;
+  - le voci stanno sotto il titolo con una linea guida;
+  - ogni sezione si apre e si chiude da sola (prima aprirne una chiudeva le altre) e il menu ricorda quali hai lasciato aperte;
+  - Dashboard sta in cima senza titolo di sezione.
+- **Corretti:**
+  - "Scan filesystem" e "Import → Quote" erano spostati e mostravano testo tagliato nel menu a icone;
+  - su mobile, se sul computer il menu era a icone, il pannello si apriva comunque a icone.
+- Icone uniche per ogni voce (Audit, Chiavi API e Tenants avevano icone già usate altrove).
+- La sezione "Media" si chiama ora **"Consegne"**: contiene capitolati, storage e KDM (i file Media sono in Archivio).
+- "SAL — Avanzamento" tradotto nelle 5 lingue.
+- Il nome della voce compare dopo 0,35 secondi invece di 1.
+- L'ordine personalizzato del menu (trascinamento) resta valido.
+
 ## v3.5.0-alpha.172.385 — Tutto segue i processi (20 dic 2026)
 
 Chiusura della fase 3d: allineamento del codice e controlli.

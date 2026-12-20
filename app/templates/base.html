@@ -95,8 +95,8 @@
     {% endif %}
 
     <nav class="sidebar-nav">
-      <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.main">Principale</div>
+      <div class="nav-section nav-section--flat">
+        <div class="nav-section-label" data-sec="nav.section.main"><span class="nav-section-icon"><i data-lucide="layout-dashboard"></i></span><span class="nav-section-text" data-i18n="nav.section.main">Principale</span></div>
         <a href="/dashboard" data-nav-id="dashboard" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="layout-dashboard"></i></span> <span data-i18n="nav.dashboard">Dashboard</span>
         </a>
@@ -104,7 +104,7 @@
 
       {% set _user = request.state.current_user %}
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.records">Anagrafica</div>
+        <div class="nav-section-label" data-sec="nav.section.records"><span class="nav-section-icon"><i data-lucide="users-round"></i></span><span class="nav-section-text" data-i18n="nav.section.records">Anagrafica</span></div>
         {% if can_view_finance(_user) %}
         <a href="/clients" data-nav-id="clients" class="nav-item {% if active_page == 'clients' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="building-2"></i></span> <span data-i18n="nav.clients">Clienti</span>
@@ -130,7 +130,7 @@
       </div>
 
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.operations">Operativo</div>
+        <div class="nav-section-label" data-sec="nav.section.operations"><span class="nav-section-icon"><i data-lucide="clipboard-list"></i></span><span class="nav-section-text" data-i18n="nav.section.operations">Operativo</span></div>
         <a href="/planning" data-nav-id="planning" class="nav-item {% if active_page == 'planning' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="calendar-range"></i></span> <span data-i18n="nav.planning">Pianificazione</span>
         </a>
@@ -149,7 +149,7 @@
 
       {% if can_view_finance(_user) %}
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.quotes">Preventivi</div>
+        <div class="nav-section-label" data-sec="nav.section.quotes"><span class="nav-section-icon"><i data-lucide="calculator"></i></span><span class="nav-section-text" data-i18n="nav.section.quotes">Preventivi</span></div>
         {% if can_edit_pricelist(_user) %}
         <a href="/pricelist" data-nav-id="pricelist" class="nav-item {% if active_page == 'pricelist' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="list-ordered"></i></span> <span data-i18n="nav.pricelist">Listino Prezzi</span>
@@ -161,12 +161,12 @@
       </div>
 
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.finance">Finanza</div>
+        <div class="nav-section-label" data-sec="nav.section.finance"><span class="nav-section-icon"><i data-lucide="wallet"></i></span><span class="nav-section-text" data-i18n="nav.section.finance">Finanza</span></div>
         <a href="/cost-report" data-nav-id="cost_report" class="nav-item {% if active_page == 'cost_report' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="bar-chart-3"></i></span> <span data-i18n="nav.cost_report">Cost Report</span>
         </a>
         <a href="/finance/sal" data-nav-id="sal" class="nav-item {% if active_page == 'sal' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="trending-up"></i></span> <span>SAL — Avanzamento</span>
+          <span class="nav-icon"><i data-lucide="trending-up"></i></span> <span data-i18n="nav.sal">SAL — Avanzamento</span>
         </a>
         <a href="/finance" data-nav-id="finance" class="nav-item {% if active_page == 'finance' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="euro"></i></span> <span data-i18n="nav.finance">Fatturazione</span>
@@ -189,7 +189,7 @@
       {# v3.5.0-alpha.172.358 — sezione Archivio (interfaccia stile Frame MAM),
          sostituisce le voci "In/Out Asset" e "Asset Fisici" della sezione Media. #}
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.archive">Archivio</div>
+        <div class="nav-section-label" data-sec="nav.section.archive"><span class="nav-section-icon"><i data-lucide="archive"></i></span><span class="nav-section-text" data-i18n="nav.section.archive">Archivio</span></div>
         <a href="/physical-assets/home" data-nav-id="archive_home" class="nav-item {% if active_page == 'archive_home' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="house"></i></span> <span data-i18n="arc.nav.home">Home archivio</span>
         </a>
@@ -201,7 +201,7 @@
         <a href="/media" data-nav-id="media" class="nav-item {% if active_page == 'media' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="film"></i></span> <span data-i18n="media.title">Media</span>
         </a>
-        <a href="/dam/fs-scan" data-nav-id="fs_scan" class="nav-item nav-subitem {% if active_page == 'fs_scan' %}active{% endif %}" style="padding-left:36px;font-size:12px;">
+        <a href="/dam/fs-scan" data-nav-id="fs_scan" class="nav-item nav-subitem {% if active_page == 'fs_scan' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="folder-search"></i></span> <span data-i18n="nav.fs_scan">Scan filesystem</span>
         </a>
         <a href="/physical-assets/inout" data-nav-id="assets_inout" class="nav-item {% if active_page == 'assets_inout' %}active{% endif %}">
@@ -229,11 +229,11 @@
       </div>
 
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.media">Media</div>
+        <div class="nav-section-label" data-sec="nav.section.media"><span class="nav-section-icon"><i data-lucide="package-check"></i></span><span class="nav-section-text" data-i18n="nav.section.media">Media</span></div>
         <a href="/delivery-templates" data-nav-id="delivery_templates" class="nav-item {% if active_page == 'delivery_templates' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="file-output"></i></span> <span data-i18n="nav.delivery_templates">Capitolati</span>
         </a>
-        <a href="/delivery-templates/import" data-nav-id="capitolati_import" class="nav-item nav-subitem {% if active_page == 'capitolati_import' %}active{% endif %}" style="padding-left:36px;font-size:12px;">
+        <a href="/delivery-templates/import" data-nav-id="capitolati_import" class="nav-item nav-subitem {% if active_page == 'capitolati_import' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="upload-cloud"></i></span> <span data-i18n="nav.capitolati_import">Import → Quote</span>
         </a>
         {# v3.5.0-alpha.172.128 — /delivery-variants DEPRECATO (Bundle L Stack 1 mai
@@ -251,16 +251,16 @@
 
       {% if request.state.current_user and request.state.current_user.is_platform_admin %}
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.platform">Platform</div>
+        <div class="nav-section-label" data-sec="nav.section.platform"><span class="nav-section-icon"><i data-lucide="server"></i></span><span class="nav-section-text" data-i18n="nav.section.platform">Platform</span></div>
         <a href="/platform/tenants" data-nav-id="platform" class="nav-item {% if active_page == 'platform' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="building-2"></i></span> <span data-i18n="nav.tenants">Tenants</span>
+          <span class="nav-icon"><i data-lucide="server"></i></span> <span data-i18n="nav.tenants">Tenants</span>
         </a>
       </div>
       {% endif %}
 
       {% if is_elevated(_user) %}
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.configuration">Configurazione</div>
+        <div class="nav-section-label" data-sec="nav.section.configuration"><span class="nav-section-icon"><i data-lucide="sliders-horizontal"></i></span><span class="nav-section-text" data-i18n="nav.section.configuration">Configurazione</span></div>
         {% if can_edit_settings(_user) %}
         <a href="/departments" data-nav-id="departments" class="nav-item {% if active_page == 'departments' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="layers"></i></span> <span data-i18n="nav.departments">Reparti</span>
@@ -273,7 +273,7 @@
       {% endif %}
 
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.help">Aiuto</div>
+        <div class="nav-section-label" data-sec="nav.section.help"><span class="nav-section-icon"><i data-lucide="book-open"></i></span><span class="nav-section-text" data-i18n="nav.section.help">Aiuto</span></div>
         <a href="/manuale" data-nav-id="manuale" class="nav-item {% if active_page == 'manuale' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="book-open"></i></span> <span data-i18n="nav.manual">Manuale</span>
         </a>
@@ -281,7 +281,7 @@
 
       {% if can_manage_users(_user) or can_manage_roles(_user) or has_permission(_user, 'view_trash') or has_permission(_user, 'manage_api_keys') %}
       <div class="nav-section">
-        <div class="nav-section-label" data-i18n="nav.section.administration">Amministrazione</div>
+        <div class="nav-section-label" data-sec="nav.section.administration"><span class="nav-section-icon"><i data-lucide="shield"></i></span><span class="nav-section-text" data-i18n="nav.section.administration">Amministrazione</span></div>
         {% if can_manage_users(_user) %}
         <a href="/admin/users" data-nav-id="admin_users" class="nav-item {% if active_page == 'admin_users' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="user"></i></span> <span data-i18n="nav.users">Utenti</span>
@@ -299,7 +299,7 @@
         {% endif %}
         {% if has_permission(_user, 'manage_users') %}
         <a href="/admin/audit-log" data-nav-id="admin_audit_log" class="nav-item {% if active_page == 'admin_audit_log' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="shield-check"></i></span> <span data-i18n="nav.audit_log">Audit TPN</span>
+          <span class="nav-icon"><i data-lucide="scroll-text"></i></span> <span data-i18n="nav.audit_log">Audit TPN</span>
         </a>
         <a href="/admin/security/" data-nav-id="admin_security" class="nav-item {% if active_page == 'admin_security' %}active{% endif %}">
           <span class="nav-icon"><i data-lucide="lock"></i></span> <span data-i18n="nav.security">Sicurezza</span>
@@ -307,7 +307,7 @@
         {% endif %}
         {% if has_permission(_user, 'manage_api_keys') %}
         <a href="/admin/api-keys" data-nav-id="admin_api_keys" class="nav-item {% if active_page == 'admin_api_keys' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="key-round"></i></span> <span data-i18n="nav.api_keys">Chiavi API</span>
+          <span class="nav-icon"><i data-lucide="key"></i></span> <span data-i18n="nav.api_keys">Chiavi API</span>
         </a>
         {% endif %}
       </div>

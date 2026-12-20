@@ -268,12 +268,13 @@ function setFont(font) {
 function mfNavSectionKey(sec) {
   const l = sec && sec.querySelector('.nav-section-label');
   if (!l) return null;
-  return l.dataset.i18n || l.textContent.trim();
+  // α.172.386: la chiave sta in data-sec (il testo è in uno span interno)
+  return l.dataset.sec || l.dataset.i18n || l.textContent.trim();
 }
 function _mfNavLookup(map, sec) {
   const l = sec.querySelector('.nav-section-label');
   if (!l || !map) return null;
-  return map[l.dataset.i18n] || map[l.textContent.trim()] || null;
+  return map[l.dataset.sec] || map[l.dataset.i18n] || map[l.textContent.trim()] || null;
 }
 
 function applySidebarOrder() {
@@ -289,7 +290,7 @@ function applySidebarOrder() {
     const rank = sec => {
       const l = sec.querySelector('.nav-section-label');
       if (!l) return -1;
-      let i = secOrder.indexOf(l.dataset.i18n);
+      let i = secOrder.indexOf(l.dataset.sec || l.dataset.i18n);
       if (i < 0) i = secOrder.indexOf(l.textContent.trim());
       return i;
     };
@@ -488,31 +489,44 @@ function _mfRestoreSidebarScroll() {
 }
 window.addEventListener('pagehide', _mfSaveSidebarScroll);
 
-// v3.5.0-alpha.172.360 — sezioni del menu richiudibili. A ogni pagina resta
-// aperta solo la sezione della voce attiva (o la prima, se nessuna è attiva);
-// un clic sul titolo apre una sezione e chiude le altre, tranne quella attiva.
-// Con la barra ridotta a icone le sezioni restano tutte visibili (vedi CSS).
+// v3.5.0-alpha.172.360 — sezioni del menu richiudibili.
+// α.172.386: ogni sezione si apre e si chiude da sola (non chiude le altre) e
+// la barra ricorda quali sono aperte; la sezione della pagina attuale è
+// sempre aperta. Con la barra a icone il clic apre il pannello (_mfInitSidebarRail).
+function _mfNavOpenSet() {
+  try { const v = JSON.parse(localStorage.getItem('mf_nav_open') || '[]'); return new Set(Array.isArray(v) ? v : []); }
+  catch (_) { return new Set(); }
+}
 function _mfInitSidebarSections() {
   const nav = document.querySelector('.sidebar-nav');
   if (!nav) return;
   const sections = [...nav.querySelectorAll('.nav-section')]
-    .filter(sec => sec.querySelector('.nav-section-label') && sec.querySelector('.nav-item'));
+    .filter(sec => sec.querySelector('.nav-section-label') && sec.querySelector('.nav-item')
+                   && !sec.classList.contains('nav-section--flat'));
   if (!sections.length) { nav.classList.add('nav-ready'); return; }
-  const current = sections.find(sec => sec.querySelector('.nav-item.active')) || sections[0];
+  const current = sections.find(sec => sec.querySelector('.nav-item.active'));
+  const remembered = _mfNavOpenSet();
   const setOpen = (sec, open) => {
     sec.classList.toggle('nav-closed', !open);
     sec.querySelector('.nav-section-label').setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  const persist = () => {
+    try {
+      localStorage.setItem('mf_nav_open', JSON.stringify(
+        sections.filter(s => !s.classList.contains('nav-closed')).map(mfNavSectionKey)));
+    } catch (_) {}
   };
   sections.forEach(sec => {
     const label = sec.querySelector('.nav-section-label');
     label.classList.add('nav-toggle');
     label.setAttribute('role', 'button');
     label.tabIndex = 0;
-    setOpen(sec, sec === current);
+    setOpen(sec, sec === current || remembered.has(mfNavSectionKey(sec)) || (!current && sec === sections[0] && !remembered.size));
     const toggle = () => {
-      const opening = sec.classList.contains('nav-closed');
-      sections.forEach(o => { if (o !== sec && o !== current) setOpen(o, false); });
-      setOpen(sec, opening);
+      const sb = document.getElementById('sidebar');
+      if (sb && sb.classList.contains('collapsed') && !sb.classList.contains('open')) return;   // a icone: pannello
+      setOpen(sec, sec.classList.contains('nav-closed'));
+      persist();
     };
     label.addEventListener('click', toggle);
     label.addEventListener('keydown', e => {
@@ -523,6 +537,111 @@ function _mfInitSidebarSections() {
 }
 // dopo il riordino delle voci e prima del ripristino dello scorrimento
 document.addEventListener('DOMContentLoaded', _mfInitSidebarSections);
+
+// α.172.386 — barra a icone: un'icona per sezione; passandoci sopra, con un
+// clic o con Invio si apre accanto un pannello con le voci della sezione.
+function _mfInitSidebarRail() {
+  const sb = document.getElementById('sidebar');
+  const nav = sb && sb.querySelector('.sidebar-nav');
+  if (!nav) return;
+  let fly = null, openLabel = null, showT = null, hideT = null;
+  const isRail = () => sb.classList.contains('collapsed') && !sb.classList.contains('open');
+  function ensure() {
+    if (fly) return fly;
+    fly = document.createElement('div');
+    fly.id = 'mf-nav-flyout';
+    fly.setAttribute('role', 'menu');
+    fly.addEventListener('mouseenter', () => { clearTimeout(hideT); });
+    fly.addEventListener('mouseleave', () => scheduleHide());
+    fly.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { const l = openLabel; hide(); if (l) l.focus(); }
+    });
+    document.body.appendChild(fly);
+    return fly;
+  }
+  function hide() {
+    clearTimeout(showT); clearTimeout(hideT);
+    if (fly) fly.classList.remove('visible');
+    if (openLabel) { openLabel.classList.remove('nav-flyout-open'); openLabel.setAttribute('aria-expanded', 'false'); }
+    openLabel = null;
+  }
+  function scheduleHide() { clearTimeout(hideT); hideT = setTimeout(hide, 220); }
+  function show(label, focusFirst) {
+    const sec = label.closest('.nav-section');
+    const items = [...sec.querySelectorAll(':scope > .nav-item')];
+    if (!items.length) return;
+    const f = ensure();
+    const icon = label.querySelector('.nav-section-icon');
+    const text = label.querySelector('.nav-section-text');
+    f.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'mf-flyout-title';
+    if (icon) title.appendChild(icon.cloneNode(true));
+    const tt = document.createElement('span');
+    tt.textContent = text ? text.textContent.trim() : '';
+    title.appendChild(tt);
+    f.appendChild(title);
+    items.forEach(it => {
+      const c = it.cloneNode(true);
+      c.setAttribute('role', 'menuitem');
+      c.addEventListener('click', () => { try { _mfSaveSidebarScroll(); } catch (_) {} });
+      f.appendChild(c);
+    });
+    if (openLabel && openLabel !== label) { openLabel.classList.remove('nav-flyout-open'); openLabel.setAttribute('aria-expanded', 'false'); }
+    openLabel = label;
+    label.classList.add('nav-flyout-open');
+    label.setAttribute('aria-expanded', 'true');
+    f.classList.add('visible');
+    const r = label.getBoundingClientRect();
+    const sr = sb.getBoundingClientRect();
+    const h = f.offsetHeight;
+    f.style.left = (sr.right + 6) + 'px';
+    f.style.top = Math.max(8, Math.min(r.top - 6, window.innerHeight - h - 8)) + 'px';
+    const tip = document.getElementById('mf-sidebar-tip');
+    if (tip) tip.classList.remove('visible');
+    if (focusFirst) { const a = f.querySelector('.nav-item'); if (a) a.focus(); }
+  }
+  nav.addEventListener('mouseover', e => {
+    if (!isRail()) return;
+    const label = e.target.closest('.nav-section-label');
+    if (!label || label.closest('.nav-section--flat')) return;
+    clearTimeout(hideT); clearTimeout(showT);
+    if (openLabel === label) return;
+    showT = setTimeout(() => show(label, false), openLabel ? 0 : 140);
+  });
+  nav.addEventListener('mouseout', e => {
+    if (!isRail()) return;
+    const label = e.target.closest('.nav-section-label');
+    if (!label) return;
+    const to = e.relatedTarget;
+    if (to && (label.contains(to) || (fly && fly.contains(to)))) return;
+    clearTimeout(showT);
+    scheduleHide();
+  });
+  nav.addEventListener('click', e => {
+    if (!isRail()) return;
+    const label = e.target.closest('.nav-section-label');
+    if (!label || label.closest('.nav-section--flat')) return;
+    e.preventDefault();
+    if (openLabel === label) hide(); else show(label, false);
+  });
+  nav.addEventListener('keydown', e => {
+    if (!isRail()) return;
+    const label = e.target.closest('.nav-section-label');
+    if (!label) return;
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); show(label, true); }
+  });
+  document.addEventListener('click', e => {
+    if (!openLabel) return;
+    if (e.target.closest('#mf-nav-flyout') || e.target.closest('.nav-section-label')) return;
+    hide();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && openLabel) hide(); });
+  nav.addEventListener('scroll', hide);
+  window.addEventListener('resize', hide);
+  window.mfHideNavFlyout = hide;
+}
+document.addEventListener('DOMContentLoaded', _mfInitSidebarRail);
 // trascinamento: dopo le sezioni richiudibili (usa i loro clic per aprire)
 document.addEventListener('DOMContentLoaded', _mfInitSidebarDrag);
 // dopo applySidebarOrder (registrato prima): l'ordine delle voci cambia l'altezza
@@ -2195,6 +2314,7 @@ function mfToggleSidebar() {
   // Nascondi tooltip eventuale al toggle
   const tip = document.getElementById('mf-sidebar-tip');
   if (tip) tip.classList.remove('visible');
+  if (window.mfHideNavFlyout) window.mfHideNavFlyout();   // α.172.386
 }
 function mfCloseSidebarMobile() {
   const sb = document.getElementById('sidebar');
@@ -2242,7 +2362,7 @@ function _mfInitSidebarTooltip() {
     const target = e.target.closest && e.target.closest('.nav-item, .sidebar-logo');
     if (!target || !sb.contains(target)) { hide(); return; }
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => show(target), 1000);
+    timer = setTimeout(() => show(target), 350);   // α.172.386: era 1s
   });
   document.addEventListener('mouseout', (e) => {
     // Se esci dall'item o dalla sidebar, nascondi

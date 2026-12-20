@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.385** — 20 dicembre 2026 — Tutto segue i processi
+**v3.5.0-alpha.172.386** — 20 dicembre 2026 — Menu laterale più leggibile
+
+### α.172.386 ✅ (20 dic)
+
+Barra laterale. base.html: titoli sezione con `data-sec` (chiave stabile; il testo è in `.nav-section-text` con data-i18n) e `.nav-section-icon`; Principale = `.nav-section--flat` (titolo nascosto, sempre aperta); sotto-voci senza stili inline; icone uniche (audit scroll-text, API key, tenants server); nav.section.media → "Consegne"; nav.sal. global.js: `mfNavSectionKey/_mfNavLookup/applySidebarOrder` leggono data-sec (compatibili con gli ordini salvati); sezioni indipendenti con memoria (`mf_nav_open`); `_mfInitSidebarRail` (pannello `#mf-nav-flyout` su hover 140ms / clic / Invio / freccia destra, chiusura su uscita 220ms, Esc, clic fuori, scroll, resize, toggle); tooltip 350ms. main.css: blocco α.172.386 (aperta: titoli, guida, attiva; a icone: un pulsante per sezione; flyout; mobile `.collapsed.open` torna intera). Verificato nel browser (1440×900 aperta/icone/pannello, 390×844 mobile).
+
+**Prossimo step**: parere di Matteo sul menu; poi prova del flusso 3d nel browser, push (12 commit), correzione `admin_data.py`.
 
 ### α.172.385 ✅ (20 dic)
 

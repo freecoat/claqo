@@ -689,6 +689,78 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .sidebar.collapsed .nav-section { margin-bottom: 14px; }
 .sidebar.collapsed .sidebar-footer { padding: 12px 6px; }
 
+/* ── α.172.386 — barra laterale più leggibile ─────────────────
+   Aperta: titoli di sezione con icona, sezione attiva evidenziata, voci
+   allineate sotto il titolo. A icone: un'icona per sezione; passandoci
+   sopra (o con clic / Invio) si apre il pannello con le voci. */
+.nav-section-label {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; letter-spacing: .06em; color: var(--text2);
+}
+.nav-section-icon { display: inline-flex; width: 16px; justify-content: center; opacity: .75; flex-shrink: 0; }
+.nav-section-icon svg { width: 15px !important; height: 15px !important; }
+.nav-section-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-section-label.nav-toggle::after { flex-shrink: 0; }
+.nav-section:has(.nav-item.active) > .nav-section-label { color: var(--indigo2); }
+.nav-section:has(.nav-item.active) > .nav-section-label .nav-section-icon { opacity: 1; }
+.sidebar:not(.collapsed) .nav-section { margin-bottom: 6px; }
+.sidebar:not(.collapsed) .nav-section:not(.nav-closed):not(.nav-section--flat) { margin-bottom: 14px; }
+.sidebar:not(.collapsed) .nav-section > .nav-item {
+  margin-left: 17px; padding-left: 10px; border-radius: 0 var(--radius) var(--radius) 0;
+  border-left: 1px solid var(--border); font-size: 13.5px;
+}
+.sidebar:not(.collapsed) .nav-section > .nav-item.active { border-left: 2px solid var(--indigo); }
+.sidebar:not(.collapsed) .nav-section > .nav-item.nav-subitem { margin-left: 34px; font-size: 12.5px; }
+.nav-section--flat > .nav-section-label { display: none !important; }
+.sidebar:not(.collapsed) .nav-section--flat { margin-bottom: 14px; }
+.sidebar:not(.collapsed) .nav-section--flat > .nav-item { margin-left: 0; border-left: 0; border-radius: var(--radius); font-size: 14px; padding-left: 10px; }
+.sidebar:not(.collapsed) .nav-section--flat > .nav-item:not(.active) { border: 1px solid transparent; }
+.sidebar:not(.collapsed) .sidebar-nav:not(.nav-ready) .nav-section--flat > .nav-item { display: flex !important; }
+
+/* a icone: un pulsante per sezione */
+.sidebar.collapsed .nav-section { margin-bottom: 4px; }
+.sidebar.collapsed .nav-section:not(.nav-section--flat) > .nav-item { display: none; }
+.sidebar.collapsed .nav-section:not(.nav-section--flat) > .nav-section-label {
+  display: flex; justify-content: center; padding: 10px 0; margin: 0; border-radius: var(--radius);
+  cursor: pointer; color: var(--text2); border: 1px solid transparent;
+}
+.sidebar.collapsed .nav-section-label .nav-section-text,
+.sidebar.collapsed .nav-section-label.nav-toggle::after { display: none; }
+.sidebar.collapsed .nav-section-label .nav-section-icon { width: 22px; opacity: .85; }
+.sidebar.collapsed .nav-section-label .nav-section-icon svg { width: 20px; height: 20px; }
+.sidebar.collapsed .nav-section-label:hover,
+.sidebar.collapsed .nav-section-label.nav-flyout-open { background: var(--bg3); color: var(--text); }
+.sidebar.collapsed .nav-section:has(.nav-item.active) > .nav-section-label {
+  background: var(--indigo-bg); border-color: var(--indigo-border); color: var(--indigo2);
+}
+.sidebar.collapsed .nav-section--flat > .nav-item { margin-bottom: 6px; }
+.sidebar.collapsed .nav-section--flat + .nav-section { border-top: 1px solid var(--border); padding-top: 8px; }
+
+/* su mobile la barra si apre sempre intera, anche se sul computer era a icone */
+.sidebar.collapsed.open .nav-section > .nav-item { display: flex; font-size: 14px; justify-content: flex-start; gap: 10px; padding: 8px 10px; }
+.sidebar.collapsed.open .nav-section.nav-closed > .nav-item { display: none; }
+.sidebar.collapsed.open .nav-section:not(.nav-section--flat) > .nav-section-label { justify-content: flex-start; padding: 5px 10px; background: none; border-color: transparent; }
+.sidebar.collapsed.open .nav-section-label .nav-section-text,
+.sidebar.collapsed.open .nav-section-label.nav-toggle::after,
+.sidebar.collapsed.open .logo-text { display: initial; }
+.sidebar.collapsed.open .sidebar-footer .nav-item { font-size: 14px; justify-content: flex-start; gap: 10px; padding: 8px 10px; }
+
+/* pannello delle voci accanto alla barra a icone */
+#mf-nav-flyout {
+  position: fixed; z-index: 1150; min-width: 210px; max-width: 280px; max-height: calc(100vh - 16px);
+  overflow-y: auto; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0,0,0,.45); padding: 6px; display: none;
+}
+#mf-nav-flyout.visible { display: block; }
+#mf-nav-flyout .mf-flyout-title {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px 8px; margin-bottom: 4px;
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text3); border-bottom: 1px solid var(--border);
+}
+#mf-nav-flyout .mf-flyout-title svg { width: 14px; height: 14px; }
+#mf-nav-flyout .nav-item { font-size: 13.5px; padding: 7px 10px; }
+#mf-nav-flyout .nav-item.nav-subitem { padding-left: 30px; font-size: 12.5px; }
+
 /* Tooltip flottante per icona collassata (v3.5.0-alpha.43) */
 #mf-sidebar-tip {
   position: fixed;
