@@ -665,6 +665,7 @@ function openSupplierModal() {
 }
 
 function editSupplier(id) {
+  if (id && typeof mfSetAIContext === 'function') mfSetAIContext('supplier', id, `fornitore #${id}`, { modal: 'modal-supplier' });   // α.172.390
   const s = _suppliers.find(x => x.id === id);
   if (!s) return;
   // v3.5.0-alpha.114 A13: editing → "+ Crea risorsa" abilitato

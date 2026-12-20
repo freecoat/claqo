@@ -1,5 +1,17 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.390 — Il copilot vede quello che hai aperto (20 dic 2026)
+
+- **Corretto:** "🔎 Rivedi il preventivo" non vedeva il preventivo aperto dalla lista. La pagina lo teneva in una variabile che il copilot non poteva leggere, quindi arrivava sempre "nessun preventivo".
+- **In generale:** il copilot conosceva solo progetto, preventivo o job, e solo se scritti nell'indirizzo della pagina. Ora ogni pagina dichiara l'oggetto che hai aperto e lo toglie quando lo chiudi. Il copilot lo mostra nella sua etichetta e il server gliene passa il dettaglio:
+  - preventivo (fino a 80 righe, prima 20);
+  - fattura con righe e incassi;
+  - lotto / cost report di periodo con righe proposte e approvate;
+  - cliente con i suoi progetti;
+  - lavorazione (riga di costo), job dal planning, fornitore, risorsa, supporto fisico, capitolato, bolla, trattativa, contatto.
+- Riconosciuti anche gli indirizzi del cost report di un job, dei supporti fisici, delle bolle e dei clienti.
+- Il copilot riceve solo ciò che l'utente può vedere: progetti accessibili, permessi sulle fatture, importi secondo i permessi, mai dati di un altro tenant.
+
 ## v3.5.0-alpha.172.389 — Titoli del menu leggibili (20 dic 2026)
 
 - I titoli di sezione del menu laterale (Anagrafica, Operativo, Preventivi…) erano 10,5 px, maiuscoli e grigio scuro: lo stile "sleek", attivo di default, li forzava così e annullava anche la grandezza scelta in Impostazioni. Ora sono in minuscolo normale, bianchi, in grassetto: 14,5 px (Normale), 16 px (Grande), 18 px (Molto grande).

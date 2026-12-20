@@ -1188,6 +1188,7 @@ function _tabSwitch(name) {
 }
 
 async function openDetail(tid) {
+  if (tid && typeof mfSetAIContext === 'function') mfSetAIContext('delivery_template', tid, `capitolato #${tid}`, { modal: 'modal-detail' });   // α.172.390
   openModal('modal-detail');
   document.getElementById('btn-save-suggested').style.display = 'none';
   document.getElementById('btn-save-template').style.display = 'none';

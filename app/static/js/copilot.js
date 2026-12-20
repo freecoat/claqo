@@ -33,19 +33,35 @@
     if ((m = path.match(/^\/projects\/(\d+)/))) ctx.project_id = parseInt(m[1]);
     else if ((m = path.match(/^\/quotes\/(\d+)/))) ctx.quote_id = parseInt(m[1]);
     else if ((m = path.match(/^\/jobs\/(\d+)/))) ctx.job_id = parseInt(m[1]);
+    // α.172.390 — altre pagine con l'oggetto nell'indirizzo
+    else if ((m = path.match(/^\/cost-report\/(?:finance\/)?(\d+)/))) ctx.job_id = parseInt(m[1]);
+    else if ((m = path.match(/^\/physical-assets\/delivery-notes\/(\d+)/))) { ctx.entity_type = "delivery_note"; ctx.entity_id = parseInt(m[1]); }
+    else if ((m = path.match(/^\/physical-assets\/(\d+)/))) { ctx.entity_type = "physical_asset"; ctx.entity_id = parseInt(m[1]); }
+    else if ((m = path.match(/^\/clients\/(\d+)/))) { ctx.entity_type = "client"; ctx.entity_id = parseInt(m[1]); }
     if (path.startsWith("/quotes") && w.location.hash) {
       const qid = parseInt(w.location.hash.slice(1));
       if (!isNaN(qid)) ctx.quote_id = qid;
     }
-    // α.172.338 — preventivo aperto nell'editor dalla lista (senza #id nell'URL)
-    if (path.startsWith("/quotes") && !ctx.quote_id) {
-      try { if (w.currentQuoteId) ctx.quote_id = w.currentQuoteId; } catch (e) {}
+    // α.172.390 — oggetto aperto nella pagina (editor, finestra di dettaglio),
+    // dichiarato con mfSetAIContext. Prima il preventivo aperto dalla lista
+    // si leggeva da w.currentQuoteId, che però è un `let` e non sta su window:
+    // il copilot non lo vedeva mai.
+    let f = null;
+    try { f = typeof w.mfAIContext === "function" ? w.mfAIContext() : null; } catch (e) { f = null; }
+    if (f) {
+      ctx.focus_label = f.label || "";
+      if (f.type === "quote") ctx.quote_id = f.id;
+      else if (f.type === "project") ctx.project_id = f.id;
+      else if (f.type === "job") ctx.job_id = f.id;
+      ctx.entity_type = f.type; ctx.entity_id = f.id; ctx.entity_label = f.label || "";
     }
     return ctx;
   }
 
   function ctxTag() {
     const c = detectContext();
+    if (c.focus_label) return c.focus_label;   // α.172.390: quello che hai aperto
+    if (c.entity_type && c.entity_id) return `${c.entity_type} #${c.entity_id}`;
     if (c.project_id) return `progetto #${c.project_id}`;
     if (c.quote_id) return `quote #${c.quote_id}`;
     if (c.job_id) return `job #${c.job_id}`;
@@ -489,6 +505,10 @@
       project_id: ctx.project_id || null,
       quote_id: ctx.quote_id || null,
       job_id: ctx.job_id || null,
+      // α.172.390 — oggetto aperto nella pagina
+      entity_type: ctx.entity_type || null,
+      entity_id: ctx.entity_id || null,
+      entity_label: ctx.entity_label || null,
       conversation_id: state.conversationId,
       attachments: sentAttachments.map(a => ({
         file_id: a.file_id, filename: a.filename, kind: a.kind,

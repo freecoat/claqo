@@ -1465,6 +1465,7 @@ async function openBatchDetail(batchId) {
     return;
   }
   const b = _currentBatch;
+  if (typeof mfSetAIContext === 'function') mfSetAIContext('billing_batch', b.id, `lotto ${b.code || ''} ${b.project_title || ''}`.trim(), { modal: 'modal-batch-detail' });   // α.172.390
   // v3.5.0-alpha.121 (F20) — Fetch n batch approvati composable dello stesso
   // progetto (incluso il corrente). Se >1, renderBatchFooter mostra bottone
   // "🔗 Aggrega con N batch" che apre compose-invoice pre-popolato.
@@ -2318,6 +2319,7 @@ async function openInvoiceDetail(id) {
   let inv;
   try {
     inv = await api('GET', `/finance/api/invoices/${id}`);
+    if (typeof mfSetAIContext === 'function') mfSetAIContext('invoice', id, `fattura ${inv.number || ''}`.trim(), { modal: 'modal-new-invoice' });   // α.172.390
   } catch(e) { toast(e.message || 'Errore caricamento fattura', 'error'); return; }
   const prev = document.getElementById('modal-inv-detail');
   if (prev) prev.remove();

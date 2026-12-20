@@ -511,6 +511,7 @@ async function rsGenerateSupplierFromResource() {
 }
 
 async function editResource(id) {
+  if (id && typeof mfSetAIContext === 'function') mfSetAIContext('resource', id, `risorsa #${id}`, { modal: 'modal-resource' });   // α.172.390
   try {
     const r = await fetch(`/resources/api/${id}`).then(r => r.json());
     document.getElementById('modal-title').textContent = 'Modifica risorsa';

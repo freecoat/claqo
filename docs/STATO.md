@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.389** — 20 dicembre 2026 — Titoli del menu leggibili
+**v3.5.0-alpha.172.390** — 20 dicembre 2026 — Copilot: contesto di ciò che è aperto
+
+### α.172.390 ✅ (20 dic)
+
+global.js `mfSetAIContext(type,id,label,{modal})` / `mfClearAIContext` / `mfAIContext()` (pila `MF_AI_FOCUS`, pulita da closeModal). copilot.js `detectContext` legge mfAIContext (prima `w.currentQuoteId`, che è un `let` e non sta su window) + nuovi URL; invia `entity_type/entity_id/entity_label`. ai.py → `build_page_context(focus=)` → `ai_context._focus_context` (client, invoice, billing_batch, job_cost_line, acquisition, contact, supplier, resource, physical_asset, asset, delivery_template, delivery_note; altri: solo etichetta) + `_can_see_project` anche su progetto/preventivo/job. Pagine registrate: quotes (editor), clients, finance (lotto, fattura), job_detail, cost_report, planning (job), suppliers, resources, pa_edit, delivery_templates. Test `tests/test_ai_focus_context.py`; verificato nel browser (richiesta intercettata, nessuna chiamata al modello).
 
 ### α.172.389 ✅ (20 dic)
 

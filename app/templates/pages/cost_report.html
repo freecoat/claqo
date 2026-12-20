@@ -2525,6 +2525,7 @@ function openUpdateLine(idOrLine) {
 // openLineDetail). Click su riga `cost-lines-table` → mostra KPI + origine
 // quote line + risorse coinvolte + booking attivi (con assignments).
 async function openLineDetailHere(lineId) {
+  if (typeof mfSetAIContext === 'function') mfSetAIContext('job_cost_line', lineId, `lavorazione #${lineId}`, { modal: 'modal-line-detail' });   // α.172.390
   document.getElementById('ld-title').textContent = `Lavorazione #${lineId}`;
   document.getElementById('ld-body').innerHTML = '<div class="text-muted">Caricamento…</div>';
   document.getElementById('ld-footer').innerHTML = '<button class="btn btn-secondary" onclick="closeModal(\'modal-line-detail\')">Chiudi</button>';

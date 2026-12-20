@@ -857,6 +857,35 @@ function _mfModalKeydown(e) {
   }
 }
 
+// α.172.390 — Cosa sta guardando l'utente, per il copilot. Le pagine chiamano
+// mfSetAIContext quando aprono un oggetto senza cambiare indirizzo (editor,
+// finestra di dettaglio); con {modal} il contesto sparisce quando quella
+// finestra si chiude. Il copilot legge mfAIContext() a ogni invio.
+window.MF_AI_FOCUS = window.MF_AI_FOCUS || [];
+function mfSetAIContext(type, id, label, opts) {
+  if (!type || id === null || id === undefined || id === '') return;
+  opts = opts || {};
+  window.MF_AI_FOCUS = window.MF_AI_FOCUS.filter(f => f.type !== type);
+  window.MF_AI_FOCUS.push({ type, id: Number(id), label: String(label || '').trim(), modal: opts.modal || null });
+  try { window.dispatchEvent(new Event('mf-ai-context')); } catch (e) {}
+}
+function mfClearAIContext(type) {
+  window.MF_AI_FOCUS = (window.MF_AI_FOCUS || []).filter(f => type && f.type !== type);
+  try { window.dispatchEvent(new Event('mf-ai-context')); } catch (e) {}
+}
+function mfAIContext() {
+  window.MF_AI_FOCUS = (window.MF_AI_FOCUS || []).filter(f => {
+    if (!f.modal) return true;
+    const el = document.getElementById(f.modal);
+    return !!(el && el.classList.contains('open'));
+  });
+  const a = window.MF_AI_FOCUS;
+  return a.length ? a[a.length - 1] : null;
+}
+window.mfSetAIContext = mfSetAIContext;
+window.mfClearAIContext = mfClearAIContext;
+window.mfAIContext = mfAIContext;
+
 function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
@@ -905,6 +934,8 @@ function closeModal(id) {
     dragged.style.top = '';
     dragged.style.margin = '';
   }
+  // α.172.390 — chiusa la finestra, il copilot non la considera più aperta
+  if (window.MF_AI_FOCUS) window.MF_AI_FOCUS = window.MF_AI_FOCUS.filter(f => f.modal !== id);
   // Pop dallo stack se presente, restore focus
   const idx = MF_MODAL_STACK.findIndex(m => m.id === id);
   if (idx !== -1) {

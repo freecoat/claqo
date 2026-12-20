@@ -113,6 +113,7 @@ function openNewPhysicalAsset() {
 }
 
 async function openEditPhysicalAsset(id) {
+  if (id && typeof mfSetAIContext === 'function') mfSetAIContext('physical_asset', id, `supporto #${id}`, { modal: 'modal-physical-asset' });   // α.172.390
   resetPaForm();
   try {
     const a = await api('GET', `/physical-assets/api/${id}`);

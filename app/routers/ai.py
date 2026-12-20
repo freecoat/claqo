@@ -234,6 +234,14 @@ def _chat_sync(data: dict, access_token, db: Session, on_event=None):
     quote_id   = data.get("quote_id")
     job_id     = data.get("job_id")
     page       = data.get("page")
+    # α.172.390 — oggetto aperto nella pagina (editor, finestra di dettaglio)
+    focus = None
+    if data.get("entity_type") and data.get("entity_id") not in (None, ""):
+        try:
+            focus = {"type": str(data["entity_type"])[:40], "id": int(data["entity_id"]),
+                     "label": str(data.get("entity_label") or "")[:160]}
+        except (TypeError, ValueError):
+            focus = None
     # v3.5.0-alpha.51 — Allegati copilot inviati col messaggio.
     # Format atteso: list[{file_id, filename, kind, extracted_text, ...}]
     attachments = data.get("attachments") or []
@@ -328,7 +336,7 @@ def _chat_sync(data: dict, access_token, db: Session, on_event=None):
         from app.services.ai_context import build_page_context
         from app.services.ai_assistant import with_page_context
         page_ctx = build_page_context(db, project_id=project_id, quote_id=quote_id,
-                                      job_id=job_id, page=page, user=user)
+                                      job_id=job_id, page=page, user=user, focus=focus)
         result = advance_loop(db, conv, provider, system,
                               user_message=with_page_context(last_user_content, page_ctx),
                               on_event=on_event)

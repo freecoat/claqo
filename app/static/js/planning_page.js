@@ -6265,6 +6265,7 @@ window._tlGroupBy = 'resource';
 
 // ── Job detail modal ───────────────────────────────────────
 async function showJobDetail(jobId) {
+  if (typeof mfSetAIContext === 'function') mfSetAIContext('job', jobId, `job #${jobId}`, { modal: 'modal-job-detail' });   // α.172.390
   try {
     // v3.5.0-alpha.10: il finance report è chiamato solo se l'utente può vederlo.
     // Editor (no view_finance) vede solo info job + ore (no budget/costi/margine).

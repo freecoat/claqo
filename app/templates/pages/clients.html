@@ -324,6 +324,7 @@ async function aiSearchCreate() {
 
 async function openClientDetail(id) {
   const c = await api('GET', `/clients/api/${id}`);
+  if (typeof mfSetAIContext === 'function') mfSetAIContext('client', id, `cliente ${c.name || ''}`, { modal: 'modal-client-detail' });   // α.172.390
   document.getElementById('modal-client-detail').dataset.clientId = id;
   // v3.5.0-alpha.172.317 — "☆ Segui" la produzione (notifiche archivio)
   if (window.MfFollow) MfFollow.mount(document.getElementById('cd-follow-btn'), 'client', id);

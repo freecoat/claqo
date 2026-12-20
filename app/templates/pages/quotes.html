@@ -1667,6 +1667,9 @@ async function openEditor(id) {
   window._quoteUndoStack = [];
   if (typeof quoteUpdateUndoButton === 'function') quoteUpdateUndoButton();
   await reloadQuote();
+  // α.172.390 — il copilot sa quale preventivo è aperto
+  if (typeof mfSetAIContext === 'function' && currentQuote)
+    mfSetAIContext('quote', id, `preventivo ${currentQuote.number || ''} ${currentQuote.title || ''}`.trim());
   priceItems = await api('GET', '/pricelist/api/items');
   document.getElementById('quotes-list-card').classList.add('hidden');
   document.getElementById('quote-editor').classList.remove('hidden');
@@ -2053,6 +2056,7 @@ async function confirmMigrate() {
 
 function closeEditor() {
   currentQuoteId = null; currentQuote = null;
+  if (typeof mfClearAIContext === 'function') mfClearAIContext('quote');   // α.172.390
   document.getElementById('quotes-list-card').classList.remove('hidden');
   document.getElementById('quote-editor').classList.add('hidden');
   loadQuotes();
