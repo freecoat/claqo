@@ -29,7 +29,7 @@ tests/
 .playwright-mcp/
 /*.png
 *.bak-*
-tunnel.bat
+*.bat
 tools/cloudflared.exe
 awesome-claude-plugins/
 .claude/

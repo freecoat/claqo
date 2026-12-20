@@ -33,7 +33,7 @@ porta 443**. Il tunnel provvisorio `trycloudflare.com` cambia a ogni avvio e non
    PUBLIC_BASE_URL=https://claqo.frame.it
    CLOUDFLARE_TUNNEL_TOKEN=<token del punto 2>
    ```
-5. Avvia `tunnel_fisso.bat` (oppure, una volta sola e da amministratore,
+5. Avvia `tunnel.bat` (con il token nel `.env` usa il tunnel con nome) (oppure, una volta sola e da amministratore,
    `cloudflared service install <token>` per farlo partire con Windows).
 6. Riavvia Claqo. In **Impostazioni → Connettore Claude** l'indirizzo mostrato deve essere
    `https://claqo.frame.it/mcp` senza avvisi.

@@ -6,7 +6,7 @@ Piattaforma open-source per **gestione risorse**, **pianificazione**, **rendicon
 
 1. Installa Python 3.11+ da python.org (spunta "Add Python to PATH")
 2. Estrai la cartella `claqo`
-3. Doppio clic su **`avvia.bat`** — installa tutto e apre il browser
+3. Doppio clic su **`Claqo.bat`** — la prima volta installa tutto, poi avvia il server e apre il browser (`Claqo.bat muto` non apre il browser). Per l'accesso da fuori: `tunnel.bat`. Manutenzione del database: `strumenti.bat`.
 
 Oppure manualmente:
 ```

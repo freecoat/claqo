@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.391** — 20 dicembre 2026 — Contesto copilot: permessi per tipo
+**v3.5.0-alpha.172.392** — 20 dicembre 2026 — Launcher Windows unico + icona
+
+### α.172.392 ✅ (20 dic)
+
+Root: `Claqo.bat` (unico avvio; venv/deps solo se `requirements.txt` ≠ `.venv\.requirements.stamp`; seed se manca il DB; `muto` = senza browser), `tunnel.bat` (token nel .env → tunnel con nome, altrimenti trycloudflare; `temp` lo forza), `strumenti.bat`. Tolti start/avvia/avvia_muto/tunnel_fisso. `tools/libera_porta.ps1`: chiude proprietario della porta + figli (il worker uvicorn sopravviveva = zombie col codice vecchio). `.gitattributes` `*.bat eol=crlf`: avvia.bat era LF e cmd spezzava le righe. Collegamento `Claqo.lnk` sul desktop (icona `tools/claqo.ico`, finestra ridotta a icona). Provato: avvio in 10 s, `/health` 200, arresto senza processi orfani.
 
 ### α.172.391 ✅ (20 dic)
 

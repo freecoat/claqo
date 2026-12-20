@@ -78,9 +78,7 @@ if "%scelta%"=="0" exit /b
 goto menu
 
 :avvia
-call .venv\Scripts\activate.bat
-start "" /b cmd /c "timeout /t 2 /nobreak >nul && start http://localhost:8000"
-python run.py
+call "%~dp0Claqo.bat"
 goto menu
 
 :reset_db

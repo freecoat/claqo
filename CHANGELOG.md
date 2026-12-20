@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.392 — Un solo launcher Windows e icona sul desktop (20 dic 2026)
+
+- **Avvio:** `start.bat`, `avvia.bat` e `avvia_muto.bat` sostituiti da **`Claqo.bat`**. La prima volta crea l'ambiente e installa le dipendenze; dopo le reinstalla solo se `requirements.txt` cambia, quindi parte in pochi secondi. Crea il DB demo se manca, apre il browser (`Claqo.bat muto` no).
+- **Corretto:** `avvia.bat` e `avvia_muto.bat` non partivano. Avevano fine riga LF, e una parentesi dentro un `echo` chiudeva il blocco in anticipo, quindi lo script si fermava sempre dopo il banner. I .bat ora sono solo ASCII con CRLF, imposto da `.gitattributes`.
+- **Corretto:** server "zombie" sulla porta 8000. Il vecchio controllo chiudeva solo il processo che possiede la porta, ma il worker figlio di uvicorn restava vivo e serviva il codice vecchio. `tools/libera_porta.ps1` chiude proprietario e figli finché la porta è libera.
+- `tunnel.bat` unico: con `CLOUDFLARE_TUNNEL_TOKEN` nel `.env` usa il tunnel con nome (indirizzo fisso), altrimenti quello temporaneo; `tunnel.bat temp` lo forza. `tunnel_fisso.bat` tolto.
+- `strumenti.bat` → [1] usa `Claqo.bat`.
+- Icona `tools/claqo.ico` (ciak nei colori Claqo con il monogramma; generata da `tools/make_icon.py`) per il collegamento sul desktop.
+
 ## v3.5.0-alpha.172.391 — Contesto del copilot: permessi per tipo (20 dic 2026)
 
 - Sicurezza. Il tipo e l'id dell'oggetto aperto arrivano dal browser: senza controllo, chiunque avrebbe potuto farsi mostrare dal copilot un cliente, un fornitore, una trattativa, una risorsa o un supporto anche senza averne il permesso. Ora ogni tipo richiede lo stesso permesso di lettura della sua pagina (clienti → vedere clienti, fatture → vedere fatture, lotti → finanza o cost report, ecc.).

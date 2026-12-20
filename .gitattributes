@@ -2,3 +2,8 @@
 # container Linux. (v3.5.0-alpha.172.171)
 *.sh text eol=lf
 scripts/docker-entrypoint.sh text eol=lf
+
+# Batch Windows: cmd.exe con fine riga LF spezza le righe (soprattutto con
+# caratteri UTF-8). Sempre CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
