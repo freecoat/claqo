@@ -87,6 +87,68 @@ def test_amounts_only_with_view_finance(plan, path, values):
         assert seen == (list(values) if code in FINANCE else []), (code, url)
 
 
+def _set_rates(plan):
+    from app.models.models import JobDeliverable, JobResourceAssignment, ResourceCostType
+    s = plan["s"]
+    r = s.get(Resource, plan["res"])
+    r.daily_rate = r.hourly_rate = r.freelance_hourly_cost = 4321.5
+    r.cost_type = ResourceCostType.freelance
+    s.add(JobResourceAssignment(job_id=plan["job"], resource_id=r.id, agreed_daily_rate=4321.5))
+    d = JobDeliverable(tenant_id=1, job_id=plan["job"], name="DCP")
+    s.add(d); s.flush()
+    s.get(Booking, plan["booking"]).job_deliverable_id = d.id
+    s.commit()
+    return d.id
+
+
+def test_rates_and_internal_costs_only_with_view_finance(plan):
+    did = _set_rates(plan)
+    for url, value in ((f"/projects/api/{plan['project']}/assignments", "4321.5"),
+                       (f"/jobs/api/deliverables/{did}", "4321.5"),
+                       (f"/projects/api/{plan['project']}/job-context", "1220.0")):
+        for code in ROLES:
+            r = as_role(plan, code).get(url, headers={"accept": "application/json"})
+            assert r.status_code == 200, (code, url, r.text[:200])
+            assert (value in r.text) is (code in FINANCE), (code, url)
+
+
+# ── risorse nelle prenotazioni ──────────────────────────────────
+
+def _assignment(rid):
+    return {"assignments": json.dumps([{"resource_id": rid, "start_datetime": "2027-03-02T09:00:00",
+                                        "end_datetime": "2027-03-02T11:00:00"}]), "force_single_type": "true"}
+
+
+def test_operator_cannot_move_booking_to_someone_else(plan):
+    s = plan["s"]
+    s.get(Resource, plan["res"]).user_id = plan["users"]["operator"]
+    other = Resource(tenant_id=1, name="Bruno", type=ResourceType.person_internal, is_active=True)
+    s.add(other); s.commit()
+    url = f"/planning/api/bookings/{plan['booking']}"
+    r = as_role(plan, "operator").put(url, data=_assignment(other.id))
+    assert r.status_code == 403, r.text
+    s.expire_all()
+    assert [a.resource_id for a in s.get(Booking, plan["booking"]).assignments] == [plan["res"]]
+    r = as_role(plan, "admin").put(url, data=_assignment(other.id))
+    assert r.status_code == 200, r.text
+
+
+def test_resource_of_another_tenant_is_not_assignable(plan):
+    from app.models import Tenant
+    s = plan["s"]
+    if not s.get(Tenant, 2):
+        s.add(Tenant(id=2, name="Altra", slug="altra")); s.flush()
+    x = Resource(tenant_id=2, name="Estranea", type=ResourceType.person_internal, is_active=True)
+    s.add(x); s.commit()
+    c = as_role(plan, "admin")
+    b = f"/planning/api/bookings/{plan['booking']}"
+    span = {"start_datetime": "2027-03-02T09:00:00", "end_datetime": "2027-03-02T11:00:00"}
+    assert c.put(b, data=_assignment(x.id)).status_code == 404
+    assert c.post(b + "/assignments", data={"resource_id": x.id, **span}).status_code == 404
+    assert c.post(f"/projects/api/{plan['project']}/assignments",
+                  data={"job_id": plan["job"], "resource_id": x.id}).status_code == 404
+
+
 # ── chiave API ──────────────────────────────────────────────────
 
 def test_api_key_acts_as_its_own_user(env):  # noqa: F811

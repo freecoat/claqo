@@ -1045,7 +1045,7 @@ async function loadShipments() {
   catch(e) { toast(e.message || 'Errore', 'error'); return; }
   document.getElementById('sh-kpi-count').textContent = String(data.count || 0);
   document.getElementById('sh-kpi-cost').textContent = fmtCurrency(data.total_cost || 0);
-  document.getElementById('sh-kpi-charged').textContent = fmtCurrency(data.total_charged_to_client || 0);
+  document.getElementById('sh-kpi-charged').textContent = data.total_charged_to_client == null ? '—' : fmtCurrency(data.total_charged_to_client);
   const tbody = document.getElementById('shipments-tbody');
   while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
   if (!data.items.length) {

@@ -1706,7 +1706,7 @@ async def export_timesheet(
 
     # Build title + filename
     if scope == "resource":
-        r = db.query(Resource).filter(Resource.id == resource_id).first()
+        r = db.query(Resource).filter(Resource.id == resource_id, Resource.tenant_id == current_tenant_id()).first()
         title = f"Ore lavoro · {r.name if r else f'#{resource_id}'} · {fd}→{td}"
         fname_stem = f"timesheet_{r.name.replace(' ', '_') if r else resource_id}_{fd}_{td}"
     elif scope == "department":

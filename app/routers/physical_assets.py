@@ -335,6 +335,7 @@ async def get_ingest_batch_detail(batch_id: int, db: Session = Depends(get_db)):
 
 @router.get("/api/ingest-batches")
 async def list_ingest_batches(
+    request: Request,
     direction: Optional[str] = None,
     shipping_payer: Optional[str] = None,
     project_id: Optional[int] = None,
@@ -412,12 +413,13 @@ async def list_ingest_batches(
             "movements_count": counts.get(b.id, 0),
             "notes": b.notes,
         })
-    return {
+    from app.services.rbac import current_user_optional, hide_money
+    return hide_money({
         "items": out,
         "total_cost": round(total_cost, 2),
         "total_charged_to_client": round(total_charged, 2),
         "count": len(out),
-    }
+    }, current_user_optional(request))
 
 
 @router.get("/api/{asset_id}/deliverables")

@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.393** — 23 dicembre 2026 — Riesame del codice
+**v3.5.0-alpha.172.394** — 23 dicembre 2026 — Tariffe nascoste e risorse nelle prenotazioni
+
+### α.172.394 ✅ (23 dic)
+
+`rbac.MONEY_KEYS` esteso a tariffe e costi interni; `hide_money` anche su assegnazioni e job-context del progetto, dettaglio consegna, elenco spedizioni. `_enforce_planning_scope` controlla il tenant delle risorse e in `PUT /planning/api/bookings/{id}` anche quelle nuove. Nuovi campi economici nelle risposte: aggiungerli a `MONEY_KEYS`.
 
 ### α.172.393 ✅ (23 dic)
 

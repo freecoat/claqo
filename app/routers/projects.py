@@ -396,7 +396,7 @@ async def cross_check_project(
 
 
 @router.get("/api/{project_id}/job-context")
-async def get_project_job_context(project_id: int, db: Session = Depends(get_db)):
+async def get_project_job_context(project_id: int, request: Request, db: Session = Depends(get_db)):
     """Contesto quote/job di un progetto per il reverse-flow v3.4.52.
 
     Usato dal modal booking quando il progetto non ha quote attive non-phantom:
@@ -429,7 +429,7 @@ async def get_project_job_context(project_id: int, db: Session = Depends(get_db)
     def _j(j):
         return {"id": j.id, "code": j.code, "title": j.title}
 
-    return {
+    return hide_money({
         "project_id": p.id, "project_code": p.code, "project_title": p.title,
         "project_type": p.project_type,
         "is_internal": (p.project_type or "") == "internal",
@@ -443,7 +443,7 @@ async def get_project_job_context(project_id: int, db: Session = Depends(get_db)
             "use_existing_job" if jobs_with_quote else
             ("attach_existing" if pending_quotes else "create_phantom")
         ),
-    }
+    }, current_user_optional(request))
 
 
 @router.delete("/api/{project_id}")
@@ -515,7 +515,7 @@ async def restore_project_endpoint(project_id: int, request: Request,
 # ── Resource assignments (drag&drop su pagina progetto) ─────
 
 @router.get("/api/{project_id}/assignments")
-async def list_project_assignments(project_id: int, db: Session = Depends(get_db)):
+async def list_project_assignments(project_id: int, request: Request, db: Session = Depends(get_db)):
     """
     Tutte le assegnazioni risorsa→job del progetto + lista delle risorse attive
     disponibili (sorgente del drag&drop). Serializzato per il frontend.
@@ -559,7 +559,8 @@ async def list_project_assignments(project_id: int, db: Session = Depends(get_db
         }
         for r in res_rows
     ]
-    return {"project_id": p.id, "jobs": jobs_out, "available_resources": available}
+    return hide_money({"project_id": p.id, "jobs": jobs_out, "available_resources": available},
+                      current_user_optional(request))
 
 
 @router.post("/api/{project_id}/assignments", dependencies=[RequireEditProjects])
@@ -575,10 +576,12 @@ async def create_assignment(
     db: Session = Depends(get_db),
 ):
     """Crea un'assegnazione. Verifica che il job appartenga al progetto."""
-    j = db.query(Job).filter(Job.id == job_id, Job.project_id == project_id).first()
+    j = db.query(Job).filter(Job.id == job_id, Job.project_id == project_id,
+                             Job.tenant_id == current_tenant_id()).first()
     if not j:
         raise HTTPException(404, "Job non appartiene a questo progetto")
-    r = db.query(Resource).filter(Resource.id == resource_id, Resource.is_active == True).first()
+    r = db.query(Resource).filter(Resource.id == resource_id, Resource.is_active == True,
+                                  Resource.tenant_id == current_tenant_id()).first()
     if not r:
         raise HTTPException(404, "Risorsa non trovata")
     # Idempotenza: se la stessa risorsa è già assegnata al job, no-op
@@ -614,6 +617,7 @@ async def update_assignment(
     a = db.query(JobResourceAssignment).join(Job).filter(
         JobResourceAssignment.id == assignment_id,
         Job.project_id == project_id,
+        Job.tenant_id == current_tenant_id(),
     ).first()
     if not a:
         raise HTTPException(404)
@@ -631,6 +635,7 @@ async def delete_assignment(project_id: int, assignment_id: int, db: Session = D
     a = db.query(JobResourceAssignment).join(Job).filter(
         JobResourceAssignment.id == assignment_id,
         Job.project_id == project_id,
+        Job.tenant_id == current_tenant_id(),
     ).first()
     if not a:
         raise HTTPException(404)

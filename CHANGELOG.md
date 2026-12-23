@@ -1,5 +1,14 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.394 — Tariffe nascoste e risorse nelle prenotazioni (23 dic 2026)
+
+Completa il riesame della α.172.393: la prova sugli importi cercava valori diversi da zero e non vedeva le tariffe non ancora compilate. Ora cerca i campi per nome, con tariffe inserite nella copia di prova.
+
+- **Costi del personale:** il dettaglio di una consegna inviava il costo orario interno di ogni persona a chiunque avesse accesso ai job. Ora solo a chi ha `view_finance`.
+- **Tariffe risorse** (assegnazioni del progetto), totale dei preventivi (contesto del progetto nel planning) e addebiti spedizioni al cliente: stessa regola.
+- **Prenotazioni:** modificandone una, un operatore poteva assegnarla a un'altra persona. Ora vale la stessa regola della creazione: solo la propria risorsa.
+- Risorse e job di un'altra azienda non si possono più assegnare a prenotazioni e progetti.
+
 ## v3.5.0-alpha.172.393 — Riesame del codice: permessi, importi, azioni AI (23 dic 2026)
 
 Controlli automatici su tutto il codice (import, nomi, chiamate, rotte) e prova di ogni rotta con i ruoli principali su una copia del DB. Test in `tests/test_code_review_172_393.py`.

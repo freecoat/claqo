@@ -974,7 +974,7 @@ async def create_deliverable(
 
 
 @router.get("/api/deliverables/{deliverable_id}")
-async def get_deliverable(deliverable_id: int, db: Session = Depends(get_db)):
+async def get_deliverable(deliverable_id: int, request: Request, db: Session = Depends(get_db)):
     d = db.query(JobDeliverable).filter(
         JobDeliverable.id == deliverable_id,
         JobDeliverable.tenant_id == current_tenant_id(),
@@ -984,7 +984,8 @@ async def get_deliverable(deliverable_id: int, db: Session = Depends(get_db)):
     rec = _serialize_deliverable(d, db)
     rec["actual_hours"] = _compute_actual_hours(db, d.id)
     rec["internal_hardcost"] = _compute_internal_hardcost(db, d.id)
-    return rec
+    from app.services.rbac import current_user_optional, hide_money
+    return hide_money(rec, current_user_optional(request))
 
 
 # ── Audio config per-deliverable (α.172.202) ──────────────────

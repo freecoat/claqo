@@ -363,7 +363,7 @@ async def job_resource_coverage(
             JobResourceAssignment.job_id == job_id
         ).all()
     }
-    resources = db.query(Resource).filter(Resource.id.in_(rids)).all()
+    resources = scoped(db.query(Resource), Resource).filter(Resource.id.in_(rids)).all()
     covered, missing = [], []
     for r in resources:
         info = {
@@ -1612,7 +1612,10 @@ def _classify_assignments_pairing(db: Session, parsed_ass: list[dict]) -> Option
 
 
 def _enforce_planning_scope(request: Request, db: Session, resource_ids):
-    """Per staff/viewer ammette solo booking sulla propria risorsa."""
+    """Risorse del tenant corrente; per staff/viewer solo la propria."""
+    rids = {r for r in resource_ids if r is not None}
+    if rids and scoped(db.query(Resource.id), Resource).filter(Resource.id.in_(rids)).count() != len(rids):
+        raise HTTPException(404, "Risorsa non trovata")
     user = current_user_optional(request)
     if is_elevated(user):
         return
@@ -2157,6 +2160,8 @@ async def update_booking(
             if ed <= sd:
                 raise HTTPException(400, f"assignments[{i}]: fine deve essere > inizio")
             parsed_ass.append({"resource_id": int(rid), "start_datetime": sd, "end_datetime": ed})
+        # anche le risorse nuove, non solo quelle già assegnate
+        _enforce_planning_scope(request, db, {pa["resource_id"] for pa in parsed_ass})
         # v3.5.0-alpha.63 — guard intra-payload: rifiuta stessa risorsa in overlap
         dup = _check_intra_payload_overlaps(parsed_ass)
         if dup is not None:
