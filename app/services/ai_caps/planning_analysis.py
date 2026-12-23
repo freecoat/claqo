@@ -64,7 +64,7 @@ def _h_analyze_conflicts(db: Session, data: dict) -> dict:
         BookingAssignment.end_datetime > now,
     )
     if project_id:
-        q = q.filter(Booking.project_id == int(project_id))
+        q = q.join(Job, Job.id == Booking.job_id).filter(Job.project_id == int(project_id))
     assignments = q.all()
     # Group by resource_id; ordina; trova overlap
     by_res: dict[int, list] = {}
@@ -73,9 +73,12 @@ def _h_analyze_conflicts(db: Session, data: dict) -> dict:
     conflicts = []
     for rid, lst in by_res.items():
         lst.sort(key=lambda x: x.start_datetime)
-        for i in range(len(lst) - 1):
-            cur, nxt = lst[i], lst[i + 1]
-            if nxt.start_datetime < cur.end_datetime:
+        # Coppie, non solo vicini: una prenotazione lunga può accavallarsi
+        # anche con la terza o la quarta che segue.
+        for i, cur in enumerate(lst):
+            for nxt in lst[i + 1:]:
+                if nxt.start_datetime >= cur.end_datetime:
+                    break
                 if department_id:
                     res = db.query(Resource).filter(Resource.id == rid, Resource.tenant_id == current_tenant_id()).first()
                     if not res or res.department_id != int(department_id):
@@ -92,7 +95,7 @@ def _h_analyze_conflicts(db: Session, data: dict) -> dict:
                     "booking_b_id": nxt.booking_id,
                     "b_start": nxt.start_datetime.isoformat(),
                     "b_end": nxt.end_datetime.isoformat(),
-                    "overlap_minutes": int((cur.end_datetime - nxt.start_datetime).total_seconds() / 60),
+                    "overlap_minutes": int((min(cur.end_datetime, nxt.end_datetime) - nxt.start_datetime).total_seconds() / 60),
                     "suggestion": (
                         f"Sposta booking #{nxt.booking_id} dopo {cur.end_datetime.strftime('%d/%m %H:%M')} "
                         f"oppure cambia risorsa, oppure split del booking #{cur.booking_id}."

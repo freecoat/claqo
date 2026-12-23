@@ -2943,7 +2943,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.392", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.393", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3435,7 +3435,12 @@ async def _api_key_guard(request: Request, call_next, path: str, plain_key: str)
             or _is_forbidden_for_role(path, user, request.method)):
         response = JSONResponse({"detail": "Accesso non autorizzato con chiave API"}, status_code=403)
     else:
-        response = await call_next(request)
+        from app.context import reset_api_user_id, set_api_user_id
+        ctx_token = set_api_user_id(user.id)
+        try:
+            response = await call_next(request)
+        finally:
+            reset_api_user_id(ctx_token)
     _log_api_key_request(key_id, request_tid, request.method, path, response.status_code,
                          int((time.monotonic() - started) * 1000), ip)
     return response

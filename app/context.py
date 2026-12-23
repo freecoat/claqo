@@ -31,6 +31,26 @@ _TENANT_CTX: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar(
 )
 
 
+# Utente della chiave API che ha fatto la richiesta (None altrimenti). Lo legge
+# resolve_current_user: una chiave non ha il cookie di sessione e senza questo
+# valore verrebbe scambiata per il primo utente, cioè l'amministratore.
+_API_USER_CTX: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar(
+    "claqo_api_user_id", default=None,
+)
+
+
+def set_api_user_id(uid: int) -> contextvars.Token:
+    return _API_USER_CTX.set(uid)
+
+
+def reset_api_user_id(token: contextvars.Token) -> None:
+    _API_USER_CTX.reset(token)
+
+
+def api_user_id() -> Optional[int]:
+    return _API_USER_CTX.get()
+
+
 def set_tenant_id(tid: int) -> contextvars.Token:
     """Set tenant_id corrente. Ritorna Token per reset()."""
     return _TENANT_CTX.set(tid)

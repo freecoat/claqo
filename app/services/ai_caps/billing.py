@@ -4,13 +4,14 @@ Estratto da ai_assistant.py (α.172.337), nessun cambio di comportamento."""
 from __future__ import annotations
 from app.services.ai_provider import ai_task
 from app.services.clock import now_utc
+from datetime import date
 import json
 import logging
 import re
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.models import (
-    Project, Quote, Job, JobStatus, PriceItem, PriceCategory, Client, Resource,
+    Project, Quote, QuoteStatus, Job, JobStatus, PriceItem, PriceCategory, Client, Resource,
     Asset, Department,
     Booking, BookingAssignment, BookingStatus, BookingExecutionStatus,
     ResourceUnavailability, UnavailabilityKind, UnavailabilityStatus,

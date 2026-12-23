@@ -12,7 +12,7 @@ from datetime import datetime as _dt
 from app.models import Project, Client, Quote, Job, ProjectStatus, Resource, ProjectMilestone
 from app.models.models import JobResourceAssignment
 from app.models import ProjectAccessGrant, User, AssetAccessAction
-from app.services.rbac import can_view_finance, current_user_optional, is_admin
+from app.services.rbac import can_view_finance, current_user_optional, hide_money, is_admin
 from app.services.project_access import log_asset_access
 from app.context import current_tenant_id
 
@@ -196,7 +196,7 @@ def _account_manager_candidates(db: Session) -> list[dict]:
 
 
 @router.get("/api/{project_id}")
-async def get_project(project_id: int, db: Session = Depends(get_db)):
+async def get_project(project_id: int, request: Request, db: Session = Depends(get_db)):
     # v3.5.0-alpha.103 R-MT4: tenant scope filter (era leak cross-tenant).
     p = db.query(Project).options(
         joinedload(Project.client),
@@ -208,7 +208,7 @@ async def get_project(project_id: int, db: Session = Depends(get_db)):
     ).first()
     if not p:
         raise HTTPException(404, "Progetto non trovato")
-    return {
+    return hide_money({
         "id": p.id, "code": p.code, "title": p.title,
         "client_id": p.client_id,
         "client": {"id": p.client.id, "name": p.client.name} if p.client else None,
@@ -249,7 +249,7 @@ async def get_project(project_id: int, db: Session = Depends(get_db)):
              "quote_id": j.quote_id}
             for j in p.jobs
         ],
-    }
+    }, current_user_optional(request))
 
 
 @router.put("/api/{project_id}", dependencies=[RequireEditProjects])
@@ -545,9 +545,9 @@ async def list_project_assignments(project_id: int, db: Session = Depends(get_db
                 for a in j.resource_assignments
             ],
         })
-    # Risorse attive disponibili (sorgente del drag): filtriamo per tenant=1 (Fase 1-bis)
+    # Risorse attive disponibili (sorgente del drag)
     res_rows = db.query(Resource).filter(
-        Resource.tenant_id == 1, Resource.is_active == True
+        Resource.tenant_id == current_tenant_id(), Resource.is_active == True
     ).order_by(Resource.name).all()
     available = [
         {
@@ -735,7 +735,7 @@ async def update_milestone(
     return _milestone_dict(m)
 
 
-@router.delete("/api/{project_id}/milestones/{milestone_id}")
+@router.delete("/api/{project_id}/milestones/{milestone_id}", dependencies=[RequireEditProjects])
 async def delete_milestone(project_id: int, milestone_id: int, db: Session = Depends(get_db)):
     m = db.query(ProjectMilestone).join(Project, Project.id == ProjectMilestone.project_id).filter(
         ProjectMilestone.id == milestone_id,

@@ -1256,6 +1256,11 @@ async def assign_resource(
     user = current_user_optional(request)
     if not can_assign_resources(user):
         raise HTTPException(403, "Non hai il permesso di assegnare risorse")
+    tid = current_tenant_id()
+    if not db.query(Job.id).filter(Job.id == job_id, Job.tenant_id == tid).first():
+        raise HTTPException(404, "Job non trovato")
+    if not db.query(Resource.id).filter(Resource.id == resource_id, Resource.tenant_id == tid).first():
+        raise HTTPException(404, "Risorsa non trovata")
     assignment = JobResourceAssignment(
         job_id=job_id, resource_id=resource_id,
         role_in_project=role_in_project,

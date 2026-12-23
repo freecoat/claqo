@@ -28,8 +28,10 @@ def _parse_priority(value):
     return BookingPriority.normal
 from datetime import date as _date, timedelta as _td
 from app.services.auth import get_current_user_from_token
-from app.services.rbac import is_elevated, scope_resource_id, current_user_optional, requires_permission
+from app.services.rbac import is_elevated, scope_resource_id, current_user_optional, requires_permission, hide_money
+from fastapi.encoders import jsonable_encoder
 from app.services.tenant_guard import scoped, fetch_or_404
+from app.services.clock import now_utc
 
 # v3.5.0-alpha.66.16.0 — Sprint R3: gate per i 4 mutator planning senza
 # protezione (audit HIGH #4). Endpoint duplicati di clients/jobs (CRUD)
@@ -384,6 +386,7 @@ async def list_jobs(
     to_date: Optional[date] = None,
     include_progress: bool = False,
     db: Session = Depends(get_db),
+    user: Optional[User] = Depends(current_user_optional),
 ):
     """Lista job con filtri. Tenant filter implicito via project/client.
     `include_progress=true` aggrega le ore booking per ogni job (più lento).
@@ -426,6 +429,7 @@ async def list_jobs(
     if to_date:
         qs = qs.filter(or_(Job.start_date.is_(None), Job.start_date <= to_date))
     jobs = qs.order_by(Job.created_at.desc()).all()
+    show_money = has_permission(user, "view_finance")
     out = []
     for j in jobs:
         row = {
@@ -436,7 +440,7 @@ async def list_jobs(
             "project_id": j.project_id,
             "project_code": j.project.code if j.project else None,
             "start_date": j.start_date, "end_date": j.end_date,
-            "budget": j.budget_quoted,
+            "budget": j.budget_quoted if show_money else None,
         }
         if include_progress:
             row.update(_compute_job_progress(db, j.id))
@@ -451,7 +455,8 @@ async def list_jobs(
 
 
 @router.get("/api/jobs/{job_id}")
-async def get_job(job_id: int, db: Session = Depends(get_db)):
+async def get_job(job_id: int, db: Session = Depends(get_db),
+                  user: Optional[User] = Depends(current_user_optional)):
     # v3.5.0-alpha.172.35 (Sprint 1) — tenant guard
     j = (
         scoped(db.query(Job).options(joinedload(Job.client)), Job)
@@ -459,7 +464,7 @@ async def get_job(job_id: int, db: Session = Depends(get_db)):
     )
     if not j:
         raise HTTPException(404, "Job non trovato")
-    return j
+    return hide_money(jsonable_encoder(j), user)
 
 
 # v3.4.38 (R3.4): FSM transizioni JobStatus. Matrice esplicita di
@@ -485,7 +490,7 @@ async def update_job_status(
     status: JobStatus = Form(...),
     db: Session = Depends(get_db),
 ):
-    j = db.query(Job).filter(Job.id == job_id).first()
+    j = scoped(db.query(Job), Job).filter(Job.id == job_id).first()
     if not j:
         raise HTTPException(404, "Job non trovato")
     # v3.4.38 (R3.4): valida transizione contro FSM
@@ -2795,6 +2800,7 @@ async def add_assignment_to_booking(
     e per bulk-edit "duplica risorsa". Il PUT /api/bookings/{id} resta il modo
     canonico per definire l'intero set di assignments in un'unica transazione;
     qui invece si aggiunge solo 1 riga senza toccare le altre.
+    `role` è accettato per compatibilità ma non salvato (l'assignment non ha ruolo).
     """
     b = db.query(Booking).filter(
         Booking.id == booking_id,
@@ -2816,7 +2822,6 @@ async def add_assignment_to_booking(
         resource_id=resource_id,
         start_datetime=start_datetime,
         end_datetime=end_datetime,
-        role=role,
     )
     db.add(a)
     db.flush()
@@ -2848,7 +2853,7 @@ async def add_assignment_to_booking(
         "id": a.id, "booking_id": a.booking_id, "resource_id": a.resource_id,
         "start_datetime": a.start_datetime.isoformat(),
         "end_datetime": a.end_datetime.isoformat(),
-        "role": a.role,
+        "role": None,
     }
 
 

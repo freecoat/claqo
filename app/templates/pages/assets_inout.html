@@ -1108,7 +1108,7 @@ async function loadShipments() {
       a.addEventListener('click', (e) => {
         e.preventDefault();
         if (b.billable_to_project_id) {
-          window.open(`/jobs/${b.billable_to_project_id}/cost-report`, '_blank');
+          window.open(`/projects/${b.billable_to_project_id}`, '_blank');
         }
       });
       jclTd.appendChild(a);

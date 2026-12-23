@@ -1,5 +1,27 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.393 — Riesame del codice: permessi, importi, azioni AI (23 dic 2026)
+
+Controlli automatici su tutto il codice (import, nomi, chiamate, rotte) e prova di ogni rotta con i ruoli principali su una copia del DB. Test in `tests/test_code_review_172_393.py`.
+
+**Sicurezza**
+- **Chiavi API:** con `AUTH_REQUIRED` spento (predefinito) una chiave veniva trattata come il primo utente, cioè l'amministratore, su Impostazioni, HR, AI, clienti e planning. Ora vale sempre e solo l'utente della chiave.
+- **Numerazione documenti:** il formato dei numeri di fatture e preventivi era modificabile da qualunque utente. Ora serve `manage_settings_global`.
+- **Importi:** budget, prezzi e totali di job, lavorazioni e progetti arrivavano nelle risposte anche a chi non ha `view_finance` (la pagina li nascondeva, il server no). Ora non vengono inviati.
+- **Milestone:** eliminarle richiede `edit_projects`, come crearle e modificarle.
+- Il token intermedio della 2FA non vale come sessione. Stato job, export ore, saldo ore e risorse del progetto limitati al tenant corrente.
+
+**Corretto**
+- Aggiungere una risorsa a una prenotazione (anche con Annulla nel planning) andava sempre in errore 500.
+- Azioni AI che fallivano sempre: accorpare un preventivo a consuntivo, applicare un capitolato a un preventivo, elenco fatture fornitori, conflitti filtrati per progetto.
+- Divisione delle prenotazioni con l'AI (singola e multipla): i costi ora vengono ricalcolati, sui nuovi segmenti.
+- Conflitti: confrontava solo prenotazioni vicine e contava male i minuti quando una era contenuta nell'altra.
+- Accesso: maiuscole e spazi nell'email non contano più.
+- Vista compatta del planning senza prenotazioni e pagina `/delivery-variants/`: errore 500.
+- Assegnare una risorsa o un job inesistente dà 404, non errore interno.
+- Collegamenti rotti in Entrate/Uscite e nel manuale.
+- **Docker:** su Linux lo script di avvio non aveva il permesso di esecuzione.
+
 ## v3.5.0-alpha.172.392 — Un solo launcher Windows e icona sul desktop (20 dic 2026)
 
 - **Avvio:** `start.bat`, `avvia.bat` e `avvia_muto.bat` sostituiti da **`Claqo.bat`**. La prima volta crea l'ambiente e installa le dipendenze; dopo le reinstalla solo se `requirements.txt` cambia, quindi parte in pochi secondi. Crea il DB demo se manca, apre il browser (`Claqo.bat muto` no).

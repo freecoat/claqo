@@ -21,6 +21,7 @@ API exposed:
   Crea Asset placeholder + AssetMembership.
 """
 from __future__ import annotations
+import hashlib
 import os
 import mimetypes
 from pathlib import Path
@@ -32,7 +33,6 @@ try:
     _HAS_XXHASH = True
 except Exception:
     _HAS_XXHASH = False
-    import hashlib
 
 
 DEFAULT_SKIP = {

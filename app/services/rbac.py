@@ -431,6 +431,25 @@ def can_view_finance(user: Optional[User]) -> bool:
     return has_permission(user, "view_finance")
 
 
+# Importi che chi non ha view_finance non deve ricevere: nasconderli solo
+# nella pagina non basta, la risposta JSON resta leggibile dal browser.
+MONEY_KEYS = frozenset({
+    "budget", "budget_quoted", "unit_price", "total", "total_quoted", "total_accrued",
+    "total_expected", "total_with_vat", "hardcosts_unit", "hardcosts_total",
+})
+
+
+def hide_money(payload, user: Optional[User]):
+    """Azzera (None) gli importi di un payload JSON se l'utente non ha view_finance."""
+    if can_view_finance(user):
+        return payload
+    if isinstance(payload, dict):
+        return {k: None if k in MONEY_KEYS else hide_money(v, user) for k, v in payload.items()}
+    if isinstance(payload, list):
+        return [hide_money(v, user) for v in payload]
+    return payload
+
+
 def can_edit_cost_actuals(user: Optional[User]) -> bool:
     """v3.5.0-alpha.21: rimosso definitivamente. Le ore lavorate sono SEMPRE
     derivate dai booking marcati `done` (cost_line_sync). Helper preservato

@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.392** — 20 dicembre 2026 — Launcher Windows unico + icona
+**v3.5.0-alpha.172.393** — 23 dicembre 2026 — Riesame del codice
+
+### α.172.393 ✅ (23 dic)
+
+Riesame completo: import/nomi/firme su tutto `app/` + ogni rotta provata per ruolo su copia del DB. `context.api_user_id` (impostato da `_api_key_guard`, letto da `resolve_current_user`); `rbac.hide_money` + `MONEY_KEYS` su jobs, planning/jobs, projects; numerazione dietro `manage_settings_global`; split AI con `db.expire(b, ["assignments"])` prima del ricalcolo. Test: `tests/test_code_review_172_393.py` (comprende il controllo permanente di import e nomi inesistenti).
+
+**Aperto:** circa 40 funzioni (soprattutto `quotes.py`) cercano per id senza filtro tenant: innocuo con una sola azienda, da chiudere prima di ospitarne altre.
 
 ### α.172.392 ✅ (20 dic)
 

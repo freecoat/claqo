@@ -20,6 +20,7 @@ from app.services.ai_provider import (
 )
 from app.services.crypto import encrypt_secret, decrypt_secret
 from app.context import current_tenant_id
+from app.services.rbac import requires_permission
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -1283,7 +1284,8 @@ async def list_numbering(db: Session = Depends(get_db)):
     return {"vars": NUMBERING_VARS, "configs": rows}
 
 
-@router.put("/api/numbering/{doc_type}")
+# Cambia i numeri di fatture e preventivi: prima bastava essere collegati.
+@router.put("/api/numbering/{doc_type}", dependencies=[Depends(requires_permission("manage_settings_global"))])
 async def upsert_numbering(
     doc_type: str,
     format_pattern: str = Form(...),

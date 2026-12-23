@@ -229,7 +229,8 @@ async def job_detail_page(job_id: int, request: Request, db: Session = Depends(g
 # ── API ──────────────────────────────────────────────────────
 
 @router.get("/api/{job_id}")
-async def get_job(job_id: int, db: Session = Depends(get_db)):
+async def get_job(job_id: int, request: Request, db: Session = Depends(get_db)):
+    from app.services.rbac import current_user_optional, hide_money
     # v3.5.0-alpha.66.15.2 — tenant scope (R1)
     job = (
         db.query(Job)
@@ -244,11 +245,11 @@ async def get_job(job_id: int, db: Session = Depends(get_db)):
     )
     if not job:
         raise HTTPException(404, "Job non trovato")
-    return _job_payload(db, job)
+    return hide_money(_job_payload(db, job), current_user_optional(request))
 
 
 @router.get("/api/{job_id}/cost-lines/{line_id}/detail")
-async def get_cost_line_detail(job_id: int, line_id: int, db: Session = Depends(get_db)):
+async def get_cost_line_detail(job_id: int, line_id: int, request: Request, db: Session = Depends(get_db)):
     """v3.4.55 — Vista dettaglio (read-only) di una lavorazione: info + booking
     associati + risorse coinvolte + quote line di origine. Sostituisce il modal
     di edit per la maggior parte dei casi (l'edit resta accessibile a finance).
@@ -331,7 +332,8 @@ async def get_cost_line_detail(job_id: int, line_id: int, db: Session = Depends(
             hardcosts_unit = ql.hardcosts
             hardcosts_total = (ql.hardcosts or 0) * (line.quantity_quoted or 0)
 
-    return {
+    from app.services.rbac import current_user_optional, hide_money
+    return hide_money({
         "line": {
             "id": line.id, "description": line.description,
             "is_extra": line.is_extra, "is_billable": line.is_billable,
@@ -348,7 +350,7 @@ async def get_cost_line_detail(job_id: int, line_id: int, db: Session = Depends(
         "bookings": bookings_out,
         "resources": list(resources_seen.values()),
         "quote_origin": quote_origin,
-    }
+    }, current_user_optional(request))
 
 
 @router.post("/api/{job_id}/cost-lines")

@@ -830,7 +830,7 @@ def _h_propose_bulk_split_booking(db: Session, data: dict) -> dict:
             existing_ids = [a.id for a in b.assignments]
             for seg in new_segments:
                 q = db.query(BookingAssignment).join(Booking).filter(
-                    Booking.tenant_id == 1,
+                    Booking.tenant_id == current_tenant_id(),
                     Booking.status != BookingStatus.cancelled,
                     BookingAssignment.resource_id == seg["resource_id"],
                     BookingAssignment.start_datetime < seg["end_datetime"],
@@ -857,6 +857,8 @@ def _h_propose_bulk_split_booking(db: Session, data: dict) -> dict:
                 ))
             b.start_datetime = min(seg["start_datetime"] for seg in new_segments)
             b.end_datetime = max(seg["end_datetime"] for seg in new_segments)
+            db.flush()
+            db.expire(b, ["assignments"])  # il ricalcolo deve vedere i nuovi segmenti
 
             try:
                 from app.services.cost_line_sync import recompute_for_booking

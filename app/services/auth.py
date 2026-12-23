@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 import bcrypt
 import jwt
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.models import User
@@ -55,10 +56,14 @@ def authenticate_user(
     v3.5.0-alpha.101 — Multi-tenant: se `tenant_id` fornito, scope al
     tenant. Altrimenti usa primo match (back-compat single-tenant).
     """
-    q = db.query(User).filter(User.email == email)
+    # Maiuscole e spazi non contano (i telefoni mettono la maiuscola iniziale).
+    # Se esistono due account che differiscono solo per quello, vince l'esatto.
+    email = (email or "").strip()
+    q = db.query(User).filter(func.lower(User.email) == email.lower())
     if tenant_id is not None:
         q = q.filter(User.tenant_id == tenant_id)
-    user = q.first()
+    matches = q.order_by(User.id).all()
+    user = next((u for u in matches if u.email == email), matches[0] if matches else None)
     if not user or not verify_password(password, user.hashed_password):
         return None
     return user
@@ -71,7 +76,7 @@ def get_current_user_from_token(db: Session, token: str) -> Optional[User]:
     accetta anche token vecchi senza tid (usa email globale come prima).
     """
     payload = decode_token(token)
-    if not payload:
+    if not payload or payload.get("mfa_pending"):
         return None
     email: str = payload.get("sub")
     if not email:
@@ -101,6 +106,11 @@ def resolve_current_user(db: Session, token: Optional[str]) -> Optional[User]:
     gestire il caso `user is None` (alcuni endpoint AI/settings rinviano
     a 401, altri continuano in degraded mode). Verificare singolarmente.
     """
+    # Richiesta con chiave API: vale sempre e solo l'utente della chiave.
+    from app.context import api_user_id
+    key_uid = api_user_id()
+    if key_uid is not None:
+        return db.query(User).filter(User.id == key_uid, User.is_active == True).first()  # noqa: E712
     if token:
         u = get_current_user_from_token(db, token)
         if u:

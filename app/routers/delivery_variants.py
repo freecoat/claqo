@@ -9,7 +9,6 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Form
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -18,7 +17,14 @@ from app.services.rbac import requires_permission
 from app.context import current_tenant_id
 
 router = APIRouter(prefix="/delivery-variants", tags=["delivery-variants"])
-templates = Jinja2Templates(directory="app/templates")
+
+
+def _tpl():
+    # Stessi template dell'app: un Jinja2Templates separato non ha le funzioni
+    # globali (es. ui_branding) e la pagina andava in errore 500.
+    from app.main import templates
+    return templates
+
 
 
 RequireEditVariants = Depends(requires_permission("edit_quotes"))  # riusa perm esistente
@@ -33,7 +39,7 @@ async def page(request: Request, db: Session = Depends(get_db)):
         .order_by(DeliveryVariant.code.asc())
         .all()
     )
-    return templates.TemplateResponse("pages/delivery_variants.html", {
+    return _tpl().TemplateResponse("pages/delivery_variants.html", {
         "request": request,
         "variants": variants,
         "categories": list(DeliveryVariantCategory),

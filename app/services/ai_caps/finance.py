@@ -10,7 +10,7 @@ import re
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.models import (
-    Project, Quote, Job, JobStatus, PriceItem, PriceCategory, Client, Resource,
+    Project, Quote, QuoteStatus, Job, JobStatus, PriceItem, PriceCategory, Client, Resource,
     Asset, Department,
     Booking, BookingAssignment, BookingStatus, BookingExecutionStatus,
     ResourceUnavailability, UnavailabilityKind, UnavailabilityStatus,

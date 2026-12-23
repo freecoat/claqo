@@ -1208,7 +1208,7 @@ def _export_rows_for_scope(
     ResourceUnavailability (ferie/malattia/permesso) nel range.
     """
     q_res = db.query(Resource).filter(
-        Resource.tenant_id == 1,
+        Resource.tenant_id == current_tenant_id(),
         Resource.type == ResourceType.person_internal,
     )
     if resource_id:
@@ -1225,7 +1225,7 @@ def _export_rows_for_scope(
     from app.models.models import Department as _Dept
     dept_by_id = {d.id: d.name for d in db.query(_Dept).all()}
     policy = db.query(WorkingHoursPolicy).filter(
-        WorkingHoursPolicy.tenant_id == 1,
+        WorkingHoursPolicy.tenant_id == current_tenant_id(),
         WorkingHoursPolicy.is_default == True,  # noqa: E712
     ).first()
     permit_mult = float(getattr(policy, "permit_multiplier", 1.0) or 1.0) if policy else 1.0
@@ -1237,7 +1237,7 @@ def _export_rows_for_scope(
     punches = (
         db.query(TimePunch)
         .filter(
-            TimePunch.tenant_id == 1,
+            TimePunch.tenant_id == current_tenant_id(),
             TimePunch.resource_id.in_(res_ids),
             TimePunch.start_datetime >= datetime.combine(from_date, time.min),
             TimePunch.start_datetime <= datetime.combine(to_date, time.max),
@@ -1527,7 +1527,7 @@ async def timesheet_completion(
         to_d = date(yr, mo + 1, 1) - timedelta(days=1)
 
     policy = db.query(WorkingHoursPolicy).filter(
-        WorkingHoursPolicy.tenant_id == 1,
+        WorkingHoursPolicy.tenant_id == current_tenant_id(),
         WorkingHoursPolicy.is_default == True,  # noqa: E712
     ).first()
     if not policy:
@@ -1551,7 +1551,7 @@ async def timesheet_completion(
 
     # Permission scope
     q_res = db.query(Resource).filter(
-        Resource.tenant_id == 1,
+        Resource.tenant_id == current_tenant_id(),
         Resource.type == ResourceType.person_internal,
         Resource.is_active.is_(True),
     )
@@ -1571,7 +1571,7 @@ async def timesheet_completion(
     punches = (
         db.query(TimePunch)
         .filter(
-            TimePunch.tenant_id == 1,
+            TimePunch.tenant_id == current_tenant_id(),
             TimePunch.resource_id.in_(res_ids),
             TimePunch.start_datetime >= datetime.combine(from_d, time.min),
             TimePunch.start_datetime <= datetime.combine(to_d, time.max),

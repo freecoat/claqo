@@ -44,5 +44,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # Avvio: lo startup lifespan di main.py crea tabelle + auto-migrate colonne.
 # 1 solo worker: SQLite non regge scritture concorrenti multi-processo
 # (WAL gestisce i lettori). Passare a Postgres → alzare --workers.
-ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]
+# "sh" davanti: parte anche se il file ha perso il permesso di esecuzione.
+ENTRYPOINT ["sh", "/app/scripts/docker-entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
