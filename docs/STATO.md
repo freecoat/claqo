@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.394** — 23 dicembre 2026 — Tariffe nascoste e risorse nelle prenotazioni
+**v3.5.0-alpha.172.395** — 23 dicembre 2026 — Ricarico spedizioni riservato
+
+### α.172.395 ✅ (23 dic)
+
+`shipping_markup_pct` in `MONEY_KEYS`; voce automatica da spedizione senza importi in descrizione/note; modulo spedizione non sovrascrive il ricarico del progetto. Il costo del vettore resta visibile a tutti (lo inserisce chi spedisce): da confermare con Matteo.
 
 ### α.172.394 ✅ (23 dic)
 

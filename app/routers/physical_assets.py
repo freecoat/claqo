@@ -370,7 +370,7 @@ async def list_ingest_batches(
     if has_cost:
         q = q.filter(IngestBatch.shipping_cost.is_not(None), IngestBatch.shipping_cost > 0)
     batches = q.order_by(IngestBatch.batch_date.desc()).limit(min(limit, 500)).all()
-    proj_ids = list({b.project_id for b in batches if b.project_id})
+    proj_ids = list({x for b in batches for x in (b.project_id, b.billable_to_project_id) if x})
     cli_ids = list({b.client_id for b in batches if b.client_id})
     proj_map = {p.id: p for p in db.query(_P).filter(_P.id.in_(proj_ids)).all()} if proj_ids else {}
     cli_map = {c.id: c for c in db.query(Client).filter(Client.id.in_(cli_ids)).all()} if cli_ids else {}
@@ -389,8 +389,9 @@ async def list_ingest_batches(
     for b in batches:
         cost = b.shipping_cost or 0.0
         total_cost += cost
-        if b.shipping_payer == "charged_to_client" and b.project_id:
-            p = proj_map.get(b.project_id)
+        billed_pid = b.billable_to_project_id or b.project_id
+        if b.shipping_payer == "charged_to_client" and billed_pid:
+            p = proj_map.get(billed_pid)
             mk = float(getattr(p, "shipping_markup_pct", 15.0) or 0.0) if p else 15.0
             total_charged += cost * (1 + mk / 100.0)
         out.append({
@@ -2232,8 +2233,6 @@ async def create_shipment(
         desc_parts = [f"[Spedizione] {code}"]
         if batch.carrier: desc_parts.append(batch.carrier)
         if batch.tracking_number: desc_parts.append(batch.tracking_number)
-        if markup > 0:
-            desc_parts.append(f"+{markup:g}% ricarico")
         # JCL "extra" (riga aggiunta dopo la quote): quantity_quoted=0,
         # total_quoted=0; il maturato (total_accrued/expected) è il costo
         # spedizione (con markup) che viene riaddebitato al cliente.
@@ -2253,9 +2252,8 @@ async def create_shipment(
             is_extra=True,
             billing_status=JCLBillingStatus.not_billed,
             notes=(
-                f"Auto-generata da Shipment {code}. "
-                f"Costo vettore: €{shipping_cost:.2f}; markup {markup:g}% "
-                f"(Project.shipping_markup_pct) → riaddebito €{billed_unit_price:.2f}."
+                # niente importi: le note sono visibili anche senza view_finance
+                f"Auto-generata da Shipment {code}: costo vettore + ricarico del progetto."
             ),
         )
         db.add(jcl); db.flush()

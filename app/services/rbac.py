@@ -438,6 +438,7 @@ MONEY_KEYS = frozenset({
     "total_expected", "total_with_vat", "hardcosts_unit", "hardcosts_total",
     "daily_rate", "hourly_rate", "agreed_daily_rate", "agreed_hourly_rate",
     "internal_hardcost", "internal_cost_hourly", "total_charged_to_client",
+    "shipping_markup_pct",  # col costo del vettore darebbe l'addebito al cliente
 })
 
 

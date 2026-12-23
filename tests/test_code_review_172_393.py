@@ -112,6 +112,32 @@ def test_rates_and_internal_costs_only_with_view_finance(plan):
             assert (value in r.text) is (code in FINANCE), (code, url)
 
 
+def test_client_charge_for_shipping_not_derivable(plan):
+    """Costo vettore visibile a chi spedisce; ricarico e addebito al cliente no."""
+    from app.models import PhysicalAsset, Project
+    from app.models.models import PhysicalAssetKind
+    s = plan["s"]
+    s.get(Project, plan["project"]).shipping_markup_pct = 37.0
+    pa = PhysicalAsset(tenant_id=1, label="HDD", kind=list(PhysicalAssetKind)[0], project_id=plan["project"])
+    s.add(pa); s.commit()
+    r = as_role(plan, "admin").post("/physical-assets/api/shipments", data={
+        "direction": "outgest", "shipping_payer": "charged_to_client", "shipping_cost": "100",
+        "billable_to_project_id": plan["project"], "physical_asset_ids": str(pa.id)})
+    assert r.status_code == 200, r.text
+    line = s.get(JobCostLine, r.json()["auto_billed_jcl_id"])
+    assert line.unit_price == 137.0
+    urls = (f"/projects/api/{plan['project']}", f"/jobs/api/{plan['job']}",
+            f"/jobs/api/{plan['job']}/cost-lines/{line.id}/detail", "/physical-assets/api/ingest-batches",
+            f"/physical-assets/api/ingest-batches/{r.json()['batch_id']}")
+    for code in ("operator", "viewer"):
+        for url in urls:
+            x = as_role(plan, code).get(url, headers={"accept": "application/json"})
+            assert x.status_code == 200, (code, url)
+            assert "137" not in x.text and "37.0" not in x.text and "37%" not in x.text, (code, url)
+    data = as_role(plan, "admin").get("/physical-assets/api/ingest-batches").json()
+    assert data["total_charged_to_client"] == 137.0
+
+
 # ── risorse nelle prenotazioni ──────────────────────────────────
 
 def _assignment(rid):

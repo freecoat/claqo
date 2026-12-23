@@ -1,5 +1,12 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.395 — Ricarico spedizioni riservato (23 dic 2026)
+
+- La percentuale di ricarico sulle spedizioni non viene più inviata a chi non ha `view_finance`: insieme al costo del vettore permetteva di ricavare l'addebito al cliente.
+- La voce di costo creata da una spedizione non riporta più ricarico e importi in descrizione e note, visibili a tutti nel job.
+- Spedizioni: il totale addebitato al cliente considera il progetto a cui si riaddebita (prima restava a zero).
+- Nuova spedizione: se il ricarico del progetto non era leggibile, il modulo proponeva 15% e lo salvava sul progetto. Ora resta vuoto e vale quello già salvato.
+
 ## v3.5.0-alpha.172.394 — Tariffe nascoste e risorse nelle prenotazioni (23 dic 2026)
 
 Completa il riesame della α.172.393: la prova sugli importi cercava valori diversi da zero e non vedeva le tariffe non ancora compilate. Ora cerca i campi per nome, con tariffe inserite nella copia di prova.

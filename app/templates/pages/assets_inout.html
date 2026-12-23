@@ -800,10 +800,12 @@ async function onShBillableProjectChange() {
   // chiamiamo GET /projects/api/{id} per il dettaglio con shipping_markup_pct).
   try {
     const p = await api('GET', `/projects/api/${pid}`);
-    mkInput.value = (p.shipping_markup_pct != null) ? String(p.shipping_markup_pct) : '15';
+    mkInput.value = (p.shipping_markup_pct != null) ? String(p.shipping_markup_pct) : '';
     mkInput.dataset.original = mkInput.value;
   } catch(e) {
-    mkInput.value = '15';
+    // vuoto = si usa il ricarico già salvato sul progetto
+    mkInput.value = '';
+    mkInput.dataset.original = '';
   }
 }
 
