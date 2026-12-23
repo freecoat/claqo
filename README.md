@@ -25,9 +25,5 @@ python scripts/seed_demo.py
 python run.py
 ```
 
-## Credenziali demo
-- Admin: admin@claqo.it / admin123
-- Editor: editor@claqo.it / editor123
-
 ## API PDF fattura
 GET /finance/api/invoices/{id}/pdf
