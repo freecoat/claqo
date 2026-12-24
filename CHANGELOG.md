@@ -1,5 +1,26 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.396 — Nuova interfaccia: menu, ricerca, aspetto (25 dic 2026)
+
+**Menu e percorsi**
+- Dieci aree nel menu laterale più Impostazioni. Le pagine di ogni area sono schede in alto. Registro unico in `app/services/navigation.py`, con i permessi per ruolo.
+- `Ctrl+K`: un solo campo per aprire pagine, cercare progetti, job, quotazioni, clienti, fatture e supporti, o chiedere all'AI. Rispetta permessi, visibilità dei progetti e azienda.
+- Menu utente unico (tema, dimensioni, lingua, telefono, uscita). Le aree si riordinano trascinandole.
+- Tolti i pulsanti che portavano a pagine già presenti nelle schede. Impostazioni divise in "Per me" e "Per l'azienda".
+
+**Aspetto**
+- Nuovo `ui.css`: schede, tabelle, moduli, pulsanti e calendario con lo stesso stile. Contrasto dei testi alzato in tutti i temi, niente testo sotto gli 11 px.
+- Caratteri e icone inclusi nel programma: funzionano senza internet.
+- Telefono: le tabelle larghe scorrono al loro interno.
+
+**Corretto**
+- Con molte richieste insieme il server si fermava fino a 30 secondi (tetto di 15 connessioni al database). Prova con 48 richieste contemporanee: da 79 errori su 120 a nessuno.
+- Avanzamento (SAL): da circa 78 secondi a pochi secondi, e non ferma più gli altri utenti. Stessi numeri di prima (confronto su 191 progetti).
+- Errori JavaScript in Report annuali e in Movimenti.
+
+**Rimosso**
+- `sleek.css` e `finance_forecast.html` (nessuna rotta la usava).
+
 ## v3.5.0-alpha.172.395 — Ricarico spedizioni riservato (23 dic 2026)
 
 - La percentuale di ricarico sulle spedizioni non viene più inviata a chi non ha `view_finance`: insieme al costo del vettore permetteva di ricavare l'addebito al cliente.

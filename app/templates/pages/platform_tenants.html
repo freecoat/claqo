@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set active_page = "platform" %}
 {% block title %}Platform / Tenants — Claqo{% endblock %}
-{% block topbar_title %}🏢 Platform · Gestione Tenant{% endblock %}
+{% block topbar_title %}Platform · Gestione Tenant{% endblock %}
 {% block topbar_actions %}
   <button class="btn btn-primary btn-sm" onclick="openCreateTenantModal()">+ Nuovo Tenant</button>
 {% endblock %}
@@ -155,7 +155,7 @@ async function loadTenants() {
     const stTd = document.createElement('td');
     const st = document.createElement('span');
     const cIs = t.is_active ? '#22c55e' : '#94a3b8';
-    st.style.cssText = `padding:2px 8px;border-radius:8px;font-size:10px;font-weight:600;background:${cIs}22;color:${cIs};`;
+    st.style.cssText = `padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600;background:${cIs}22;color:${cIs};`;
     st.textContent = t.is_active ? 'Attivo' : 'Sospeso';
     stTd.appendChild(st); tr.appendChild(stTd);
     td(t.onboarding_completed ? '✓' : '○', 'text-align:center;');

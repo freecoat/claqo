@@ -10,6 +10,7 @@ una lista di intervalli (start, end) ritagliati su:
 from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, date, time, timedelta
+from functools import lru_cache
 from typing import List, Optional, Set, Iterable
 
 from app.models import WorkingHoursPolicy, ResourceUnavailability
@@ -57,6 +58,16 @@ def _day_intervals(policy: WorkingHoursPolicy, d: date) -> List[TimeSlot]:
     return out
 
 
+@lru_cache(maxsize=256)
+def _national_holidays(country: str, year_from: int, year_to: int) -> frozenset:
+    """Festività nazionali: dipendono solo da paese e anni, si calcolano una volta."""
+    import holidays as _hol
+    country_class = getattr(_hol, country, None)
+    if not country_class:
+        return frozenset()
+    return frozenset(country_class(years=list(range(year_from, year_to + 1))).keys())
+
+
 def get_holidays(policy: WorkingHoursPolicy, year_from: int, year_to: int) -> Set[date]:
     """Festività nazionali per gli anni richiesti, o set vuoto se policy disabilita.
 
@@ -67,13 +78,7 @@ def get_holidays(policy: WorkingHoursPolicy, year_from: int, year_to: int) -> Se
     if not policy.holidays_country:
         return set()
     try:
-        import holidays as _hol
-        years = list(range(year_from, year_to + 1))
-        country = policy.holidays_country.upper()
-        country_class = getattr(_hol, country, None)
-        if not country_class:
-            return set()
-        return set(country_class(years=years).keys())
+        return set(_national_holidays(policy.holidays_country.upper(), year_from, year_to))
     except Exception:
         return set()
 

@@ -24,12 +24,96 @@ window.MF_LANG_META = {
 };
 
 window.MF_I18N = {
+'set.theme.more': {it: "Altri temi", en: "More themes", fr: "Autres thèmes", de: "Weitere Designs", es: "Más temas"},
+'fin.flt.overdue': {it: "Solo scadute", en: "Overdue only", fr: "Échues seulement", de: "Nur überfällige", es: "Solo vencidas"},
+'cal.btn.today': {it: "Oggi", en: "Today", fr: "Aujourd’hui", de: "Heute", es: "Hoy"},
+'cal.btn.month': {it: "Mese", en: "Month", fr: "Mois", de: "Monat", es: "Mes"},
+'cal.btn.week': {it: "Settimana", en: "Week", fr: "Semaine", de: "Woche", es: "Semana"},
+'cal.btn.day': {it: "Giorno", en: "Day", fr: "Jour", de: "Tag", es: "Día"},
+'cal.btn.list': {it: "Elenco", en: "List", fr: "Liste", de: "Liste", es: "Lista"},
+'cal.btn.allday': {it: "Tutto il giorno", en: "All day", fr: "Journée", de: "Ganztägig", es: "Todo el día"},
+'set.group.me': {it: "Per me", en: "For me", fr: "Pour moi", de: "Für mich", es: "Para mí"},
+'set.group.company': {it: "Per l'azienda", en: "For the company", fr: "Pour l'entreprise", de: "Für die Firma", es: "Para la empresa"},
+'set.tab.aspect': {it: "Aspetto", en: "Appearance", fr: "Apparence", de: "Darstellung", es: "Apariencia"},
+'set.tab.account': {it: "Account", en: "Account", fr: "Compte", de: "Konto", es: "Cuenta"},
+'set.tab.mfa': {it: "Verifica in due passaggi", en: "Two-step verification", fr: "Validation en deux étapes", de: "Zwei-Faktor-Anmeldung", es: "Verificación en dos pasos"},
+'set.tab.ai': {it: "Assistente AI", en: "AI assistant", fr: "Assistant IA", de: "KI-Assistent", es: "Asistente IA"},
+'set.tab.diag': {it: "Diagnostica", en: "Diagnostics", fr: "Diagnostic", de: "Diagnose", es: "Diagnóstico"},
+'set.tab.company': {it: "Azienda", en: "Company", fr: "Entreprise", de: "Firma", es: "Empresa"},
+'set.tab.hours': {it: "Orari lavorativi", en: "Working hours", fr: "Horaires de travail", de: "Arbeitszeiten", es: "Horario laboral"},
+'set.tab.techsheet': {it: "Scheda tecnica", en: "Technical sheet", fr: "Fiche technique", de: "Technisches Datenblatt", es: "Ficha técnica"},
+'set.tab.numbering': {it: "Numerazione documenti", en: "Document numbering", fr: "Numérotation des documents", de: "Dokumentnummern", es: "Numeración de documentos"},
+'set.tab.naming': {it: "Nomi dei file", en: "File names", fr: "Noms de fichiers", de: "Dateinamen", es: "Nombres de archivo"},
+'set.tab.data': {it: "Dati", en: "Data", fr: "Données", de: "Daten", es: "Datos"},
+'set.tab.lockdown': {it: "Blocco contenuti (TPN)", en: "Content lockdown (TPN)", fr: "Verrouillage du contenu (TPN)", de: "Inhaltssperre (TPN)", es: "Bloqueo de contenido (TPN)"},
+// ── Guscio: menu, schede, barra in alto, ricerca ──
+'nav.dashboard': {it: "Dashboard", en: "Dashboard", fr: "Tableau de bord", de: "Übersicht", es: "Panel"},
+'nav.projects': {it: "Progetti", en: "Projects", fr: "Projets", de: "Projekte", es: "Proyectos"},
+'nav.clients': {it: "Clienti", en: "Clients", fr: "Clients", de: "Kunden", es: "Clientes"},
+'nav.planning': {it: "Pianificazione", en: "Schedule", fr: "Planification", de: "Disposition", es: "Planificación"},
+'nav.team': {it: "Team", en: "Team", fr: "Équipe", de: "Team", es: "Equipo"},
+'nav.hours': {it: "Ore lavoro", en: "Work hours", fr: "Heures de travail", de: "Arbeitszeiten", es: "Horas de trabajo"},
+'nav.my_hours': {it: "Le mie ore", en: "My hours", fr: "Mes heures", de: "Meine Stunden", es: "Mis horas"},
+'nav.pricelist': {it: "Listino prezzi", en: "Price list", fr: "Tarifs", de: "Preisliste", es: "Lista de precios"},
+'nav.quotes': {it: "Quotazioni", en: "Quotes", fr: "Devis", de: "Angebote", es: "Cotizaciones"},
+'nav.cost_report': {it: "Cost report", en: "Cost report", fr: "Rapport de coûts", de: "Kostenbericht", es: "Informe de costes"},
+'nav.finance': {it: "Fatturazione", en: "Invoicing", fr: "Facturation", de: "Rechnungen", es: "Facturación"},
+'nav.cashflow': {it: "Cassa e previsioni", en: "Cash and forecast", fr: "Trésorerie et prévisions", de: "Cashflow und Prognose", es: "Caja y previsiones"},
+'nav.finance_reports': {it: "Report annuali", en: "Yearly reports", fr: "Rapports annuels", de: "Jahresberichte", es: "Informes anuales"},
+'nav.suppliers': {it: "Fornitori", en: "Suppliers", fr: "Fournisseurs", de: "Lieferanten", es: "Proveedores"},
+'nav.overhead': {it: "Spese aziendali", en: "Overheads", fr: "Frais généraux", de: "Gemeinkosten", es: "Gastos generales"},
+'nav.sal': {it: "Avanzamento (SAL)", en: "Work progress", fr: "Avancement", de: "Arbeitsfortschritt", es: "Avance de obra"},
+'nav.fs_scan': {it: "Scansione cartelle", en: "Folder scan", fr: "Analyse de dossiers", de: "Ordner-Scan", es: "Escaneo de carpetas"},
+'nav.delivery_templates': {it: "Capitolati", en: "Delivery specs", fr: "Cahiers techniques", de: "Lieferspezifikationen", es: "Especificaciones"},
+'nav.storage': {it: "Storage", en: "Storage", fr: "Stockage", de: "Speicher", es: "Almacenamiento"},
+'nav.tenants': {it: "Aziende", en: "Companies", fr: "Entreprises", de: "Firmen", es: "Empresas"},
+'nav.departments': {it: "Reparti", en: "Departments", fr: "Départements", de: "Abteilungen", es: "Departamentos"},
+'nav.settings': {it: "Impostazioni", en: "Settings", fr: "Paramètres", de: "Einstellungen", es: "Ajustes"},
+'nav.manual': {it: "Manuale", en: "Manual", fr: "Manuel", de: "Handbuch", es: "Manual"},
+'nav.users': {it: "Utenti", en: "Users", fr: "Utilisateurs", de: "Benutzer", es: "Usuarios"},
+'nav.roles': {it: "Ruoli e permessi", en: "Roles and permissions", fr: "Rôles et permissions", de: "Rollen und Rechte", es: "Roles y permisos"},
+'nav.audit_log': {it: "Registro accessi", en: "Access log", fr: "Journal d'accès", de: "Zugriffsprotokoll", es: "Registro de accesos"},
+'nav.trash': {it: "Cestino", en: "Trash", fr: "Corbeille", de: "Papierkorb", es: "Papelera"},
+'nav.acquisitions': {it: "Trattative", en: "Deals", fr: "Affaires", de: "Verhandlungen", es: "Negociaciones"},
+'nav.section.finance': {it: "Finanza", en: "Finance", fr: "Finance", de: "Finanzen", es: "Finanzas"},
+'topbar.theme': {it: "Tema", en: "Theme", fr: "Thème", de: "Design", es: "Tema"},
+'topbar.notifications': {it: "Notifiche", en: "Notifications", fr: "Notifications", de: "Benachrichtigungen", es: "Notificaciones"},
+'topbar.logout': {it: "Esci", en: "Log out", fr: "Déconnexion", de: "Abmelden", es: "Cerrar sesión"},
+'topbar.language': {it: "Lingua", en: "Language", fr: "Langue", de: "Sprache", es: "Idioma"},
+'arc.nav.home': {it: "Panoramica", en: "Overview", fr: "Vue d'ensemble", de: "Übersicht", es: "Resumen"},
+'arc.nav.moves': {it: "Movimenti", en: "Movements", fr: "Mouvements", de: "Bewegungen", es: "Movimientos"},
+'arc.nav.notes': {it: "Bolle", en: "Delivery notes", fr: "Bons de livraison", de: "Lieferscheine", es: "Albaranes"},
+'arc.nav.locations': {it: "Posizioni", en: "Locations", fr: "Emplacements", de: "Standorte", es: "Ubicaciones"},
+'set.size.all_hint': {it: "Ingrandisce tutto: testo, tabelle, pulsanti. Si cambia anche dal menu utente in alto a destra.", en: "Enlarges everything: text, tables, buttons. Also available from the user menu at the top right.", fr: "Agrandit tout : texte, tableaux, boutons. Aussi depuis le menu utilisateur en haut à droite.", de: "Vergrößert alles: Text, Tabellen, Schaltflächen. Auch im Benutzermenü oben rechts.", es: "Amplía todo: texto, tablas, botones. También desde el menú de usuario arriba a la derecha."},
+'cpk.placeholder': {it: "Cerca una pagina, un progetto, un cliente… o chiedi a Claqo", en: "Find a page, project, client… or ask Claqo", fr: "Chercher une page, un projet, un client… ou demander à Claqo", de: "Seite, Projekt, Kunde suchen… oder Claqo fragen", es: "Busca una página, un proyecto, un cliente… o pregunta a Claqo"},
+'cpk.hint': {it: "↑↓ scegli, Invio apre, Ctrl+Invio chiede a Claqo, Esc chiude", en: "↑↓ choose, Enter opens, Ctrl+Enter asks Claqo, Esc closes", fr: "↑↓ choisir, Entrée ouvre, Ctrl+Entrée demande à Claqo, Échap ferme", de: "↑↓ wählen, Enter öffnet, Strg+Enter fragt Claqo, Esc schließt", es: "↑↓ elige, Intro abre, Ctrl+Intro pregunta a Claqo, Esc cierra"},
+'cpk.fab': {it: "Apri Claqo Bot", en: "Open Claqo Bot", fr: "Ouvrir Claqo Bot", de: "Claqo Bot öffnen", es: "Abrir Claqo Bot"},
+'nav.area.planning': {it: "Planning", en: "Planning", fr: "Planning", de: "Planung", es: "Planning"},
+'nav.area.sales': {it: "Commerciale", en: "Sales", fr: "Commercial", de: "Vertrieb", es: "Comercial"},
+'nav.area.people': {it: "Persone", en: "People", fr: "Personnes", de: "Personen", es: "Personas"},
+'nav.area.inbox': {it: "Posta e agenda", en: "Mail and calendar", fr: "Courrier et agenda", de: "Post und Kalender", es: "Correo y agenda"},
+'nav.resources': {it: "Risorse", en: "Resources", fr: "Ressources", de: "Ressourcen", es: "Recursos"},
+'nav.holidays': {it: "Festività", en: "Holidays", fr: "Jours fériés", de: "Feiertage", es: "Festivos"},
+'nav.media_files': {it: "File", en: "Files", fr: "Fichiers", de: "Dateien", es: "Archivos"},
+'nav.general': {it: "Generali", en: "General", fr: "Général", de: "Allgemein", es: "General"},
+'shell.search': {it: "Cerca o chiedi", en: "Search or ask", fr: "Chercher ou demander", de: "Suchen oder fragen", es: "Busca o pregunta"},
+'shell.more': {it: "Altre azioni", en: "More actions", fr: "Autres actions", de: "Weitere Aktionen", es: "Más acciones"},
+'shell.theme': {it: "Tema", en: "Theme", fr: "Thème", de: "Design", es: "Tema"},
+'shell.text_size': {it: "Grandezza", en: "Size", fr: "Taille", de: "Größe", es: "Tamaño"},
+'shell.account': {it: "Account e preferenze", en: "Account and preferences", fr: "Compte et préférences", de: "Konto und Einstellungen", es: "Cuenta y preferencias"},
+'shell.about': {it: "Informazioni su Claqo", en: "About Claqo", fr: "À propos de Claqo", de: "Über Claqo", es: "Acerca de Claqo"},
+'shell.nav_order': {it: "Trascina le voci del menu per cambiarne l'ordine.", en: "Drag menu items to reorder them.", fr: "Faites glisser les entrées du menu pour changer l'ordre.", de: "Menüpunkte ziehen, um sie neu zu ordnen.", es: "Arrastra los elementos del menú para cambiar el orden."},
+'shell.nav_reset': {it: "Ripristina ordine", en: "Reset order", fr: "Rétablir l'ordre", de: "Reihenfolge zurücksetzen", es: "Restablecer orden"},
+'cpk.sec.pages': {it: "Pagine", en: "Pages", fr: "Pages", de: "Seiten", es: "Páginas"},
+'cpk.sec.recent': {it: "Aperti di recente", en: "Recently opened", fr: "Ouverts récemment", de: "Zuletzt geöffnet", es: "Abiertos recientemente"},
+'cpk.sec.projects': {it: "Progetti", en: "Projects", fr: "Projets", de: "Projekte", es: "Proyectos"},
+'cpk.sec.jobs': {it: "Job", en: "Jobs", fr: "Jobs", de: "Jobs", es: "Trabajos"},
+'cpk.sec.quotes': {it: "Quotazioni", en: "Quotes", fr: "Devis", de: "Angebote", es: "Cotizaciones"},
+'cpk.sec.clients': {it: "Clienti", en: "Clients", fr: "Clients", de: "Kunden", es: "Clientes"},
+'cpk.sec.invoices': {it: "Fatture", en: "Invoices", fr: "Factures", de: "Rechnungen", es: "Facturas"},
+'cpk.sec.items': {it: "Supporti", en: "Media", fr: "Supports", de: "Datenträger", es: "Soportes"},
+'cpk.sec.ask': {it: "Chiedi a Claqo", en: "Ask Claqo", fr: "Demander à Claqo", de: "Claqo fragen", es: "Pregunta a Claqo"},
   // ── Sidebar nav sections ──────────────────────────
-  'nav.section.main':           {it: 'Principale',      en: 'Main',             fr: 'Principal',        de: 'Hauptmenü'},
-  'nav.section.records':        {it: 'Anagrafica',      en: 'Records',          fr: 'Annuaire',         de: 'Stammdaten'},
-  'nav.section.operations':     {it: 'Operativo',       en: 'Operations',       fr: 'Opérations',       de: 'Betrieb'},
-  'nav.section.quotes':         {it: 'Preventivi',      en: 'Quotes',           fr: 'Devis',            de: 'Angebote'},
-  'nav.section.finance':        {it: 'Finanza',         en: 'Finance',          fr: 'Finance',          de: 'Finanzen'},
   'nav.section.media':          {it: 'Consegne', en: 'Deliveries', fr: 'Livraisons', de: 'Lieferungen', es: 'Entregas'},
   'set.size.title': {it: 'Dimensioni', en: 'Sizes', fr: 'Tailles', de: 'Größen', es: 'Tamaños'},
   'set.size.hint': {it: "Per leggere meglio: ingrandisci il menu laterale o tutta l'interfaccia. Salvato in questo browser.", en: 'To read more easily, enlarge the side menu or the whole interface. Saved in this browser.', fr: "Pour mieux lire : agrandissez le menu latéral ou toute l'interface. Enregistré dans ce navigateur.", de: 'Besser lesbar: Seitenmenü oder die ganze Oberfläche vergrößern. In diesem Browser gespeichert.', es: 'Para leer mejor: amplía el menú lateral o toda la interfaz. Se guarda en este navegador.'},
@@ -38,32 +122,10 @@ window.MF_I18N = {
   'set.size.lg': {it: 'Grande', en: 'Large', fr: 'Grand', de: 'Groß', es: 'Grande'},
   'set.size.xl': {it: 'Molto grande', en: 'Extra large', fr: 'Très grand', de: 'Sehr groß', es: 'Muy grande'},
   'set.size.all': {it: "Tutta l'interfaccia", en: 'Whole interface', fr: "Toute l'interface", de: 'Gesamte Oberfläche', es: 'Toda la interfaz'},
-  'set.size.all_hint': {it: 'Ingrandisce tutto: testo, tabelle, pulsanti. Si cambia anche dalla lente in alto.', en: 'Enlarges everything: text, tables, buttons. Also available from the magnifier at the top.', fr: 'Agrandit tout : texte, tableaux, boutons. Aussi depuis la loupe en haut.', de: 'Vergrößert alles: Text, Tabellen, Schaltflächen. Auch über die Lupe oben.', es: 'Amplía todo: texto, tablas, botones. También desde la lupa de arriba.'},
-  'nav.sal': {it: 'SAL — Avanzamento', en: 'Progress billing (SAL)', fr: 'Avancement (SAL)', de: 'Baufortschritt (SAL)', es: 'Avance (SAL)'},
-  'nav.section.platform':       {it: 'Platform',        en: 'Platform',         fr: 'Plateforme',       de: 'Plattform'},
-  'nav.section.configuration':  {it: 'Configurazione',  en: 'Configuration',    fr: 'Configuration',    de: 'Konfiguration'},
-  'nav.section.help':           {it: 'Aiuto',           en: 'Help',             fr: 'Aide',             de: 'Hilfe'},
-  'nav.section.administration': {it: 'Amministrazione', en: 'Administration',   fr: 'Administration',   de: 'Verwaltung'},
 
   // ── Sidebar nav items ─────────────────────────────
-  'nav.dashboard':           {it: 'Dashboard',         en: 'Dashboard',         fr: 'Tableau de bord',  de: 'Übersicht'},
-  'nav.clients':             {it: 'Clienti',           en: 'Clients',           fr: 'Clients',          de: 'Kunden'},
   'nav.contacts':            {it: 'Rubrica',           en: 'Contacts',          fr: 'Répertoire',       de: 'Kontakte',         es: 'Contactos'},
-  'nav.projects':            {it: 'Progetti',          en: 'Projects',          fr: 'Projets',          de: 'Projekte'},
-  'nav.planning':            {it: 'Pianificazione',    en: 'Planning',          fr: 'Planification',    de: 'Planung'},
-  'nav.team':                {it: 'Team',              en: 'Team',              fr: 'Équipe',           de: 'Team'},
-  'nav.hours':               {it: 'Ore lavoro',        en: 'Work hours',        fr: 'Heures travail',   de: 'Arbeitszeiten'},
   'nav.post_monitor':        {it: 'Post Monitor',      en: 'Post Monitor',     fr: 'Post Monitor',     de: 'Post Monitor',    es: 'Post Monitor'},
-  'nav.my_hours':            {it: 'Le mie ore',        en: 'My hours',          fr: 'Mes heures',       de: 'Meine Stunden'},
-  'nav.pricelist':           {it: 'Listino Prezzi',    en: 'Price List',        fr: 'Tarifs',           de: 'Preisliste'},
-  'nav.quotes':              {it: 'Quotazioni',        en: 'Quotes',            fr: 'Devis',            de: 'Angebote'},
-  'nav.cost_report':         {it: 'Cost Report',       en: 'Cost Report',       fr: 'Rapport coûts',    de: 'Kostenbericht'},
-  'nav.finance':             {it: 'Fatturazione',      en: 'Invoicing',         fr: 'Facturation',      de: 'Rechnungen'},
-  'nav.cashflow':            {it: 'Cashflow & Forecast', en: 'Cashflow & Forecast', fr: 'Trésorerie & Prévisions', de: 'Cashflow & Prognose'},
-  'nav.finance_reports':     {it: 'Report YoY + Export', en: 'YoY Reports + Export', fr: 'Rapports annuels + Export', de: 'Jahresberichte + Export'},
-  'nav.suppliers':           {it: 'Fornitori',         en: 'Suppliers',         fr: 'Fournisseurs',     de: 'Lieferanten'},
-  'nav.overhead':            {it: 'Spese aziendali',   en: 'Overhead costs',    fr: 'Frais généraux',   de: 'Gemeinkosten'},
-  'nav.dam':                 {it: 'Asset Library',     en: 'Asset Library',     fr: 'Médiathèque',      de: 'Asset-Bibliothek'},
 
   // ── Post Monitor (GLOBAL POST CALENDAR) ───────────
   'post_monitor.title':          {it: 'Post Monitor — Stato avanzamento progetti', en: 'Post Monitor — Project Status', fr: 'Post Monitor — État des projets', de: 'Post Monitor — Projektstatus', es: 'Post Monitor — Estado de proyectos'},
@@ -438,27 +500,9 @@ window.MF_I18N = {
   'extra.error':            {it: 'Errore nella gestione della proposta extra', en: 'Error handling the extra proposal', fr: 'Erreur lors du traitement de la proposition', de: 'Fehler bei der Bearbeitung des Extra-Vorschlags', es: 'Error al gestionar la propuesta extra'},
   'media.actionError':  {it: 'Azione fallita',   en: 'Action failed',    fr: 'Action échouée',    de: 'Aktion fehlgeschlagen', es: 'Acción fallida'},
   'media.superseded':   {it: 'superseduto',      en: 'superseded',       fr: 'remplacé',          de: 'ersetzt',            es: 'reemplazado'},
-  'nav.fs_scan':             {it: 'Scan filesystem',   en: 'Filesystem scan',   fr: 'Scan fichiers',    de: 'Dateisystem-Scan'},
-  'nav.assets_inout':        {it: 'In/Out Asset',      en: 'Asset In/Out',      fr: 'Entrée/Sortie',    de: 'Asset Ein/Aus'},
-  'nav.physical_assets':     {it: 'Asset Fisici',      en: 'Physical Assets',   fr: 'Supports physiques', de: 'Physische Medien'},
-  'nav.delivery_templates':  {it: 'Capitolati',        en: 'Delivery Specs',    fr: 'Cahiers techniques', de: 'Lieferspezifikationen'},
-  'nav.capitolati_import':   {it: 'Import → Quote',    en: 'Import → Quote',    fr: 'Importer → Devis', de: 'Import → Angebot'},
-  'nav.storage':             {it: 'Storage',           en: 'Storage',           fr: 'Stockage',         de: 'Speicher'},
   'nav.kdm':                 {it: 'KDM/DKDM',          en: 'KDM/DKDM',          fr: 'KDM/DKDM',         de: 'KDM/DKDM',         es: 'KDM/DKDM'},
-  'nav.tenants':             {it: 'Tenants',           en: 'Tenants',           fr: 'Locataires',       de: 'Mandanten'},
-  'nav.departments':         {it: 'Reparti',           en: 'Departments',       fr: 'Départements',     de: 'Abteilungen'},
-  'nav.settings':            {it: 'Impostazioni',      en: 'Settings',          fr: 'Paramètres',       de: 'Einstellungen'},
-  'nav.manual':              {it: 'Manuale',           en: 'Manual',            fr: 'Manuel',           de: 'Handbuch'},
-  'nav.users':               {it: 'Utenti',            en: 'Users',             fr: 'Utilisateurs',     de: 'Benutzer'},
-  'nav.roles':               {it: 'Ruoli & Permessi',  en: 'Roles & Permissions', fr: 'Rôles & permissions', de: 'Rollen & Berechtigungen'},
-  'nav.audit_log':           {it: 'Audit log',         en: 'Audit log',         fr: 'Journal audit',    de: 'Audit-Protokoll'},
-  'nav.trash':               {it: 'Cestino',           en: 'Trash',             fr: 'Corbeille',        de: 'Papierkorb'},
 
   // ── Topbar / global UI ────────────────────────────
-  'topbar.theme':            {it: 'Apri palette tema', en: 'Open theme palette', fr: 'Ouvrir palette', de: 'Farbpalette öffnen'},
-  'topbar.notifications':    {it: 'Notifiche',         en: 'Notifications',     fr: 'Notifications',    de: 'Benachrichtigungen'},
-  'topbar.logout':           {it: 'Logout',            en: 'Logout',            fr: 'Déconnexion',      de: 'Abmelden'},
-  'topbar.language':         {it: 'Lingua',            en: 'Language',          fr: 'Langue',           de: 'Sprache'},
 
   // ── Time picker (quadrante analogico) ─────────────
   'tp.hour':                 {it: 'Ore',               en: 'Hours',             fr: 'Heures',           de: 'Stunden',          es: 'Horas'},
@@ -688,13 +732,6 @@ window.MF_I18N = {
 
   // ── Settings ──────────────────────────────────────
   'set.title':               {it: 'Impostazioni',      en: 'Settings',          fr: 'Paramètres',       de: 'Einstellungen'},
-  'set.tab.company':         {it: 'Azienda',           en: 'Company',           fr: 'Entreprise',       de: 'Unternehmen'},
-  'set.tab.ai':              {it: '🤖 AI',             en: '🤖 AI',             fr: '🤖 IA',            de: '🤖 KI'},
-  'set.tab.numbering':       {it: 'Numerazione',       en: 'Numbering',         fr: 'Numérotation',     de: 'Nummerierung'},
-  'set.tab.security':        {it: 'Sicurezza',         en: 'Security',          fr: 'Sécurité',         de: 'Sicherheit'},
-  'set.tab.data':            {it: 'Dati',              en: 'Data',              fr: 'Données',          de: 'Daten'},
-  'set.tab.brand':           {it: 'Branding',          en: 'Branding',          fr: 'Image de marque',  de: 'Markenbild'},
-  'set.tab.policies':        {it: 'Politiche',         en: 'Policies',          fr: 'Politiques',       de: 'Richtlinien'},
   'set.fiscal_info':         {it: 'Anagrafica fiscale', en: 'Fiscal info',      fr: 'Données fiscales', de: 'Steuerdaten'},
   'set.base_currency':       {it: 'Valuta base (ISO 4217)', en: 'Base currency (ISO 4217)', fr: 'Devise de base (ISO 4217)', de: 'Basiswährung (ISO 4217)'},
   'set.vat_default':         {it: 'Aliquota IVA default (%)', en: 'Default VAT rate (%)', fr: 'Taux TVA défaut (%)', de: 'Standard-USt-Satz (%)'},
@@ -981,11 +1018,7 @@ window.MF_I18N = {
   'copilot.web.btn':                    {it: 'Cerca sul web',             en: 'Search the web',       fr: 'Rechercher sur le web', de: 'Im Web suchen',        es: 'Buscar en la web'},
   // α.172.338 — Chiedi a Claqo (Ctrl+K)
   'cpk.title':          {it: 'Chiedi a Claqo', en: 'Ask Claqo', fr: 'Demander à Claqo', de: 'Claqo fragen', es: 'Pregunta a Claqo'},
-  'cpk.fab':            {it: 'Apri Claqo Bot (Ctrl+K: chiedi al volo)', en: 'Open Claqo Bot (Ctrl+K: quick ask)', fr: 'Ouvrir Claqo Bot (Ctrl+K : question rapide)', de: 'Claqo Bot öffnen (Strg+K: schnell fragen)', es: 'Abrir Claqo Bot (Ctrl+K: pregunta rápida)'},
-  'cpk.placeholder':    {it: 'Chiedi a Claqo… (es. chi è libero giovedì in color?)', en: 'Ask Claqo… (e.g. who is free on Thursday in color?)', fr: 'Demandez à Claqo… (ex. qui est libre jeudi en étalonnage ?)', de: 'Claqo fragen… (z. B. wer ist am Donnerstag im Color frei?)', es: 'Pregunta a Claqo… (ej. ¿quién está libre el jueves en color?)'},
   'cpk.context':        {it: 'Contesto:', en: 'Context:', fr: 'Contexte :', de: 'Kontext:', es: 'Contexto:'},
-  'cpk.hint':           {it: 'Invio = chiedi · ↑↓ scegli un suggerimento · Esc chiudi', en: 'Enter = ask · ↑↓ pick a suggestion · Esc close', fr: 'Entrée = demander · ↑↓ choisir une suggestion · Échap fermer', de: 'Enter = fragen · ↑↓ Vorschlag wählen · Esc schließen', es: 'Intro = preguntar · ↑↓ elegir sugerencia · Esc cerrar'},
-  'cpk.hint_free':      {it: 'Invio = chiedi a Claqo con le tue parole', en: 'Enter = ask Claqo in your own words', fr: 'Entrée = demander à Claqo avec vos mots', de: 'Enter = Claqo mit eigenen Worten fragen', es: 'Intro = pregunta a Claqo con tus palabras'},
   'cpk.ask':            {it: 'chiedi', en: 'ask', fr: 'demander', de: 'fragen', es: 'preguntar'},
   'cpk.complete':       {it: 'completa', en: 'complete', fr: 'compléter', de: 'ergänzen', es: 'completar'},
   'cpk.sec.this_project': {it: 'Questo progetto', en: 'This project', fr: 'Ce projet', de: 'Dieses Projekt', es: 'Este proyecto'},
@@ -2167,11 +2200,7 @@ window.MF_I18N = {
 'cp.title': {it: "Copie", en: "Copies", fr: "Copies", de: "Kopien", es: "Copias"},
 // v3.5.0-alpha.172.358 — sezione Archivio (interfaccia stile Frame MAM)
 'nav.section.archive': {it: "Archivio", en: "Archive", fr: "Archives", de: "Archiv", es: "Archivo"},
-'arc.nav.home': {it: "Home archivio", en: "Archive home", fr: "Accueil archives", de: "Archiv-Start", es: "Inicio archivo"},
 'arc.nav.items': {it: "Supporti", en: "Media", fr: "Supports", de: "Datenträger", es: "Soportes"},
-'arc.nav.moves': {it: "Movimenti I/O", en: "In/Out movements", fr: "Entrées/sorties", de: "Ein-/Ausgänge", es: "Entradas/salidas"},
-'arc.nav.notes': {it: "Bolle di consegna", en: "Delivery notes", fr: "Bons de livraison", de: "Lieferscheine", es: "Albaranes"},
-'arc.nav.locations': {it: "Location interne", en: "Internal locations", fr: "Emplacements internes", de: "Interne Standorte", es: "Ubicaciones internas"},
 'arc.nav.copies': {it: "Copie", en: "Copies", fr: "Copies", de: "Kopien", es: "Copias"},
 'arc.home.title': {it: "Archivio", en: "Archive", fr: "Archives", de: "Archiv", es: "Archivo"},
 'arc.home.hello': {it: "Ciao {name}", en: "Hi {name}", fr: "Bonjour {name}", de: "Hallo {name}", es: "Hola {name}"},
@@ -2682,7 +2711,6 @@ window.MF_I18N = {
   'dt.items_extract_failed':   {it: 'Template salvato, ma estrazione item fallita: usa “Ri-analizza”.', en: 'Template saved, but item extraction failed: use “Re-analyze”.', fr: 'Modèle enregistré, mais extraction échouée : utilisez « Ré-analyser ».', de: 'Vorlage gespeichert, aber Extraktion fehlgeschlagen: „Neu analysieren” verwenden.', es: 'Plantilla guardada, pero la extracción falló: usa “Re-analizar”.'},
 
   // ── Acquisizioni / Pipeline commerciale ─────────────────────────────────
-  'nav.acquisitions':               {it: 'Acquisizioni',           en: 'Acquisitions',            fr: 'Acquisitions',            de: 'Akquisitionen',             es: 'Adquisiciones'},
   'acq.title':                      {it: 'Pipeline Commerciale',   en: 'Commercial Pipeline',     fr: 'Pipeline commercial',     de: 'Vertriebspipeline',         es: 'Pipeline comercial'},
   'acq.new':                        {it: '+ Nuova trattativa',     en: '+ New deal',              fr: '+ Nouvelle affaire',      de: '+ Neue Akquisition',        es: '+ Nueva negociación'},
   'acq.view.kanban':                {it: 'Kanban',                 en: 'Kanban',                  fr: 'Kanban',                  de: 'Kanban',                    es: 'Kanban'},
@@ -3454,7 +3482,7 @@ function applyAutoSwap(root, lang) {
   const ATTRS = ['title', 'placeholder', 'alt', 'aria-label'];
   for (const attr of ATTRS) {
     root.querySelectorAll(`[${attr}]`).forEach(el => {
-      const cacheKey = `_mfOrigAttr_${attr}`;
+      const cacheKey = "mfOrig_" + attr.replace("-", "_");   // dataset non accetta "-x"
       const origIt = (el.dataset[cacheKey] || el.getAttribute(attr) || '').trim();
       if (!origIt) return;
       const key = _MF_ITALIAN_LOOKUP.get(origIt);
@@ -3475,86 +3503,13 @@ function mfSetLang(lang) {
   if (!window.MF_LANGS.includes(lang)) return;
   localStorage.setItem('mf_lang', lang);
   applyI18n();
-  // Aggiorna chip lingua nel topbar (se presente)
-  const chip = document.getElementById('topbar-lang-current');
-  if (chip) {
-    const meta = window.MF_LANG_META[lang];
-    chip.textContent = meta ? meta.flag : lang.toUpperCase();
-  }
-  // Aggiorna selezione popover
-  document.querySelectorAll('.topbar-lang-pop .tl-cell').forEach(c => {
-    c.classList.toggle('active', c.dataset.lang === lang);
-  });
   if (typeof toast === 'function') {
     toast(`${window.MF_LANG_META[lang].flag} ${window.MF_LANG_META[lang].name}`, 'success');
   }
 }
 window.mfSetLang = mfSetLang;
 
-/**
- * Toggle popover lingua (sticky click, no hover).
- */
-function topbarLangToggleOpen(ev) {
-  if (ev) ev.stopPropagation();
-  const wrap = document.getElementById('topbar-lang-wrap');
-  if (!wrap) return;
-  const wasOpen = wrap.classList.contains('is-open');
-  document.querySelectorAll('.topbar-lang-wrap.is-open').forEach(w => w.classList.remove('is-open'));
-  if (!wasOpen) {
-    wrap.classList.add('is-open');
-    setTimeout(() => {
-      const off = (e) => {
-        if (!wrap.contains(e.target)) {
-          wrap.classList.remove('is-open');
-          document.removeEventListener('click', off);
-        }
-      };
-      document.addEventListener('click', off);
-    }, 0);
-  }
-}
-window.topbarLangToggleOpen = topbarLangToggleOpen;
-
-/**
- * Renderizza il popover lingua (8 lingue celle).
- */
-function _topbarLangRender() {
-  const pop = document.getElementById('topbar-lang-pop');
-  if (!pop) return;
-  while (pop.firstChild) pop.removeChild(pop.firstChild);
-  const current = mfCurrentLang();
-  for (const id of window.MF_LANGS) {
-    const meta = window.MF_LANG_META[id]; if (!meta) continue;
-    const cell = document.createElement('button');
-    cell.type = 'button';
-    cell.className = 'tl-cell' + (id === current ? ' active' : '');
-    cell.dataset.lang = id;
-    cell.title = meta.name;
-    cell.addEventListener('click', () => {
-      mfSetLang(id);
-      const wrap = document.getElementById('topbar-lang-wrap');
-      if (wrap) wrap.classList.remove('is-open');
-    });
-    const flag = document.createElement('span');
-    flag.className = 'tl-flag';
-    flag.textContent = meta.flag;
-    const lbl = document.createElement('span');
-    lbl.className = 'tl-lbl';
-    lbl.textContent = meta.name;
-    cell.appendChild(flag);
-    cell.appendChild(lbl);
-    pop.appendChild(cell);
-  }
-}
-
 document.addEventListener('DOMContentLoaded', () => {
-  _topbarLangRender();
-  // Aggiorna chip iniziale
-  const chip = document.getElementById('topbar-lang-current');
-  if (chip) {
-    const meta = window.MF_LANG_META[mfCurrentLang()];
-    chip.textContent = meta ? meta.flag : '🇮🇹';
-  }
   // Applica i18n se almeno un data-i18n presente
   if (document.querySelector('[data-i18n]')) {
     applyI18n();

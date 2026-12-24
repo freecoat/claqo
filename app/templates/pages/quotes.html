@@ -46,8 +46,7 @@
     background: var(--bg3);
     font-weight: 600;
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    
     color: var(--indigo2);
   }
   .ql-cat-disc-row { background: rgba(98,114,245,0.04); }
@@ -63,8 +62,8 @@
   .ql-row-optional .inline-edit { color: rgba(255,255,255,0.7); }
   .ql-row-optional [data-line-total] { color: #f59e0b; font-style: italic; }
   .ql-opt-badge {
-    display: inline-block; padding: 1px 7px; font-size: 10px; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.4px;
+    display: inline-block; padding: 1px 7px; font-size:11px; font-weight: 600;
+    
     background: rgba(245,158,11,0.18); color: #f59e0b;
     border: 1px solid rgba(245,158,11,0.4); border-radius: 4px;
     white-space: nowrap;
@@ -84,7 +83,7 @@
   }
   .inline-edit:hover { border-color: var(--border); background: var(--bg2); }
   .inline-edit:focus { outline: none; border-color: var(--indigo); background: var(--bg2); }
-  .inline-edit.mono { font-family: 'DM Mono', monospace; }
+  .inline-edit.mono { font-family:var(--font-mono); }
   .inline-edit.text-right { text-align: right; }
   .drag-handle { cursor: grab; color: var(--text3); font-size: 14px; user-select: none; }
   .drag-handle:active { cursor: grabbing; }
@@ -97,7 +96,7 @@
   }
   .pricelist-result:hover { background: var(--indigo-bg); }
   .pricelist-result .cat-tag {
-    font-size: 10px; color: var(--indigo2);
+    font-size:11px; color: var(--indigo2);
     background: rgba(98,114,245,0.12); padding: 1px 6px; border-radius: 3px;
     margin-right: 6px;
   }
@@ -112,7 +111,7 @@
   .pkg-discount-input {
     width: 60px; text-align: right; padding: 2px 4px;
     background: transparent; border: 1px solid var(--border); border-radius: 3px;
-    font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text);
+    font-family:var(--font-mono); font-size: 12px; color: var(--text);
   }
   /* v3.5.0-alpha.172.4 (Sprint 4 T1) — Tab Lavorazioni/Consegne */
   .quote-tabs .qt-tab {
@@ -132,16 +131,16 @@
     display: inline-block; min-width: 18px; text-align: center;
     background: rgba(255,255,255,0.08); color: var(--text2);
     padding: 1px 6px; border-radius: 8px; font-size: 11px; font-weight: 600;
-    font-family: 'DM Mono', monospace;
+    font-family:var(--font-mono);
   }
   .quote-tabs .qt-tab.active .qt-tab-count { background: rgba(98,114,245,0.20); color: var(--indigo2); }
   .quote-tabs .qt-tab-subtotal { font-size: 11px; color: var(--text2); font-weight: 500; }
   .quote-tabs .qt-tab.active .qt-tab-subtotal { color: var(--indigo2); }
   /* Badge nature mini accanto a Q.tà */
   .ql-nature-badge {
-    display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: 0.4px;
+    display: inline-block; font-size:11px; font-weight: 700; letter-spacing: 0.4px;
     padding: 1px 5px; border-radius: 7px; margin-left: 4px; vertical-align: middle;
-    text-transform: uppercase;
+    
   }
   .ql-nature-badge.nature-jcl { background: rgba(34,197,94,0.15); color: #22c55e; }
   .ql-nature-badge.nature-del { background: rgba(245,158,11,0.15); color: #f59e0b; }
@@ -197,8 +196,8 @@
       <thead>
         <tr>
           <th style="width:120px;" data-i18n="col.number">Numero</th>
-          <th style="min-width:280px;" data-i18n="quotes.col.project_title">Progetto / Titolo quote</th>
-          <th style="min-width:160px;" data-i18n="col.client">Cliente</th>
+          <th style="min-width:220px;" data-i18n="quotes.col.project_title">Progetto / Titolo quote</th>
+          <th style="min-width:140px;" data-i18n="col.client">Cliente</th>
           <th style="width:100px;" data-i18n="col.date">Data</th>
           <th style="width:100px;" data-i18n="col.deadline">Scadenza</th>
           <th class="text-right" style="width:120px;" data-i18n="col.total">Totale</th>
@@ -326,8 +325,7 @@
       padding: 3px 10px;
       font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      
       border-radius: 4px;
       border: 1px solid transparent;
       vertical-align: middle;
@@ -345,7 +343,7 @@
       border-radius: 6px; padding: 6px 10px;
     }
     .quote-editor-assumptions .qa-label {
-      font-size: 10.5px; text-transform:uppercase; letter-spacing:.6px;
+      font-size:11px; 
       color: var(--indigo2); font-weight: 600; padding: 0 4px 0 2px;
       flex-shrink:0;
     }
@@ -424,13 +422,13 @@
     .side-pl-name { font-size:12.5px; font-weight:500; color:var(--text); margin-bottom:3px; padding-left:6px; }
     .side-pl-meta {
       display:flex; gap:6px; align-items:center; padding-left:6px;
-      flex-wrap:wrap; font-size:10.5px;
+      flex-wrap:wrap; font-size:11px;
     }
-    .side-pl-price { font-family:'DM Mono',monospace; color:var(--indigo2); white-space:nowrap; }
+    .side-pl-price { font-family:var(--font-mono); color:var(--indigo2); white-space:nowrap; }
     .side-pl-price .unit { color:var(--text3); }
     .side-pl-foot {
       padding:8px 12px; border-top:1px solid var(--border); background:var(--bg2);
-      font-size:10.5px; color:var(--text3); text-align:center;
+      font-size:11px; color:var(--text3); text-align:center;
     }
     /* Drop zone evidenziata */
     /* v3.4.34.5: drop hint sulla card stessa (non più sul tbody, che ora
@@ -456,7 +454,7 @@
           <div class="card-title mb-2">Stato &amp; azioni</div>
           <!-- v3.5.0-alpha.172.97 — Lista versioni inline (era card separata) -->
           <div id="versions-inline-wrap" style="display:none;margin-bottom:10px;">
-            <div class="text-xs text-muted mb-1" style="font-weight:600;text-transform:uppercase;letter-spacing:.04em;">Versioni quotazione</div>
+            <div class="text-xs text-muted mb-1" style="font-weight:600;">Versioni quotazione</div>
             <div id="versions-list" style="display:flex;flex-direction:column;gap:4px;font-size:12px;"></div>
           </div>
           <div class="flex gap-2" style="flex-wrap:wrap;">
@@ -1116,7 +1114,7 @@
         </div>
         <div class="form-group" style="flex:0 0 80px;">
           <label class="form-label">Sezione</label>
-          <input class="form-input" id="bp-section" value="A" maxlength="1" style="text-transform:uppercase;">
+          <input class="form-input" id="bp-section" value="A" maxlength="1" style="">
         </div>
       </div>
       <label class="text-xs" style="display:flex;align-items:center;gap:6px;margin:2px 0 8px;">
@@ -1190,7 +1188,7 @@
     transition: border-color var(--t);
   }
   .al-search-input:focus { border-color:var(--indigo); }
-  .al-result-count { font-size:11px; color:var(--text3); font-family:'DM Mono',monospace; white-space:nowrap; }
+  .al-result-count { font-size:11px; color:var(--text3); font-family:var(--font-mono); white-space:nowrap; }
 
   /* Layout principale: sidebar + lista — v3.4.33.1: dimensioni adatte al pannello laterale */
   .al-main { display:grid; grid-template-columns:160px 1fr; flex:1; min-height:240px; max-height:none; overflow:hidden; }
@@ -1212,7 +1210,7 @@
   .al-cat:hover { background:var(--bg3); color:var(--text); }
   .al-cat.active { background:var(--indigo-bg); color:var(--indigo2); font-weight:500; border-left-color:var(--dept-color, var(--indigo)); }
   .al-cat .count {
-    font-size:10px; color:var(--text3); font-family:'DM Mono',monospace;
+    font-size:11px; color:var(--text3); font-family:var(--font-mono);
     background:var(--bg); padding:1px 7px; border-radius:8px; font-weight:500;
   }
   .al-cat-all { font-weight:500; color:var(--text); margin-bottom:6px; }
@@ -1229,7 +1227,7 @@
   /* Sidebar — gruppi reparto */
   .al-dept-group { margin:6px 0 10px; }
   .al-dept-label {
-    font-size:10px; text-transform:uppercase; letter-spacing:0.6px;
+    font-size:11px; 
     color:var(--text3); padding:6px 10px 4px; display:flex; align-items:center; gap:7px;
     font-weight:600;
   }
@@ -1255,7 +1253,7 @@
   .al-result-head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin-bottom:5px; }
   .al-result-head .name { font-weight:500; font-size:13.5px; color:var(--text); }
   .al-result-head .price {
-    font-family:'DM Mono',monospace; font-size:13px; color:var(--indigo2);
+    font-family:var(--font-mono); font-size:13px; color:var(--indigo2);
     white-space:nowrap; font-weight:500;
   }
   .al-result-head .price .unit { color:var(--text3); font-size:11px; font-weight:400; }
@@ -1264,13 +1262,13 @@
   .al-result .keys { display:flex; gap:3px; flex-wrap:wrap; margin-top:6px; }
   .al-result .keys .k {
     background:var(--bg3); color:var(--text3); padding:1px 6px; border-radius:3px;
-    font-size:10px; font-family:'DM Mono',monospace;
+    font-size:11px; font-family:var(--font-mono);
   }
 
   /* Tag generici */
   .al-tag {
     display:inline-block; padding:2px 7px; border-radius:3px;
-    font-size:10.5px; font-weight:500; line-height:1.4;
+    font-size:11px; font-weight:500; line-height:1.4;
   }
   .al-tag-cat { background:rgba(98,114,245,0.12); color:var(--indigo2); }
   .al-tag-dept { background:var(--bg3); color:var(--text2); }
@@ -1300,7 +1298,7 @@
   .al-sel-info { flex:1; min-width:0; }
   .al-sel-name { font-size:14px; font-weight:600; color:var(--text); margin-bottom:5px; }
   .al-sel-meta { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-  .al-sel-baseprice { font-size:11px; color:var(--text3); font-family:'DM Mono',monospace; }
+  .al-sel-baseprice { font-size:11px; color:var(--text3); font-family:var(--font-mono); }
   /* v3.4.33.1: 4 colonne per layout laterale compatto */
   .al-edit-grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; }
   .al-edit-grid .form-group { margin-bottom:0; }
@@ -1544,8 +1542,7 @@ function renderQuotesList() {
       <td class="mono text-right" onclick="openEditor(${v.id})">${fmtCurrency(v.total_with_vat)}</td>
       <td onclick="openEditor(${v.id})">${quoteStatusChip(v.status)}</td>
       <td class="text-xs text-muted" style="text-align:right;white-space:nowrap;">
-        <span style="padding:1px 7px;background:rgba(148,163,184,0.12);color:var(--text2);border:1px solid var(--border);border-radius:8px;font-weight:600;font-size:10px;margin-right:4px;">1 vers.</span>
-        ${v.has_job ? '<span class="badge badge-active" style="font-size:10px;">Job ✓</span>' : ''}
+        ${v.has_job ? '<span class="badge badge-active" style="font-size:11px;">Job ✓</span>' : ''}
         <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();duplicateQuoteFromList(${v.id});" title="Duplica (scenario / template)">📋</button>
         <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();newVersionQuoteFromList(${v.id});" title="Nuova versione (legata)">📐</button>
         <button class="btn btn-ghost btn-sm color-rose" onclick="event.stopPropagation();deleteQuoteFromList(${v.id});" title="Sposta nel cestino">🗑</button>
@@ -1561,7 +1558,7 @@ function renderQuotesList() {
     const chevron = isOpen ? '▼' : '▶';
     const uniqueStatuses = [...new Set(versions.map(v => v.status))];
     const stackedHtml = stackedStatusCards(uniqueStatuses);
-    const versionsCountBadge = `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();toggleQuoteFolder('${baseCodeEsc.replace(/'/g, "&#39;")}');" title="${versions.length} versioni — clic per espandere/comprimere" style="padding:1px 7px;background:rgba(167,139,250,0.15);color:#a78bfa;border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-weight:600;font-size:10px;margin-right:4px;">📐 ${versions.length} vers.</button>`;
+    const versionsCountBadge = `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();toggleQuoteFolder('${baseCodeEsc.replace(/'/g, "&#39;")}');" title="${versions.length} versioni — clic per espandere/comprimere" style="padding:1px 7px;background:rgba(167,139,250,0.15);color:#a78bfa;border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-weight:600;font-size:11px;margin-right:4px;">📐 ${versions.length} vers.</button>`;
     const hasAnyJob = versions.some(v => v.has_job);
 
     html.push(`
@@ -1580,7 +1577,7 @@ function renderQuotesList() {
       <td>${stackedHtml}</td>
       <td class="text-xs text-muted" style="text-align:right;white-space:nowrap;">
         ${versionsCountBadge}
-        ${hasAnyJob ? '<span class="badge badge-active" style="font-size:10px;" title="Almeno una versione ha Job collegato">Job ✓</span>' : ''}
+        ${hasAnyJob ? '<span class="badge badge-active" style="font-size:11px;" title="Almeno una versione ha Job collegato">Job ✓</span>' : ''}
         <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();newVersionQuoteFromList(${latest.id});" title="Nuova versione (legata) dalla latest">📐</button>
       </td>
     </tr>`);
@@ -1606,7 +1603,7 @@ function renderQuotesList() {
       <td class="mono text-right" onclick="openEditor(${v.id})">${fmtCurrency(v.total_with_vat)}</td>
       <td onclick="openEditor(${v.id})">${quoteStatusChip(v.status)}</td>
       <td class="text-xs text-muted" style="text-align:right;white-space:nowrap;">
-        ${v.has_job ? '<span class="badge badge-active" style="font-size:10px;">Job ✓</span>' : ''}
+        ${v.has_job ? '<span class="badge badge-active" style="font-size:11px;">Job ✓</span>' : ''}
         <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();duplicateQuoteFromList(${v.id});" title="Duplica (scenario / template)">📋</button>
         <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();newVersionQuoteFromList(${v.id});" title="Nuova versione legata da questa">📐</button>
         <button class="btn btn-ghost btn-sm color-rose" onclick="event.stopPropagation();deleteQuoteFromList(${v.id});" title="Sposta nel cestino">🗑</button>
@@ -1636,7 +1633,7 @@ async function openVersionsModal(quoteId) {
     const list = (data.versions || []).slice().sort((a, b) => b.version - a.version);
     const html = list.map(v => {
       const isCurrent = v.id === data.current_id;
-      const jobBadge = v.has_job ? `<span class="badge badge-active" style="font-size:9px;margin-left:6px;">Job ${escapeHtml(v.job_code || '')}</span>` : '';
+      const jobBadge = v.has_job ? `<span class="badge badge-active" style="font-size:11px;margin-left:6px;">Job ${escapeHtml(v.job_code || '')}</span>` : '';
       return `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--border);${isCurrent ? 'background:rgba(167,139,250,0.10);' : ''}">
         <div style="flex:1;">
           <div style="font-weight:600;">v${v.version} · <span class="mono">${escapeHtml(v.number)}</span>${jobBadge}</div>
@@ -1749,7 +1746,7 @@ async function loadVersionsArea() {
     wrap.style.display = '';
     list.innerHTML = data.versions.map(v => {
       const isCurrent = v.id === data.current_id;
-      const job = v.has_job ? ` <span class="badge badge-active" style="font-size:9px;">Job ${escapeHtml(v.job_code || '')}</span>` : '';
+      const job = v.has_job ? ` <span class="badge badge-active" style="font-size:11px;">Job ${escapeHtml(v.job_code || '')}</span>` : '';
       const link = isCurrent
         ? `<b>v${v.version} · ${escapeHtml(v.number)}</b>`
         : `<a href="#" onclick="event.preventDefault();openEditor(${v.id});" style="color:var(--indigo2);">v${v.version} · ${escapeHtml(v.number)}</a>`;
@@ -1758,7 +1755,7 @@ async function loadVersionsArea() {
       const statusClass = 'qe-status-badge qe-status-' + (v.status || 'draft');
       return `<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;${isCurrent ? 'background:var(--indigo-bg);padding:3px 6px;border-radius:4px;' : 'padding:3px 6px;'}">
         <span>${link}${date}${total}${job}</span>
-        <span class="${statusClass}" style="font-size:10px;">${escapeHtml(SL[v.status] || v.status)}</span>
+        <span class="${statusClass}" style="font-size:11px;">${escapeHtml(SL[v.status] || v.status)}</span>
       </div>`;
     }).join('');
     // Mostra "Migra Job" solo se: io ho parent_quote_id, parent ha job, io sono draft/sent
@@ -2001,7 +1998,7 @@ async function openMigratePreview() {
 function renderMigratePreview(p) {
   const orphans = p.orphans.map(o => {
     const warn = o.has_actual_work
-      ? `<span class="badge" style="background:#dc2626;color:#fff;font-size:10px;">⚠ ${o.quantity_actual} ${escapeHtml(o.unit)} effett.</span>` : '';
+      ? `<span class="badge" style="background:#dc2626;color:#fff;font-size:11px;">⚠ ${o.quantity_actual} ${escapeHtml(o.unit)} effett.</span>` : '';
     return `<tr><td>${escapeHtml(o.description)}</td><td class="mono text-sm">${o.quantity} ${escapeHtml(o.unit)}</td><td>${warn}</td></tr>`;
   }).join('');
   const overruns = p.overruns.map(o =>
@@ -2430,14 +2427,14 @@ function renderLineRow(l) {
   // (link al cost report del job d'origine).
   // v3.5.0-alpha.122 (F17): rinomina "JCL" → "Lavorazione" (terminologia UI).
   const refBadge = l.referred_from_jcl_id
-    ? `<a href="#" onclick="openOriginCostReport(${l.referred_from_jcl_id});event.preventDefault();" class="text-xs" style="margin-left:6px; padding:1px 6px; background:rgba(168,85,247,0.15); color:#c084fc; border-radius:8px; text-decoration:none; font-weight:600; font-size:10px;" title="Riga generata da Rimanda al commerciale — apri cost report">↪ Da lavorazione</a>`
+    ? `<a href="#" onclick="openOriginCostReport(${l.referred_from_jcl_id});event.preventDefault();" class="text-xs" style="margin-left:6px; padding:1px 6px; background:rgba(168,85,247,0.15); color:#c084fc; border-radius:8px; text-decoration:none; font-weight:600; font-size:11px;" title="Riga generata da Rimanda al commerciale — apri cost report">↪ Da lavorazione</a>`
     : '';
   // v3.5.0-alpha.92 — badge sezione attuale (cliccabile per cambiare).
   // Pre-α.92 era visibile solo nell'header sezione raggruppato; ora ogni
   // riga porta in chiaro la propria appartenenza, così è ovvio cosa fa il
   // pulsante 🏷 e si può cambiare sezione con un click.
   const secBadge = l.section_label
-    ? `<button onclick="editLineSection(${l.id})" class="text-xs" style="margin-left:6px; padding:1px 6px; background:rgba(167,139,250,0.15); color:#a78bfa; border:1px solid rgba(167,139,250,0.3); border-radius:8px; font-weight:600; font-size:10px; cursor:pointer;" title="Sezione attuale — click per cambiare">📦 ${escapeHtml(l.section_label)}</button>`
+    ? `<button onclick="editLineSection(${l.id})" class="text-xs" style="margin-left:6px; padding:1px 6px; background:rgba(167,139,250,0.15); color:#a78bfa; border:1px solid rgba(167,139,250,0.3); border-radius:8px; font-weight:600; font-size:11px; cursor:pointer;" title="Sezione attuale — click per cambiare">📦 ${escapeHtml(l.section_label)}</button>`
     : '';
   return `
     <tr class="ql-row${isOpt ? ' ql-row-optional' : ''}" data-line-id="${l.id}" data-optional="${isOpt ? '1' : '0'}">
@@ -2545,7 +2542,7 @@ function renderCurrencyHeader() {
     wrap.title = mfT('quotes.tooltip_currency_change');
     const sel = document.createElement('select');
     sel.id = 'q-currency';
-    sel.style.cssText = "background:var(--bg2); border:1px solid var(--border); color:var(--text); border-radius:4px; padding:3px 6px; font-family:'DM Mono',monospace;";
+    sel.style.cssText = "background:var(--bg2); border:1px solid var(--border); color:var(--text); border-radius:4px; padding:3px 6px; font-family:var(--font-mono);";
     ['EUR','USD','GBP','CHF','JPY','CAD','AUD','CNY'].forEach(c => {
       const o = document.createElement('option');
       o.value = c; o.textContent = c;
@@ -4640,7 +4637,7 @@ function renderWizardStep2() {
       b2.textContent = d.matched_price_item_name || '?';
       td6.appendChild(b2);
       const badge = document.createElement('span');
-      badge.style.cssText = `display:inline-block;margin-left:6px;padding:1px 6px;background:${color}20;color:${color};border-radius:8px;font-size:10px;font-weight:600;`;
+      badge.style.cssText = `display:inline-block;margin-left:6px;padding:1px 6px;background:${color}20;color:${color};border-radius:8px;font-size:11px;font-weight:600;`;
       badge.textContent = conf;
       td6.appendChild(badge);
     } else {
@@ -4651,7 +4648,7 @@ function renderWizardStep2() {
     }
     const chgBtn = document.createElement('button');
     chgBtn.className = 'btn btn-ghost btn-sm';
-    chgBtn.style.cssText = 'margin-left:6px;font-size:10px;padding:1px 6px;';
+    chgBtn.style.cssText = 'margin-left:6px;font-size:11px;padding:1px 6px;';
     chgBtn.textContent = 'cambia';
     chgBtn.onclick = () => wizardChangeMatch(idx, tr);
     td6.appendChild(chgBtn);

@@ -9,8 +9,12 @@ from app.config import settings
 # Nota: per semplicità usiamo il motore sincrono con SQLite.
 # Per passare ad async + PostgreSQL basta sostituire con
 # create_async_engine e AsyncSession.
+# max_overflow=-1: nessun tetto alle connessioni. Le rotte sono `async` ma usano il
+# DB in modo sincrono: con il tetto predefinito (15), alla 16ª richiesta insieme il
+# loop restava fermo 30 s ad aspettare una connessione che nessuno poteva liberare.
 engine = create_engine(
     str(settings.database_url),
+    pool_size=10, max_overflow=-1,
     connect_args={"check_same_thread": False} if "sqlite" in str(settings.database_url) else {},
     echo=(settings.app_env == "development"),
 )

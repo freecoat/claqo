@@ -6,7 +6,7 @@
 <style>
   .cal-shell { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
   #cal-sidebar { position: sticky; top: 12px; }
-  #cal-sidebar h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--text3, #888); margin: 0 0 8px; }
+  #cal-sidebar h3 { font-size: 13px; color: var(--text3, #888); margin: 0 0 8px; }
   #cal-list { display: flex; flex-direction: column; gap: 2px; }
   .cal-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
   .cal-item:hover { background: var(--bg3, #222); }
@@ -15,6 +15,8 @@
   .cal-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cal-empty { font-size: 12px; color: var(--text3, #888); padding: 6px; }
   .cal-toolbar { display:flex; gap:12px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  .cal-toolbar .mf-ss { width:180px; }
+  .cal-toolbar .btn-primary { margin-left:auto; }
   .cal-marker { border:1px dashed var(--accent, #6272f5); opacity:.7; }
   .cal-milestone { font-weight:600; color:#1b1b1b !important; cursor:pointer; }
   .cal-milestone .fc-event-title, .cal-milestone .fc-list-event-title { color:inherit; white-space:normal; overflow:visible; }
@@ -26,14 +28,11 @@
   .cal-google { opacity:.55; border:1px dashed var(--text3, #888) !important; cursor:default; }
   .cal-google-editable { opacity:.9; border-style:solid !important; cursor:pointer; }
   .cal-google-ro { opacity:.6; }
-  .fc-event.cal-synced .fc-event-title::after { content:' ⟲'; font-size:10px; opacity:.8; }
+  .fc-event.cal-synced .fc-event-title::after { content:' ⟲'; font-size:11px; opacity:.8; }
   @media (max-width: 768px) { .cal-shell { grid-template-columns: 1fr; } #cal-sidebar { position: static; } }
 </style>
 {% endblock %}
 {% block content %}
-<div class="page-header">
-  <h1 data-i18n="cal.title">Calendario</h1>
-</div>
 <div class="cal-shell">
   <aside id="cal-sidebar">
     <h3 data-i18n="cal.myCalendars">I miei calendari</h3>
@@ -41,7 +40,7 @@
   </aside>
   <div>
     <div class="cal-toolbar">
-      <select id="cal-scope" class="input">
+      <select id="cal-scope" class="form-select">
         <option value="team" data-i18n="cal.filter.team">Team</option>
         <option value="mine" data-i18n="cal.filter.mine">Solo miei</option>
       </select>

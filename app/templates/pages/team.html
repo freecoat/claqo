@@ -3,8 +3,6 @@
 {% block title %}Team — Claqo{% endblock %}
 {% block topbar_title %}Team · Vista per reparto{% endblock %}
 {% block topbar_actions %}
-  <a href="/resources/" class="btn btn-ghost btn-sm" title="Lista flat di tutte le risorse">📋 Lista risorse</a>
-  <a href="/departments/" class="btn btn-ghost btn-sm" title="Configurazione reparti">🗂 Reparti</a>
 {% endblock %}
 
 {% block head %}
@@ -71,10 +69,10 @@
   }
   .team-card-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
   .team-card-name { flex: 1; font-weight: 600; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .team-card-type { font-size: 10.5px; padding: 2px 7px; border-radius: 10px; background: var(--bg3, #232639); color: var(--text2, #9ca3af); text-transform: uppercase; letter-spacing: 0.5px; }
+  .team-card-type { font-size:11px; padding: 2px 7px; border-radius: 10px; background: var(--bg3, #232639); color: var(--text2, #9ca3af); }
   .team-card-role { font-size: 12px; color: var(--text2, #9ca3af); }
   .team-card-meta { font-size: 11px; color: var(--text3, #888); display: flex; flex-wrap: wrap; gap: 8px; }
-  .team-card-rate { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text2, #9ca3af); }
+  .team-card-rate { font-family:var(--font-mono); font-size: 11px; color: var(--text2, #9ca3af); }
   .team-empty {
     grid-column: 1 / -1;
     text-align: center; padding: 40px;
@@ -83,18 +81,13 @@
     border-radius: var(--radius, 8px);
   }
   .team-section-title {
-    font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px;
+    font-size: 12px; 
     color: var(--text3, #888); margin: 12px 0 6px;
   }
 </style>
 {% endblock %}
 
 {% block content %}
-<!-- v3.5.0-alpha.126 (P2.E/F21) — Banner purpose -->
-<div style="background:rgba(98,114,245,0.06); border-left:3px solid var(--indigo); border-radius:4px; padding:8px 14px; margin-bottom:14px; font-size:12px;">
-  <b>Vista visuale</b> delle risorse raggruppate per reparto (sidebar a sinistra). Per la lista flat con filtri va a <a href="/resources/" style="color:var(--indigo2);">Lista risorse</a>, per gestire i reparti <a href="/departments/" style="color:var(--indigo2);">Reparti</a>.
-</div>
-
 <div class="team-layout">
 
   <!-- Sidebar reparti ───────────────────────────────────── -->

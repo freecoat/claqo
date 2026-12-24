@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set active_page = "assets_inout" %}
 {% block title %}In/Out Asset — Claqo{% endblock %}
-{% block topbar_title %}🚚 In/Out Asset (vista unificata){% endblock %}
+{% block topbar_title %}In/Out Asset (vista unificata){% endblock %}
 
 {% block topbar_actions %}
   <button class="btn btn-secondary btn-sm" onclick="openDigitalIngest()">📥 Ingest digitale</button>
@@ -10,13 +10,6 @@
 {% endblock %}
 
 {% block content %}
-
-<div class="card mb-3" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.2);">
-  <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
-    Lista unificata movimenti In/Out per asset <b>fisici</b> (LTO/HDD/CRU/disco cliente) e <b>digitali</b> (DCP/mix/file).
-    Bolla DDT auto-incrementale. Conferma consegna/ritiro. QR/etichetta per fisici.
-  </div>
-</div>
 
 <!-- v3.5.0-alpha.94 — Tab Movimenti / Spedizioni -->
 <div class="card" style="margin-bottom:0;border-bottom:none;border-bottom-left-radius:0;border-bottom-right-radius:0;padding:0;">
@@ -166,7 +159,7 @@
 <div id="hist-drawer" style="position:fixed;top:0;right:-440px;width:420px;height:100vh;background:var(--bg2);border-left:1px solid var(--border);box-shadow:-4px 0 16px rgba(0,0,0,.35);transition:right .25s ease;z-index:90;display:flex;flex-direction:column;">
   <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;">
     <div style="flex:1;">
-      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text3);">Storico movimenti</div>
+      <div style="font-size:11px;color:var(--text3);">Storico movimenti</div>
       <div id="hist-title" style="font-weight:600;font-size:14px;margin-top:2px;">—</div>
       <div id="hist-meta" class="text-xs text-muted"></div>
     </div>
@@ -387,6 +380,9 @@
   </div>
 </div>
 
+{% endblock %}
+
+{% block scripts %}
 <script>
 const MOV_LBL = {
   ingest: 'Ingresso', outgest: 'Uscita',
@@ -873,7 +869,7 @@ function renderShAssets() {
       labelEl.appendChild(sub);
     }
     const badge = document.createElement('span');
-    badge.style.cssText = 'padding:1px 6px;border-radius:8px;font-size:10px;font-weight:600;'
+    badge.style.cssText = 'padding:1px 6px;border-radius:8px;font-size:11px;font-weight:600;'
       + (nature === 'physical'
           ? 'background:rgba(168,139,250,.18);color:#a78bfa;'
           : 'background:rgba(98,114,245,.18);color:var(--indigo2);');
@@ -902,7 +898,7 @@ function renderShAssets() {
   }
   if (phys.length) {
     const hdr = document.createElement('div');
-    hdr.style.cssText = 'font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.04em;padding:6px 4px 2px;';
+    hdr.style.cssText = 'font-size:11px;font-weight:600;color:var(--text2);padding:6px 4px 2px;';
     hdr.textContent = `Asset fisici (${phys.length})`;
     host.appendChild(hdr);
     phys.slice(0, 150).forEach(a => {
@@ -915,7 +911,7 @@ function renderShAssets() {
   }
   if (digi.length) {
     const hdr = document.createElement('div');
-    hdr.style.cssText = 'font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.04em;padding:8px 4px 2px;';
+    hdr.style.cssText = 'font-size:11px;font-weight:600;color:var(--text2);padding:8px 4px 2px;';
     hdr.textContent = `Asset digitali (${digi.length})`;
     host.appendChild(hdr);
     digi.slice(0, 150).forEach(a => {
@@ -1073,7 +1069,7 @@ async function loadShipments() {
     const dirBadge = document.createElement('td');
     dirBadge.style.padding = '6px 8px';
     const dirSpan = document.createElement('span');
-    dirSpan.style.cssText = 'padding:2px 8px;border-radius:8px;font-size:10px;font-weight:600;'
+    dirSpan.style.cssText = 'padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600;'
       + (b.direction === 'ingest'
           ? 'background:rgba(34,197,94,.15);color:#22c55e;'
           : 'background:rgba(251,146,60,.15);color:#fb923c;');
@@ -1088,7 +1084,7 @@ async function loadShipments() {
       const ps = document.createElement('span');
       const color = b.shipping_payer === 'charged_to_client' ? '#22c55e'
                   : b.shipping_payer === 'internal' ? '#fb923c' : '#94a3b8';
-      ps.style.cssText = `padding:2px 8px;border-radius:8px;font-size:10px;font-weight:600;background:${color}22;color:${color};`;
+      ps.style.cssText = `padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600;background:${color}22;color:${color};`;
       ps.textContent = PAYER_LBL[b.shipping_payer] || b.shipping_payer;
       payerBadge.appendChild(ps);
     } else {
@@ -1140,7 +1136,7 @@ async function openShipmentDetail(batchId) {
   const titleWrap = document.createElement('div');
   titleWrap.style.flex = '1';
   const lbl = document.createElement('div');
-  lbl.style.cssText = 'font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text3);';
+  lbl.style.cssText = 'font-size:11px;color:var(--text3);';
   lbl.textContent = `🚚 Spedizione · ${data.direction}`;
   titleWrap.appendChild(lbl);
   const code = document.createElement('div');
@@ -1181,7 +1177,7 @@ async function openShipmentDetail(batchId) {
   // Physical assets
   if (data.physical_assets.length) {
     const h = document.createElement('h4');
-    h.style.cssText = 'margin:0 0 10px 0;font-size:12px;color:var(--text2);text-transform:uppercase;';
+    h.style.cssText = 'margin:0 0 10px 0;font-size:12px;color:var(--text2);';
     h.textContent = `📦 Asset fisici (${data.physical_assets.length})`;
     body.appendChild(h);
     data.physical_assets.forEach(pa => {
@@ -1192,7 +1188,7 @@ async function openShipmentDetail(batchId) {
       const name = document.createElement('b'); name.textContent = pa.label; name.style.flex = '1';
       top.appendChild(name);
       const kind = document.createElement('span');
-      kind.style.cssText = 'padding:1px 8px;border-radius:8px;font-size:10px;font-weight:600;background:rgba(168,139,250,.18);color:#a78bfa;';
+      kind.style.cssText = 'padding:1px 8px;border-radius:8px;font-size:11px;font-weight:600;background:rgba(168,139,250,.18);color:#a78bfa;';
       kind.textContent = pa.kind || 'physical';
       top.appendChild(kind);
       const link = document.createElement('a');
@@ -1227,7 +1223,7 @@ async function openShipmentDetail(batchId) {
           nameSp.textContent = c.asset_name || `#${c.asset_id}`;
           nameSp.style.flex = '1';
           const sizeSp = document.createElement('span');
-          sizeSp.style.cssText = 'font-family:var(--font-mono);font-size:10px;color:var(--text3);';
+          sizeSp.style.cssText = 'font-family:var(--font-mono);font-size:11px;color:var(--text3);';
           sizeSp.textContent = c.file_size ? (c.file_size > 1e9 ? (c.file_size/1e9).toFixed(1)+' GB' : (c.file_size/1e6).toFixed(0)+' MB') : '';
           row.appendChild(nameSp);
           row.appendChild(sizeSp);
@@ -1247,7 +1243,7 @@ async function openShipmentDetail(batchId) {
   // Digital assets
   if (data.digital_assets.length) {
     const h = document.createElement('h4');
-    h.style.cssText = 'margin:14px 0 10px 0;font-size:12px;color:var(--text2);text-transform:uppercase;';
+    h.style.cssText = 'margin:14px 0 10px 0;font-size:12px;color:var(--text2);';
     h.textContent = `📄 Asset digitali (${data.digital_assets.length})`;
     body.appendChild(h);
     data.digital_assets.forEach(da => {
@@ -1257,7 +1253,7 @@ async function openShipmentDetail(batchId) {
       name.style.fontSize = '12px';
       row.appendChild(name);
       const type = document.createElement('span');
-      type.style.cssText = 'padding:1px 8px;border-radius:8px;font-size:10px;font-weight:600;background:rgba(98,114,245,.18);color:var(--indigo2);';
+      type.style.cssText = 'padding:1px 8px;border-radius:8px;font-size:11px;font-weight:600;background:rgba(98,114,245,.18);color:var(--indigo2);';
       type.textContent = da.asset_type || 'digital';
       row.appendChild(type);
       body.appendChild(row);

@@ -6,7 +6,6 @@
 
 {% block topbar_actions %}
   <button class="btn btn-primary btn-sm" onclick="openNewBookingFromTopbar()" data-i18n="plan.new_booking">+ Booking</button>
-  <a href="/quotes" class="btn btn-secondary btn-sm">→ Vai a quotazioni</a>
 {% endblock %}
 
 {% block head %}
@@ -50,7 +49,7 @@
   #tl-tooltip .ttip-row:last-of-type { border-bottom: none; }
   #tl-tooltip .ttip-lbl {
     color: rgba(255,255,255,0.55); font-size: 11px;
-    text-transform: uppercase; letter-spacing: 0.04em;
+    
   }
   #tl-tooltip .ttip-val { color: #e8ecf5; font-weight: 500; }
   #tl-tooltip .ttip-notes {
@@ -272,7 +271,7 @@
     <!-- v3.5.0-alpha.170 — Restyle "Nascondi non fatte" come pill toggle
          allineata al resto dei filtri (era checkbox squallido, segnalato Matteo). -->
     <div class="form-group" data-pl-views="planning" style="margin-bottom:8px;">
-      <label style="display:block; font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px;">Opzioni</label>
+      <label style="display:block; font-size:11px; color:var(--text3); margin-bottom:6px;">Opzioni</label>
       <label class="mf-toggle-pill" for="f-hide-not-done" style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; padding:6px 12px; border:1px solid var(--border); border-radius:6px; background:var(--bg2); transition: all var(--t); width:100%; box-sizing:border-box;">
         <input type="checkbox" id="f-hide-not-done" onchange="onFilterChange(); this.parentElement.classList.toggle('is-on', this.checked);" style="margin:0; accent-color: var(--indigo);">
         <span style="flex:1;">Nascondi non fatte</span>
@@ -568,13 +567,13 @@
                           background: repeating-linear-gradient(45deg, rgba(251,191,36,.30) 0 6px, transparent 6px 12px), rgba(251,191,36,.08);"></div>
               <div><div style="font-weight:600; font-size:12px;">🎉 Festività / 🛌 Weekend</div><div class="text-muted" style="font-size:11px;">Soft-block: avviso + conferma</div></div>
             </div>
-            <div class="text-muted" style="font-size:10.5px; line-height:1.4; margin-top:4px;">
+            <div class="text-muted" style="font-size:11px; line-height:1.4; margin-top:4px;">
               I pattern <b>tratteggiati 45°</b> = celle background non interattive (booking
               non assegnabili o subordinati a conferma). Colore base × intensità diversa
               per categoria.
             </div>
           </div>
-          <div class="text-muted" style="font-size:10px; margin-top:10px; line-height:1.4;">
+          <div class="text-muted" style="font-size:11px; margin-top:10px; line-height:1.4;">
             Click destro su un booking → menu con cambio stato rapido
             (▶ Inizia · ✓ Fatto · ✗ Non fatto · ↺ Riapri).
           </div>
@@ -792,7 +791,7 @@
             <button type="button" class="btn btn-ghost btn-sm" onclick="tlbApplyTimePreset('morning')" title="Applica orario mattina dalla policy a tutte le righe">🌅 Mattina</button>
             <button type="button" class="btn btn-ghost btn-sm" onclick="tlbApplyTimePreset('afternoon')" title="Applica orario pomeriggio dalla policy a tutte le righe">☀ Pomeriggio</button>
             <button type="button" class="btn btn-ghost btn-sm" onclick="tlbApplyTimePreset('full_day')" title="Mattina + pomeriggio (giornata intera)">📆 Tutto il giorno</button>
-            <span id="tlb-time-preset-hint" style="font-size:10px; color:var(--text3,#888); margin-left:auto;"></span>
+            <span id="tlb-time-preset-hint" style="font-size:11px; color:var(--text3,#888); margin-left:auto;"></span>
           </div>
           <!-- v3.5.0-alpha.66.1: warning duplicate-overlap nel modal edit.
                Pre-α.66.1 il warning era cablato solo nel modal todo-card.
@@ -1178,7 +1177,7 @@
     <div class="modal-body">
       <div id="bulk-summary" style="background:rgba(98,114,245,0.08); border:1px solid rgba(98,114,245,0.3); border-radius:6px; padding:10px 12px; font-size:13px; margin-bottom:14px;"></div>
 
-      <h5 style="margin:14px 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--text3,#888);">📅 Data &amp; orario</h5>
+      <h5 style="margin:14px 0 6px; font-size:11px; color:var(--text3,#888);">📅 Data &amp; orario</h5>
 
       <div class="form-group">
         <label class="form-label">Sposta a nuova data di inizio</label>
@@ -1204,7 +1203,7 @@
       </div>
       <small class="form-help text-muted" style="display:block; margin-top:-4px;">Imposta l'orario assoluto giornaliero (es. 09:00–18:00) per tutti i booking. Mantiene la data; sostituisce ore:minuti. Se uno solo è valorizzato, modifica solo quel lato.</small>
 
-      <h5 style="margin:18px 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--text3,#888);">📂 Lavorazione</h5>
+      <h5 style="margin:18px 0 6px; font-size:11px; color:var(--text3,#888);">📂 Lavorazione</h5>
 
       <div class="form-group">
         <label class="form-label">Cambia lavorazione (e job)</label>
@@ -1214,7 +1213,7 @@
         <small id="bulk-cost-line-help" class="form-help text-muted">Sposta i booking selezionati su una diversa lavorazione/job dello <b>stesso progetto</b>. Le risorse vengono aggiunte automaticamente al nuovo job.</small>
       </div>
 
-      <h5 style="margin:18px 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--text3,#888);">⚙ Stato</h5>
+      <h5 style="margin:18px 0 6px; font-size:11px; color:var(--text3,#888);">⚙ Stato</h5>
 
       <div class="form-group">
         <label class="form-label">Cambio stato lavorazione</label>

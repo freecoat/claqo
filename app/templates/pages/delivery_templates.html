@@ -29,7 +29,7 @@
 <div class="card mb-2" id="stats-panel" style="padding:12px 16px;">
   <div style="display:flex; gap:24px; flex-wrap:wrap; align-items:center;">
     <div>
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.4px;">Template</div>
+      <div style="font-size:11px; color:var(--text3); ">Template</div>
       <div style="font-size:20px; font-weight:600;">
         <span style="color:var(--text);">{{ stats.total_active }}</span>
         <span style="color:var(--text3); font-size:13px; font-weight:400;">attivi</span>
@@ -39,12 +39,12 @@
       </div>
     </div>
     <div>
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.4px;">DeliveryItem totali</div>
+      <div style="font-size:11px; color:var(--text3); ">DeliveryItem totali</div>
       <div style="font-size:20px; font-weight:600;">{{ stats.total_items }}</div>
     </div>
     {% if stats.by_package %}
     <div style="flex:1; min-width:240px;">
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.4px;">Top package</div>
+      <div style="font-size:11px; color:var(--text3); ">Top package</div>
       <div style="font-size:13px; color:var(--text2);">
         {% for name, cnt in stats.by_package[:5] %}
           <span style="margin-right:10px;"><strong style="color:var(--text);">{{ name }}</strong> {{ cnt }}</span>
@@ -54,7 +54,7 @@
     {% endif %}
     {% if stats.by_resolution %}
     <div style="flex:1; min-width:240px;">
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.4px;">Top resolution</div>
+      <div style="font-size:11px; color:var(--text3); ">Top resolution</div>
       <div style="font-size:13px; color:var(--text2);">
         {% for label, cnt in stats.by_resolution[:5] %}
           <span style="margin-right:10px;"><strong style="color:var(--text);">{{ label }}</strong> {{ cnt }}</span>
@@ -108,7 +108,7 @@
         {% for t in templates %}
         <tr data-tid="{{ t.id }}" data-search="{{ (t.code ~ ' ' ~ t.name)|lower }}" data-broadcaster="{{ t.broadcaster or '' }}" data-active="{{ '1' if t.is_active else '0' }}" style="{{ 'opacity:0.5;' if not t.is_active else '' }}">
           <td class="no-sort"><input type="checkbox" class="dt-row-check" value="{{ t.id }}" onchange="updateSelCount()"></td>
-          <td class="mono text-sm">{{ t.code }}{% if not t.is_active %} <span class="badge" style="background:rgba(239,68,68,0.18); color:#fca5a5; font-size:10px;">inattivo</span>{% endif %}</td>
+          <td class="mono text-sm">{{ t.code }}{% if not t.is_active %} <span class="badge" style="background:rgba(239,68,68,0.18); color:#fca5a5; font-size:11px;">inattivo</span>{% endif %}</td>
           <td>{{ t.name }}</td>
           <td style="color:var(--text2); max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ t.broadcaster or '' }}">{{ t.broadcaster or '—' }}</td>
           <td class="mono text-sm">{{ t.version }}</td>
@@ -270,7 +270,7 @@
       </p>
       <div class="form-group">
         <label>Code *</label>
-        <input id="nt-code" class="form-input mono" maxlength="50" style="text-transform:uppercase;" placeholder="es. CLIENTE-2026">
+        <input id="nt-code" class="form-input mono" maxlength="50" style="" placeholder="es. CLIENTE-2026">
       </div>
       <div class="form-group">
         <label>Nome *</label>
@@ -308,7 +308,7 @@
 
 <style>
   .blk-card { background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:10px 12px; }
-  .blk-card label { font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--text3); font-weight:600; }
+  .blk-card label { font-size:11px; color:var(--text3); font-weight:600; }
   .blk-card textarea { width:100%; min-height:80px; background:var(--bg2); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:6px 8px; font-family:var(--font-mono); font-size:12px; resize:vertical; }
   .blk-card.has-data { border-left:3px solid var(--indigo); }
 </style>
@@ -1013,7 +1013,7 @@ function makeNamingEditor(host, data) {
     const w = document.createElement('div');
     if (full) w.style.gridColumn = '1 / -1';
     const lbl = document.createElement('label');
-    lbl.style.cssText = 'display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);font-weight:600;margin-bottom:2px;';
+    lbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);font-weight:600;margin-bottom:2px;';
     lbl.textContent = label;
     const inp = document.createElement('input');
     inp.className = 'form-input';
@@ -1032,7 +1032,7 @@ function makeNamingEditor(host, data) {
   // case select
   const caseW = document.createElement('div');
   const caseLbl = document.createElement('label');
-  caseLbl.style.cssText = 'display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);font-weight:600;margin-bottom:2px;';
+  caseLbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);font-weight:600;margin-bottom:2px;';
   caseLbl.textContent = 'Case';
   const caseSel = document.createElement('select');
   caseSel.className = 'form-select';
@@ -1053,7 +1053,7 @@ function makeNamingEditor(host, data) {
   const exW = document.createElement('div');
   exW.style.gridColumn = '1 / -1';
   const exLbl = document.createElement('label');
-  exLbl.style.cssText = 'display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);font-weight:600;margin-bottom:2px;';
+  exLbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);font-weight:600;margin-bottom:2px;';
   exLbl.textContent = 'Examples (1 per riga)';
   const exTa = document.createElement('textarea');
   exTa.style.cssText = 'width:100%;min-height:48px;font-family:var(--font-mono);font-size:12px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 6px;';
@@ -1067,7 +1067,7 @@ function makeNamingEditor(host, data) {
   const rnW = document.createElement('div');
   rnW.style.gridColumn = '1 / -1';
   const rnLbl = document.createElement('label');
-  rnLbl.style.cssText = 'display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);font-weight:600;margin-bottom:2px;';
+  rnLbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);font-weight:600;margin-bottom:2px;';
   rnLbl.textContent = 'Note (testo libero capitolato)';
   const rnTa = document.createElement('textarea');
   rnTa.style.cssText = 'width:100%;min-height:48px;font-size:12px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 6px;';
@@ -1220,16 +1220,16 @@ async function openDetail(tid) {
     headBox.style.cssText = 'background:var(--bg3);padding:10px 14px;border-radius:6px;margin-bottom:12px;border:1px solid var(--border);';
     headBox.innerHTML = `
       <div style="display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:8px;margin-bottom:8px;">
-        <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Code *</label>
-          <input class="form-input" id="edt-code" value="${escapeHtml(t.code||'')}" style="text-transform:uppercase;font-family:var(--font-mono);"></div>
-        <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Name *</label>
+        <div><label style="font-size:11px;color:var(--text3);">Code *</label>
+          <input class="form-input" id="edt-code" value="${escapeHtml(t.code||'')}" style="font-family:var(--font-mono);"></div>
+        <div><label style="font-size:11px;color:var(--text3);">Name *</label>
           <input class="form-input" id="edt-name" value="${escapeHtml(t.name||'')}"></div>
-        <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Broadcaster</label>
+        <div><label style="font-size:11px;color:var(--text3);">Broadcaster</label>
           <input class="form-input" id="edt-broadcaster" value="${escapeHtml(t.broadcaster||'')}"></div>
-        <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Version</label>
+        <div><label style="font-size:11px;color:var(--text3);">Version</label>
           <input class="form-input" id="edt-version" value="${escapeHtml(t.version||'1.0')}"></div>
       </div>
-      <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Description</label>
+      <div><label style="font-size:11px;color:var(--text3);">Description</label>
         <textarea class="form-input" id="edt-description" rows="2" style="width:100%;font-size:12px;">${escapeHtml(t.description||'')}</textarea></div>
       <!-- v3.5.0-alpha.172.204 — toggle Attivo (soft-delete / riattivazione dal dettaglio) -->
       <div style="margin-top:8px;">
@@ -1239,13 +1239,13 @@ async function openDetail(tid) {
         </label>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
-        <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">TC Start default</label>
+        <div><label style="font-size:11px;color:var(--text3);">TC Start default</label>
           <input class="form-input tc-mask" id="edt-default-tc-start" value="${escapeHtml(t.default_tc_start||'')}" placeholder="es. 00:59:59:00" style="font-family:var(--font-mono);" maxlength="11" inputmode="numeric"></div>
-        <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Program Start default</label>
+        <div><label style="font-size:11px;color:var(--text3);">Program Start default</label>
           <input class="form-input tc-mask" id="edt-default-program-start" value="${escapeHtml(t.default_program_start||'')}" placeholder="es. 01:00:00:00" style="font-family:var(--font-mono);" maxlength="11" inputmode="numeric"></div>
       </div>
       <div style="margin-top:8px;">
-        <label id="edt-tl-label" style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;display:block;">Timeline default (testa/coda) — ereditata dagli item</label>
+        <label id="edt-tl-label" style="font-size:11px;color:var(--text3);display:block;">Timeline default (testa/coda) — ereditata dagli item</label>
         <div id="edt-tl-content">
           <div id="edt-timeline-segments" style="margin-top:4px;"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="edt-add-seg" style="margin-top:6px;font-size:11px;padding:2px 8px;">+ Segmento</button>
@@ -1482,13 +1482,13 @@ function renderItemsPane(pane, tid) {
     meta.style.cssText = 'display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:11px;color:var(--text3);';
     if (it.ai_extracted) {
       const b = document.createElement('span');
-      b.style.cssText = 'padding:1px 6px;background:rgba(98,114,245,.15);color:#6272f5;border-radius:8px;font-size:10px;';
+      b.style.cssText = 'padding:1px 6px;background:rgba(98,114,245,.15);color:#6272f5;border-radius:8px;font-size:11px;';
       b.textContent = `🤖 conf ${it.ai_confidence ? (it.ai_confidence*100).toFixed(0)+'%' : '?'}`;
       meta.appendChild(b);
     }
     if (it.pending_review) {
       const b = document.createElement('span');
-      b.style.cssText = 'padding:1px 6px;background:rgba(245,158,11,.15);color:#f59e0b;border-radius:8px;font-size:10px;';
+      b.style.cssText = 'padding:1px 6px;background:rgba(245,158,11,.15);color:#f59e0b;border-radius:8px;font-size:11px;';
       b.textContent = '⚠ review';
       meta.appendChild(b);
     }
@@ -1774,77 +1774,77 @@ async function openItemEditor(item, tid) {
   form.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;';
   form.innerHTML = `
     <div style="grid-column:1/-1;">
-      <label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Nome *</label>
+      <label style="font-size:11px;color:var(--text3);">Nome *</label>
       <input class="form-input" id="dli-name" value="${escapeHtml(v.name||'')}"></div>
 
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Package</label>
+    <div><label style="font-size:11px;color:var(--text3);">Package</label>
       <select class="form-select" id="dli-package">${opt(tax.packages, v.package_id, '— nessuno (single-file) —')}</select></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Container *</label>
+    <div><label style="font-size:11px;color:var(--text3);">Container *</label>
       <select class="form-select" id="dli-container">${opt(tax.containers, v.container_id)}</select></div>
 
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Video codec</label>
+    <div><label style="font-size:11px;color:var(--text3);">Video codec</label>
       <select class="form-select" id="dli-vcodec">${opt(tax.video_codecs, v.video_codec_id, '— audio-only —')}</select></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Resolution</label>
+    <div><label style="font-size:11px;color:var(--text3);">Resolution</label>
       <select class="form-select" id="dli-res">${opt(tax.resolutions, v.resolution_id)}</select></div>
 
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Bit depth</label>
+    <div><label style="font-size:11px;color:var(--text3);">Bit depth</label>
       <select class="form-select" id="dli-bitdepth">
         <option value="">—</option>
         ${[8,10,12,16].map(b => `<option value="${b}"${v.video_bit_depth===b?' selected':''}>${b}-bit</option>`).join('')}
       </select></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Chroma</label>
+    <div><label style="font-size:11px;color:var(--text3);">Chroma</label>
       <select class="form-select" id="dli-chroma">
         <option value="">—</option>
         ${['4:4:4','4:2:2','4:2:0','4:1:1','4:4:4:4'].map(c => `<option value="${c}"${v.chroma_subsampling===c?' selected':''}>${c}</option>`).join('')}
       </select></div>
 
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Frame rate</label>
+    <div><label style="font-size:11px;color:var(--text3);">Frame rate</label>
       <select class="form-select" id="dli-fr">${opt(tax.frame_rates, v.frame_rate_id)}</select></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Aspect ratio</label>
+    <div><label style="font-size:11px;color:var(--text3);">Aspect ratio</label>
       <select class="form-select" id="dli-aspect">
         <option value="">—</option>
         ${[...new Set(['1.33','1.37','1.66','1.78','1.85','1.90','2.00','2.35','2.39','2.40','16:9','9:16',...(v.aspect_ratio?[v.aspect_ratio]:[])])].map(a => `<option value="${escapeHtml(a)}"${v.aspect_ratio===a?' selected':''}>${escapeHtml(a)}</option>`).join('')}
       </select></div>
 
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Scan type</label>
+    <div><label style="font-size:11px;color:var(--text3);">Scan type</label>
       <select class="form-select" id="dli-scan">
         <option value="">—</option>
         ${['progressive','interlaced','psf'].map(c => `<option value="${c}"${v.scan_type===c?' selected':''}>${c}</option>`).join('')}
       </select></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">HDR format</label>
+    <div><label style="font-size:11px;color:var(--text3);">HDR format</label>
       <select class="form-select" id="dli-hdr">
         <option value="">—</option>
         ${['SDR','HDR10','HDR10+','Dolby Vision','HLG'].map(c => `<option value="${c}"${v.hdr_format===c?' selected':''}>${c}</option>`).join('')}
       </select></div>
 
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Color space</label>
+    <div><label style="font-size:11px;color:var(--text3);">Color space</label>
       <select class="form-select" id="dli-color">
         <option value="">—</option>
         ${[...new Set(['Rec.709','Rec.2020','Rec.2020 PQ','Rec.2020 HLG','DCI-P3','DCI-P3 D65','DCI XYZ','sRGB','Rec.601','Display P3','ACEScg','Linear',...(v.color_space?[v.color_space]:[])])].map(c => `<option value="${escapeHtml(c)}"${v.color_space===c?' selected':''}>${escapeHtml(c)}</option>`).join('')}
       </select></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Color primaries (gamut)</label>
+    <div><label style="font-size:11px;color:var(--text3);">Color primaries (gamut)</label>
       <select class="form-select" id="dli-cprim">
         <option value="">—</option>
         ${[...new Set(['BT.709','BT.2020','DCI-P3','P3-D65','BT.601 525','BT.601 625','ACES AP0','ACES AP1','XYZ',...(v.color_primaries?[v.color_primaries]:[])])].map(c => `<option value="${escapeHtml(c)}"${v.color_primaries===c?' selected':''}>${escapeHtml(c)}</option>`).join('')}
       </select></div>
 
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Subtitle format</label>
+    <div><label style="font-size:11px;color:var(--text3);">Subtitle format</label>
       <select class="form-select" id="dli-subfmt">
         <option value="">—</option>
         ${['TTML IMSC 1.1','PNG+XML','Burn-in','PGS','EBU-STL','SRT'].map(c => `<option value="${c}"${v.subtitle_format===c?' selected':''}>${c}</option>`).join('')}
       </select></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Subtitle languages (ISO comma-sep)</label>
+    <div><label style="font-size:11px;color:var(--text3);">Subtitle languages (ISO comma-sep)</label>
       <input class="form-input" id="dli-sublang" value="${escapeHtml((v.subtitle_languages||[]).join(','))}" placeholder="es. it,en,fr"></div>
 
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Unità suggerita</label>
+    <div><label style="font-size:11px;color:var(--text3);">Unità suggerita</label>
       <select class="form-select" id="dli-unit">
         <option value="">—</option>
         ${['pc','TB','GB','min','allow','version','shot','day','hr'].map(c => `<option value="${c}"${v.suggested_unit===c?' selected':''}>${c}</option>`).join('')}
       </select></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Qty suggerita</label>
+    <div><label style="font-size:11px;color:var(--text3);">Qty suggerita</label>
       <input class="form-input" id="dli-qty" type="number" step="0.1" value="${v.suggested_qty || ''}"></div>
 
-    <div style="grid-column:1/-1;"><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Note</label>
+    <div style="grid-column:1/-1;"><label style="font-size:11px;color:var(--text3);">Note</label>
       <textarea class="form-input" id="dli-notes" rows="2">${escapeHtml(v.notes||'')}</textarea></div>
   `;
   box.appendChild(form);
@@ -1876,24 +1876,24 @@ async function openItemEditor(item, tid) {
   tlGrid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;';
   tlGrid.innerHTML = `
     <div>
-      <label style="font-size:11px;color:var(--text3);text-transform:uppercase;">TC Start</label>
+      <label style="font-size:11px;color:var(--text3);">TC Start</label>
       <input class="form-input tc-mask" id="item-tc-start" value="${escapeHtml(v.tc_start||'')}" placeholder="es. 00:59:59:00" maxlength="11" inputmode="numeric">
       <span id="item-tc-start-inh" style="font-size:11px;color:var(--text3);">${escapeHtml(tcInhText)}</span>
     </div>
     <div>
-      <label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Program Start</label>
+      <label style="font-size:11px;color:var(--text3);">Program Start</label>
       <input class="form-input tc-mask" id="item-program-start" value="${escapeHtml(v.program_start||'')}" placeholder="es. 01:00:00:00" maxlength="11" inputmode="numeric">
     </div>
   `;
   tlSec.appendChild(tlGrid);
 
   const tlSegLabel = document.createElement('div');
-  tlSegLabel.style.cssText = 'font-size:11px;color:var(--text3);text-transform:uppercase;margin-top:10px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;';
+  tlSegLabel.style.cssText = 'font-size:11px;color:var(--text3);margin-top:10px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;';
   const tlSegLabelTxt = document.createElement('span');
   tlSegLabelTxt.textContent = 'Timeline (testa/coda)';
   tlSegLabel.appendChild(tlSegLabelTxt);
   const tlInhBadge = document.createElement('span');
-  tlInhBadge.style.cssText = 'font-size:10px;color:#fbbf24;text-transform:none;font-weight:600;';
+  tlInhBadge.style.cssText = 'font-size:11px;color:#fbbf24;text-transform:none;font-weight:600;';
   tlSegLabel.appendChild(tlInhBadge);
   tlSec.appendChild(tlSegLabel);
 
@@ -1971,7 +1971,7 @@ async function openItemEditor(item, tid) {
     const cfgRow = document.createElement('div');
     cfgRow.style.cssText = 'margin-bottom:10px;';
     cfgRow.innerHTML = `
-      <label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Audio config preset</label>
+      <label style="font-size:11px;color:var(--text3);">Audio config preset</label>
       <select class="form-select" id="item-audio-config"><option value="">—</option></select>
       <span style="font-size:11px;color:var(--text3);">Applicato al salvataggio: sostituisce le tracce dell'item. Annulla ripristina.</span>`;
     audioSec.appendChild(cfgRow);
@@ -2021,7 +2021,7 @@ async function openItemEditor(item, tid) {
   const physKindWrap = document.createElement('div');
   physKindWrap.style.cssText = 'display:flex;align-items:center;gap:8px;';
   const physKindLbl = document.createElement('label');
-  physKindLbl.style.cssText = 'font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;';
+  physKindLbl.style.cssText = 'font-size:11px;color:var(--text3);white-space:nowrap;';
   physKindLbl.textContent = 'Tipo supporto';
   physKindLbl.setAttribute('for', 'dli-physical-kind');
   physKindWrap.appendChild(physKindLbl);
@@ -2294,29 +2294,29 @@ async function openAudioTrackEditor(track, itemId, parentOverlay) {
   box.innerHTML = `
     <div style="font-weight:600;font-size:14px;margin-bottom:14px;">${isNew ? '+ Nuova traccia audio' : '✎ Modifica traccia audio'}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-      <div style="grid-column:1/-1;"><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Track label *</label>
+      <div style="grid-column:1/-1;"><label style="font-size:11px;color:var(--text3);">Track label *</label>
         <input class="form-input" id="dlat-label" value="${escapeHtml(v.track_label||'')}" placeholder="es. Mix Theatrical 5.1"></div>
-      <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Channel config</label>
+      <div><label style="font-size:11px;color:var(--text3);">Channel config</label>
         <select class="form-select" id="dlat-cc">${opt(tax.channel_configs, v.channel_config_id)}</select></div>
-      <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Mix type</label>
+      <div><label style="font-size:11px;color:var(--text3);">Mix type</label>
         <select class="form-select" id="dlat-mt">${opt(tax.mix_types, v.mix_type_id)}</select></div>
-      <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Mix standard</label>
+      <div><label style="font-size:11px;color:var(--text3);">Mix standard</label>
         <select class="form-select" id="dlat-ms">${opt(tax.mix_standards, v.mix_standard_id)}</select></div>
-      <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Audio codec</label>
+      <div><label style="font-size:11px;color:var(--text3);">Audio codec</label>
         <select class="form-select" id="dlat-ac">${opt(tax.audio_codecs, v.audio_codec_id)}</select></div>
-      <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Sample rate (Hz)</label>
+      <div><label style="font-size:11px;color:var(--text3);">Sample rate (Hz)</label>
         <select class="form-select" id="dlat-sr">
           <option value="">—</option>
           ${[44100,48000,88200,96000,192000].map(s => `<option value="${s}"${v.sample_rate_hz===s?' selected':''}>${(s/1000).toFixed(1)} kHz</option>`).join('')}
         </select></div>
-      <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Bit depth</label>
+      <div><label style="font-size:11px;color:var(--text3);">Bit depth</label>
         <select class="form-select" id="dlat-bd">
           <option value="">—</option>
           ${[16,24,32].map(b => `<option value="${b}"${v.bit_depth===b?' selected':''}>${b}-bit</option>`).join('')}
         </select></div>
       <div style="grid-column:1/-1;"><label style="display:flex;align-items:center;gap:6px;font-size:12px;">
         <input type="checkbox" id="dlat-opt" ${v.is_optional?'checked':''}> Traccia opzionale</label></div>
-      <div style="grid-column:1/-1;"><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Note</label>
+      <div style="grid-column:1/-1;"><label style="font-size:11px;color:var(--text3);">Note</label>
         <textarea class="form-input" id="dlat-notes" rows="2">${escapeHtml(v.notes||'')}</textarea></div>
     </div>
     <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;">
@@ -2437,7 +2437,7 @@ async function renderPresetsPane(pane, tid) {
     nameLine.appendChild(nameSpan);
     if (!preset.is_active) {
       const inactiveBadge = document.createElement('span');
-      inactiveBadge.style.cssText = 'font-size:10px;padding:1px 6px;border-radius:8px;background:rgba(239,68,68,0.18);color:#fca5a5;';
+      inactiveBadge.style.cssText = 'font-size:11px;padding:1px 6px;border-radius:8px;background:rgba(239,68,68,0.18);color:#fca5a5;';
       inactiveBadge.textContent = 'inattivo';
       nameLine.appendChild(inactiveBadge);
     }
@@ -2527,7 +2527,7 @@ async function openPresetEditor(preset, tid, pane) {
 
   const nameWrap = document.createElement('div');
   const nameLbl = document.createElement('label');
-  nameLbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;';
+  nameLbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);margin-bottom:3px;';
   nameLbl.textContent = 'Nome *';
   const nameInp = document.createElement('input');
   nameInp.className = 'form-input';
@@ -2539,7 +2539,7 @@ async function openPresetEditor(preset, tid, pane) {
 
   const descWrap = document.createElement('div');
   const descLbl = document.createElement('label');
-  descLbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;';
+  descLbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);margin-bottom:3px;';
   descLbl.textContent = 'Descrizione';
   const descInp = document.createElement('input');
   descInp.className = 'form-input';
@@ -2596,7 +2596,7 @@ async function openPresetEditor(preset, tid, pane) {
     const mkField = (labelText, el) => {
       const wrap = document.createElement('div');
       const lbl = document.createElement('label');
-      lbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px;';
+      lbl.style.cssText = 'display:block;font-size:11px;color:var(--text3);margin-bottom:2px;';
       lbl.textContent = labelText;
       wrap.appendChild(lbl);
       wrap.appendChild(el);
@@ -3381,11 +3381,11 @@ async function openDiffTemplatesModal() {
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:12px;align-items:end;">
       <div>
-        <label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Template A</label>
+        <label style="font-size:11px;color:var(--text3);">Template A</label>
         <select class="form-select" id="diff-a"><option value="">— scegli —</option>${optsHtml}</select>
       </div>
       <div>
-        <label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Template B</label>
+        <label style="font-size:11px;color:var(--text3);">Template B</label>
         <select class="form-select" id="diff-b"><option value="">— scegli —</option>${optsHtml}</select>
       </div>
       <button class="btn btn-primary btn-sm" id="diff-go">Confronta</button>

@@ -117,7 +117,7 @@
 }
 
 .pc-area-btn.active {
-  background: rgba(98, 114, 245, 0.18);
+  background: color-mix(in srgb, var(--indigo) 18%, transparent);
   color: var(--indigo2, #7e8ef7);
 }
 

@@ -92,10 +92,8 @@ def test_page_and_i18n(env):
     assert r.status_code == 200 and 'id="as-q"' in r.text
     home = env["admin"].get("/physical-assets/home").text
     assert 'action="/physical-assets/search"' in home
-    # asset digitali nella sezione Archivio
-    sec = home.split('data-i18n="nav.section.archive"')[1].split('class="nav-section"')[0]
     # α.371 — una sola voce "Media" (Asset Library confluita)
-    assert 'href="/media"' in sec and 'href="/dam"' not in sec
+    assert 'href="/media"' in home and 'href="/dam"' not in home
     src = (ROOT / "app/static/js/i18n.js").read_text(encoding="utf-8")
     tpl = (ROOT / "app/templates/pages/archive_search.html").read_text(encoding="utf-8")
     keys = set(re.findall(r'data-i18n="(arc\.s\.[a-z_0-9]+)"', tpl)) | set(re.findall(r"'(arc\.s\.[a-z_0-9]*[a-z0-9])'", tpl))

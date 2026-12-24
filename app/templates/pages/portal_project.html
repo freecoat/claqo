@@ -21,18 +21,18 @@
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:24px;">
   <div class="portal-card">
-    <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Stato</div>
+    <div style="font-size:11px;color:var(--text3);">Stato</div>
     <div style="font-size:16px;font-weight:600;margin-top:4px;">{{ project.status }}</div>
   </div>
   {% if project.delivery_deadline %}
   <div class="portal-card">
-    <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Consegna prevista</div>
+    <div style="font-size:11px;color:var(--text3);">Consegna prevista</div>
     <div style="font-size:16px;font-weight:600;margin-top:4px;">{{ project.delivery_deadline }}</div>
   </div>
   {% endif %}
   {% if project.fps or project.delivery_format %}
   <div class="portal-card">
-    <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;" data-i18n="portal_project.specifications">Specifiche</div>
+    <div style="font-size:11px;color:var(--text3);" data-i18n="portal_project.specifications">Specifiche</div>
     <div style="font-size:13px;margin-top:6px;">
       {% if project.fps %}<div>fps: {{ project.fps }}</div>{% endif %}
       {% if project.delivery_format %}<div>delivery: {{ project.delivery_format }}</div>{% endif %}
@@ -42,7 +42,7 @@
 </div>
 
 {% if project.milestones %}
-<h3 style="font-size:14px;margin:0 0 12px 0;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">
+<h3 style="font-size:14px;margin:0 0 12px 0;color:var(--text2);">
   Milestone ({{ project.milestones|length }})
 </h3>
 <div class="portal-card" style="padding:0;">
@@ -55,7 +55,7 @@
     <div style="text-align:right;">
       <div style="font-size:12px;color:var(--text2);">{{ m.target_date }}</div>
       {% if m.completed %}
-      <span style="font-size:10px;color:var(--green);padding:1px 6px;border-radius:8px;background:rgba(34,197,94,.15);">✓ completato</span>
+      <span style="font-size:11px;color:var(--green);padding:1px 6px;border-radius:8px;background:rgba(34,197,94,.15);">✓ completato</span>
       {% endif %}
     </div>
   </div>
@@ -63,7 +63,7 @@
 </div>
 {% endif %}
 
-<h3 style="font-size:14px;margin:24px 0 12px 0;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">
+<h3 style="font-size:14px;margin:24px 0 12px 0;color:var(--text2);">
   Materiali consegnati ({{ assets|length }})
 </h3>
 
@@ -76,10 +76,10 @@
   <table style="width:100%;border-collapse:collapse;">
     <thead>
       <tr style="background:var(--bg3);">
-        <th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--text2);text-transform:uppercase;">Nome file</th>
-        <th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--text2);text-transform:uppercase;">Tipo</th>
-        <th style="text-align:right;padding:10px 14px;font-size:11px;color:var(--text2);text-transform:uppercase;">Dimensione</th>
-        <th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--text2);text-transform:uppercase;">Data</th>
+        <th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--text2);">Nome file</th>
+        <th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--text2);">Tipo</th>
+        <th style="text-align:right;padding:10px 14px;font-size:11px;color:var(--text2);">Dimensione</th>
+        <th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--text2);">Data</th>
         <th style="padding:10px 14px;"></th>
       </tr>
     </thead>

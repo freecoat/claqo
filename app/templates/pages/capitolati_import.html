@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set active_page = "delivery_templates" %}
 {% block title %}Import capitolato — Claqo{% endblock %}
-{% block topbar_title %}📋 Import capitolato → quote bozza{% endblock %}
+{% block topbar_title %}Import capitolato → quote bozza{% endblock %}
 {% block topbar_actions %}
   <a href="/delivery-templates" class="btn btn-secondary btn-sm">← Template salvati</a>
 {% endblock %}
@@ -365,7 +365,7 @@ function renderDeliverables() {
       const badge = document.createElement('span');
       const colors = { high: '#22c55e', medium: '#f59e0b', low: '#94a3b8' };
       const c = colors[d.match_confidence] || '#94a3b8';
-      badge.style.cssText = `padding:2px 8px;border-radius:8px;font-size:10px;font-weight:600;background:${c}22;color:${c};`;
+      badge.style.cssText = `padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600;background:${c}22;color:${c};`;
       badge.textContent = d.match_confidence;
       confTd.appendChild(badge);
     } else {
@@ -387,7 +387,7 @@ function renderDeliverables() {
     const secInput = document.createElement('input');
     secInput.type = 'text'; secInput.maxLength = 5;
     secInput.className = 'form-input';
-    secInput.style.cssText = 'padding:3px 6px;font-size:12px;text-transform:uppercase;text-align:center;';
+    secInput.style.cssText = 'padding:3px 6px;font-size:12px;text-align:center;';
     secInput.value = d.section || 'A';
     secInput.addEventListener('change', () => { d.section = secInput.value.trim().toUpperCase(); });
     secTd.appendChild(secInput); tr.appendChild(secTd);

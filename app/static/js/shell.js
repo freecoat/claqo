@@ -1,0 +1,195 @@
+/* Claqo — shell.js (α.172.396)
+   Guscio dell'interfaccia: ordine del menu, menu utente (aspetto, lingua,
+   account), barra in alto che non va mai a capo. La mappa delle pagine arriva
+   dal server (app/services/navigation.py) in window.MF_NAV. */
+(function () {
+  'use strict';
+  const T = k => (typeof mfT === 'function' ? mfT(k) : k);
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+  };
+
+  // ── Menu laterale: ordine scelto dall'utente (si trascina una voce) ──
+  const ORDER_KEY = 'mf_nav_areas';
+  function applyNavOrder() {
+    const nav = document.querySelector('.sidebar-nav');
+    const order = store.get(ORDER_KEY);
+    if (!nav || !Array.isArray(order)) return;
+    const items = [...nav.querySelectorAll('[data-area]')];
+    const rank = el => { const i = order.indexOf(el.dataset.area); return i < 0 ? order.length : i; };
+    items.map((el, i) => ({ el, i })).sort((a, b) => rank(a.el) - rank(b.el) || a.i - b.i)
+      .forEach(x => nav.appendChild(x.el));
+  }
+  function initNavDrag() {
+    const nav = document.querySelector('.sidebar-nav');
+    if (!nav) return;
+    let src = null;
+    const clear = () => nav.querySelectorAll('.drop-before,.drop-after').forEach(e => e.classList.remove('drop-before', 'drop-after'));
+    const spot = e => {
+      const over = e.target.closest('[data-area]');
+      if (!over || !src || over === src) return null;
+      const r = over.getBoundingClientRect();
+      return { over, after: e.clientY > r.top + r.height / 2 };
+    };
+    nav.addEventListener('dragstart', e => {
+      src = e.target.closest('[data-area]');
+      if (!src) return;
+      e.dataTransfer.effectAllowed = 'move';
+      src.classList.add('nav-drag-src');
+    });
+    nav.addEventListener('dragover', e => {
+      if (!src) return;
+      e.preventDefault();
+      clear();
+      const s = spot(e);
+      if (s) s.over.classList.add(s.after ? 'drop-after' : 'drop-before');
+    });
+    nav.addEventListener('drop', e => {
+      if (!src) return;
+      e.preventDefault();
+      const s = spot(e);
+      if (!s) return;
+      s.over[s.after ? 'after' : 'before'](src);
+      store.set(ORDER_KEY, [...nav.querySelectorAll('[data-area]')].map(x => x.dataset.area));
+    });
+    nav.addEventListener('dragend', () => { clear(); if (src) src.classList.remove('nav-drag-src'); src = null; });
+  }
+  window.mfResetNavOrder = function () { localStorage.removeItem(ORDER_KEY); location.reload(); };
+
+  // ── Popover generico: un clic apre, fuori o Esc chiude ──
+  function popover(btn, pop, onOpen) {
+    if (!btn || !pop) return;
+    const set = open => { pop.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = pop.hidden;
+      document.dispatchEvent(new CustomEvent('mf:close-popovers'));
+      if (open && onOpen) onOpen();
+      set(open);
+    });
+    document.addEventListener('mf:close-popovers', () => set(false));
+    document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target)) set(false); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !pop.hidden) { set(false); btn.focus(); }
+    });
+  }
+
+  // ── Menu utente ──
+  function chip(label, active, onClick, title) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'um-chip' + (active ? ' active' : '');
+    b.setAttribute('aria-pressed', String(!!active));
+    b.textContent = label;
+    if (title) b.title = title;
+    b.addEventListener('click', e => { e.stopPropagation(); onClick(); renderUserMenu(); });
+    return b;
+  }
+  function renderUserMenu() {
+    const themes = document.getElementById('um-themes');
+    if (!themes) return;
+    const cur = localStorage.getItem('mf_theme') || 'indigo';
+    themes.replaceChildren(...MF_THEMES.map(id => {
+      const m = MF_THEME_META[id];
+      const b = chip('', id === cur, () => setTheme(id), m.name);
+      b.className = 'um-swatch' + (id === cur ? ' active' : '');
+      b.setAttribute('aria-label', m.name);
+      b.style.background = `linear-gradient(135deg, ${m.sw[0]} 50%, ${m.sw[2]} 50%)`;
+      return b;
+    }));
+    const scale = parseFloat(localStorage.getItem('mf_font_scale') || '1');
+    document.getElementById('um-zoom').replaceChildren(
+      ...MF_FONT_SCALES.map(s => chip(Math.round(s * 100) + '%', Math.abs(scale - s) < 0.001, () => setFontScale(s))));
+    document.getElementById('um-langs').replaceChildren(
+      ...MF_LANGS.map(l => chip(l.toUpperCase(), l === mfCurrentLang(), () => mfSetLang(l), MF_LANG_META[l].name)));
+    document.getElementById('um-mobile').replaceChildren(
+      ...['auto', 'on', 'off'].map(p => chip(T('mob.pref.' + p), p === mfMobilePref(), () => mfSetMobilePref(p))));
+  }
+
+  // ── Barra in alto: le azioni che non entrano vanno nel menu "Altro" ──
+  // I pulsanti vengono spostati, non copiati: id e gestori restano validi.
+  function initTopbarFit() {
+    const bar = document.querySelector('.topbar');
+    const box = document.getElementById('page-actions');
+    const more = document.getElementById('page-actions-more');
+    if (!bar || !box || !more) return;
+    const btn = more.querySelector('button'), pop = more.querySelector('.mf-pop');
+    popover(btn, pop);
+    pop.addEventListener('click', e => {
+      if (e.target.closest('button, a')) document.dispatchEvent(new CustomEvent('mf:close-popovers'));
+    });
+    const marks = new Map();    // elemento → segnaposto nella barra
+    const overflowing = () => box.scrollWidth > box.clientWidth + 1;
+    function fit() {
+      marks.forEach((mark, el) => mark.replaceWith(el));
+      marks.clear();
+      more.hidden = true;
+      if (mfIsMobile() || !overflowing()) return;
+      more.hidden = false;
+      // prima le azioni secondarie, dall'ultima; quella principale resta
+      const list = [...box.children].filter(el => el.matches('.btn') && el.offsetParent !== null);
+      const queue = [...list.filter(el => !el.matches('.btn-primary')).reverse(),
+                     ...list.filter(el => el.matches('.btn-primary')).reverse().slice(0, -1)];
+      for (const el of queue) {
+        if (!overflowing()) break;
+        const mark = document.createComment('azione');
+        el.replaceWith(mark);
+        marks.set(el, mark);
+        pop.prepend(el);
+      }
+      if (!marks.size) more.hidden = true;
+    }
+    let t = null;
+    const later = () => { cancelAnimationFrame(t); t = requestAnimationFrame(fit); };
+    new ResizeObserver(later).observe(bar);
+    // pulsanti mostrati o nascosti dalla pagina dopo il caricamento
+    let busy = false;
+    new MutationObserver(() => {
+      if (busy) return;
+      busy = true;
+      requestAnimationFrame(() => { fit(); requestAnimationFrame(() => { busy = false; }); });
+    }).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden'] });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+    fit();
+  }
+
+  // ── Pagine aperte di recente (mostrate da Ctrl+K a casella vuota) ──
+  const RECENT_KEY = 'mf_recent';
+  function trackRecent() {
+    if (!/^\/(projects|jobs|clients|physical-assets)\/\d+/.test(location.pathname)) return;
+    const title = document.title.replace(/\s*[—·]\s*Claqo\s*$/, '').trim();
+    const list = (store.get(RECENT_KEY) || []).filter(r => r.url !== location.pathname);
+    store.set(RECENT_KEY, [{ title, url: location.pathname }, ...list].slice(0, 5));
+  }
+  window.mfRecentPages = () => store.get(RECENT_KEY) || [];
+
+  /** Pagine del menu che corrispondono al testo (nome, area o sinonimi). */
+  window.mfFindPages = function (q) {
+    const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const out = [];
+    for (const a of (window.MF_NAV || [])) {
+      const area = T(a.key);
+      for (const p of a.pages) {
+        const title = T(p.key), name = norm(title), all = `${name} ${norm(p.label)} ${norm(area)} ${norm(p.words)}`;
+        if (!words.every(w => all.includes(w))) continue;
+        out.push({ title, sub: a.pages.length > 1 ? area : '', url: p.href, icon: p.icon,
+                   score: name.startsWith(words[0]) ? 0 : name.includes(words[0]) ? 1 : 2 });
+      }
+    }
+    return out.sort((x, y) => x.score - y.score).slice(0, 6);
+  };
+
+  // all'uscita: alcune pagine scrivono il titolo dopo aver caricato i dati
+  window.addEventListener('pagehide', trackRecent);
+  applyNavOrder();
+  document.addEventListener('DOMContentLoaded', () => {
+    initNavDrag();
+    popover(document.getElementById('user-menu-btn'), document.getElementById('user-menu'), renderUserMenu);
+    initTopbarFit();
+    const tab = document.querySelector('.area-tabs .active');
+    if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'center' });
+  });
+})();

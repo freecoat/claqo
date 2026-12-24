@@ -16,15 +16,8 @@
   <!-- v3.5.0-alpha.172.39 Sprint 4.F — cache-buster ?v={{ app_version }} per static.
        Bump app version invalida tutti gli static in un colpo (memo feedback_cache_buster_static). -->
   <link rel="stylesheet" href="/static/css/main.css?v={{ app_version }}">
-  <link rel="stylesheet" href="/static/css/sleek.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/css/ui.css?v={{ app_version }}">
   <script>
-    // v3.5.0-alpha.80 — Sleek mode toggle (default ON)
-    (function() {
-      try {
-        const v = localStorage.getItem('mf_sleek');
-        if (v !== '0') document.documentElement.classList.add('sleek-pre');
-      } catch(e) {}
-    })();
     // v3.5.0-alpha.172.362 — tema, font e zoom applicati PRIMA del primo paint.
     // Prima li applicava solo global.js (in fondo al body): a ogni cambio pagina
     // il browser disegnava per un attimo i colori predefiniti. Liste allineate a
@@ -68,15 +61,6 @@
   {% block head %}{% endblock %}
 </head>
 <body class="{% if full_screen %}no-chrome{% endif %}">
-<script>
-  // v3.5.0-alpha.80 — Applica sleek-mode class su body (CSS scope: body.sleek-mode)
-  (function() {
-    try {
-      const v = localStorage.getItem('mf_sleek');
-      if (v !== '0') document.body.classList.add('sleek-mode');
-    } catch(e) {}
-  })();
-</script>
 <div class="app-shell">
 
   {% if not full_screen %}
@@ -96,230 +80,19 @@
     </div>
     {% endif %}
 
-    <nav class="sidebar-nav">
-      <div class="nav-section nav-section--flat">
-        <div class="nav-section-label" data-sec="nav.section.main"><span class="nav-section-icon"><i data-lucide="layout-dashboard"></i></span><span class="nav-section-text" data-i18n="nav.section.main">Principale</span></div>
-        <a href="/dashboard" data-nav-id="dashboard" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="layout-dashboard"></i></span> <span data-i18n="nav.dashboard">Dashboard</span>
-        </a>
-      </div>
-
-      {% set _user = request.state.current_user %}
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.records"><span class="nav-section-icon"><i data-lucide="users-round"></i></span><span class="nav-section-text" data-i18n="nav.section.records">Anagrafica</span></div>
-        {% if can_view_finance(_user) %}
-        <a href="/clients" data-nav-id="clients" class="nav-item {% if active_page == 'clients' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="building-2"></i></span> <span data-i18n="nav.clients">Clienti</span>
-        </a>
-        {% endif %}
-        <a href="/projects" data-nav-id="projects" class="nav-item {% if active_page == 'projects' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="clapperboard"></i></span> <span data-i18n="nav.projects">Progetti</span>
-        </a>
-        <a href="/acquisitions" data-nav-id="acquisitions" class="nav-item {% if active_page == 'acquisitions' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="target"></i></span> <span data-i18n="nav.acquisitions">Acquisizioni</span>
-        </a>
-        {% if has_permission(_user, 'view_clients') %}
-        <a href="/contacts" data-nav-id="contacts" class="nav-item {% if active_page == 'contacts' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="contact"></i></span> <span data-i18n="nav.contacts">Rubrica</span>
-        </a>
-        {% endif %}
-        <a href="/calendar" data-nav-id="calendar" class="nav-item {% if active_page == 'calendar' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="calendar"></i></span> <span data-i18n="nav.calendar">Calendario</span>
-        </a>
-        <a href="/mail" data-nav-id="mail" class="nav-item {% if active_page == 'mail' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="mail"></i></span> <span data-i18n="nav.mail">Email</span>
-        </a>
-      </div>
-
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.operations"><span class="nav-section-icon"><i data-lucide="clipboard-list"></i></span><span class="nav-section-text" data-i18n="nav.section.operations">Operativo</span></div>
-        <a href="/planning" data-nav-id="planning" class="nav-item {% if active_page == 'planning' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="calendar-range"></i></span> <span data-i18n="nav.planning">Pianificazione</span>
-        </a>
-        <a href="/post-monitor" data-nav-id="post_monitor" class="nav-item {% if active_page == 'post_monitor' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="layout-grid"></i></span> <span data-i18n="nav.post_monitor">Post Monitor</span>
-        </a>
-        {% if can_assign_resources(_user) %}
-        <a href="/team" data-nav-id="team" class="nav-item {% if active_page == 'team' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="users"></i></span> <span data-i18n="nav.team">Team</span>
-        </a>
-        {% endif %}
-        <a href="/hr" data-nav-id="hr" class="nav-item {% if active_page == 'hr' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="clock"></i></span> <span data-i18n="{% if is_staff(_user) %}nav.my_hours{% else %}nav.hours{% endif %}">{% if is_staff(_user) %}Le mie ore{% else %}Ore lavoro{% endif %}</span>
-        </a>
-      </div>
-
-      {% if can_view_finance(_user) %}
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.quotes"><span class="nav-section-icon"><i data-lucide="calculator"></i></span><span class="nav-section-text" data-i18n="nav.section.quotes">Preventivi</span></div>
-        {% if can_edit_pricelist(_user) %}
-        <a href="/pricelist" data-nav-id="pricelist" class="nav-item {% if active_page == 'pricelist' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="list-ordered"></i></span> <span data-i18n="nav.pricelist">Listino Prezzi</span>
-        </a>
-        {% endif %}
-        <a href="/quotes" data-nav-id="quotes" class="nav-item {% if active_page == 'quotes' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="file-spreadsheet"></i></span> <span data-i18n="nav.quotes">Quotazioni</span>
-        </a>
-      </div>
-
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.finance"><span class="nav-section-icon"><i data-lucide="wallet"></i></span><span class="nav-section-text" data-i18n="nav.section.finance">Finanza</span></div>
-        <a href="/cost-report" data-nav-id="cost_report" class="nav-item {% if active_page == 'cost_report' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="bar-chart-3"></i></span> <span data-i18n="nav.cost_report">Cost Report</span>
-        </a>
-        <a href="/finance/sal" data-nav-id="sal" class="nav-item {% if active_page == 'sal' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="trending-up"></i></span> <span data-i18n="nav.sal">SAL — Avanzamento</span>
-        </a>
-        <a href="/finance" data-nav-id="finance" class="nav-item {% if active_page == 'finance' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="euro"></i></span> <span data-i18n="nav.finance">Fatturazione</span>
-        </a>
-        <a href="/finance/cashflow" data-nav-id="cashflow" class="nav-item {% if active_page == 'cashflow' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="line-chart"></i></span> <span data-i18n="nav.cashflow">Cashflow &amp; Forecast</span>
-        </a>
-        <a href="/finance/reports" data-nav-id="finance_reports" class="nav-item {% if active_page == 'finance_reports' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="file-bar-chart"></i></span> <span data-i18n="nav.finance_reports">Report YoY + Export</span>
-        </a>
-        <a href="/suppliers" data-nav-id="suppliers" class="nav-item {% if active_page == 'suppliers' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="receipt"></i></span> <span data-i18n="nav.suppliers">Fornitori</span>
-        </a>
-        <a href="/overhead/" data-nav-id="overhead" class="nav-item {% if active_page == 'overhead' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="piggy-bank"></i></span> <span data-i18n="nav.overhead">Spese aziendali</span>
-        </a>
-      </div>
-      {% endif %}
-
-      {# v3.5.0-alpha.172.358 — sezione Archivio (interfaccia stile Frame MAM),
-         sostituisce le voci "In/Out Asset" e "Asset Fisici" della sezione Media. #}
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.archive"><span class="nav-section-icon"><i data-lucide="archive"></i></span><span class="nav-section-text" data-i18n="nav.section.archive">Archivio</span></div>
-        <a href="/physical-assets/home" data-nav-id="archive_home" class="nav-item {% if active_page == 'archive_home' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="house"></i></span> <span data-i18n="arc.nav.home">Home archivio</span>
-        </a>
-        <a href="/physical-assets/" data-nav-id="physical_assets" class="nav-item {% if active_page == 'physical_assets' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="hard-drive"></i></span> <span data-i18n="arc.nav.items">Supporti</span>
-        </a>
-        {# v3.5.0-alpha.172.371 — una sola voce per i file digitali (Asset
-           Library + Media Library confluite in "Media"). #}
-        <a href="/media" data-nav-id="media" class="nav-item {% if active_page == 'media' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="film"></i></span> <span data-i18n="media.title">Media</span>
-        </a>
-        <a href="/dam/fs-scan" data-nav-id="fs_scan" class="nav-item nav-subitem {% if active_page == 'fs_scan' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="folder-search"></i></span> <span data-i18n="nav.fs_scan">Scan filesystem</span>
-        </a>
-        <a href="/physical-assets/inout" data-nav-id="assets_inout" class="nav-item {% if active_page == 'assets_inout' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="arrow-left-right"></i></span> <span data-i18n="arc.nav.moves">Movimenti I/O</span>
-        </a>
-        <a href="/physical-assets/delivery-notes/" data-nav-id="delivery_notes" class="nav-item {% if active_page == 'delivery_notes' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="file-text"></i></span> <span data-i18n="arc.nav.notes">Bolle di consegna</span>
-        </a>
-        <a href="/physical-assets/board" data-nav-id="archive_locations" class="nav-item {% if active_page == 'archive_locations' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="map-pin"></i></span> <span data-i18n="arc.nav.locations">Location interne</span>
-        </a>
-        <a href="/physical-assets/copies/" data-nav-id="archive_copies" class="nav-item {% if active_page == 'archive_copies' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="copy"></i></span> <span data-i18n="arc.nav.copies">Copie</span>
-        </a>
-        {# v3.5.0-alpha.172.361 — coda etichette QR, come nel MAM #}
-        <a href="/physical-assets/labels" data-nav-id="archive_labels" class="nav-item {% if active_page == 'archive_labels' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="qr-code"></i></span> <span data-i18n="arc.nav.labels">Etichette QR</span>
-        </a>
-        {# v3.5.0-alpha.172.363 — cartelle osservate (watchfolder via agente) #}
-        {% if has_permission(_user, 'edit_planning_all') %}
-        <a href="/storage/watch" data-nav-id="watchfolders" class="nav-item {% if active_page == 'watchfolders' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="folder-sync"></i></span> <span data-i18n="wf.nav">Cartelle osservate</span>
-        </a>
-        {% endif %}
-      </div>
-
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.media"><span class="nav-section-icon"><i data-lucide="package-check"></i></span><span class="nav-section-text" data-i18n="nav.section.media">Media</span></div>
-        <a href="/delivery-templates" data-nav-id="delivery_templates" class="nav-item {% if active_page == 'delivery_templates' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="file-output"></i></span> <span data-i18n="nav.delivery_templates">Capitolati</span>
-        </a>
-        <a href="/delivery-templates/import" data-nav-id="capitolati_import" class="nav-item nav-subitem {% if active_page == 'capitolati_import' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="upload-cloud"></i></span> <span data-i18n="nav.capitolati_import">Import → Quote</span>
-        </a>
-        {# v3.5.0-alpha.172.128 — /delivery-variants DEPRECATO (Bundle L Stack 1 mai
-           completato; rimpiazzato da DeliveryItem/DeliveryTemplate). Link rimosso
-           dalla nav; route/modello restano inerti (0 record) finché non si rimuovono. #}
-        <a href="/storage" data-nav-id="storage" class="nav-item {% if active_page == 'storage' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="database"></i></span> <span data-i18n="nav.storage">Storage</span>
-        </a>
-        {% if has_permission(_user, 'manage_kdm') %}
-        <a href="/kdm" data-nav-id="kdm" class="nav-item {% if active_page == 'kdm' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="key-round"></i></span> <span data-i18n="nav.kdm">KDM/DKDM</span>
-        </a>
-        {% endif %}
-      </div>
-
-      {% if request.state.current_user and request.state.current_user.is_platform_admin %}
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.platform"><span class="nav-section-icon"><i data-lucide="server"></i></span><span class="nav-section-text" data-i18n="nav.section.platform">Platform</span></div>
-        <a href="/platform/tenants" data-nav-id="platform" class="nav-item {% if active_page == 'platform' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="server"></i></span> <span data-i18n="nav.tenants">Tenants</span>
-        </a>
-      </div>
-      {% endif %}
-
-      {% if is_elevated(_user) %}
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.configuration"><span class="nav-section-icon"><i data-lucide="sliders-horizontal"></i></span><span class="nav-section-text" data-i18n="nav.section.configuration">Configurazione</span></div>
-        {% if can_edit_settings(_user) %}
-        <a href="/departments" data-nav-id="departments" class="nav-item {% if active_page == 'departments' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="layers"></i></span> <span data-i18n="nav.departments">Reparti</span>
-        </a>
-        {% endif %}
-        <a href="/settings" data-nav-id="settings" class="nav-item {% if active_page == 'settings' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="settings"></i></span> <span data-i18n="nav.settings">Impostazioni</span>
-        </a>
-      </div>
-      {% endif %}
-
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.help"><span class="nav-section-icon"><i data-lucide="book-open"></i></span><span class="nav-section-text" data-i18n="nav.section.help">Aiuto</span></div>
-        <a href="/manuale" data-nav-id="manuale" class="nav-item {% if active_page == 'manuale' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="book-open"></i></span> <span data-i18n="nav.manual">Manuale</span>
-        </a>
-      </div>
-
-      {% if can_manage_users(_user) or can_manage_roles(_user) or has_permission(_user, 'view_trash') or has_permission(_user, 'manage_api_keys') %}
-      <div class="nav-section">
-        <div class="nav-section-label" data-sec="nav.section.administration"><span class="nav-section-icon"><i data-lucide="shield"></i></span><span class="nav-section-text" data-i18n="nav.section.administration">Amministrazione</span></div>
-        {% if can_manage_users(_user) %}
-        <a href="/admin/users" data-nav-id="admin_users" class="nav-item {% if active_page == 'admin_users' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="user"></i></span> <span data-i18n="nav.users">Utenti</span>
-        </a>
-        {% endif %}
-        {% if can_manage_roles(_user) %}
-        <a href="/admin/roles" data-nav-id="admin_roles" class="nav-item {% if active_page == 'admin_roles' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="shield-check"></i></span> <span data-i18n="nav.roles">Ruoli e permessi</span>
-        </a>
-        {% endif %}
-        {% if has_permission(_user, 'view_trash') %}
-        <a href="/admin/cestino" data-nav-id="admin_trash" class="nav-item {% if active_page == 'admin_trash' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="trash-2"></i></span> <span data-i18n="nav.trash">Cestino</span>
-        </a>
-        {% endif %}
-        {% if has_permission(_user, 'manage_users') %}
-        <a href="/admin/audit-log" data-nav-id="admin_audit_log" class="nav-item {% if active_page == 'admin_audit_log' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="scroll-text"></i></span> <span data-i18n="nav.audit_log">Audit TPN</span>
-        </a>
-        <a href="/admin/security/" data-nav-id="admin_security" class="nav-item {% if active_page == 'admin_security' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="lock"></i></span> <span data-i18n="nav.security">Sicurezza</span>
-        </a>
-        {% endif %}
-        {% if has_permission(_user, 'manage_api_keys') %}
-        <a href="/admin/api-keys" data-nav-id="admin_api_keys" class="nav-item {% if active_page == 'admin_api_keys' %}active{% endif %}">
-          <span class="nav-icon"><i data-lucide="key"></i></span> <span data-i18n="nav.api_keys">Chiavi API</span>
-        </a>
-        {% endif %}
-      </div>
-      {% endif %}
-    </nav>
-
-    <div class="sidebar-footer">
-      <a href="/auth/logout" class="nav-item">
-        <span class="nav-icon"><i data-lucide="log-out"></i></span> <span data-i18n="topbar.logout">Logout</span>
+    {% set _user = request.state.current_user %}
+    {% set nav = nav_for(_user, active_page|default(''), request.url.path) %}
+    {% macro nav_link(a) %}
+      <a href="{{ a.href }}" data-area="{{ a.id }}" class="nav-item{% if a.active %} active{% endif %}"{% if a.active %} aria-current="true"{% endif %}{% if not a.footer %} draggable="true"{% endif %}>
+        <span class="nav-icon"><i data-lucide="{{ a.icon }}"></i></span><span data-i18n="{{ a.key }}">{{ a.label }}</span>
       </a>
+    {% endmacro %}
+    {# Voci e permessi: app/services/navigation.py #}
+    <nav class="sidebar-nav" aria-label="Menu principale">
+      {% for a in nav.areas if not a.footer %}{{ nav_link(a) }}{% endfor %}
+    </nav>
+    <div class="sidebar-footer">
+      {% for a in nav.areas if a.footer %}{{ nav_link(a) }}{% endfor %}
     </div>
   </aside>
   <script>
@@ -338,6 +111,7 @@
   {% endif %}
 
   <!-- ── Main area ─────────────────────────────────────────── -->
+  {% if false %}{% block topbar_title %}{% endblock %}{% endif %}
   <div class="main-area">
     {% if not full_screen %}
     <header class="topbar">
@@ -345,49 +119,51 @@
         <button class="topbar-sidebar-toggle" id="mf-sidebar-toggle" title="Mostra/nascondi menu (Ctrl+B)" onclick="mfToggleSidebar()">
           <i data-lucide="panel-left-close"></i>
         </button>
-        <span class="topbar-title">{% block topbar_title %}{% endblock %}</span>
+        <span class="topbar-title">{% if nav.is_index %}<span data-i18n="{{ nav.current.key }}">{{ nav.current.label }}</span>{% else %}{{ self.topbar_title() }}{% endif %}</span>
       </div>
-      <div class="topbar-actions">
-        {% block topbar_actions %}{% endblock %}
-        {% if request.state.current_user %}
-        <!-- v3.5.0-alpha.172.316: scanner QR (supporti e location) -->
-        <button id="topbar-scan-btn" class="topbar-bell" data-i18n="scan.title" data-i18n-attr="title" title="Scansiona QR" onclick="MfScanner.open()">
-          <span class="topbar-bell-icon"><i data-lucide="scan-line"></i></span>
+      <div class="topbar-actions" id="page-actions">{% block topbar_actions %}{% endblock %}</div>
+      {% if request.state.current_user %}
+      <div class="topbar-tools">
+        <div class="mf-pop-wrap" id="page-actions-more" hidden>
+          <button type="button" class="topbar-bell" aria-haspopup="true" aria-expanded="false" data-i18n="shell.more" data-i18n-attr="title" title="Altre azioni"><i data-lucide="ellipsis"></i></button>
+          <div class="mf-pop mf-pop-actions" hidden></div>
+        </div>
+        <button type="button" class="topbar-search" onclick="copilotPaletteOpen()">
+          <i data-lucide="search"></i><span data-i18n="shell.search">Cerca o chiedi</span><kbd>Ctrl K</kbd>
         </button>
-        <!-- v3.5.0-alpha.66.19: theme switcher rapido (cycle + popover swatches) -->
-        <div class="topbar-theme-wrap" id="topbar-theme-wrap">
-          <button id="topbar-theme-btn" class="topbar-bell" data-i18n="topbar.theme" data-i18n-attr="title" title="Apri palette tema" onclick="topbarThemeToggleOpen(event)">
-            <span class="topbar-bell-icon"><i data-lucide="palette"></i></span>
-          </button>
-          <div class="topbar-theme-pop" id="topbar-theme-pop"></div>
-        </div>
-        <!-- v3.5.0-alpha.172.97: font scale (visual zoom) switcher. -->
-        <div class="topbar-zoom-wrap" id="topbar-zoom-wrap">
-          <button class="topbar-bell" title="Ingrandisci visualizzazione" onclick="topbarZoomToggleOpen(event)">
-            <span class="topbar-bell-icon"><i data-lucide="zoom-in"></i></span>
-          </button>
-          <div class="topbar-zoom-pop" id="topbar-zoom-pop"></div>
-        </div>
-        <!-- v3.5.0-alpha.133 (i18n): switcher lingua. Popover sticky toggle
-             come theme picker. Default 🇮🇹 (IT lingua sorgente). -->
-        <div class="topbar-lang-wrap" id="topbar-lang-wrap">
-          <button class="topbar-bell" data-i18n="topbar.language" data-i18n-attr="title" title="Lingua" onclick="topbarLangToggleOpen(event)">
-            <span class="topbar-bell-icon" id="topbar-lang-current" style="font-size:16px;">🇮🇹</span>
-          </button>
-          <div class="topbar-lang-pop" id="topbar-lang-pop"></div>
-        </div>
+        <button id="topbar-scan-btn" class="topbar-bell" data-i18n="scan.title" data-i18n-attr="title" title="Scansiona QR" onclick="MfScanner.open()">
+          <i data-lucide="scan-line"></i>
+        </button>
         <button id="notif-bell-btn" class="topbar-bell" data-i18n="topbar.notifications" data-i18n-attr="title" title="Notifiche" onclick="notifToggleDrawer()">
-          <span class="topbar-bell-icon"><i data-lucide="bell"></i></span>
+          <i data-lucide="bell"></i>
           <span id="notif-badge" class="topbar-bell-badge" style="display:none;">0</span>
         </button>
-        <div class="topbar-user" title="{{ request.state.current_user.email }}">
-          <span class="topbar-user-name">{{ request.state.current_user.full_name or request.state.current_user.email }}</span>
-          <span class="topbar-user-role">{{ request.state.current_user.role.value if request.state.current_user.role else '' }}</span>
-          <a href="/auth/logout" class="topbar-user-logout" data-i18n="topbar.logout" data-i18n-attr="title" title="Logout"><i data-lucide="log-out"></i></a>
+        {% set _name = _user.full_name or _user.email %}
+        <div class="mf-pop-wrap">
+          <button type="button" id="user-menu-btn" class="user-avatar" aria-haspopup="true" aria-expanded="false" title="{{ _name }}">{{ _name.split()|map('first')|join|upper|truncate(2, True, '') }}</button>
+          <div class="mf-pop user-menu" id="user-menu" hidden>
+            <div class="um-head"><strong>{{ _name }}</strong><span>{{ _user.email }}</span></div>
+            <div class="um-row"><span data-i18n="shell.theme">Tema</span><div id="um-themes" class="um-opts"></div></div>
+            <div class="um-row"><span data-i18n="shell.text_size">Grandezza</span><div id="um-zoom" class="um-opts"></div></div>
+            <div class="um-row"><span data-i18n="topbar.language">Lingua</span><div id="um-langs" class="um-opts"></div></div>
+            <div class="um-row"><span data-i18n="mob.mode">Modalità mobile</span><div id="um-mobile" class="um-opts"></div></div>
+            <hr>
+            <a href="/settings#account" class="um-link"><i data-lucide="user-cog"></i><span data-i18n="shell.account">Account e preferenze</span></a>
+            <a href="/manuale" class="um-link"><i data-lucide="book-open"></i><span data-i18n="nav.manual">Manuale</span></a>
+            <button type="button" class="um-link" onclick="showAboutModal()"><i data-lucide="info"></i><span data-i18n="shell.about">Informazioni su Claqo</span></button>
+            <a href="/auth/logout" class="um-link"><i data-lucide="log-out"></i><span data-i18n="topbar.logout">Esci</span></a>
+          </div>
         </div>
-        {% endif %}
       </div>
+      {% endif %}
     </header>
+    {% if nav.current and nav.current.pages|length > 1 %}
+    <nav class="area-tabs" aria-label="{{ nav.current.label }}">
+      {% for p in nav.current.pages %}
+      <a href="{{ p.href }}" data-nav-id="{{ p.id }}" class="area-tab{% if p.active %} active{% endif %}"{% if p.active %} aria-current="page"{% endif %} data-i18n="{{ p.key }}">{{ p.label }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
     {% endif %}
 
     <main class="page-content">
@@ -422,9 +198,9 @@
     <div class="modal-body" style="text-align:center;">
       <div style="font-size:48px;margin-bottom:8px;">🎬</div>
       <div style="font-size:20px;font-weight:700;color:var(--text);">Claqo</div>
-      <div style="font-size:11px;color:var(--text2);margin-top:4px;text-transform:uppercase;letter-spacing:.08em;">Post-production management</div>
+      <div style="font-size:11px;color:var(--text2);margin-top:4px;">Post-production management</div>
       <div style="margin:20px 0;padding:12px;background:var(--bg3);border-radius:6px;">
-        <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;">Versione corrente</div>
+        <div style="font-size:11px;color:var(--text3);">Versione corrente</div>
         <div id="about-version" style="font-size:18px;font-weight:700;font-family:var(--font-mono);margin-top:4px;color:var(--indigo2);">—</div>
         <div id="about-build" class="text-xs text-muted" style="margin-top:4px;font-family:var(--font-mono);"></div>
       </div>
@@ -505,6 +281,8 @@ async function showAboutModal() {
 <script src="/static/js/action_log.js?v={{ app_version }}"></script>
 <script src="/static/js/global.js?v={{ app_version }}"></script>
 <script src="/static/js/i18n.js?v={{ app_version }}"></script>
+{% if not full_screen %}<script>window.MF_NAV = {{ nav.areas|tojson }};</script>
+<script src="/static/js/shell.js?v={{ app_version }}"></script>{% endif %}
 {% if request.state.current_user %}<script src="/static/js/qr_scanner.js?v={{ app_version }}"></script>
 <script src="/static/js/follow.js?v={{ app_version }}"></script>
 <script src="/static/js/session_idle.js?v={{ app_version }}"></script>{% endif %}

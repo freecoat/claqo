@@ -2,7 +2,7 @@
 {% set active_page = "overhead" %}
 
 {% block title %}Spese aziendali — Claqo{% endblock %}
-{% block topbar_title %}💸 Spese aziendali (Pozzo costi){% endblock %}
+{% block topbar_title %}Spese aziendali (Pozzo costi){% endblock %}
 
 {% block topbar_actions %}
   <button class="btn btn-primary btn-sm" onclick="openNewOverhead()">+ Nuova spesa</button>
@@ -33,12 +33,12 @@
     <div class="stat-value mono" id="kpi-opex">—</div>
     <div class="stat-sub">spese deducibili anno</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid #a78bfa;">
+  <div class="stat-card">
     <div class="stat-label">CAPEX</div>
     <div class="stat-value mono color-indigo" id="kpi-capex">—</div>
     <div class="stat-sub">investimenti ammortizzati</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid #ef4444;">
+  <div class="stat-card">
     <div class="stat-label">Write-off (LossEntry)</div>
     <div class="stat-value mono color-rose" id="kpi-writeoff">—</div>
     <div class="stat-sub">perso su fatturazione</div>

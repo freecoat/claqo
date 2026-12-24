@@ -15,11 +15,9 @@ function setTheme(theme) {
   if (!MF_THEMES.includes(theme)) return;
   localStorage.setItem('mf_theme', theme);
   applyTheme();
-  // v3.5.0-alpha.66.19: aggiorna popover topbar se montato
-  if (typeof window._topbarThemeRender === 'function') window._topbarThemeRender();
 }
 
-// v3.5.0-alpha.66.19: topbar theme switcher — cycle + popover
+// Nomi e campioni dei temi (menu utente in shell.js e Impostazioni)
 const MF_THEME_META = {
   indigo:    { name:'Indigo',    sw:['#0f1117','#1f2436','#6272f5','#e8ecf5'] },
   claqo:     { name:'Claqo Dark', sw:['#14110f','#2a2320','#D85A30','#FAECE7'] },
@@ -37,91 +35,10 @@ const MF_THEME_META = {
   mono:      { name:'Mono',      sw:['#0d0d0d','#1f1f1f','#d4d4d4','#f0f0f0'] },
   broadcast: { name:'Broadcast', sw:['#1c1c1f','#2a2a30','#00d4ff','#e8eaed'] },
 };
-function topbarThemeCycle() {
-  const current = localStorage.getItem('mf_theme') || 'indigo';
-  const idx = MF_THEMES.indexOf(current);
-  const next = MF_THEMES[(idx + 1) % MF_THEMES.length];
-  setTheme(next);
-  if (typeof toast === 'function') toast('Tema: ' + (MF_THEME_META[next]?.name || next), 'success');
-}
-
-// v3.5.0-alpha.121 (F4) — Palette tema sticky toggle.
-// Pre-fix: popover apriva su hover e si chiudeva su mouseleave (CSS :hover).
-// Ora: click apre/chiude esplicitamente; click outside chiude; selezione
-// tema da una cella chiude pure (la cella attiva setTheme + close).
-function topbarThemeToggleOpen(ev) {
-  if (ev) ev.stopPropagation();
-  const wrap = document.getElementById('topbar-theme-wrap');
-  if (!wrap) return;
-  const wasOpen = wrap.classList.contains('is-open');
-  // Chiudi altri popover sticky se presenti (estendibile in futuro)
-  document.querySelectorAll('.topbar-theme-wrap.is-open').forEach(w => w.classList.remove('is-open'));
-  if (!wasOpen) {
-    wrap.classList.add('is-open');
-    _topbarThemeRender();
-    // Click outside chiude (handler one-shot)
-    setTimeout(() => {
-      const off = (e) => {
-        if (!wrap.contains(e.target)) {
-          wrap.classList.remove('is-open');
-          document.removeEventListener('click', off);
-        }
-      };
-      document.addEventListener('click', off);
-    }, 0);
-  }
-}
-window.topbarThemeToggleOpen = topbarThemeToggleOpen;
-function _topbarThemeRender() {
-  const pop = document.getElementById('topbar-theme-pop');
-  if (!pop) return;
-  const current = localStorage.getItem('mf_theme') || 'indigo';
-  while (pop.firstChild) pop.removeChild(pop.firstChild);
-  for (const id of MF_THEMES) {
-    const meta = MF_THEME_META[id]; if (!meta) continue;
-    const cell = document.createElement('button');
-    cell.type = 'button';
-    cell.className = 'tt-cell' + (id === current ? ' active' : '');
-    cell.title = meta.name;
-    cell.setAttribute('data-theme-id', id);
-    // v3.5.0-alpha.121 (F4) — selezione tema chiude popover sticky
-    cell.addEventListener('click', () => {
-      setTheme(id);
-      const wrap = document.getElementById('topbar-theme-wrap');
-      if (wrap) wrap.classList.remove('is-open');
-    });
-    const swwrap = document.createElement('div');
-    swwrap.className = 'tt-sw';
-    for (const c of meta.sw) {
-      const s = document.createElement('div');
-      s.style.background = c;
-      swwrap.appendChild(s);
-    }
-    const lbl = document.createElement('div');
-    lbl.className = 'tt-lbl';
-    lbl.textContent = meta.name;
-    cell.appendChild(swwrap);
-    cell.appendChild(lbl);
-    pop.appendChild(cell);
-  }
-}
-window._topbarThemeRender = _topbarThemeRender;
-document.addEventListener('DOMContentLoaded', () => {
-  _topbarThemeRender();
-  // Click outside chiude (gestito da CSS via :focus-within, ma fallback JS)
-});
-
 // ── v3.5.0-alpha.172.97 — Font scale (visual zoom) ───────────
 // Scala globale UI via body { zoom: var(--font-scale) }. 6 step da 100% a 150%.
 // Persistenza in localStorage `mf_font_scale`. Inizializzato al boot.
-const MF_FONT_SCALES = [
-  { v: 1.0, lbl: '100% (default)' },
-  { v: 1.1, lbl: '110%' },
-  { v: 1.2, lbl: '120%' },
-  { v: 1.3, lbl: '130%' },
-  { v: 1.4, lbl: '140%' },
-  { v: 1.5, lbl: '150%' },
-];
+const MF_FONT_SCALES = [1, 1.1, 1.2, 1.3, 1.4, 1.5];
 
 function applyFontScale() {
   const raw = parseFloat(localStorage.getItem('mf_font_scale') || '1');
@@ -133,7 +50,6 @@ function setFontScale(v) {
   if (!Number.isFinite(n) || n < 1.0 || n > 1.5) return;
   localStorage.setItem('mf_font_scale', String(n));
   applyFontScale();
-  _topbarZoomRender();
   if (typeof toast === 'function') toast('Visualizzazione: ' + Math.round(n * 100) + '%', 'success');
 }
 // Applica subito (prima del DOMContentLoaded) per evitare FOUC.
@@ -149,87 +65,14 @@ function setNavSize(v) {
   if (v === 'md') localStorage.removeItem('mf_nav_size'); else localStorage.setItem('mf_nav_size', v);
   document.documentElement.classList.remove('nav-lg', 'nav-xl');
   if (v !== 'md') document.documentElement.classList.add('nav-' + v);
-  if (window.mfHideNavFlyout) window.mfHideNavFlyout();
 }
 window.setNavSize = setNavSize;
 window.mfNavSize = mfNavSize;
 window.setFontScale = setFontScale;
 
-function topbarZoomToggleOpen(ev) {
-  if (ev) ev.stopPropagation();
-  const wrap = document.getElementById('topbar-zoom-wrap');
-  if (!wrap) return;
-  const wasOpen = wrap.classList.contains('is-open');
-  document.querySelectorAll('.topbar-zoom-wrap.is-open').forEach(w => w.classList.remove('is-open'));
-  if (!wasOpen) {
-    wrap.classList.add('is-open');
-    _topbarZoomRender();
-    setTimeout(() => {
-      const off = (e) => {
-        if (!wrap.contains(e.target)) {
-          wrap.classList.remove('is-open');
-          document.removeEventListener('click', off);
-        }
-      };
-      document.addEventListener('click', off);
-    }, 0);
-  }
-}
-window.topbarZoomToggleOpen = topbarZoomToggleOpen;
-
-function _topbarZoomRender() {
-  const pop = document.getElementById('topbar-zoom-pop');
-  if (!pop) return;
-  const cur = parseFloat(localStorage.getItem('mf_font_scale') || '1');
-  while (pop.firstChild) pop.removeChild(pop.firstChild);
-  for (const o of MF_FONT_SCALES) {
-    const cell = document.createElement('button');
-    cell.type = 'button';
-    cell.className = 'tz-cell' + (Math.abs(cur - o.v) < 0.001 ? ' active' : '');
-    cell.title = o.lbl;
-    cell.setAttribute('data-zoom', String(o.v));
-    cell.addEventListener('click', () => {
-      setFontScale(o.v);
-      const wrap = document.getElementById('topbar-zoom-wrap');
-      if (wrap) wrap.classList.remove('is-open');
-    });
-    const icon = document.createElement('span');
-    icon.className = 'tz-icon';
-    icon.textContent = o.v === 1.0 ? '🔍' : (o.v <= 1.2 ? 'A' : 'A+');
-    const lbl = document.createElement('span');
-    lbl.className = 'tz-lbl';
-    lbl.textContent = o.lbl;
-    cell.appendChild(icon);
-    cell.appendChild(lbl);
-    pop.appendChild(cell);
-  }
-  // v3.5.0-alpha.172.316 — interruttore modalità mobile: auto → sempre → mai
-  const mob = document.createElement('button');
-  mob.type = 'button';
-  mob.className = 'tz-cell tz-mobile' + (mfIsMobile() ? ' active' : '');
-  const mi = document.createElement('span');
-  mi.className = 'tz-icon';
-  mi.textContent = '📱';
-  const ml = document.createElement('span');
-  ml.className = 'tz-lbl';
-  const tr = k => (typeof mfT === 'function' ? mfT(k) : k);
-  ml.textContent = `${tr('mob.mode')}: ${tr('mob.pref.' + mfMobilePref())}`;
-  mob.appendChild(mi);
-  mob.appendChild(ml);
-  mob.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const next = { auto: 'on', on: 'off', off: 'auto' }[mfMobilePref()];
-    mfSetMobilePref(next);
-    toast(`${tr('mob.mode')}: ${tr('mob.pref.' + next)}`, 'info');
-    _topbarZoomRender();
-  });
-  pop.appendChild(mob);
-}
-window._topbarZoomRender = _topbarZoomRender;
-
 // ── v3.5.0-alpha.172.316 — Modalità mobile (porting Frame MAM, fase 4) ──
 // Classe .mf-mob su <html>: automatica sotto 820 px, oppure forzata dal
-// popover 🔍 (sempre / mai). Barra in basso, finestre a tutto schermo,
+// menu utente (sempre / mai). Barra in basso, finestre a tutto schermo,
 // comandi più grandi (CSS in main.css). Prima del paint la applica lo script
 // inline in base.html, qui si gestiscono preferenza e ridimensionamento.
 const MF_MOBILE_BREAKPOINT = 820;
@@ -253,7 +96,6 @@ window.mfSetMobilePref = mfSetMobilePref;
 let _mfMobT = null;
 window.addEventListener('resize', () => { clearTimeout(_mfMobT); _mfMobT = setTimeout(mfApplyMobile, 150); });
 document.addEventListener('DOMContentLoaded', mfApplyMobile);
-document.addEventListener('DOMContentLoaded', () => { _topbarZoomRender(); });
 
 // v3.4.32.1: variante font opzionale (default = dmsans)
 function applyFont() {
@@ -267,402 +109,9 @@ function setFont(font) {
   applyFont();
 }
 
-// ── Riordino sidebar (drag-drop, salvato in localStorage) ──────
-// Due livelli indipendenti, persistiti in chiavi distinte:
-//
-// - `mf_sidebar_section_order` (v3.5.0-alpha.5): lista ordinata di nomi
-//   sezione (es. ["Operativo","Anagrafica","Amministrazione",…]). Riordina
-//   i `.nav-section` dentro `.sidebar-nav`. Sezioni nuove non in lista
-//   restano in coda nell'ordine sorgente di base.html.
-//
-// - `mf_sidebar_order` (v3.4.28): mappa {sectionName: [navId, navId, …]}.
-//   Riordina le voci DENTRO ciascuna sezione. Il vecchio formato array
-//   piatto viene ignorato (utente vede default e può ripersonalizzare).
-// Chiave stabile di una sezione: l'attributo data-i18n del titolo (non cambia
-// con la lingua); in mancanza, il testo. I salvataggi vecchi usano il testo
-// italiano: vengono ancora riconosciuti (vedi _mfNavLookup).
-function mfNavSectionKey(sec) {
-  const l = sec && sec.querySelector('.nav-section-label');
-  if (!l) return null;
-  // α.172.386: la chiave sta in data-sec (il testo è in uno span interno)
-  return l.dataset.sec || l.dataset.i18n || l.textContent.trim();
-}
-function _mfNavLookup(map, sec) {
-  const l = sec.querySelector('.nav-section-label');
-  if (!l || !map) return null;
-  return map[l.dataset.sec] || map[l.dataset.i18n] || map[l.textContent.trim()] || null;
-}
-
-function applySidebarOrder() {
-  const sidebar = document.querySelector('.sidebar-nav');
-  if (!sidebar) return;
-
-  // 1) Riordino sezioni
-  let secOrder;
-  try { secOrder = JSON.parse(localStorage.getItem('mf_sidebar_section_order') || 'null'); }
-  catch (e) { secOrder = null; }
-  if (Array.isArray(secOrder) && secOrder.length) {
-    const sections = [...sidebar.querySelectorAll('.nav-section')];
-    const rank = sec => {
-      const l = sec.querySelector('.nav-section-label');
-      if (!l) return -1;
-      let i = secOrder.indexOf(l.dataset.sec || l.dataset.i18n);
-      if (i < 0) i = secOrder.indexOf(l.textContent.trim());
-      return i;
-    };
-    // ordinate quelle salvate; le altre (nuove) in coda nell'ordine di base.html
-    const known = sections.filter(s => rank(s) >= 0).sort((a, b) => rank(a) - rank(b));
-    const rest = sections.filter(s => rank(s) < 0);
-    [...known, ...rest].forEach(sec => sidebar.appendChild(sec));
-  }
-
-  // 2) Voci: ogni sezione elenca i suoi id. Dalla α.172.366 una voce può
-  //    essere spostata in un'altra sezione (trascinamento nella barra).
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem('mf_sidebar_order') || 'null'); }
-  catch (e) { saved = null; }
-  if (!saved || Array.isArray(saved) || typeof saved !== 'object') return;
-
-  const allItems = {};
-  sidebar.querySelectorAll('.nav-item[data-nav-id]').forEach(it => { allItems[it.dataset.navId] = it; });
-  for (const sec of sidebar.querySelectorAll('.nav-section')) {
-    const order = _mfNavLookup(saved, sec);
-    if (!Array.isArray(order) || !order.length) continue;
-    const own = [...sec.querySelectorAll('.nav-item[data-nav-id]')];
-    const listed = order.map(id => allItems[id]).filter(Boolean);
-    // le voci della sezione non elencate (nuove) restano in coda
-    const extra = own.filter(it => !order.includes(it.dataset.navId));
-    [...listed, ...extra].forEach(it => sec.appendChild(it));
-  }
-}
-
-function mfPersistSidebarFromDom() {
-  const sidebar = document.querySelector('.sidebar-nav');
-  if (!sidebar) return;
-  const secs = [...sidebar.querySelectorAll('.nav-section')].filter(s => s.querySelector('.nav-section-label'));
-  const map = {};
-  secs.forEach(sec => {
-    map[mfNavSectionKey(sec)] = [...sec.querySelectorAll('.nav-item[data-nav-id]')].map(it => it.dataset.navId);
-  });
-  localStorage.setItem('mf_sidebar_order', JSON.stringify(map));
-  localStorage.setItem('mf_sidebar_section_order', JSON.stringify(secs.map(mfNavSectionKey)));
-}
-
-// v3.5.0-alpha.172.366 — riordino diretto nella barra laterale per
-// trascinamento: voci (anche tra sezioni) e sezioni intere (dal titolo).
-// Solo mouse/penna; parte dopo 6px di movimento, così un clic resta un clic.
-// α.172.367 — l'elemento resta fermo durante il trascinamento: una linea
-// colorata indica il punto di inserimento fra due elementi; si sposta al rilascio.
-function _mfInitSidebarDrag() {
-  const nav = document.querySelector('.sidebar-nav');
-  if (!nav) return;
-  nav.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.nav-item')) e.preventDefault(); });
-  let st = null;   // {el, kind, x, y, active, target:{ref, where}}
-  let line = null;
-
-  const sectionsNow = () => [...nav.querySelectorAll('.nav-section')].filter(s => s.querySelector('.nav-section-label'));
-  const visible = el => el.offsetParent !== null;
-
-  function showLine(y) {
-    if (!line) {
-      line = document.createElement('div');
-      line.className = 'nav-drop-line';
-      document.body.appendChild(line);
-    }
-    const r = nav.getBoundingClientRect();
-    line.style.left = (r.left + 8) + 'px';
-    line.style.width = (r.width - 16) + 'px';
-    line.style.top = (Math.round(y) - 1) + 'px';
-    line.style.display = 'block';
-  }
-  function hideLine() { if (line) line.style.display = 'none'; }
-
-  // Punti di inserimento possibili: {y, ref, where}. Si sceglie il più vicino al puntatore.
-  function slots() {
-    const out = [];
-    if (st.kind === 'section') {
-      const secs = sectionsNow().filter(visible);
-      secs.forEach(sec => out.push({ y: sec.getBoundingClientRect().top - 2, ref: sec, where: 'before' }));
-      const last = secs[secs.length - 1];
-      if (last) out.push({ y: last.getBoundingClientRect().bottom + 2, ref: last, where: 'after' });
-      return out;
-    }
-    for (const sec of sectionsNow()) {
-      if (!visible(sec) || sec.classList.contains('nav-closed')) continue;
-      const items = [...sec.querySelectorAll('.nav-item[data-nav-id]')].filter(visible);
-      const label = sec.querySelector('.nav-section-label');
-      if (!items.length) {   // sezione vuota: si inserisce sotto il titolo
-        out.push({ y: label.getBoundingClientRect().bottom + 2, ref: label, where: 'after' });
-        continue;
-      }
-      items.forEach((it, i) => {
-        const b = it.getBoundingClientRect();
-        // fra due voci la linea sta a metà dello spazio che le separa
-        const prev = i ? items[i - 1].getBoundingClientRect().bottom : b.top;
-        out.push({ y: (prev + b.top) / 2, ref: it, where: 'before' });
-      });
-      const lb = items[items.length - 1];
-      out.push({ y: lb.getBoundingClientRect().bottom, ref: lb, where: 'after' });
-    }
-    return out;
-  }
-
-  function isNoop(t) {
-    if (!t) return true;
-    if (t.ref === st.el) return true;
-    if (t.where === 'before' && t.ref.previousElementSibling === st.el) return true;
-    if (t.where === 'after' && t.ref.nextElementSibling === st.el) return true;
-    return false;
-  }
-
-  function onMove(e) {
-    if (!st) return;
-    if (!st.active) {
-      if (Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) < 6) return;
-      st.active = true;
-      st.el.classList.add('nav-drag-src');
-      document.body.classList.add('nav-dragging');
-    }
-    e.preventDefault();
-    const y = e.clientY;
-    // scorrimento automatico vicino ai bordi della barra
-    const r = nav.getBoundingClientRect();
-    if (y < r.top + 30) nav.scrollTop -= 8; else if (y > r.bottom - 30) nav.scrollTop += 8;
-
-    // voce sopra il titolo di una sezione chiusa: la sezione si apre
-    if (st.kind === 'item') {
-      for (const sec of sectionsNow()) {
-        if (!sec.classList.contains('nav-closed')) continue;
-        const label = sec.querySelector('.nav-section-label');
-        const b = label.getBoundingClientRect();
-        if (y >= b.top && y <= b.bottom) { label.click(); break; }
-      }
-    }
-    let best = null;
-    for (const s of slots()) if (!best || Math.abs(s.y - y) < Math.abs(best.y - y)) best = s;
-    st.target = best;
-    if (best && !isNoop(best)) showLine(best.y); else hideLine();
-  }
-
-  function onUp() {
-    document.removeEventListener('pointermove', onMove);
-    document.removeEventListener('pointerup', onUp);
-    hideLine();
-    if (!st) return;
-    const was = st;
-    st = null;
-    if (!was.active) return;
-    was.el.classList.remove('nav-drag-src');
-    document.body.classList.remove('nav-dragging');
-    // il clic che segue il rilascio non deve aprire la pagina né chiudere la sezione
-    const stop = ev => { ev.preventDefault(); ev.stopPropagation(); };
-    window.addEventListener('click', stop, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0);
-    const t = was.target;
-    if (!t || t.ref === was.el) return;
-    if (t.where === 'before') t.ref.before(was.el); else t.ref.after(was.el);
-    mfPersistSidebarFromDom();
-  }
-
-  nav.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || e.pointerType === 'touch') return;
-    const item = e.target.closest('.nav-item[data-nav-id]');
-    const label = !item && e.target.closest('.nav-section-label');
-    const sec = label && label.closest('.nav-section');
-    if (!item && !sec) return;
-    st = { el: item || sec, kind: item ? 'item' : 'section', x: e.clientX, y: e.clientY, active: false, target: null };
-    document.addEventListener('pointermove', onMove);
-    document.addEventListener('pointerup', onUp);
-  });
-}
-
 // Applica subito (prima del rendering completo) per evitare flash di stile
 applyTheme();
 applyFont();
-document.addEventListener('DOMContentLoaded', applySidebarOrder);
-
-// v3.5.0-alpha.172.359 — la barra laterale mantiene la posizione di scorrimento
-// tra una pagina e l'altra (prima ogni clic la riportava in cima). Se la voce
-// attiva resta fuori vista, viene portata al centro.
-function _mfSaveSidebarScroll() {
-  const nav = document.querySelector('.sidebar-nav');
-  if (nav) { try { sessionStorage.setItem('mf_sidebar_scroll', String(nav.scrollTop)); } catch (_) {} }
-}
-function _mfRestoreSidebarScroll() {
-  const nav = document.querySelector('.sidebar-nav');
-  if (!nav) return;
-  let y = null;
-  try { y = sessionStorage.getItem('mf_sidebar_scroll'); } catch (_) {}
-  if (y !== null) nav.scrollTop = parseInt(y, 10) || 0;
-  const act = nav.querySelector('.nav-item.active');
-  if (act) {
-    const n = nav.getBoundingClientRect(), a = act.getBoundingClientRect();
-    if (a.top < n.top || a.bottom > n.bottom) {
-      nav.scrollTop += (a.top - n.top) - (nav.clientHeight - a.height) / 2;
-    }
-  }
-  nav.addEventListener('click', e => { if (e.target.closest('a.nav-item')) _mfSaveSidebarScroll(); });
-}
-window.addEventListener('pagehide', _mfSaveSidebarScroll);
-
-// v3.5.0-alpha.172.360 — sezioni del menu richiudibili.
-// α.172.386: ogni sezione si apre e si chiude da sola (non chiude le altre) e
-// la barra ricorda quali sono aperte; la sezione della pagina attuale è
-// sempre aperta. Con la barra a icone il clic apre il pannello (_mfInitSidebarRail).
-function _mfNavOpenSet() {
-  try { const v = JSON.parse(localStorage.getItem('mf_nav_open') || '[]'); return new Set(Array.isArray(v) ? v : []); }
-  catch (_) { return new Set(); }
-}
-function _mfInitSidebarSections() {
-  const nav = document.querySelector('.sidebar-nav');
-  if (!nav) return;
-  const sections = [...nav.querySelectorAll('.nav-section')]
-    .filter(sec => sec.querySelector('.nav-section-label') && sec.querySelector('.nav-item')
-                   && !sec.classList.contains('nav-section--flat'));
-  if (!sections.length) { nav.classList.add('nav-ready'); return; }
-  const current = sections.find(sec => sec.querySelector('.nav-item.active'));
-  const remembered = _mfNavOpenSet();
-  const setOpen = (sec, open) => {
-    sec.classList.toggle('nav-closed', !open);
-    sec.querySelector('.nav-section-label').setAttribute('aria-expanded', open ? 'true' : 'false');
-  };
-  const persist = () => {
-    try {
-      localStorage.setItem('mf_nav_open', JSON.stringify(
-        sections.filter(s => !s.classList.contains('nav-closed')).map(mfNavSectionKey)));
-    } catch (_) {}
-  };
-  sections.forEach(sec => {
-    const label = sec.querySelector('.nav-section-label');
-    label.classList.add('nav-toggle');
-    label.setAttribute('role', 'button');
-    label.tabIndex = 0;
-    setOpen(sec, sec === current || remembered.has(mfNavSectionKey(sec)) || (!current && sec === sections[0] && !remembered.size));
-    const toggle = () => {
-      const sb = document.getElementById('sidebar');
-      if (sb && sb.classList.contains('collapsed') && !sb.classList.contains('open')) return;   // a icone: pannello
-      setOpen(sec, sec.classList.contains('nav-closed'));
-      persist();
-    };
-    label.addEventListener('click', toggle);
-    label.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
-    });
-  });
-  nav.classList.add('nav-ready');   // da qui decidono le classi nav-closed (vedi main.css)
-}
-// dopo il riordino delle voci e prima del ripristino dello scorrimento
-document.addEventListener('DOMContentLoaded', _mfInitSidebarSections);
-
-// α.172.386 — barra a icone: un'icona per sezione; passandoci sopra, con un
-// clic o con Invio si apre accanto un pannello con le voci della sezione.
-function _mfInitSidebarRail() {
-  const sb = document.getElementById('sidebar');
-  const nav = sb && sb.querySelector('.sidebar-nav');
-  if (!nav) return;
-  let fly = null, openLabel = null, showT = null, hideT = null;
-  const isRail = () => sb.classList.contains('collapsed') && !sb.classList.contains('open');
-  function ensure() {
-    if (fly) return fly;
-    fly = document.createElement('div');
-    fly.id = 'mf-nav-flyout';
-    fly.setAttribute('role', 'menu');
-    fly.addEventListener('mouseenter', () => { clearTimeout(hideT); });
-    fly.addEventListener('mouseleave', () => scheduleHide());
-    fly.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { const l = openLabel; hide(); if (l) l.focus(); }
-    });
-    document.body.appendChild(fly);
-    return fly;
-  }
-  function hide() {
-    clearTimeout(showT); clearTimeout(hideT);
-    if (fly) fly.classList.remove('visible');
-    if (openLabel) { openLabel.classList.remove('nav-flyout-open'); openLabel.setAttribute('aria-expanded', 'false'); }
-    openLabel = null;
-  }
-  function scheduleHide() { clearTimeout(hideT); hideT = setTimeout(hide, 220); }
-  function show(label, focusFirst) {
-    const sec = label.closest('.nav-section');
-    const items = [...sec.querySelectorAll(':scope > .nav-item')];
-    if (!items.length) return;
-    const f = ensure();
-    const icon = label.querySelector('.nav-section-icon');
-    const text = label.querySelector('.nav-section-text');
-    f.innerHTML = '';
-    const title = document.createElement('div');
-    title.className = 'mf-flyout-title';
-    if (icon) title.appendChild(icon.cloneNode(true));
-    const tt = document.createElement('span');
-    tt.textContent = text ? text.textContent.trim() : '';
-    title.appendChild(tt);
-    f.appendChild(title);
-    items.forEach(it => {
-      const c = it.cloneNode(true);
-      c.setAttribute('role', 'menuitem');
-      c.addEventListener('click', () => { try { _mfSaveSidebarScroll(); } catch (_) {} });
-      f.appendChild(c);
-    });
-    if (openLabel && openLabel !== label) { openLabel.classList.remove('nav-flyout-open'); openLabel.setAttribute('aria-expanded', 'false'); }
-    openLabel = label;
-    label.classList.add('nav-flyout-open');
-    label.setAttribute('aria-expanded', 'true');
-    f.classList.add('visible');
-    const r = label.getBoundingClientRect();
-    const sr = sb.getBoundingClientRect();
-    const h = f.offsetHeight;
-    f.style.left = (sr.right + 6) + 'px';
-    f.style.top = Math.max(8, Math.min(r.top - 6, window.innerHeight - h - 8)) + 'px';
-    const tip = document.getElementById('mf-sidebar-tip');
-    if (tip) tip.classList.remove('visible');
-    if (focusFirst) { const a = f.querySelector('.nav-item'); if (a) a.focus(); }
-  }
-  nav.addEventListener('mouseover', e => {
-    if (!isRail()) return;
-    const label = e.target.closest('.nav-section-label');
-    if (!label || label.closest('.nav-section--flat')) return;
-    clearTimeout(hideT); clearTimeout(showT);
-    if (openLabel === label) return;
-    showT = setTimeout(() => show(label, false), openLabel ? 0 : 140);
-  });
-  nav.addEventListener('mouseout', e => {
-    if (!isRail()) return;
-    const label = e.target.closest('.nav-section-label');
-    if (!label) return;
-    const to = e.relatedTarget;
-    if (to && (label.contains(to) || (fly && fly.contains(to)))) return;
-    clearTimeout(showT);
-    scheduleHide();
-  });
-  nav.addEventListener('click', e => {
-    if (!isRail()) return;
-    const label = e.target.closest('.nav-section-label');
-    if (!label || label.closest('.nav-section--flat')) return;
-    e.preventDefault();
-    if (openLabel === label) hide(); else show(label, false);
-  });
-  nav.addEventListener('keydown', e => {
-    if (!isRail()) return;
-    const label = e.target.closest('.nav-section-label');
-    if (!label) return;
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); show(label, true); }
-  });
-  document.addEventListener('click', e => {
-    if (!openLabel) return;
-    if (e.target.closest('#mf-nav-flyout') || e.target.closest('.nav-section-label')) return;
-    hide();
-  });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && openLabel) hide(); });
-  nav.addEventListener('scroll', hide);
-  window.addEventListener('resize', hide);
-  window.mfHideNavFlyout = hide;
-}
-document.addEventListener('DOMContentLoaded', _mfInitSidebarRail);
-// trascinamento: dopo le sezioni richiudibili (usa i loro clic per aprire)
-document.addEventListener('DOMContentLoaded', _mfInitSidebarDrag);
-// dopo applySidebarOrder (registrato prima): l'ordine delle voci cambia l'altezza
-document.addEventListener('DOMContentLoaded', _mfRestoreSidebarScroll);
-
 
 // ── Suoni soft (v3.5.0-alpha.29) ──────────────────────────────
 // WebAudio-synthesized: niente file MP3, niente CORS, latenza zero.
@@ -2361,7 +1810,6 @@ function mfToggleSidebar() {
   // Nascondi tooltip eventuale al toggle
   const tip = document.getElementById('mf-sidebar-tip');
   if (tip) tip.classList.remove('visible');
-  if (window.mfHideNavFlyout) window.mfHideNavFlyout();   // α.172.386
 }
 function mfCloseSidebarMobile() {
   const sb = document.getElementById('sidebar');

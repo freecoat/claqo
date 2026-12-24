@@ -49,7 +49,7 @@
   background: var(--bg3, #22253a); border-right: 1px solid var(--border, #2a2e3d);
   border-bottom: 1px solid var(--border, #2a2e3d);
   padding: 7px 10px; font-size: 11px; font-weight: 600; color: var(--text3, #888);
-  text-transform: uppercase; letter-spacing: .5px;
+  
 }
 .pw-hcell {
   position: sticky; top: 0; z-index: 3;
@@ -58,11 +58,11 @@
   padding: 5px 8px; font-size: 11px; color: var(--text2, #aaa);
 }
 .pw-hcell.is-weekend { background: #1d2133; }
-.pw-hcell.is-today { box-shadow: inset 0 -2px 0 #6272f5; }
+.pw-hcell.is-today { box-shadow: inset 0 -2px 0 var(--indigo); }
 .pw-h-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .pw-h-day { font-weight: 700; color: var(--text, #eee); font-size: 12px; }
 .pw-h-hours { font-variant-numeric: tabular-nums; color: var(--text3, #888); font-size: 11px; }
-.pw-h-mon { color: var(--text3, #888); font-size: 10px; text-transform: capitalize; }
+.pw-h-mon { color: var(--text3, #888); font-size:11px; text-transform: capitalize; }
 
 /* Colonna risorse (sticky left) */
 .pw-rlabel {
@@ -92,7 +92,7 @@
   min-width: 0;
 }
 .pw-cell.is-weekend { background: #181c2b; }
-.pw-cell.is-today { background: rgba(98, 114, 245, 0.05); }
+.pw-cell.is-today { background: color-mix(in srgb, var(--indigo) 5%, transparent); }
 /* Ferie/malattia (hard block): pattern rosso; drop rifiutato lato JS. */
 .pw-cell.is-blocked {
   background: repeating-linear-gradient(45deg,
@@ -104,8 +104,8 @@
     rgba(245, 158, 11, 0.07) 0 6px, transparent 6px 12px);
 }
 .pw-cell.pw-over {
-  outline: 2px dashed #6272f5; outline-offset: -2px;
-  background: rgba(98, 114, 245, 0.10);
+  outline: 2px dashed var(--indigo); outline-offset: -2px;
+  background: color-mix(in srgb, var(--indigo) 10%, transparent);
 }
 
 /* ── Card booking ────────────────────────────────────────────── */
@@ -119,13 +119,13 @@
   cursor: grab; user-select: none;
   min-width: 0;
 }
-.pw-card:hover { border-color: #6272f5; border-left-color: #6272f5; }
+.pw-card:hover { border-color: var(--indigo); border-left-color: var(--indigo); }
 .pw-card:active { cursor: grabbing; }
 .pw-card.pw-dragging { opacity: .45; }
 
 /* Stato (canonica α.66.5): bordo sinistro semantico */
 .pw-card.pw-st-tentative  { border-left-style: dashed; border-left-color: #94a3b8; }
-.pw-card.pw-st-confirmed  { border-left-color: #6272f5; }
+.pw-card.pw-st-confirmed  { border-left-color: var(--indigo); }
 .pw-card.pw-st-in_progress{ border-left-color: #fb923c; }
 .pw-card.pw-st-done       { border-left-color: #22c55e; background: rgba(34, 197, 94, 0.07); }
 .pw-card.pw-st-not_done   {
@@ -139,7 +139,7 @@
 
 .pw-c-top {
   display: flex; justify-content: space-between; align-items: baseline; gap: 4px;
-  color: var(--text2, #aaa); font-variant-numeric: tabular-nums; font-size: 10px;
+  color: var(--text2, #aaa); font-variant-numeric: tabular-nums; font-size:11px;
 }
 .pw-c-time { white-space: nowrap; }
 .pw-c-ic { white-space: nowrap; }

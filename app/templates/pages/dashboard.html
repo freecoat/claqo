@@ -7,7 +7,6 @@
 {% block topbar_actions %}
   <button class="btn btn-primary btn-sm" onclick="copilotAsk(mfT('cpk.p.morning'), {send: true, fresh: true})"
           data-i18n="ai.btn.morning" title="Riepilogo AI della giornata: lavoro, conflitti, scadenze, cose da approvare">☀ Riepilogo</button>
-  <span class="text-xs" id="clock"></span>
 {% endblock %}
 
 {% block content %}
@@ -20,13 +19,13 @@
     <div class="stat-sub" data-i18n="dash.stat.jobs.sub">in corso questo mese</div>
     <div class="kpi-bar" id="kpi-bar-jobs" title="Distribuzione job per stato"></div>
   </div>
-  <div class="stat-card stat-card-purple">
+  <div class="stat-card stat-card-purple"{% if not has_permission(request.state.current_user, 'view_resources') %} style="display:none"{% endif %}>
     <div class="stat-label" data-i18n="dash.stat.resources">Risorse</div>
     <div class="stat-value" id="stat-resources">—</div>
     <div class="stat-sub" data-i18n="dash.stat.resources.sub">persone e attrezzature</div>
     <div class="kpi-bar" id="kpi-bar-resources" title="Capacity settimana corrente"></div>
   </div>
-  <div class="stat-card stat-card-green">
+  <div class="stat-card stat-card-green"{% if not can_view_finance(request.state.current_user) %} style="display:none"{% endif %}>
     <div class="stat-label" data-i18n="dash.stat.revenue">Fatturato (anno)</div>
     <div class="stat-value" id="stat-revenue">—</div>
     <div class="stat-sub" data-i18n="dash.stat.revenue.sub">fatture emesse/pagate</div>
@@ -39,7 +38,7 @@
 </div>
 
 <!-- ── Capacity settimanale (v3.5.0-alpha.66.19) ─────────────── -->
-<div class="card capacity-week-card" style="margin-bottom:20px;">
+<div class="card capacity-week-card" style="margin-bottom:20px;{% if not has_permission(request.state.current_user, 'view_resources') %}display:none;{% endif %}">
   <div class="card-header">
     <span class="card-title" data-i18n="dash.capacity_week">Capacità settimana</span>
     <span id="cw-range" style="color:var(--text3); font-size:12px;"></span>
@@ -155,7 +154,7 @@
   #my-bookings-host .todo-card.exec-done { opacity: .6; }
   #my-bookings-host .todo-card.exec-not_done { opacity: .55; background: rgba(239,68,68,.04); }
   #my-bookings-host .todo-card.ot-pending { box-shadow: 0 0 0 2px rgba(251,146,60,.55) inset; }
-  #my-bookings-host .when { font-size: 11px; text-transform: uppercase; color: var(--text3); font-variant-numeric: tabular-nums; }
+  #my-bookings-host .when { font-size: 11px; color: var(--text3); font-variant-numeric: tabular-nums; }
   #my-bookings-host .when.today { color: #fb923c; font-weight: 600; }
   #my-bookings-host .what { font-size: 14px; font-weight: 500; margin-top: 2px; }
   #my-bookings-host .meta { font-size: 12px; color: var(--text3); margin-top: 4px; }
@@ -169,7 +168,7 @@
   #my-bookings-host .act-btn.success { background: #10b981; color: #fff; border-color: #10b981; }
   #my-bookings-host .act-btn.danger { color: #ef4444; border-color: rgba(239,68,68,.4); }
   #my-bookings-host .badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
-  #my-bookings-host .badge-prio, #my-bookings-host .badge-exec, #my-bookings-host .badge-ot { font-size: 10px; padding: 2px 8px; border-radius: 8px; font-weight: 700; text-transform: uppercase; }
+  #my-bookings-host .badge-prio, #my-bookings-host .badge-exec, #my-bookings-host .badge-ot { font-size:11px; padding: 2px 8px; border-radius: 8px; font-weight: 700; }
   #my-bookings-host .badge-prio.low    { background: rgba(107,114,128,.18); color: #9ca3af; }
   #my-bookings-host .badge-prio.normal { background: rgba(98,114,245,.18); color: #8b9aff; }
   #my-bookings-host .badge-prio.high   { background: rgba(239,68,68,.18); color: #fca5a5; }
@@ -179,12 +178,12 @@
   #my-bookings-host .badge-exec.not_done { background: rgba(239,68,68,.18); color: #fca5a5; }
   #my-bookings-host .badge-ot { background: rgba(251,146,60,.25); color: #fb923c; }
   /* Badge stato esecuzione nella tabella generica */
-  .exec-badge { font-size: 10px; padding: 2px 8px; border-radius: 8px; font-weight: 700; text-transform: uppercase; }
+  .exec-badge { font-size:11px; padding: 2px 8px; border-radius: 8px; font-weight: 700; }
   .exec-badge.planned { background: rgba(98,114,245,.12); color: #8b9aff; }
   .exec-badge.in_progress { background: rgba(251,146,60,.18); color: #fcd34d; }
   .exec-badge.done { background: rgba(16,185,129,.18); color: #6ee7b7; }
   .exec-badge.not_done { background: rgba(239,68,68,.18); color: #fca5a5; }
-  .prio-badge { font-size: 10px; padding: 2px 8px; border-radius: 8px; font-weight: 700; text-transform: uppercase; }
+  .prio-badge { font-size:11px; padding: 2px 8px; border-radius: 8px; font-weight: 700; }
   .prio-badge.low    { background: rgba(107,114,128,.18); color: #9ca3af; }
   .prio-badge.normal { background: rgba(98,114,245,.18); color: #8b9aff; }
   .prio-badge.high   { background: rgba(239,68,68,.18); color: #fca5a5; }
@@ -196,7 +195,7 @@
   .cw-day:hover { border-color: var(--border2); }
   .cw-day.today { border-color: var(--indigo); background: var(--indigo-bg); }
   .cw-day.weekend { opacity: 0.7; }
-  .cw-day .cw-dow { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); font-weight: 600; }
+  .cw-day .cw-dow { font-size:11px; color: var(--text3); font-weight: 600; }
   .cw-day .cw-dnum { font-size: 22px; font-weight: 700; margin-top: 2px; color: var(--text); font-family: var(--font-mono); letter-spacing: -1px; }
   .cw-day .cw-hours { font-size: 11px; color: var(--text2); margin-top: 4px; font-variant-numeric: tabular-nums; }
   .cw-day .cw-fill { display: block; height: 4px; border-radius: 2px; background: rgba(255,255,255,.04); margin-top: 6px; overflow: hidden; }
@@ -238,15 +237,6 @@
 
 {% block scripts %}
 <script>
-// Clock
-function updateClock() {
-  const now = new Date();
-  document.getElementById('clock').textContent =
-    now.toLocaleDateString('it-IT', { weekday:'long', day:'2-digit', month:'long' }) +
-    ' — ' + now.toLocaleTimeString('it-IT', { hour:'2-digit', minute:'2-digit' });
-}
-updateClock();
-setInterval(updateClock, 60000);
 
 const year = new Date().getFullYear();
 document.getElementById('pl-year').textContent = year;

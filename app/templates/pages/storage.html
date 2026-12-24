@@ -739,7 +739,7 @@ async function loadVolumes() {
       const statoLabel = v.is_active
         ? '<span style="color:var(--green);font-size:12px;font-weight:600;">attivo</span>'
         : '<span style="color:var(--text3);font-size:12px;">inattivo</span>';
-      const roLabel = v.read_only ? ' <span style="font-size:10px;background:var(--bg-2);border-radius:4px;padding:1px 5px;">RO</span>' : '';
+      const roLabel = v.read_only ? ' <span style="font-size:11px;background:var(--bg-2);border-radius:4px;padding:1px 5px;">RO</span>' : '';
       return '<tr>'
         + '<td><strong>' + escapeHtml(v.name) + '</strong>' + roLabel + '</td>'
         + '<td class="mono" style="font-size:12px;">' + escapeHtml(v.mount_path || '—') + '</td>'
@@ -1376,12 +1376,12 @@ function _transferLinkCell(t) {
     const exp = new Date(t.link_expires_at);
     const now = new Date();
     if (exp < now) {
-      html += ' <span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;'
+      html += ' <span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;'
         + 'background:rgba(239,68,68,.16);color:#ef4444;">SCADUTO</span>';
     } else {
       const days = Math.ceil((exp - now) / 86400000);
       if (days < 7) {
-        html += ' <span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;'
+        html += ' <span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;'
           + 'background:rgba(251,191,36,.16);color:#fbbf24;">⏰ ' + days + 'g</span>';
       }
     }

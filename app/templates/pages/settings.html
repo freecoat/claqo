@@ -7,13 +7,17 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <style>
   .settings-grid { display:grid; grid-template-columns:200px 1fr; gap:24px; align-items:flex-start; }
-  .settings-tabs { display:flex; flex-direction:column; gap:4px; position:sticky; top:80px; }
+  .settings-tabs { display:flex; flex-direction:column; gap:2px; position:sticky; top:120px; }
   .settings-tab {
-    padding:10px 12px; cursor:pointer; border-radius:6px;
-    color:var(--text2); font-size:13px; transition: background var(--t), color var(--t);
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:0;
+    padding:8px 10px; cursor:pointer; border-radius:var(--radius);
+    color:var(--text2); font-size:14px; font-weight:500; transition: background var(--t), color var(--t);
   }
-  .settings-tab:hover { background:var(--surface); color:var(--text); }
-  .settings-tab.active { background:var(--indigo-bg); color:var(--indigo2); font-weight:500; }
+  .settings-tab svg { width:16px; height:16px; flex:none; }
+  .settings-group { font-size:12.5px; color:var(--text3); padding:0 10px 4px; }
+  .settings-tab + .settings-group { margin-top:16px; }
+  .settings-tab:hover { background:var(--hover); color:var(--text); }
+  .settings-tab.active { background:var(--indigo-bg); color:var(--text); }
   .settings-pane { display:none; }
   .settings-pane.active { display:block; }
   /* v3.5.0-alpha.172.197 — pulse banner Content Lockdown */
@@ -23,43 +27,15 @@
   }
   .theme-card {
     cursor:pointer; padding:14px; border-radius:var(--radius);
-    border:2px solid var(--border); transition: border-color var(--t);
+    border:1px solid var(--border); transition: border-color var(--t);
     display:flex; flex-direction:column; gap:8px;
   }
   .theme-card:hover { border-color:var(--border2); }
-  .theme-card.active { border-color:var(--indigo); }
+  .theme-card.active { border-color:var(--indigo); box-shadow:0 0 0 1px var(--indigo); }
   .theme-swatches { display:flex; gap:6px; }
   .theme-swatches .sw { width:24px; height:24px; border-radius:5px; border:1px solid rgba(255,255,255,.1); }
   .theme-name { font-weight:500; font-size:13px; }
   .theme-desc { font-size:11px; color:var(--text3); }
-  .nav-reorder-list { display:flex; flex-direction:column; gap:14px; max-width:380px; }
-  .nav-reorder-list > .ghost { opacity:0.4; }
-  .nav-reorder-section-block {
-    border:1px dashed transparent; border-radius:var(--radius); padding:2px;
-    transition:border-color 120ms;
-  }
-  .nav-reorder-section-block:hover { border-color:var(--border); }
-  .nav-reorder-section-label {
-    font-size:10px; text-transform:uppercase; letter-spacing:0.6px;
-    color:var(--text3); padding:0 4px 6px; font-weight:600;
-    display:flex; align-items:center; gap:8px;
-  }
-  .nav-reorder-section-label .section-handle {
-    cursor:grab; user-select:none; color:var(--text3); font-family:'DM Mono',monospace;
-    font-size:13px; padding:2px 4px; border-radius:4px;
-  }
-  .nav-reorder-section-label .section-handle:hover { background:var(--bg3); color:var(--text2); }
-  .nav-reorder-section-label .section-handle:active { cursor:grabbing; }
-  .nav-reorder-section { display:flex; flex-direction:column; gap:4px; min-height:8px; }
-  .nav-reorder-section .nav-row {
-    display:flex; align-items:center; gap:10px; padding:8px 12px;
-    background:var(--bg3); border:1px solid var(--border); border-radius:var(--radius);
-    cursor:grab; user-select:none;
-  }
-  .nav-reorder-section .nav-row:active { cursor:grabbing; }
-  .nav-reorder-section .ghost { opacity:0.4; }
-  .nav-reorder-section .handle { color:var(--text3); font-family:'DM Mono',monospace; }
-  .nav-reorder-section .label { flex:1; font-size:13px; }
 
   .ai-card {
     border:1px solid var(--border); border-radius:var(--radius);
@@ -84,25 +60,28 @@
 {% block content %}
 <div class="settings-grid">
   <div class="settings-tabs">
-    <div class="settings-tab active" data-pane="aspect" onclick="showPane('aspect')"><i data-lucide="palette" style="width:14px;height:14px;vertical-align:-2px;"></i> Aspetto</div>
-    <div class="settings-tab" data-pane="sidebar" onclick="showPane('sidebar')"><i data-lucide="panel-left" style="width:14px;height:14px;vertical-align:-2px;"></i> Sidebar</div>
-    <div class="settings-tab" data-pane="diag" onclick="showPane('diag')"><i data-lucide="activity" style="width:14px;height:14px;vertical-align:-2px;"></i> Diagnostica</div>
-    <div class="settings-tab" data-pane="ai" onclick="showPane('ai')"><i data-lucide="bot" style="width:14px;height:14px;vertical-align:-2px;"></i> AI</div>
-    <div class="settings-tab" data-pane="hours" onclick="showPane('hours')"><i data-lucide="clock" style="width:14px;height:14px;vertical-align:-2px;"></i> Orari lavorativi</div>
-    <div class="settings-tab" data-pane="techsheet" onclick="showPane('techsheet')"><i data-lucide="list" style="width:14px;height:14px;vertical-align:-2px;"></i> Scheda tecnica</div>
-    <div class="settings-tab" data-pane="account" onclick="showPane('account')"><i data-lucide="user" style="width:14px;height:14px;vertical-align:-2px;"></i> Account</div>
-    <div class="settings-tab" data-pane="claude" onclick="showPane('claude')"><i data-lucide="plug" style="width:14px;height:14px;vertical-align:-2px;"></i> <span data-i18n="mcp.tab">Connettore Claude</span></div>
-    <div class="settings-tab" data-pane="mfa" onclick="showPane('mfa')"><i data-lucide="shield-check" style="width:14px;height:14px;vertical-align:-2px;"></i> 🔒 MFA TOTP</div>
+    <div class="settings-group" data-i18n="set.group.me">Per me</div>
+    <button type="button" class="settings-tab active" data-pane="aspect" onclick="showPane('aspect')"><i data-lucide="palette"></i> <span data-i18n="set.tab.aspect">Aspetto</span></button>
+    <button type="button" class="settings-tab" data-pane="account" onclick="showPane('account')"><i data-lucide="user"></i> <span data-i18n="set.tab.account">Account</span></button>
+    <button type="button" class="settings-tab" data-pane="mfa" onclick="showPane('mfa')"><i data-lucide="shield-check"></i> <span data-i18n="set.tab.mfa">Verifica in due passaggi</span></button>
+    <button type="button" class="settings-tab" data-pane="ai" onclick="showPane('ai')"><i data-lucide="bot"></i> <span data-i18n="set.tab.ai">Assistente AI</span></button>
+    <button type="button" class="settings-tab" data-pane="claude" onclick="showPane('claude')"><i data-lucide="plug"></i> <span data-i18n="mcp.tab">Connettore Claude</span></button>
+    <button type="button" class="settings-tab" data-pane="diag" onclick="showPane('diag')"><i data-lucide="activity"></i> <span data-i18n="set.tab.diag">Diagnostica</span></button>
+    {% if is_elevated(user) or is_admin(user) %}
+    <div class="settings-group" data-i18n="set.group.company">Per l'azienda</div>
+    <button type="button" class="settings-tab" data-pane="company" onclick="showPane('company')"><i data-lucide="building-2"></i> <span data-i18n="set.tab.company">Azienda</span></button>
+    <button type="button" class="settings-tab" data-pane="hours" onclick="showPane('hours')"><i data-lucide="clock"></i> <span data-i18n="set.tab.hours">Orari lavorativi</span></button>
     {% if has_permission(user, 'manage_roles') or has_permission(user, 'view_settings_global') %}
-    <div class="settings-tab" data-pane="processes" onclick="showPane('processes')"><i data-lucide="workflow" style="width:14px;height:14px;vertical-align:-2px;"></i> <span data-i18n="proc.tab">Processi</span></div>
+    <button type="button" class="settings-tab" data-pane="processes" onclick="showPane('processes')"><i data-lucide="workflow"></i> <span data-i18n="proc.tab">Processi</span></button>
     {% endif %}
-    <div class="settings-tab" data-pane="company" onclick="showPane('company')"><i data-lucide="building-2" style="width:14px;height:14px;vertical-align:-2px;"></i> Azienda</div>
+    <button type="button" class="settings-tab" data-pane="techsheet" onclick="showPane('techsheet')"><i data-lucide="list"></i> <span data-i18n="set.tab.techsheet">Scheda tecnica</span></button>
     {% if is_admin(user) %}
-    <div class="settings-tab" data-pane="numbering" onclick="showPane('numbering')"><i data-lucide="hash" style="width:14px;height:14px;vertical-align:-2px;"></i> Naming conventions</div>
-    <div class="settings-tab" data-pane="naming" onclick="showPane('naming')"><i data-lucide="file-type" style="width:14px;height:14px;vertical-align:-2px;"></i> Naming asset</div>
-    <div class="settings-tab" data-pane="data" onclick="showPane('data')"><i data-lucide="database" style="width:14px;height:14px;vertical-align:-2px;"></i> Dati</div>
-    <div class="settings-tab" data-pane="storage" onclick="showPane('storage')"><i data-lucide="hard-drive" style="width:14px;height:14px;vertical-align:-2px;"></i> Storage</div>
-    <div class="settings-tab" data-pane="security" onclick="showPane('security')"><i data-lucide="shield-alert" style="width:14px;height:14px;vertical-align:-2px;"></i> 🔒 Sicurezza</div>
+    <button type="button" class="settings-tab" data-pane="numbering" onclick="showPane('numbering')"><i data-lucide="hash"></i> <span data-i18n="set.tab.numbering">Numerazione documenti</span></button>
+    <button type="button" class="settings-tab" data-pane="naming" onclick="showPane('naming')"><i data-lucide="file-type"></i> <span data-i18n="set.tab.naming">Nomi dei file</span></button>
+    <button type="button" class="settings-tab" data-pane="storage" onclick="showPane('storage')"><i data-lucide="hard-drive"></i> <span data-i18n="nav.storage">Storage</span></button>
+    <button type="button" class="settings-tab" data-pane="data" onclick="showPane('data')"><i data-lucide="database"></i> <span data-i18n="set.tab.data">Dati</span></button>
+    <button type="button" class="settings-tab" data-pane="security" onclick="showPane('security')"><i data-lucide="shield-alert"></i> <span data-i18n="set.tab.lockdown">Blocco contenuti (TPN)</span></button>
+    {% endif %}
     {% endif %}
   </div>
 
@@ -110,19 +89,12 @@
     <!-- ── Pannello Aspetto ───────────────────────────────────── -->
     <div class="settings-pane active" id="pane-aspect">
       <div class="card mb-4">
-        <div class="card-title mb-3">✨ Sleek mode</div>
-        <p class="text-sm text-muted mb-3">Look refined Linear/Vercel-style: shadow morbide, border discreti, hover lift, topbar frosted, scroll bar custom.</p>
-        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;">
-          <input type="checkbox" id="sleek-toggle" onchange="toggleSleek(this.checked)" style="width:18px;height:18px;">
-          <span>Attiva Sleek mode (default ON)</span>
-        </label>
-      </div>
-      <div class="card mb-4">
         <div class="card-title mb-3">Tema colori</div>
         <p class="text-sm text-muted mb-3">La scelta è memorizzata nel browser corrente. Si applica subito a tutte le pagine.</p>
-        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:12px;" id="theme-grid">
-          <!-- generato da JS -->
-        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:12px;" id="theme-grid"></div>
+        <details class="mt-2" id="theme-more"><summary style="cursor:pointer;color:var(--text2);" data-i18n="set.theme.more">Altri temi</summary>
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:12px; margin-top:12px;" id="theme-grid-more"></div>
+        </details>
       </div>
       <!-- α.172.387 — grandezza del testo e del menu -->
       <div class="card mb-4">
@@ -134,6 +106,8 @@
           <button type="button" class="mf-size-btn" data-v="lg" onclick="pickNavSize('lg')" style="font-size:1.1em;" data-i18n="set.size.lg">Grande</button>
           <button type="button" class="mf-size-btn" data-v="xl" onclick="pickNavSize('xl')" style="font-size:1.22em;" data-i18n="set.size.xl">Molto grande</button>
         </div>
+        <p class="text-sm text-muted mb-4"><span data-i18n="shell.nav_order">Trascina le voci del menu per cambiarne l'ordine.</span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="mfResetNavOrder()" data-i18n="shell.nav_reset">Ripristina ordine</button></p>
         <div class="mb-2" style="font-weight:600;" data-i18n="set.size.all">Tutta l'interfaccia</div>
         <div class="mf-size-row" id="ui-scale-row"></div>
         <p class="text-sm text-muted mt-2" data-i18n="set.size.all_hint">Ingrandisce tutto: testo, tabelle, pulsanti. Si cambia anche dalla lente in alto.</p>
@@ -169,22 +143,6 @@
             </div>
             <button class="btn btn-ghost btn-sm" type="button" onclick="event.preventDefault(); event.stopPropagation(); playSound('ai_done')" title="Anteprima">▶ Test</button>
           </label>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── Pannello Sidebar ───────────────────────────────────── -->
-    <div class="settings-pane" id="pane-sidebar">
-      <div class="card">
-        <div class="card-title mb-2">Ordine sidebar</div>
-        <p class="text-sm text-muted mb-3">
-          Trascina la maniglia <span class="mono">⠿</span> sul titolo di una sezione per spostare l'intera sezione,
-          oppure la maniglia di una voce per riordinarla dentro la propria sezione.
-          L'ordine si applica subito a tutte le pagine. Le voci visibili dipendono dai permessi del tuo utente.
-        </p>
-        <div class="nav-reorder-list" id="nav-reorder-list"></div>
-        <div class="flex gap-2 mt-3">
-          <button class="btn btn-secondary btn-sm" onclick="resetSidebarOrder()">Ripristina ordine default</button>
         </div>
       </div>
     </div>
@@ -242,7 +200,7 @@
         <p class="text-sm text-muted" style="margin:4px 0 12px;" data-i18n="settings.web_sources.desc">
           Domini usati dal cross-reference web automatico (un dominio per riga, oppure separati da virgola).
         </p>
-        <textarea id="web-sources-box" class="form-input" rows="5" style="font-family:'DM Mono',monospace;font-size:12px;resize:vertical;"
+        <textarea id="web-sources-box" class="form-input" rows="5" style="font-family:var(--font-mono);font-size:12px;resize:vertical;"
           data-i18n="settings.web_sources.placeholder" data-i18n-attr="placeholder"
           placeholder="filmitalia.org&#10;imdb.com&#10;mymovies.it"></textarea>
         <div class="flex gap-2 mt-2">
@@ -735,10 +693,10 @@
             <input class="form-input" id="cmp-city" placeholder="Roma"></div>
           <div class="form-group">
             <label class="form-label" data-i18n="cmp.addr.province">Provincia (sigla)</label>
-            <input class="form-input" id="cmp-province" maxlength="2" placeholder="RM" style="text-transform:uppercase;"></div>
+            <input class="form-input" id="cmp-province" maxlength="2" placeholder="RM" style=""></div>
           <div class="form-group">
             <label class="form-label" data-i18n="cmp.addr.country">Nazione (sigla)</label>
-            <input class="form-input" id="cmp-country" maxlength="2" placeholder="IT" style="text-transform:uppercase;"></div>
+            <input class="form-input" id="cmp-country" maxlength="2" placeholder="IT" style=""></div>
           <div class="form-group">
             <label class="form-label">Email</label>
             <input class="form-input" id="cmp-email" type="email"></div>
@@ -2008,15 +1966,19 @@ async function whSave() {
 // ── Aspetto ──────────────────────────────────────────────────
 function renderThemes() {
   const current = localStorage.getItem('mf_theme') || 'indigo';
-  document.getElementById('theme-grid').innerHTML = THEMES.map(t => `
+  // In vista i temi più diversi fra loro, più quello in uso; gli altri a richiesta
+  const main = ['indigo', 'claqo', 'slate', 'mono', 'claqo-light', 'paper'];
+  const card = t => `
     <div class="theme-card ${t.id === current ? 'active' : ''}" onclick="pickTheme('${t.id}')">
       <div class="theme-swatches">
         ${t.swatches.map(s => `<div class="sw" style="background:${s};"></div>`).join('')}
       </div>
       <div class="theme-name">${t.name}</div>
       <div class="theme-desc">${t.desc}</div>
-    </div>
-  `).join('');
+    </div>`;
+  const inView = t => main.includes(t.id) || t.id === current;
+  document.getElementById('theme-grid').innerHTML = THEMES.filter(inView).map(card).join('');
+  document.getElementById('theme-grid-more').innerHTML = THEMES.filter(t => !inView(t)).map(card).join('');
 }
 function pickTheme(id) {
   setTheme(id);
@@ -2033,7 +1995,7 @@ function renderFonts() {
     <div class="theme-card ${f.id === current ? 'active' : ''}" onclick="pickFont('${f.id}')" style="font-family:${f.cssFamily};">
       <div style="font-size:22px; font-weight:500; line-height:1.1;">${f.sample}</div>
       <div class="theme-name">${f.name}</div>
-      <div class="theme-desc" style="font-family:'DM Sans', sans-serif;">${f.desc}</div>
+      <div class="theme-desc" style="font-family:var(--font-body);">${f.desc}</div>
     </div>
   `).join('');
 }
@@ -2076,117 +2038,6 @@ function initSoundToggles() {
 function toggleSound(kind, on) {
   setSoundEnabled(kind, on);
   toast(on ? `Suono ${kind === 'ai' ? 'AI' : 'notifiche'} attivo` : `Suono ${kind === 'ai' ? 'AI' : 'notifiche'} disattivato`, 'success');
-}
-
-// ── Sidebar reorder (auto-discovery dal DOM) ─────────────────
-// Due livelli di Sortable:
-//  - lista esterna `nav-reorder-list` con handle ⠿ sul label sezione →
-//    riordina i blocchi-sezione (persist `mf_sidebar_section_order`)
-//  - liste interne `nav-reorder-section` con handle ⠿ sulla riga voce →
-//    riordina le voci dentro la sezione (persist `mf_sidebar_order`)
-//
-// Niente lista hardcoded: leggiamo la sidebar reale così il pannello mostra
-// solo le voci che il tuo ruolo può vedere e resta sincronizzato quando si
-// aggiunge/rimuove una voce in base.html.
-function renderNavReorder() {
-  const list = document.getElementById('nav-reorder-list');
-  const sidebarNav = document.querySelector('.sidebar-nav');
-  if (!sidebarNav) {
-    list.innerHTML = '<div class="text-muted text-sm">Sidebar non disponibile in questa pagina.</div>';
-    return;
-  }
-  const sections = [...sidebarNav.querySelectorAll('.nav-section')];
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem('mf_sidebar_order') || 'null'); }
-  catch (e) { saved = null; }
-  const orderMap = (saved && !Array.isArray(saved) && typeof saved === 'object') ? saved : {};
-
-  // Costruisco i blocchi sezione nell'ordine in cui appaiono nella sidebar
-  // (già riordinata da applySidebarOrder al DOMContentLoaded).
-  let html = '';
-  for (const sec of sections) {
-    const labelEl = sec.querySelector('.nav-section-label');
-    if (!labelEl) continue;
-    const sectionName = labelEl.textContent.trim();
-    const items = [...sec.querySelectorAll('.nav-item[data-nav-id]')];
-    if (!items.length) continue;
-
-    const sectionKey = (typeof mfNavSectionKey === 'function' && mfNavSectionKey(sec)) || sectionName;
-    const savedIds = (typeof _mfNavLookup === 'function' ? _mfNavLookup(orderMap, sec) : orderMap[sectionName]) || [];
-    const itemMap = {};
-    items.forEach(it => itemMap[it.dataset.navId] = it);
-    const ordered = [];
-    for (const id of savedIds) { if (itemMap[id]) { ordered.push(itemMap[id]); delete itemMap[id]; } }
-    for (const it of items) { if (itemMap[it.dataset.navId]) ordered.push(it); }
-
-    const safeName = sectionName.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-    const safeKey = sectionKey.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-    let body = '';
-    for (const it of ordered) {
-      const id = it.dataset.navId;
-      const iconEl = it.querySelector('.nav-icon');
-      const icon = iconEl ? iconEl.textContent.trim() : '';
-      let label = it.textContent.replace(icon, '').trim();
-      body += `<div class="nav-row" data-nav-id="${id}">
-        <span class="handle">⠿</span>
-        <span style="font-size:14px;">${icon}</span>
-        <span class="label">${label.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</span>
-      </div>`;
-    }
-    html += `<div class="nav-reorder-section-block" data-section-name="${safeKey}">
-      <div class="nav-reorder-section-label"><span class="handle section-handle">⠿</span> ${safeName}</div>
-      <div class="nav-reorder-section" data-section="${safeKey}">${body}</div>
-    </div>`;
-  }
-  list.innerHTML = html;
-
-  // Sortable interni (voci dentro la sezione)
-  list.querySelectorAll('.nav-reorder-section').forEach(secEl => {
-    if (secEl._sortable) secEl._sortable.destroy();
-    secEl._sortable = Sortable.create(secEl, {
-      animation: 150,
-      ghostClass: 'ghost',
-      handle: '.handle',
-      onEnd: persistSidebarOrder,
-    });
-  });
-  // Sortable esterno (blocchi sezione)
-  if (list._sortable) list._sortable.destroy();
-  list._sortable = Sortable.create(list, {
-    animation: 150,
-    ghostClass: 'ghost',
-    handle: '.section-handle',
-    onEnd: persistSidebarSectionOrder,
-  });
-}
-
-function persistSidebarOrder() {
-  const map = {};
-  document.querySelectorAll('.nav-reorder-section').forEach(secEl => {
-    const name = secEl.dataset.section;
-    map[name] = [...secEl.querySelectorAll('.nav-row')].map(r => r.dataset.navId);
-  });
-  localStorage.setItem('mf_sidebar_order', JSON.stringify(map));
-  if (typeof applySidebarOrder === 'function') applySidebarOrder();
-  toast('Ordine voci applicato', 'success');
-}
-
-function persistSidebarSectionOrder() {
-  const order = [...document.querySelectorAll('.nav-reorder-section-block')]
-    .map(b => b.dataset.sectionName);
-  localStorage.setItem('mf_sidebar_section_order', JSON.stringify(order));
-  if (typeof applySidebarOrder === 'function') applySidebarOrder();
-  toast('Ordine sezioni applicato', 'success');
-}
-
-function resetSidebarOrder() {
-  localStorage.removeItem('mf_sidebar_order');
-  localStorage.removeItem('mf_sidebar_section_order');
-  // Ricarico la pagina: il modo più affidabile per ricostruire la sidebar
-  // dal default server-side (l'ordine sezioni applicato dipende dall'HTML
-  // di base.html, non possiamo "annullare" il riordino in-place).
-  toast('Ordine ripristinato — ricarico la pagina…', 'info');
-  setTimeout(() => location.reload(), 600);
 }
 
 // ── Account ──────────────────────────────────────────────────
@@ -2330,7 +2181,6 @@ async function adminImportZip() {
 renderThemes();
 renderFonts();
 renderSizes();
-renderNavReorder();
 initSoundToggles();
 
 // ── AI providers ─────────────────────────────────────────────
@@ -2341,7 +2191,9 @@ async function loadAISettings() {
     const data = await api('GET', '/settings/api/ai');
     _aiState = data;
     renderAISettings();
-  } catch (e) { toast('Errore caricamento config AI: ' + e.message, 'error'); }
+  } catch (e) {   // ruolo senza accesso all'AI: la scheda non serve
+    document.querySelector('.settings-tab[data-pane="ai"]')?.remove();
+  }
 }
 
 // α.172.234 — rende esplicito QUALE AI parsa i capitolati.
@@ -2698,21 +2550,6 @@ async function cmpUploadLogo(input) {
 }
 
 cmpLoad();
-
-// v3.5.0-alpha.80 — Sleek mode toggle
-function toggleSleek(on) {
-  try { localStorage.setItem('mf_sleek', on ? '1' : '0'); } catch(e) {}
-  document.body.classList.toggle('sleek-mode', on);
-  toast(on ? '✨ Sleek mode ON' : 'Sleek mode OFF', 'success');
-}
-(function() {
-  try {
-    const v = localStorage.getItem('mf_sleek');
-    const on = v !== '0';
-    const el = document.getElementById('sleek-toggle');
-    if (el) el.checked = on;
-  } catch(e) {}
-})();
 
 // ── MFA TOTP (v3.5.0-alpha.70.4) ──────────────────────────────
 async function mfaLoadStatus() {

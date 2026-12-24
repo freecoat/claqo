@@ -6,6 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <title>Scheda tecnica (editabile) — {{ project.title }}</title>
   <link rel="stylesheet" href="/static/css/main.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/css/ui.css?v={{ app_version }}">
   <style>
     body { background: var(--bg, #0d1117); }
     .ts-page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 80px; }
@@ -14,14 +15,14 @@
       border: 1px solid var(--indigo-border);
       border-radius: 10px; padding: 22px 26px; margin-bottom: 20px;
     }
-    .ts-h-eye { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--indigo2); font-weight: 600; }
+    .ts-h-eye { font-size: 11px; color: var(--indigo2); font-weight: 600; }
     .ts-h-title { font-size: 24px; font-weight: 700; margin: 6px 0 4px; color: var(--text); }
     .ts-h-sub { color: var(--text2); font-size: 13.5px; }
     .ts-h-meta {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
       gap: 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);
     }
-    .ts-h-meta .lbl { font-size: 10px; text-transform: uppercase; color: var(--text3); letter-spacing: 0.6px; }
+    .ts-h-meta .lbl { font-size:11px; color: var(--text3); letter-spacing: 0.6px; }
     .ts-h-meta .val { font-size: 13px; color: var(--text); margin-top: 2px; }
     .ts-section {
       background: var(--bg2, #1a1d2e); border: 1px solid var(--border);
@@ -32,7 +33,7 @@
       margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
     }
     .ts-section-head h2 {
-      font-size: 14px; text-transform: uppercase; letter-spacing: 1px;
+      font-size: 14px; 
       color: var(--indigo2); margin: 0; font-weight: 700;
     }
     .ts-section-save {
@@ -47,7 +48,7 @@
     }
     .ts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 18px; }
     .ts-field { display: flex; flex-direction: column; gap: 4px; }
-    .ts-field label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text3); }
+    .ts-field label { font-size:11px; color: var(--text3); }
     .ts-field select.ts-select {
       background: var(--bg, #0d1117); border: 1px solid var(--border);
       color: var(--text); border-radius: 5px; padding: 6px 9px; font-size: 13px;
@@ -67,7 +68,7 @@
       font-family: 'DM Mono', 'Cascadia Code', monospace; font-size: 12px;
       min-height: 140px;
     }
-    .ts-field .hint { font-size: 10.5px; color: var(--text3); font-style: italic; }
+    .ts-field .hint { font-size:11px; color: var(--text3); font-style: italic; }
     .ts-field .err { font-size: 11px; color: #ef4444; }
     .ts-field input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; }
     .ts-field-bool { flex-direction: row; align-items: center; gap: 8px; }
@@ -103,8 +104,7 @@
     }
     .ts-modal h3 { margin: 0 0 6px; color: var(--text); font-size: 17px; }
     .ts-modal p { color: var(--text2); font-size: 13.5px; margin: 0 0 18px; line-height: 1.5; }
-    .ts-modal label { display: block; font-size: 11px; text-transform: uppercase;
-      letter-spacing: 0.5px; color: var(--text3); margin: 12px 0 4px; }
+    .ts-modal label { display: block; font-size: 11px; color: var(--text3); margin: 12px 0 4px; }
     .ts-modal input {
       width: 100%; background: var(--bg, #0d1117); border: 1px solid var(--border);
       color: var(--text); border-radius: 5px; padding: 8px 10px; font-size: 14px;
@@ -125,7 +125,7 @@
     .ts-eye-badge {
       display: inline-block; background: rgba(98,114,245,0.18);
       color: var(--indigo2); padding: 3px 10px; border-radius: 12px;
-      font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+      font-size:11px; font-weight: 700; 
       margin-left: 8px;
     }
     .ts-identity-bar {
@@ -155,7 +155,7 @@
     </div>
     <h1 class="ts-h-title">{{ project.title }}</h1>
     <div class="ts-h-sub">
-      <span style="font-family:'DM Mono',monospace;">[{{ project.code }}]</span>
+      <span style="font-family:var(--font-mono);">[{{ project.code }}]</span>
       {% if project.client %} · {{ project.client.name }}{% endif %}
       {% if project.project_type %} · {{ project.project_type }}{% endif %}
     </div>

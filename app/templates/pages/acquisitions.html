@@ -16,13 +16,14 @@
   background: var(--card); border: 1px solid var(--border);
   border-radius: 8px; padding: 12px 16px; min-width: 140px; flex: 1;
 }
-.acq-kpi-card .kpi-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px; }
+.acq-kpi-card .kpi-label { font-size: 11px; color: var(--text3); }
 .acq-kpi-card .kpi-value { font-size: 22px; font-weight: 700; color: var(--text); margin-top: 2px; }
 .acq-kpi-card .kpi-sub   { font-size: 12px; color: var(--text3); margin-top: 2px; }
 
 .acq-filters {
   display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center;
 }
+.acq-filters .mf-ss { width: 190px; }
 .acq-filters select, .acq-filters input {
   background: var(--bg2); border: 1px solid var(--border);
   border-radius: 6px; padding: 6px 10px; font-size: 13px; color: var(--text);
@@ -37,7 +38,7 @@
   background: var(--bg2); color: var(--text3); cursor: pointer; font-size: 13px;
   transition: background 0.15s;
 }
-.acq-view-btn.active { background: var(--indigo2); color: var(--text); border-color: var(--indigo2); }
+.acq-view-btn.active { background: var(--indigo-bg); color: var(--indigo2); border-color: var(--indigo-border); }
 
 /* Kanban */
 .acq-kanban {
@@ -50,7 +51,7 @@
 .acq-kanban-col.drag-over { outline: 2px dashed var(--indigo2); }
 .acq-col-header {
   font-size: 12px; font-weight: 600; color: var(--text3);
-  text-transform: uppercase; letter-spacing: 0.4px;
+  
   margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
 }
 .acq-col-count {
@@ -70,7 +71,7 @@
 .acq-card-value { font-size: 12px; font-weight: 600; color: var(--text2); }
 .acq-card-prob  { font-size: 11px; color: var(--text3); }
 .acq-dept-badge {
-  font-size: 10px; padding: 1px 5px; background: var(--bg3);
+  font-size:11px; padding: 1px 5px; background: var(--bg3);
   border-radius: 4px; color: var(--text3);
 }
 .acq-next-action { font-size: 11px; color: var(--indigo2); margin-top: 3px; }
@@ -123,9 +124,9 @@
 }
 .acq-activity-item:last-child { border-bottom: none; }
 .acq-activity-type-badge {
-  display: inline-block; font-size: 10px; padding: 1px 5px;
+  display: inline-block; font-size:11px; padding: 1px 5px;
   border-radius: 4px; background: var(--bg3); color: var(--text3);
-  margin-right: 4px; text-transform: uppercase;
+  margin-right: 4px; 
 }
 .acq-contact-item {
   padding: 6px 0; border-bottom: 1px solid var(--border2);
@@ -876,7 +877,7 @@ function _apptStatusBadge(status) {
     cancelled: { c: '#ef4444', k: 'cal.event.status.cancelled' }
   };
   const m = map[status] || map.confirmed;
-  return '<span style="font-size:10px;padding:1px 6px;border-radius:8px;border:1px solid ' + m.c +
+  return '<span style="font-size:11px;padding:1px 6px;border-radius:8px;border:1px solid ' + m.c +
          ';color:' + m.c + ';margin-left:6px;">' + escapeHtml(mfT(m.k)) + '</span>';
 }
 
@@ -988,7 +989,7 @@ async function acqDetLoadContacts(clientId) {
       el.innerHTML = `
         <div>
           <strong>${escapeHtml(c.name||'')}</strong>${c.role ? ' — ' + escapeHtml(c.role) : ''}
-          ${c.is_primary ? '<span style="font-size:10px;background:var(--indigo2);color:#fff;border-radius:4px;padding:1px 4px;margin-left:4px;">' + mfT('acq.contact.primary','Principale') + '</span>' : ''}
+          ${c.is_primary ? '<span style="font-size:11px;background:var(--indigo2);color:#fff;border-radius:4px;padding:1px 4px;margin-left:4px;">' + mfT('acq.contact.primary','Principale') + '</span>' : ''}
           <div style="color:var(--text3);font-size:11px;">${c.email ? escapeHtml(c.email) : ''} ${c.phone ? '· ' + escapeHtml(c.phone) : ''}</div>
         </div>
       `;

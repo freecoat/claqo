@@ -88,7 +88,7 @@ def test_no_open_query_links_left():
 def test_menu_has_labels_entry(env):
     html = env["admin"].get("/physical-assets/labels").text
     assert 'data-nav-id="archive_labels"' in html
-    assert re.search(r'data-nav-id="archive_labels" class="nav-item active"', html)
+    assert re.search(r'data-nav-id="archive_labels" class="area-tab active"', html)
 
 
 def test_i18n_keys_five_languages():

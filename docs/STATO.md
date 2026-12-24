@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.395** — 23 dicembre 2026 — Ricarico spedizioni riservato
+**v3.5.0-alpha.172.396** — 25 dicembre 2026 — Nuova interfaccia (ramo `ui-redesign`, non ancora in main)
+
+### α.172.396 (25 dic, ramo `ui-redesign`)
+
+Menu da `services/navigation.py` (`AREAS`, `nav_for`); `base.html` + `shell.js` + `ui.css`; `Ctrl+K` in `copilot.js` + `routers/quick_search.py`; font locali in `static/fonts`. `database.py`: `pool_size=10, max_overflow=-1`, perché le rotte `async` usano il DB in modo sincrono e con il tetto predefinito il loop si bloccava. SAL: `cached_default_policy(db)` nelle rotte di lettura e festività in cache (`_national_holidays`). Test: `tests/test_navigation.py`, `tests/test_sal_performance.py`.
+
+**Prossimo step**: prova di Matteo sul ramo, poi merge in main e push (serve il suo ok).
 
 ### α.172.395 ✅ (23 dic)
 

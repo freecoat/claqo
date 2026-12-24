@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set active_page = "finance_reports" %}
 {% block title %}Report finanziari — Claqo{% endblock %}
-{% block topbar_title %}📑 Report finanziari (YoY + proiezione + export){% endblock %}
+{% block topbar_title %}Report finanziari (YoY + proiezione + export){% endblock %}
 
 {% block topbar_actions %}
   <select id="cf-granularity" class="form-input" style="height:32px;font-size:13px;width:130px;" onchange="loadAll()">
@@ -16,31 +16,24 @@
 
 {% block content %}
 
-<div class="card mb-3" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.2);">
-  <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
-    <strong>📑 Report finanziari</strong> — Comparazione anno-su-anno + proiezione full-year da YTD + export CSV/XLSX.
-    Funzioni standard pattern Salesforce/QuickBooks/Pennylane.
-  </div>
-</div>
-
 <!-- KPI projection top -->
 <div class="stat-grid mb-4">
-  <div class="stat-card" style="border-left:3px solid var(--indigo);">
+  <div class="stat-card">
     <div class="stat-label">YTD Incassato</div>
     <div class="stat-value mono color-green" id="kpi-ytd-paid">—</div>
     <div class="stat-sub" id="kpi-ytd-months">— mesi completi</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid #a78bfa;">
+  <div class="stat-card">
     <div class="stat-label">Proiezione lineare</div>
     <div class="stat-value mono" id="kpi-linear">—</div>
     <div class="stat-sub">YTD / mesi × 12</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid #22c55e;">
+  <div class="stat-card">
     <div class="stat-label">Proiezione realistic</div>
     <div class="stat-value mono color-green" id="kpi-realistic">—</div>
     <div class="stat-sub">YTD + forecast pesato</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid #fbbf24;">
+  <div class="stat-card">
     <div class="stat-label">Pipeline residua</div>
     <div class="stat-value mono" id="kpi-pipeline-rem">—</div>
     <div class="stat-sub">quote aperte mesi futuri</div>
@@ -104,6 +97,9 @@
   </div>
 </div>
 
+{% endblock %}
+
+{% block scripts %}
 <script>
 const _curYear = new Date().getFullYear();
 const MESI = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];

@@ -739,10 +739,10 @@ function renderCrList() {
     if (r.admin_flag) {
       const d = r.billed_admin_net || 0;
       const dSign = d > 0 ? '+' : '';
-      flagBadges += `<span title="Fatturato amministrativo ${dSign}${fmtCurrency(d)} non agganciato a slice JCL (acconti/SAL/saldo o batch disaccoppiati)" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(251,191,36,0.18);color:#fbbf24;border-radius:8px;font-weight:600;font-size:10px;">⚠ admin ${dSign}${fmtCurrency(d)}</span>`;
+      flagBadges += `<span title="Fatturato amministrativo ${dSign}${fmtCurrency(d)} non agganciato a slice JCL (acconti/SAL/saldo o batch disaccoppiati)" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(251,191,36,0.18);color:#fbbf24;border-radius:8px;font-weight:600;font-size:11px;">⚠ admin ${dSign}${fmtCurrency(d)}</span>`;
     }
     if (r.fake_billing_count > 0) {
-      flagBadges += `<span title="${r.fake_billing_count} voce(i) di costo con stato fatturato ma 0 ore maturate — verificare semantica" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(239,68,68,0.18);color:#ef4444;border-radius:8px;font-weight:600;font-size:10px;">⚠ fake-bill ${r.fake_billing_count}</span>`;
+      flagBadges += `<span title="${r.fake_billing_count} voce(i) di costo con stato fatturato ma 0 ore maturate — verificare semantica" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(239,68,68,0.18);color:#ef4444;border-radius:8px;font-weight:600;font-size:11px;">⚠ fake-bill ${r.fake_billing_count}</span>`;
     }
     return `<tr style="cursor:pointer;" onclick="loadReport(${r.id})">
       <td class="mono" style="font-size:12px;">${escapeHtml(r.code)}</td>
@@ -968,7 +968,7 @@ async function renderAdvancesCard() {
     const d = document.createElement('div');
     d.style.cssText = 'background:' + bg + '; border:1px solid ' + color + '55; border-radius:8px; padding:10px 12px;';
     const lbl = document.createElement('div');
-    lbl.style.cssText = 'font-size:11px; color:' + color + '; font-weight:600; text-transform:uppercase; letter-spacing:0.04em;';
+    lbl.style.cssText = 'font-size:11px; color:' + color + '; font-weight:600; ';
     lbl.textContent = label;
     const val = document.createElement('div');
     val.className = 'mono';
@@ -1016,7 +1016,7 @@ async function renderAdvancesCard() {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex; align-items:center; gap:12px; padding:10px 12px; background:var(--bg2); border:1px solid var(--border); border-radius:8px;';
     const num = document.createElement('div');
-    num.style.cssText = "font-weight:600; font-family:'DM Mono', monospace; font-size:13px; color:var(--indigo2);";
+    num.style.cssText = "font-weight:600; font-family:var(--font-mono); font-size:13px; color:var(--indigo2);";
     num.textContent = inv.number || '?';
     const badge = document.createElement('span');
     badge.style.cssText = 'display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; color:' + c + '; background:' + c + '26;';
@@ -1189,7 +1189,7 @@ async function renderBookingSummary(jobId) {
         <div class="stat-card" style="background:rgba(251,146,60,.04); border:1px dashed rgba(251,146,60,.4);">
           <div class="stat-label">⚠ Straord. pending</div>
           <div class="stat-value mono" style="font-size:18px; color:#fcd34d;">${fmtH(t.pending_overtime_hours)}</div>
-          <div class="stat-sub" style="font-size:10px;">non conteggiate</div>
+          <div class="stat-sub" style="font-size:11px;">non conteggiate</div>
         </div>
         <div class="stat-card" style="background:rgba(167,139,250,.06);">
           <div class="stat-label">Notturno</div>
@@ -1206,7 +1206,7 @@ async function renderBookingSummary(jobId) {
         <div class="stat-card" style="background:var(--bg3);">
           <div class="stat-label">Ore equivalenti</div>
           <div class="stat-value mono" style="font-size:18px;">${(t.weighted_factor||0).toFixed(2)}h</div>
-          <div class="stat-sub" style="font-size:10px;">dopo coefficienti CCNL</div>
+          <div class="stat-sub" style="font-size:11px;">dopo coefficienti CCNL</div>
         </div>
       </div>
       ${data.by_resource.length ? `
@@ -1801,7 +1801,7 @@ function renderCostLines() {
     // v3.5.0-alpha.64: badge "↪ Riferita su Q-..." per JCL già rimandate al commerciale.
     const refs = l.referrals || [];
     const refsBadge = refs.length
-      ? refs.map(r => `<a class="text-xs" href="${r.quote_url}" target="_blank" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(168,85,247,0.15); color:#c084fc; border-radius:8px; text-decoration:none; font-weight:600; font-size:10px;" title="Riferita al commerciale su ${r.quote_number}${r.quote_version > 1 ? ' v' + r.quote_version : ''} (stato ${r.quote_status})" onclick="event.stopPropagation()">↪ ${r.quote_number}${r.quote_version > 1 ? ' v' + r.quote_version : ''}</a>`).join('')
+      ? refs.map(r => `<a class="text-xs" href="${r.quote_url}" target="_blank" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(168,85,247,0.15); color:#c084fc; border-radius:8px; text-decoration:none; font-weight:600; font-size:11px;" title="Riferita al commerciale su ${r.quote_number}${r.quote_version > 1 ? ' v' + r.quote_version : ''} (stato ${r.quote_status})" onclick="event.stopPropagation()">↪ ${r.quote_number}${r.quote_version > 1 ? ' v' + r.quote_version : ''}</a>`).join('')
       : '';
     // v3.5.0-alpha.65: badge "⏳ pending OT" se la riga ha booking con
     // overtime_status=pending. Tooltip mostra ore + (se weighted_revenue ON)
@@ -1810,7 +1810,7 @@ function renderCostLines() {
     const pendAmt = l.pending_overtime_amount || 0;
     const pendHTxt = Number(pendH).toFixed(2);
     const pendBadge = pendH > 0
-      ? `<span class="text-xs" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(251,191,36,0.18); color:#fbbf24; border-radius:8px; font-weight:600; font-size:10px;" title="${pendHTxt}h overtime in attesa di approvazione${pendAmt>0?` — stima delta maturato: +${fmtCurrency(pendAmt)} (post-approvazione)`:' — non rifatturate al cliente con questa configurazione'}.">⏳ ${pendHTxt}h pending</span>`
+      ? `<span class="text-xs" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(251,191,36,0.18); color:#fbbf24; border-radius:8px; font-weight:600; font-size:11px;" title="${pendHTxt}h overtime in attesa di approvazione${pendAmt>0?` — stima delta maturato: +${fmtCurrency(pendAmt)} (post-approvazione)`:' — non rifatturate al cliente con questa configurazione'}.">⏳ ${pendHTxt}h pending</span>`
       : '';
     // v3.5.0-alpha.111.24 — Barra percentuale maturato/stimato/quotato + badge stato trasmissione
     const tq = l.total_quoted || 0;
@@ -1840,14 +1840,14 @@ function renderCostLines() {
     if (l.billing_status === 'not_billed' && tq > 0) {
       const ratio = tAcc / tq;
       if (ratio >= 1.0) {
-        txBadge = `<span class="text-xs" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(34,197,94,0.18); color:#22c55e; border-radius:8px; font-weight:600; font-size:10px;" title="Maturato raggiunge/supera il quotato → pronto da trasmettere">✓ Pronto trasmettere</span>`;
+        txBadge = `<span class="text-xs" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(34,197,94,0.18); color:#22c55e; border-radius:8px; font-weight:600; font-size:11px;" title="Maturato raggiunge/supera il quotato → pronto da trasmettere">✓ Pronto trasmettere</span>`;
       } else if (ratio < 0.95) {
-        txBadge = `<span class="text-xs" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(251,191,36,0.18); color:#fbbf24; border-radius:8px; font-weight:600; font-size:10px;" title="Maturato ${(ratio*100).toFixed(0)}% del quotato — richiede conferma esplicita in trasmissione (sotto-quotato)">⚠ Sotto-quotato (${(ratio*100).toFixed(0)}%)</span>`;
+        txBadge = `<span class="text-xs" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(251,191,36,0.18); color:#fbbf24; border-radius:8px; font-weight:600; font-size:11px;" title="Maturato ${(ratio*100).toFixed(0)}% del quotato — richiede conferma esplicita in trasmissione (sotto-quotato)">⚠ Sotto-quotato (${(ratio*100).toFixed(0)}%)</span>`;
       }
     }
     // v3.5.0-alpha.135 (F27): badge fake_billing per riga
     const fakeBadge = l.fake_billing
-      ? `<span class="text-xs" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(239,68,68,0.18);color:#ef4444;border-radius:8px;font-weight:600;font-size:10px;" title="Stato fatturazione ${l.billing_status} ma maturato=0 — fattura senza ore lavorate">⚠ no-work</span>`
+      ? `<span class="text-xs" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(239,68,68,0.18);color:#ef4444;border-radius:8px;font-weight:600;font-size:11px;" title="Stato fatturazione ${l.billing_status} ma maturato=0 — fattura senza ore lavorate">⚠ no-work</span>`
       : '';
     // v3.5.0-alpha.146 (Step 4/4 fill mode): badge "Coperto da acconto" + drift.
     // v3.5.0-alpha.160: distinguere coverage allocato (tutti AP non-cancelled)
@@ -1865,7 +1865,7 @@ function renderCostLines() {
       const paidPart = advPaidCov > 0.005
         ? ' (pagato ' + fmtCurrency(advPaidCov) + ')'
         : ' (acconto non ancora pagato)';
-      advBadge = `<span class="text-xs" style="display:inline-block;margin-left:6px;padding:1px 6px;background:${bg};color:${fg};border-radius:8px;font-weight:600;font-size:10px;" title="Coperto da acconto: ${fmtCurrency(advCov)} allocato${paidPart}${driftLbl}${advOverflow ? ' ⚠ overflow > quote*1.05' : ''}">💰 ${fmtCurrency(advCov)}${advPaidCov > 0.005 ? ' · ✓ ' + fmtCurrency(advPaidCov) : ''}</span>`;
+      advBadge = `<span class="text-xs" style="display:inline-block;margin-left:6px;padding:1px 6px;background:${bg};color:${fg};border-radius:8px;font-weight:600;font-size:11px;" title="Coperto da acconto: ${fmtCurrency(advCov)} allocato${paidPart}${driftLbl}${advOverflow ? ' ⚠ overflow > quote*1.05' : ''}">💰 ${fmtCurrency(advCov)}${advPaidCov > 0.005 ? ' · ✓ ' + fmtCurrency(advPaidCov) : ''}</span>`;
     }
     // v3.5.0-alpha.172.302 — lavorazione a corpo: ore raccolte dai booking +
     // confronto costo reale (persone + sale/macchine) vs quotato.
@@ -1877,7 +1877,7 @@ function renderCostLines() {
       const tip = `${mfT('cr.lump_title')} · ${mfT('cr.lump_hours')}: ${hDone.toFixed(1)} / ${hPlan.toFixed(1)} h`
         + ` · ${mfT('cr.lump_cost')}: ${fmtCurrency(cost)} · ${mfT('cr.lump_vs_quoted')}: ${fmtCurrency(vsQuoted)}`;
       const fg = cost > quoted && quoted > 0 ? '#ef4444' : '#22c55e';
-      lumpBadge = ` <span class="text-xs" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(34,197,94,0.15);color:${fg};border-radius:8px;font-weight:600;font-size:10px;" title="${escapeHtml(tip)}">${escapeHtml(mfT('cr.lump_badge'))} · ${hDone.toFixed(1)}/${hPlan.toFixed(1)} h</span>`;
+      lumpBadge = ` <span class="text-xs" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(34,197,94,0.15);color:${fg};border-radius:8px;font-weight:600;font-size:11px;" title="${escapeHtml(tip)}">${escapeHtml(mfT('cr.lump_badge'))} · ${hDone.toFixed(1)}/${hPlan.toFixed(1)} h</span>`;
     }
     // v3.5.0-alpha.172.41 Sprint 6.C — escapeHtml su description/category
     return `<tr onclick='openLineDetailHere(${l.id})' style="cursor:pointer;">
@@ -2031,11 +2031,11 @@ function renderDeliverables() {
     const barW = Math.min(100, Math.max(0, pct));
     const pctColor = pct >= 100 ? '#22c55e' : (pct > 0 ? '#6272f5' : 'rgba(255,255,255,0.05)');
     const stat = STATUS_BADGES[d.status] || STATUS_BADGES.planned;
-    let statBadge = `<span class="text-xs" style="display:inline-block;padding:1px 6px;background:${stat.bg};color:${stat.fg};border-radius:8px;font-weight:600;font-size:10px;">${stat.lbl}</span>`;
+    let statBadge = `<span class="text-xs" style="display:inline-block;padding:1px 6px;background:${stat.bg};color:${stat.fg};border-radius:8px;font-weight:600;font-size:11px;">${stat.lbl}</span>`;
     // Sub-badge QC (solo se status=qc + substatus valorizzato)
     if (d.status === 'qc' && d.qc_substatus && QC_SUB_BADGES[d.qc_substatus]) {
       const sub = QC_SUB_BADGES[d.qc_substatus];
-      statBadge += ` <span class="text-xs" style="display:inline-block;padding:1px 5px;background:${sub.bg};color:${sub.fg};border-radius:6px;font-weight:600;font-size:9px;margin-left:2px;">${sub.lbl}</span>`;
+      statBadge += ` <span class="text-xs" style="display:inline-block;padding:1px 5px;background:${sub.bg};color:${sub.fg};border-radius:6px;font-weight:600;font-size:11px;margin-left:2px;">${sub.lbl}</span>`;
     }
     const margin = d.real_margin || 0;
     const marginColor = (d.total_cost_accrued || 0) > 0
@@ -2162,7 +2162,7 @@ function renderBillingWidget() {
   const sumHtml = Object.entries(BILLING_BADGE).map(([key, meta]) => {
     const amt = summary[key] || 0;
     return `<div style="background:${meta.bg}; border:1px solid ${meta.color}30; border-radius:8px; padding:10px 12px;">
-      <div style="font-size:11px; color:${meta.color}; font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">${meta.lbl}</div>
+      <div style="font-size:11px; color:${meta.color}; font-weight:600; ">${meta.lbl}</div>
       <div class="mono" style="font-size:18px; color:var(--text); margin-top:2px;">${fmtCurrency(amt)}</div>
     </div>`;
   }).join('');
@@ -2176,7 +2176,7 @@ function renderBillingWidget() {
     batchesEl.innerHTML = '<div class="text-muted text-sm" style="padding:10px 0;">Nessun batch trasmesso a fatturazione per questo progetto.</div>';
     return;
   }
-  let html = `<div class="text-xs text-muted" style="margin-bottom:6px; text-transform:uppercase; letter-spacing:0.04em;">Batch fatturazione del progetto</div>`;
+  let html = `<div class="text-xs text-muted" style="margin-bottom:6px; ">Batch fatturazione del progetto</div>`;
   html += `<div style="display:flex; flex-direction:column; gap:6px;">` + visible.map(b => {
     const meta = BATCH_STATUS_BADGE[b.status] || BATCH_STATUS_BADGE.draft;
     const period = b.period_start && b.period_end
@@ -2194,7 +2194,7 @@ function renderBillingWidget() {
       ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); withdrawBatch(${b.id}, '${escapeHtml(b.code)}', '${b.status}')" title="Ritira il batch (cancel): rilascia le righe → tornano 'Da fatturare'. Disponibile solo finché non è stata emessa fattura." style="color:#ef4444;">↩ Ritira</button>`
       : '';
     return `<div onclick="window.open('/finance#batch-${b.id}', '_blank')" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:var(--bg2); border:1px solid var(--border); border-radius:8px; cursor:pointer;" title="Apri batch in /finance">
-      <div style="font-weight:600; font-family:'DM Mono', monospace; font-size:13px; color:var(--indigo2);">${escapeHtml(b.code)}</div>
+      <div style="font-weight:600; font-family:var(--font-mono); font-size:13px; color:var(--indigo2);">${escapeHtml(b.code)}</div>
       <span style="display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; color:${meta.color}; background:${meta.bg};">${meta.lbl}</span>
       <div class="text-sm text-muted" style="flex:1;">${period}${inv}${lostBadge}${retNote}</div>
       <div class="mono text-sm">${fmtCurrency(b.total_approved)}</div>
@@ -2294,13 +2294,13 @@ async function refreshTransmitPreview() {
         ? ` <span class="text-xs" style="color:#fb923c;">[extra]</span>`
         : '';
       const filledBadge = (l.already_filled || 0) > 0.005
-        ? ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(59,130,246,0.18); color:#60a5fa; border-radius:8px; font-weight:600; font-size:10px;" title="Quota già coperta da fattura/acconto pagato. Solo il residuo finisce in batch.">💧 Già coperto ${fmtCurrency(l.already_filled)}</span>`
+        ? ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(59,130,246,0.18); color:#60a5fa; border-radius:8px; font-weight:600; font-size:11px;" title="Quota già coperta da fattura/acconto pagato. Solo il residuo finisce in batch.">💧 Già coperto ${fmtCurrency(l.already_filled)}</span>`
         : '';
       let stateBadge = '';
       if (isUnder) {
-        stateBadge = ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(251,191,36,0.18); color:#fbbf24; border-radius:8px; font-weight:600; font-size:10px;" title="Maturato ${(ratio*100).toFixed(0)}% del quotato. Conferma manualmente per includere nel batch.">⚠ Sotto-quotato (${(ratio*100).toFixed(0)}%) — conferma</span>`;
+        stateBadge = ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(251,191,36,0.18); color:#fbbf24; border-radius:8px; font-weight:600; font-size:11px;" title="Maturato ${(ratio*100).toFixed(0)}% del quotato. Conferma manualmente per includere nel batch.">⚠ Sotto-quotato (${(ratio*100).toFixed(0)}%) — conferma</span>`;
       } else if (isReached) {
-        stateBadge = ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(34,197,94,0.18); color:#22c55e; border-radius:8px; font-weight:600; font-size:10px;">✓ Raggiunto</span>`;
+        stateBadge = ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(34,197,94,0.18); color:#22c55e; border-radius:8px; font-weight:600; font-size:11px;">✓ Raggiunto</span>`;
       }
       const jobLbl = l.job_code ? `<span class="text-xs text-muted mono">${escapeHtml(l.job_code)}</span>` : '';
       // v3.5.0-alpha.111.25: row class per differenziare under (giallino subtle bg)
@@ -2540,8 +2540,8 @@ async function openLineDetailHere(lineId) {
   const l = data.line;
   const fmtH2 = n => (n == null) ? '—' : Number(n).toFixed(2);
   const fmtE  = n => (n == null) ? '—' : new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR'}).format(n);
-  const extraBadge = l.is_extra ? '<span style="background:rgba(251,146,60,0.2);color:#fb923c;padding:1px 6px;border-radius:8px;font-size:10px;font-weight:600;text-transform:uppercase;margin-left:6px;">EXTRA</span>' : '';
-  const billBadge  = !l.is_billable ? '<span style="background:rgba(150,150,150,0.2);color:#999;padding:1px 6px;border-radius:8px;font-size:10px;margin-left:6px;">non fatturabile</span>' : '';
+  const extraBadge = l.is_extra ? '<span style="background:rgba(251,146,60,0.2);color:#fb923c;padding:1px 6px;border-radius:8px;font-size:11px;font-weight:600;margin-left:6px;">EXTRA</span>' : '';
+  const billBadge  = !l.is_billable ? '<span style="background:rgba(150,150,150,0.2);color:#999;padding:1px 6px;border-radius:8px;font-size:11px;margin-left:6px;">non fatturabile</span>' : '';
   document.getElementById('ld-title').innerHTML = `${escapeHtml(l.description)} ${extraBadge}${billBadge}`;
 
   let bookingsHtml = '';
@@ -2554,7 +2554,7 @@ async function openLineDetailHere(lineId) {
       return `<div style="padding:8px 10px; border:1px solid var(--border,#2a2e3d); border-radius:6px; margin-bottom:6px; background:var(--bg3,rgba(255,255,255,0.02));">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-size:12px; font-weight:500;">Booking #${b.id}</span>
-          <span style="font-size:11px; color:${exColor}; text-transform:uppercase; font-weight:600;">${b.execution_status}</span>
+          <span style="font-size:11px; color:${exColor}; font-weight:600;">${b.execution_status}</span>
         </div>
         ${ass}
       </div>`;
@@ -2590,18 +2590,18 @@ async function openLineDetailHere(lineId) {
   // v3.5.0-alpha.11: hardcost dalla quote_line snapshot (se presenti)
   const hardcostHtml = (l.hardcosts_unit != null && l.hardcosts_unit > 0) ? `
     <div style="padding:8px 10px; background:rgba(168,85,247,0.06); border:1px solid rgba(168,85,247,0.25); border-radius:6px; margin-bottom:14px;">
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:4px;">Hardcost (materiali / spese vive)</div>
+      <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Hardcost (materiali / spese vive)</div>
       <div style="font-size:13px;">${fmtE(l.hardcosts_unit)}/${escapeHtml(l.unit||'')} × ${fmtH2(l.quantity_quoted)} = <b style="color:#c084fc;">${fmtE(l.hardcosts_total)}</b></div>
     </div>` : '';
 
   document.getElementById('ld-body').innerHTML = `
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
       <div style="padding:8px 10px; background:var(--bg3,rgba(255,255,255,0.03)); border-radius:6px;">
-        <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:4px;">Quotato</div>
+        <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Quotato</div>
         <div style="font-size:14px;">${fmtH2(l.quantity_quoted)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)} = <b>${fmtE(l.total_quoted)}</b></div>
       </div>
       <div style="padding:8px 10px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:6px;">
-        <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:4px;">Maturato (da booking done)</div>
+        <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Maturato (da booking done)</div>
         <div style="font-size:14px;">${fmtH2(l.quantity_actual)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)} = <b style="color:#22c55e;">${fmtE(l.total_accrued)}</b></div>
       </div>
     </div>
@@ -2609,17 +2609,17 @@ async function openLineDetailHere(lineId) {
     ${hardcostHtml}
 
     <div style="margin-bottom:14px;">
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:6px;">Origine quote line</div>
+      <div style="font-size:11px; color:var(--text3); margin-bottom:6px;">Origine quote line</div>
       ${originHtml}
     </div>
 
     <div style="margin-bottom:14px;">
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:6px;">Risorse coinvolte (${(data.resources||[]).length})</div>
+      <div style="font-size:11px; color:var(--text3); margin-bottom:6px;">Risorse coinvolte (${(data.resources||[]).length})</div>
       ${resourcesHtml}
     </div>
 
     <div>
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:6px;">Booking attivi (${(data.bookings||[]).length})</div>
+      <div style="font-size:11px; color:var(--text3); margin-bottom:6px;">Booking attivi (${(data.bookings||[]).length})</div>
       ${bookingsHtml}
     </div>
   `;

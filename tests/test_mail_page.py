@@ -57,9 +57,9 @@ def test_i18n_mail_keys():
 
 
 def test_sidebar_has_mail():
-    html = pathlib.Path("app/templates/base.html").read_text(encoding="utf-8")
-    assert '/mail' in html
-    assert 'data-i18n="nav.mail"' in html
+    from app.services.navigation import AREAS
+    pages = {p.href: p.key for a in AREAS for p in a.pages}
+    assert pages["/mail"] == "nav.mail"
 
 
 def test_mail_layout_uses_classes_not_inline_grid():

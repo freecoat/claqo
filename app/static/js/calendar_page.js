@@ -214,6 +214,9 @@ document.addEventListener('DOMContentLoaded', function () {
   _cal = new FullCalendar.Calendar(root, {
     initialView: 'timeGridWeek',
     locale: lang,
+    firstDay: 1,
+    allDayText: mfT('cal.btn.allday'),
+    buttonText: { today: mfT('cal.btn.today'), month: mfT('cal.btn.month'), week: mfT('cal.btn.week'), day: mfT('cal.btn.day'), list: mfT('cal.btn.list') },
     headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek' },
     editable: true,
     selectable: true,

@@ -1487,13 +1487,14 @@
     _pal.setAttribute("aria-label", mfT("cpk.title"));
     _pal.innerHTML =
       '<div class="cpk-box">' +
-      '<div class="cpk-head"><img src="/static/img/claqo-mascot.svg" alt="" width="22" height="22">' +
+      '<div class="cpk-head"><i data-lucide="search"></i>' +
       '<input id="cpk-input" type="text" autocomplete="off" spellcheck="false"></div>' +
       '<div class="cpk-ctx" id="cpk-ctx"></div>' +
       '<div class="cpk-list" id="cpk-list"></div>' +
       '<div class="cpk-foot" id="cpk-foot"></div></div>';
     _pal.addEventListener("mousedown", (e) => { if (e.target === _pal) copilotPaletteClose(); });
     document.body.appendChild(_pal);
+    if (window.mfRenderIcons) mfRenderIcons(_pal);
     const inp = _pal.querySelector("#cpk-input");
     inp.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.preventDefault(); copilotPaletteClose(); }
@@ -1501,12 +1502,35 @@
       else if (e.key === "ArrowUp") { e.preventDefault(); _palHighlight(_palSel - 1); }
       else if (e.key === "Enter") {
         e.preventDefault();
-        const items = _palItems();
-        if (_palSel >= 0 && items[_palSel] && !inp.value.trim()) items[_palSel].click();
-        else if (inp.value.trim()) _palSubmit(inp.value.trim());
+        const items = _palItems(), txt = inp.value.trim();
+        if (_palSel >= 0 && items[_palSel] && !(e.ctrlKey || e.metaKey)) items[_palSel].click();
+        else if (txt) _palSubmit(txt);
       }
     });
-    inp.addEventListener("input", () => _palRender(inp.value));
+    inp.addEventListener("input", () => { _palRender(inp.value); _palSearch(inp.value.trim()); });
+  }
+  // α.172.396 — Ctrl+K apre anche pagine e dati (progetti, quotazioni, clienti…).
+  // I risultati del server arrivano dopo: si aggiungono senza toccare il testo.
+  let _palData = [], _palTimer = null, _palSeq = 0;
+  function _palSearch(q) {
+    clearTimeout(_palTimer);
+    const seq = ++_palSeq;
+    if (q.length < 2) return;
+    _palTimer = setTimeout(async () => {
+      let d;
+      try { d = await api("GET", "/api/quick-search?q=" + encodeURIComponent(q)); } catch (_) { return; }
+      if (seq !== _palSeq) return;       // nel frattempo il testo è cambiato
+      _palData = d.groups || [];
+      _palRender(_pal.querySelector("#cpk-input").value);
+    }, 160);
+  }
+  const _PAL_ICONS = { projects: "clapperboard", jobs: "briefcase", quotes: "file-spreadsheet", clients: "building-2",
+                       invoices: "receipt-text", items: "hard-drive", recent: "history" };
+  function _palLinks(kind, rows) {
+    if (!rows.length) return "";
+    return `<div class="cpk-sec">${escapeHtml(mfT("cpk.sec." + kind))}</div>` + rows.map((r) =>
+      `<a class="cpk-item" href="${escapeHtml(r.url)}"><span class="cpk-icon"><i data-lucide="${r.icon || _PAL_ICONS[kind]}"></i></span>` +
+      `<span class="cpk-txt">${escapeHtml(r.title)}</span><span class="cpk-kind">${escapeHtml(r.sub || "")}</span></a>`).join("");
   }
   function _palSubmit(text) {
     copilotPaletteClose();
@@ -1518,7 +1542,15 @@
     const list = _pal.querySelector("#cpk-list");
     const all = _promptsFor(ctx);
     const html = [];
-    let section = null, shown = 0;
+    if (q) {
+      html.push(_palLinks("pages", mfFindPages(q)));
+      if (q.length >= 2) _palData.forEach((g) => html.push(_palLinks(g.kind, g.rows)));
+      else _palData = [];
+    } else {
+      _palData = [];
+      html.push(_palLinks("recent", mfRecentPages()));
+    }
+    let section = null;
     const runs = [];
     all.forEach((p) => {
       if (p.sec) { section = p.sec; return; }
@@ -1529,10 +1561,18 @@
       html.push(`<button type="button" class="cpk-item" data-txt="${escapeHtml(p.txt)}" data-tpl="${tpl ? 1 : 0}"${runAttr}>` +
         `<span class="cpk-icon">${p.icon || "💬"}</span><span class="cpk-txt">${escapeHtml(p.txt)}</span>` +
         `<span class="cpk-kind">${tpl ? mfT("cpk.complete") : mfT("cpk.ask")}</span></button>`);
-      shown++;
     });
+    if (q) {
+      const raw = filter.trim();
+      html.push(`<div class="cpk-sec">${escapeHtml(mfT("cpk.sec.ask"))}</div>` +
+        `<button type="button" class="cpk-item" data-txt="${escapeHtml(raw)}" data-tpl="0"><span class="cpk-icon"><i data-lucide="sparkles"></i></span>` +
+        `<span class="cpk-txt">${escapeHtml(raw)}</span><span class="cpk-kind">${mfT("cpk.ask")}</span></button>`);
+    }
     list.innerHTML = html.join("");
-    list.querySelectorAll(".cpk-item").forEach((b) => b.addEventListener("click", () => {
+    if (window.mfRenderIcons) mfRenderIcons(list);
+    // stessa pagina, altra ancora (es. da una quotazione a un'altra): basta chiudere
+    list.querySelectorAll("a.cpk-item").forEach((a) => a.addEventListener("click", copilotPaletteClose));
+    list.querySelectorAll("button.cpk-item").forEach((b) => b.addEventListener("click", () => {
       const txt = b.getAttribute("data-txt");
       if (b.hasAttribute("data-run")) {
         copilotPaletteClose();
@@ -1548,7 +1588,8 @@
       }
     }));
     _palSel = -1;
-    _pal.querySelector("#cpk-foot").textContent = shown || !q ? mfT("cpk.hint") : mfT("cpk.hint_free");
+    if (q) _palHighlight(0);
+    _pal.querySelector("#cpk-foot").textContent = mfT("cpk.hint");
   }
   window.copilotPaletteOpen = function () {
     if (!_pal) _palBuild();

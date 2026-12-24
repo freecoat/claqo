@@ -5,7 +5,6 @@
 {% block topbar_title %}Ore di lavoro · HR{% endblock %}
 
 {% block topbar_actions %}
-  <a href="/hr/holidays" class="btn btn-secondary btn-sm">📅 Calendario festività</a>
   <button class="btn btn-primary btn-sm" onclick="openNewPunch()">+ Nuova timbratura</button>
 {% endblock %}
 
@@ -24,12 +23,11 @@
   .hr-tot-card {
     background: var(--bg-elev, #1a1d29);
     border: 1px solid var(--border, #2a2e3d);
-    border-left: 4px solid #6272f5;
     border-radius: 6px;
     padding: 10px 14px;
     min-width: 140px;
   }
-  .hr-tot-card .lbl { font-size: 11px; text-transform: uppercase; opacity: .7; letter-spacing: .5px; }
+  .hr-tot-card .lbl { font-size: 11px; opacity: .7; letter-spacing: .5px; }
   .hr-tot-card .val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .hr-tot-card .unit { font-size: 12px; opacity: .6; margin-left: 3px; }
   .hr-tot-grand { border-left-color: #6272f5; background: rgba(98,114,245,0.12); }
@@ -43,7 +41,7 @@
   .punch-row.in-progress { background: rgba(98,114,245,0.04); }
   .in-progress-tag {
     color: #6272f5; font-size: 11px; font-weight: 600;
-    text-transform: uppercase; letter-spacing: .5px;
+    
   }
   /* ── View toggle (v3.4.30) ───────────────────────────────────── */
   .hr-view-toggle {
@@ -75,7 +73,7 @@
   }
   .cal-dow {
     background: var(--bg2,#1a1d2e); padding: 6px 8px;
-    font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px;
+    font-size:11px; 
     color: var(--text3,#888); font-weight: 600;
   }
   .cal-day {
@@ -96,28 +94,27 @@
   }
   .cal-bar {
     display: flex; align-items: center; gap: 5px;
-    font-size: 10.5px; line-height: 1.2;
+    font-size:11px; line-height: 1.2;
   }
   .cal-bar .dot {
     width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
   }
   .cal-bar .lbl { color: var(--text2,#9ca3af); }
   .cal-bar .val {
-    margin-left: auto; font-family: 'DM Mono',monospace;
+    margin-left: auto; font-family:var(--font-mono);
     color: var(--text,#fff); font-weight: 500;
   }
-  .cal-empty { color: var(--text3,#666); font-size: 10.5px; font-style: italic; }
+  .cal-empty { color: var(--text3,#666); font-size:11px; font-style: italic; }
   .cal-totals {
     display: flex; flex-wrap: wrap; gap: 8px;
     margin-bottom: 12px;
   }
   .cal-tot {
     background: var(--bg-elev,#1a1d29); border: 1px solid var(--border,#2a2e3d);
-    border-left: 4px solid var(--indigo,#6272f5);
     border-radius: 6px; padding: 8px 12px; min-width: 110px;
   }
   .cal-tot.grand { border-left-color: var(--indigo,#6272f5); background: rgba(98,114,245,0.10); }
-  .cal-tot .lbl { font-size: 10px; text-transform: uppercase; opacity: .7; letter-spacing: .5px; }
+  .cal-tot .lbl { font-size:11px; opacity: .7; letter-spacing: .5px; }
   .cal-tot .val { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
   .cal-tot .unit { font-size: 11px; opacity: .6; margin-left: 2px; }
 </style>
@@ -329,12 +326,12 @@
   </div>
 
   <div class="card" style="margin-bottom:16px;">
-    <h3 style="font-size:13px; margin:0 0 10px 0; color:var(--text2); text-transform:uppercase; letter-spacing:0.5px;">Per tipologia</h3>
+    <h3 style="font-size:13px; margin:0 0 10px 0; color:var(--text2); ">Per tipologia</h3>
     <div id="ib-by-kind" class="text-sm text-muted">—</div>
   </div>
 
   <div class="card">
-    <h3 style="font-size:13px; margin:0 0 10px 0; color:var(--text2); text-transform:uppercase; letter-spacing:0.5px;">Per risorsa</h3>
+    <h3 style="font-size:13px; margin:0 0 10px 0; color:var(--text2); ">Per risorsa</h3>
     <div class="table-wrap">
       <table>
         <thead>
@@ -642,7 +639,7 @@ function renderTable(entries) {
       : (e.notes ? escapeHtml(e.notes) : '<span class="text-muted">—</span>');
     const bm = e.break_minutes || 0;
     const breakHint = bm > 0
-      ? `<div class="text-muted" style="font-size:10px;">pausa ${bm}min</div>`
+      ? `<div class="text-muted" style="font-size:11px;">pausa ${bm}min</div>`
       : '';
     return `<tr class="punch-row ${inProgress ? 'in-progress' : ''}" onclick='openEditPunch(${e.punch_id})' style="cursor:pointer;">
       <td>${fmtDate(e.start_datetime)}</td>
@@ -889,7 +886,7 @@ async function reloadLeaveBalance() {
       const box = document.createElement('div');
       box.style.cssText = `background:var(--bg);border:1px solid var(--border);border-left:3px solid ${color};border-radius:6px;padding:10px 12px;`;
       const h = document.createElement('div');
-      h.style.cssText = 'font-size:11px;text-transform:uppercase;letter-spacing:0.4px;color:var(--text3);font-weight:600;margin-bottom:6px;';
+      h.style.cssText = 'font-size:11px;color:var(--text3);font-weight:600;margin-bottom:6px;';
       h.textContent = title;
       box.appendChild(h);
       for (const [lbl, val] of items) {
@@ -1270,7 +1267,7 @@ function renderMyHoursSummary(summary, fromIso, toIso) {
   const b = summary.breakdown, u = summary.unavailability || {};
   const periodLabel = `${new Date(fromIso).toLocaleDateString('it-IT',{day:'numeric',month:'short'})} → ${new Date(toIso).toLocaleDateString('it-IT',{day:'numeric',month:'short',year:'numeric'})}`;
   const cell = (lbl, val, color, highlight) => `<div style="padding:10px 12px; background:${highlight ? 'rgba(98,114,245,0.10)' : 'var(--bg2,#1a1d2e)'}; border:1px solid ${highlight ? 'rgba(98,114,245,0.3)' : 'var(--border,#2a2e3d)'}; border-radius:6px; min-width:0;">
-    <div style="font-size:10px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text3,#888); margin-bottom:4px;">${lbl}</div>
+    <div style="font-size:11px; color:var(--text3,#888); margin-bottom:4px;">${lbl}</div>
     <div style="font-size:18px; font-weight:${highlight ? 600 : 500}; color:${color || 'var(--text,#fff)'};">${val}</div>
   </div>`;
   // v3.5.0-alpha.15: aggiunte card Festivo + Domenica (Matteo: ore 1 maggio
@@ -1287,7 +1284,7 @@ function renderMyHoursSummary(summary, fromIso, toIso) {
     ? 'Permessi (×' + permitMult.toFixed(2) + ')'
     : 'Permessi';
   const permitVal = (permitMult > 1.001)
-    ? otherW.toFixed(1) + 'h <span style="font-size:10px; color:var(--text3); font-weight:400;">(' + otherH.toFixed(1) + 'h reali)</span>'
+    ? otherW.toFixed(1) + 'h <span style="font-size:11px; color:var(--text3); font-weight:400;">(' + otherH.toFixed(1) + 'h reali)</span>'
     : otherH.toFixed(1) + 'h';
   const permitCell = cell(permitLbl, permitVal, '#9ca3af');
   const summaryCardHtml = `<div class="card">
@@ -1512,7 +1509,7 @@ async function tscLoad() {
           <span class="mono" style="color:#fb923c;">-${r.missing_hours.toFixed(1)}h</span>
         </div>`).join('');
       const headerRow = `
-        <div style="padding:6px 10px; background:var(--bg3); display:grid; grid-template-columns:2fr 1.5fr 80px 80px 60px 80px; gap:8px; font-size:10px; text-transform:uppercase; color:var(--text3); letter-spacing:.5px;">
+        <div style="padding:6px 10px; background:var(--bg3); display:grid; grid-template-columns:2fr 1.5fr 80px 80px 60px 80px; gap:8px; font-size:11px; color:var(--text3); letter-spacing:.5px;">
           <span>Risorsa</span><span>Reparto</span><span>Timbrate</span><span>Assenze</span><span>%</span><span>Mancanti</span>
         </div>`;
       detail.innerHTML = headerRow + cells;

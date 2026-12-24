@@ -3,8 +3,6 @@
 {% block title %}Reparti — Claqo{% endblock %}
 {% block topbar_title %}Reparti · Configurazione{% endblock %}
 {% block topbar_actions %}
-  <a href="/team/" class="btn btn-ghost btn-sm" title="Vista risorse raggruppate per reparto">👥 Team</a>
-  <a href="/resources/" class="btn btn-ghost btn-sm" title="Lista flat di tutte le risorse">📋 Lista risorse</a>
   <button class="btn btn-primary btn-sm" onclick="openModal('modal-new-dept')" data-i18n="dept.new">+ Nuovo reparto</button>
 {% endblock %}
 
@@ -73,7 +71,7 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label">Codice *</label>
-          <input class="form-input" id="nd-code" placeholder="es. DI-VIDEO" style="text-transform:uppercase;">
+          <input class="form-input" id="nd-code" placeholder="es. DI-VIDEO" style="">
           <div class="form-hint">Identificativo univoco. Solo lettere, numeri e trattini.</div>
         </div>
         <div class="form-group">

@@ -2,7 +2,7 @@
 {% set active_page = "cashflow" %}
 
 {% block title %}Cashflow & Forecast — Claqo{% endblock %}
-{% block topbar_title %}💰 Cashflow & Forecast{% endblock %}
+{% block topbar_title %}Cashflow & Forecast{% endblock %}
 
 {% block content %}
 
@@ -92,12 +92,12 @@
     <div class="stat-value mono" id="tot-outstanding">—</div>
     <div class="stat-sub">in attesa di incasso</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid #ef4444;">
+  <div class="stat-card">
     <div class="stat-label">Outflow fornitori</div>
     <div class="stat-value mono" id="tot-sup-paid" style="color:#ef4444;">—</div>
     <div class="stat-sub">pagamenti passivi anno</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid var(--indigo);">
+  <div class="stat-card">
     <div class="stat-label">Cassa netta</div>
     <div class="stat-value mono" id="tot-net">—</div>
     <div class="stat-sub">incassato − outflow</div>
@@ -173,12 +173,12 @@
 </div>
 
 <div class="stat-grid mb-4">
-  <div class="stat-card" style="border-left:3px solid var(--indigo);">
+  <div class="stat-card">
     <div class="stat-label">Pipeline totale</div>
     <div class="stat-value mono" id="kpi-pipeline">—</div>
     <div class="stat-sub">somma quote non chiuse</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid #a78bfa;">
+  <div class="stat-card">
     <div class="stat-label">Forecast pesato</div>
     <div class="stat-value mono color-indigo" id="kpi-weighted">—</div>
     <div class="stat-sub">pipeline × probability</div>
@@ -188,7 +188,7 @@
     <div class="stat-value mono" id="kpi-won">—</div>
     <div class="stat-sub" id="kpi-won-count">— quote</div>
   </div>
-  <div class="stat-card" style="border-left:3px solid #ef4444;">
+  <div class="stat-card">
     <div class="stat-label">Perse (rejected)</div>
     <div class="stat-value mono color-rose" id="kpi-lost">—</div>
     <div class="stat-sub" id="kpi-lost-count">— quote</div>
@@ -262,7 +262,7 @@
   .cf-bar.b-paid       { background: var(--green); }
   .cf-bar.b-outstanding { background: var(--amber); }
   .cf-bar.b-supplier_paid { background: #ef4444; }
-  .cf-month-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; padding-top: 4px; border-top: 1px solid var(--border); width: 100%; text-align: center; }
+  .cf-month-label { font-size: 11px; color: var(--text3); font-weight: 600; padding-top: 4px; border-top: 1px solid var(--border); width: 100%; text-align: center; }
   .cf-month-label.is-current { color: var(--indigo2); border-top-color: var(--indigo); }
   .text-right { text-align: right; }
   td.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -275,7 +275,7 @@
   .cc-bar.b-committed { background: var(--indigo); }
   .cc-bar.b-soft { background: #a78bfa; }
   .cc-bar.b-outflow { background: #ef4444; }
-  .cc-month-label { font-size: 11px; color: var(--text3); text-transform: uppercase; padding-top: 4px; border-top: 1px solid var(--border); width: 100%; text-align: center; }
+  .cc-month-label { font-size: 11px; color: var(--text3); padding-top: 4px; border-top: 1px solid var(--border); width: 100%; text-align: center; }
   .cc-month-label.is-current { color: var(--indigo2); border-top-color: var(--indigo); }
 </style>
 {% endblock %}

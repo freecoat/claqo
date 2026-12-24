@@ -13,12 +13,12 @@
 <div class="stat-grid mb-4" id="sup-kpi-grid">
   <div class="stat-card"><div class="stat-label">Fatture totali</div>
     <div class="stat-value mono" id="kpi-total-count" style="font-size:24px;">—</div></div>
-  <div class="stat-card"><div class="stat-label">Outstanding</div>
+  <div class="stat-card"><div class="stat-label" data-i18n="col.outstanding">Aperto</div>
     <div class="stat-value mono color-amber" id="kpi-outstanding" style="font-size:24px;">—</div>
     <div class="stat-sub">da pagare</div></div>
   <div class="stat-card"><div class="stat-label">Scaduto</div>
     <div class="stat-value mono color-rose" id="kpi-overdue" style="font-size:24px;">—</div>
-    <div class="stat-sub">due_date passata</div></div>
+    <div class="stat-sub">oltre la scadenza</div></div>
 </div>
 
 <div class="card" style="margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:none;padding:0;">
@@ -102,7 +102,7 @@
             <th data-i18n="col.vat_cf">P.IVA / CF</th>
             <th data-i18n="col.contact">Contatto</th>
             <th class="text-right" data-i18n="col.invoices">Fatture</th>
-            <th class="text-right" data-i18n="col.outstanding">Outstanding</th>
+            <th class="text-right" data-i18n="col.outstanding">Aperto</th>
             <th data-no-sort></th>
           </tr>
         </thead>
@@ -318,7 +318,7 @@
         </div>
         <div class="form-group">
           <label class="form-label">Valuta</label>
-          <input class="form-input" id="mi-currency" value="EUR" maxlength="3" style="text-transform:uppercase;">
+          <input class="form-input" id="mi-currency" value="EUR" maxlength="3" style="">
         </div>
         <div class="form-group">
           <label class="form-label">Stato</label>

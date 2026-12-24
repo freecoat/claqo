@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Form, Response
 from fastapi.responses import HTMLResponse
 from typing import Optional
 from datetime import date
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import func
 from app.database import get_db
 from app.models import (
@@ -3013,7 +3013,15 @@ async def sal_page(request: Request, db: Session = Depends(get_db)):
     return _tpl().TemplateResponse("pages/sal.html", {"request": request})
 
 
-@router.get("/api/sal/projects", dependencies=[RequireViewFinance])
+def _sal_policy_cache(db: Session = Depends(get_db)):
+    """Orario aziendale letto una volta per richiesta: senza, il SAL faceva
+    migliaia di query e teneva fermo il server per tutti."""
+    from app.services.cost_line_sync import cached_default_policy
+    with cached_default_policy(db):
+        yield
+
+
+@router.get("/api/sal/projects", dependencies=[RequireViewFinance, Depends(_sal_policy_cache)])
 async def sal_projects(
     status: Optional[str] = None,
     client_id: Optional[int] = None,
@@ -3045,11 +3053,11 @@ async def sal_projects(
         db.query(Project)
         .options(
             joinedload(Project.client),
-            joinedload(Project.jobs).joinedload(Job.cost_lines).joinedload(JobCostLine.price_item),
-            joinedload(Project.jobs).joinedload(Job.quote),
-            joinedload(Project.jobs)
-            .joinedload(Job.bookings)
-            .joinedload(Booking.assignments)
+            selectinload(Project.jobs).selectinload(Job.cost_lines).joinedload(JobCostLine.price_item),
+            selectinload(Project.jobs).joinedload(Job.quote),
+            selectinload(Project.jobs)
+            .selectinload(Job.bookings)
+            .selectinload(Booking.assignments)
             .joinedload(BookingAssignment.resource),
         )
         .filter(
@@ -3160,7 +3168,7 @@ async def sal_projects(
     return rows
 
 
-@router.get("/api/sal/projects/{project_id}/detail", dependencies=[RequireViewFinance])
+@router.get("/api/sal/projects/{project_id}/detail", dependencies=[RequireViewFinance, Depends(_sal_policy_cache)])
 async def sal_project_detail(
     project_id: int,
     db: Session = Depends(get_db),
@@ -3172,11 +3180,11 @@ async def sal_project_detail(
     prj = (
         db.query(Project)
         .options(
-            joinedload(Project.jobs).joinedload(Job.cost_lines).joinedload(JobCostLine.price_item),
-            joinedload(Project.jobs).joinedload(Job.quote),
-            joinedload(Project.jobs)
-            .joinedload(Job.bookings)
-            .joinedload(Booking.assignments)
+            selectinload(Project.jobs).selectinload(Job.cost_lines).joinedload(JobCostLine.price_item),
+            selectinload(Project.jobs).joinedload(Job.quote),
+            selectinload(Project.jobs)
+            .selectinload(Job.bookings)
+            .selectinload(Booking.assignments)
             .joinedload(BookingAssignment.resource),
         )
         .filter(
@@ -3242,7 +3250,7 @@ async def sal_project_detail(
     return {"departments": departments, "jobs": jobs_out}
 
 
-@router.get("/api/sal/timeline", dependencies=[RequireViewFinance])
+@router.get("/api/sal/timeline", dependencies=[RequireViewFinance, Depends(_sal_policy_cache)])
 async def sal_timeline(
     year: Optional[int] = None,
     granularity: str = "month",
@@ -3255,7 +3263,7 @@ async def sal_timeline(
     return sal_metrics.timeline_metrics(db, year=year, granularity=granularity)
 
 
-@router.get("/api/sal/matrix", dependencies=[RequireViewFinance])
+@router.get("/api/sal/matrix", dependencies=[RequireViewFinance, Depends(_sal_policy_cache)])
 async def sal_matrix(
     year: Optional[int] = None,
     granularity: str = "month",

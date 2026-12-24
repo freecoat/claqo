@@ -248,7 +248,7 @@
           <select class="form-select" id="it-cat"></select></div>
         <div class="form-group" style="max-width:200px;">
           <label class="form-label">Unità *
-            <span id="it-nature-badge" style="display:none;margin-left:6px;font-size:9px;font-weight:700;padding:1px 5px;border-radius:7px;vertical-align:middle;"></span>
+            <span id="it-nature-badge" style="display:none;margin-left:6px;font-size:11px;font-weight:700;padding:1px 5px;border-radius:7px;vertical-align:middle;"></span>
           </label>
           <!-- v3.5.0-alpha.172.8 (Sprint 4 T5) — optgroup Lavorazione/Consegna,
                badge nature derivata da unit_nature_for(). -->
@@ -391,7 +391,7 @@ function renderCats() {
   html += allCats.map(c => `
     <span style="${chipStyle(activeCat === c.id)}">
       <span onclick="filterByCat(${c.id})">${escapeHtml(c.name)}</span>
-      <span style="opacity:.7;font-family:'DM Mono',monospace;" onclick="filterByCat(${c.id})">${c.item_count}</span>
+      <span style="opacity:.7;font-family:var(--font-mono);" onclick="filterByCat(${c.id})">${c.item_count}</span>
       <span title="Modifica categoria" onclick="event.stopPropagation(); editCategory(${c.id})"
             style="opacity:.65;padding-left:2px;">✏️</span>
     </span>`).join('');
@@ -483,12 +483,12 @@ function renderItems() {
     return `
     <tr style="cursor:pointer;" onclick="editItem(${i.id})">
       <!-- v3.5.0-alpha.172.41 Sprint 6.C — escapeHtml user-supplied -->
-      <td><span class="badge badge-draft" style="font-size:10px;">${escapeHtml(i.category || '—')}</span></td>
+      <td><span class="badge badge-draft" style="font-size:11px;">${escapeHtml(i.category || '—')}</span></td>
       <td>
         <div style="font-weight:500;font-size:13px;">${escapeHtml(i.name || '')}</div>
         ${i.description ? `<div class="text-xs text-muted mt-1" style="font-size:11px;">${escapeHtml(i.description)}</div>` : ''}
         ${(i.keywords && i.keywords.length) ? `<div style="margin-top:4px;display:flex;gap:3px;flex-wrap:wrap;">
-          ${i.keywords.slice(0,5).map(k => `<span style="background:rgba(98,114,245,0.12);color:var(--indigo2);padding:1px 6px;border-radius:4px;font-size:10px;font-family:'DM Mono',monospace;">${k}</span>`).join('')}
+          ${i.keywords.slice(0,5).map(k => `<span style="background:rgba(98,114,245,0.12);color:var(--indigo2);padding:1px 6px;border-radius:4px;font-size:11px;font-family:var(--font-mono);">${k}</span>`).join('')}
           ${i.keywords.length > 5 ? `<span class="text-xs text-muted">+${i.keywords.length - 5}</span>` : ''}
         </div>` : ''}
       </td>
@@ -578,7 +578,7 @@ function _natureBadgeHtml(item) {
   const nature = (item && item.unit_nature) || 'deliverable_qty';
   const isDlv = nature !== 'time_based' && !!(item && item.is_deliverable);
   const info = _itemNatureInfo(nature, isDlv);
-  return ` <span title="${escapeHtml(info.lbl)}" style="display:inline-block;font-size:9px;font-weight:700;padding:1px 5px;border-radius:7px;margin-left:4px;background:${info.bg};color:${info.fg};">${isDlv ? 'Cons' : 'Lav'}</span>`;
+  return ` <span title="${escapeHtml(info.lbl)}" style="display:inline-block;font-size:11px;font-weight:700;padding:1px 5px;border-radius:7px;margin-left:4px;background:${info.bg};color:${info.fg};">${isDlv ? 'Cons' : 'Lav'}</span>`;
 }
 function updateItemNatureBadge() {
   const u = (document.getElementById('it-unit').value || '').toLowerCase();

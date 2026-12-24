@@ -123,9 +123,9 @@ function dtxRender(host) {
     const tdOrigin = document.createElement('td');
     tdOrigin.style.cssText = 'padding:6px 8px;text-align:center;';
     if (it.is_preset_global) {
-      tdOrigin.innerHTML = '<span style="padding:1px 6px;background:rgba(98,114,245,.15);color:#6272f5;border-radius:8px;font-size:10px;">🔒 GLOBAL</span>';
+      tdOrigin.innerHTML = '<span style="padding:1px 6px;background:rgba(98,114,245,.15);color:#6272f5;border-radius:8px;font-size:11px;">🔒 GLOBAL</span>';
     } else {
-      tdOrigin.innerHTML = '<span style="padding:1px 6px;background:rgba(34,197,94,.15);color:#22c55e;border-radius:8px;font-size:10px;">✎ CUSTOM</span>';
+      tdOrigin.innerHTML = '<span style="padding:1px 6px;background:rgba(34,197,94,.15);color:#22c55e;border-radius:8px;font-size:11px;">✎ CUSTOM</span>';
     }
     tr.appendChild(tdOrigin);
     const tdStatus = document.createElement('td');
@@ -178,17 +178,17 @@ function dtxOpenEditor(item) {
   form.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
   // Name field
   form.innerHTML = `
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Name *</label>
+    <div><label style="font-size:11px;color:var(--text3);">Name *</label>
       <input class="form-input" id="dtx-fld-name" value="${escapeHtml(v.name||'')}"></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Description</label>
+    <div><label style="font-size:11px;color:var(--text3);">Description</label>
       <textarea class="form-input" id="dtx-fld-description" rows="2">${escapeHtml(v.description||'')}</textarea></div>
-    <div><label style="font-size:11px;color:var(--text3);text-transform:uppercase;">Sort order</label>
+    <div><label style="font-size:11px;color:var(--text3);">Sort order</label>
       <input class="form-input" id="dtx-fld-sort_order" type="number" value="${v.sort_order||0}"></div>
   `;
   fields.forEach(f => {
     const wrap = document.createElement('div');
     const lbl = document.createElement('label');
-    lbl.style.cssText = 'font-size:11px;color:var(--text3);text-transform:uppercase;';
+    lbl.style.cssText = 'font-size:11px;color:var(--text3);';
     lbl.textContent = f.k;
     wrap.appendChild(lbl);
     let el;

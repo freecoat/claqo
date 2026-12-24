@@ -5,17 +5,10 @@
 {% block topbar_title %}Risorse · Lista{% endblock %}
 
 {% block topbar_actions %}
-  <a href="/team/" class="btn btn-ghost btn-sm" title="Vista risorse raggruppate per reparto">👥 Vista per reparto</a>
-  <a href="/departments/" class="btn btn-ghost btn-sm" title="Configurazione reparti">🗂 Reparti</a>
   <button class="btn btn-primary btn-sm" onclick="openNewResource()" data-i18n="res.new">+ Nuova risorsa</button>
 {% endblock %}
 
 {% block content %}
-
-<!-- v3.5.0-alpha.126 (P2.E/F21) — Banner purpose + navigazione esplicita fra le 3 pagine -->
-<div style="background:rgba(98,114,245,0.06); border-left:3px solid var(--indigo); border-radius:4px; padding:8px 14px; margin-bottom:14px; font-size:12px;">
-  <b>Lista flat</b> di tutte le risorse del tenant: persone interne, freelance, studi, attrezzature, software, veicoli. Per la vista organizzata per reparto vai a <a href="/team/" style="color:var(--indigo2);">Team</a>, per gestire i reparti <a href="/departments/" style="color:var(--indigo2);">Reparti</a>.
-</div>
 
 <!-- Filtri -->
 <div class="flex items-center gap-3 mb-3" style="flex-wrap:wrap;">

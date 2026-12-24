@@ -28,7 +28,7 @@
     border: 1px solid var(--border, #2a2e3d);
     border-radius: 6px; padding: 10px 14px;
   }
-  .job-meta-card .lbl { font-size: 11px; text-transform: uppercase; opacity: .7; letter-spacing: .5px; }
+  .job-meta-card .lbl { font-size: 11px; opacity: .7; letter-spacing: .5px; }
   .job-meta-card .val { font-size: 16px; font-weight: 500; margin-top: 2px; }
   .hours-cards {
     display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;
@@ -36,14 +36,10 @@
   .hours-card {
     background: var(--bg-elev, #1a1d29);
     border: 1px solid var(--border, #2a2e3d);
-    border-left: 4px solid #6272f5;
     border-radius: 6px; padding: 10px 14px; min-width: 150px;
   }
-  .hours-card.quoted { border-left-color: #6272f5; }
-  .hours-card.planned { border-left-color: #2ec4b6; }
-  .hours-card.actual { border-left-color: #84cc16; }
-  .hours-card.extra { border-left-color: #fb923c; background: rgba(251,146,60,0.06); }
-  .hours-card .lbl { font-size: 11px; text-transform: uppercase; opacity: .7; }
+  .hours-card.extra { background: rgba(251,146,60,0.06); }
+  .hours-card .lbl { font-size: 11px; opacity: .7; }
   .hours-card .val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .hours-card .unit { font-size: 12px; opacity: .6; margin-left: 3px; }
   .lines-table td.col-hours { text-align: right; font-variant-numeric: tabular-nums; }
@@ -52,7 +48,7 @@
   .lines-table tr.over-budget td.col-actual { color: #fb923c; font-weight: 600; }
   .extra-badge {
     display: inline-block; padding: 1px 6px; border-radius: 8px;
-    font-size: 10px; font-weight: 600; text-transform: uppercase;
+    font-size:11px; font-weight: 600; 
     background: rgba(251,146,60,0.2); color: #fb923c; margin-left: 6px;
   }
   .progress {
@@ -113,8 +109,8 @@
   </div>
   {% if can_view_finance(request.state.current_user) %}
   <!-- v3.5.0-alpha.66.11 — Hardcost ore deliverable (solo finance) -->
-  <div class="hours-card" id="card-deliverable-hardcost" style="border-left-color:#a855f7; display:none;">
-    <div class="lbl" title="Costo orario × ore booking attribuiti a deliverable. Cliente NON lo vede.">Hardcost ore deliverable <span style="font-size:9px; color:#a855f7;">INTERNO</span></div>
+  <div class="hours-card" id="card-deliverable-hardcost" style="display:none;">
+    <div class="lbl" title="Costo orario × ore booking attribuiti a deliverable. Cliente NON lo vede.">Hardcost ore deliverable <span style="font-size:11px; color:#a855f7;">INTERNO</span></div>
     <div class="val" id="h-deliverable-hardcost">—<span class="unit" style="font-size:11px;">€ <span id="h-deliverable-hours">0</span>h</span></div>
   </div>
   {% endif %}
@@ -637,7 +633,7 @@ async function openLineDetail(lineId) {
       return `<div style="padding:8px 10px; border:1px solid var(--border,#2a2e3d); border-radius:6px; margin-bottom:6px; background:var(--bg3,rgba(255,255,255,0.02));">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-size:12px; font-weight:500;">Booking #${b.id}</span>
-          <span style="font-size:11px; color:${exColor}; text-transform:uppercase; font-weight:600;">${b.execution_status}</span>
+          <span style="font-size:11px; color:${exColor}; font-weight:600;">${b.execution_status}</span>
         </div>
         ${ass}
       </div>`;
@@ -678,21 +674,21 @@ async function openLineDetail(lineId) {
   const kpiHtml = CAN_VIEW_FINANCE
     ? `<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
         <div style="padding:8px 10px; background:var(--bg3,rgba(255,255,255,0.03)); border-radius:6px;">
-          <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:4px;">Quotato</div>
+          <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Quotato</div>
           <div style="font-size:14px;">${fmtH2(l.quantity_quoted)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)} = <b>${fmtE(l.total_quoted)}</b></div>
         </div>
         <div style="padding:8px 10px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:6px;">
-          <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:4px;">Maturato (da booking done)</div>
+          <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Maturato (da booking done)</div>
           <div style="font-size:14px;">${fmtH2(l.quantity_actual)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)} = <b style="color:#22c55e;">${fmtE(l.total_accrued)}</b></div>
         </div>
       </div>`
     : `<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
         <div style="padding:8px 10px; background:var(--bg3,rgba(255,255,255,0.03)); border-radius:6px;">
-          <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:4px;">Quotate</div>
+          <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Quotate</div>
           <div style="font-size:14px;"><b>${fmtH2(l.quantity_quoted)}</b> ${escapeHtml(l.unit||'')}</div>
         </div>
         <div style="padding:8px 10px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:6px;">
-          <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:4px;">Lavorate (da booking done)</div>
+          <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Lavorate (da booking done)</div>
           <div style="font-size:14px;"><b style="color:#22c55e;">${fmtH2(l.quantity_actual)}</b> ${escapeHtml(l.unit||'')}</div>
         </div>
       </div>`;
@@ -700,7 +696,7 @@ async function openLineDetail(lineId) {
   // v3.5.0-alpha.11: hardcost dalla quote_line snapshot (visibile solo a finance)
   const hardcostHtml = (CAN_VIEW_FINANCE && l.hardcosts_unit != null && l.hardcosts_unit > 0) ? `
     <div style="padding:8px 10px; background:rgba(168,85,247,0.06); border:1px solid rgba(168,85,247,0.25); border-radius:6px; margin-bottom:14px;">
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:4px;">Hardcost (materiali / spese vive)</div>
+      <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Hardcost (materiali / spese vive)</div>
       <div style="font-size:13px;">${fmtE(l.hardcosts_unit)}/${escapeHtml(l.unit||'')} × ${fmtH2(l.quantity_quoted)} = <b style="color:#c084fc;">${fmtE(l.hardcosts_total)}</b></div>
     </div>` : '';
 
@@ -709,17 +705,17 @@ async function openLineDetail(lineId) {
     ${hardcostHtml}
 
     <div style="margin-bottom:14px;">
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:6px;">Origine quote line</div>
+      <div style="font-size:11px; color:var(--text3); margin-bottom:6px;">Origine quote line</div>
       ${originHtml}
     </div>
 
     <div style="margin-bottom:14px;">
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:6px;">Risorse coinvolte (${data.resources.length})</div>
+      <div style="font-size:11px; color:var(--text3); margin-bottom:6px;">Risorse coinvolte (${data.resources.length})</div>
       ${resourcesHtml}
     </div>
 
     <div>
-      <div style="font-size:11px; color:var(--text3); text-transform:uppercase; margin-bottom:6px;">Booking attivi (${data.bookings.length})</div>
+      <div style="font-size:11px; color:var(--text3); margin-bottom:6px;">Booking attivi (${data.bookings.length})</div>
       ${bookingsHtml}
     </div>
   `;
@@ -919,7 +915,7 @@ function renderDeliverableKanbanCard(d) {
     : '';
   // Sub-badge QC se in stato qc
   const qcSub = (d.status === 'qc' && d.qc_substatus && DLV_QC_SUB_LABEL[d.qc_substatus])
-    ? `<span class="text-xs" style="display:inline-block;padding:1px 5px;background:${DLV_STATUS_COLOR.qc}33;color:${DLV_STATUS_COLOR.qc};border-radius:6px;font-weight:600;font-size:9px;margin-left:4px;">${DLV_QC_SUB_LABEL[d.qc_substatus]}</span>`
+    ? `<span class="text-xs" style="display:inline-block;padding:1px 5px;background:${DLV_STATUS_COLOR.qc}33;color:${DLV_STATUS_COLOR.qc};border-radius:6px;font-weight:600;font-size:11px;margin-left:4px;">${DLV_QC_SUB_LABEL[d.qc_substatus]}</span>`
     : '';
   return `<div class="dlv-card-mini" style="background:var(--bg2);border:1px solid var(--border);border-left:3px solid ${DLV_STATUS_COLOR[d.status] || '#6272f5'};border-radius:6px;padding:8px 10px;margin-bottom:6px;cursor:pointer;" onclick="jdOpenSpecsReadonly(${d.id})" title="Click per vedere specifiche tecniche (read-only)">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
@@ -1071,9 +1067,9 @@ function renderDeliverableCard(d) {
   const statusBadge = `<span style="display:inline-block;padding:2px 8px;border-radius:3px;background:${DLV_STATUS_COLOR[d.status]}33;color:${DLV_STATUS_COLOR[d.status]};font-weight:600;font-size:11px;">${DLV_STATUS_LABEL[d.status] || d.status}</span>`;
   // v3.5.0-alpha.172.91 (Bundle H2) — sub-badge QC nested
   const qcSub = (d.status === 'qc' && d.qc_substatus && DLV_QC_SUB_LABEL[d.qc_substatus])
-    ? `<span style="display:inline-block;padding:1px 6px;border-radius:6px;background:${DLV_STATUS_COLOR.qc}55;color:${DLV_STATUS_COLOR.qc};font-weight:600;font-size:10px;margin-left:-4px;">${DLV_QC_SUB_LABEL[d.qc_substatus]}</span>`
+    ? `<span style="display:inline-block;padding:1px 6px;border-radius:6px;background:${DLV_STATUS_COLOR.qc}55;color:${DLV_STATUS_COLOR.qc};font-weight:600;font-size:11px;margin-left:-4px;">${DLV_QC_SUB_LABEL[d.qc_substatus]}</span>`
     : '';
-  const natureBadge = `<span style="display:inline-block;padding:2px 6px;border-radius:3px;background:${d.nature === 'physical' ? '#a855f7' : '#6272f5'};color:#fff;font-size:10px;text-transform:uppercase;">${d.nature}</span>`;
+  const natureBadge = `<span style="display:inline-block;padding:2px 6px;border-radius:3px;background:${d.nature === 'physical' ? '#a855f7' : '#6272f5'};color:#fff;font-size:11px;">${d.nature}</span>`;
   const target = d.target_delivery_date ? `<span class="text-xs text-muted">📅 ${d.target_delivery_date}</span>` : '';
   const hours = d.actual_hours ? `<span class="text-xs text-muted" title="Ore booking attribuiti">⏱ ${d.actual_hours}h</span>` : '';
   const fileNaming = d.file_naming ? `<div class="text-xs" style="font-family:monospace;color:var(--text2);margin-top:2px;">📝 ${escapeHtml(d.file_naming)}</div>` : '';
@@ -1392,7 +1388,7 @@ async function jdOpenSpecsReadonly(deliverableId) {
   meta.appendChild(status);
   if (d.qc_substatus && DLV_QC_SUB_LABEL[d.qc_substatus]) {
     const sub = document.createElement('span');
-    sub.style.cssText = `padding:1px 6px;border-radius:6px;background:${DLV_STATUS_COLOR.qc}55;color:${DLV_STATUS_COLOR.qc};font-weight:600;font-size:10px;margin-left:6px;`;
+    sub.style.cssText = `padding:1px 6px;border-radius:6px;background:${DLV_STATUS_COLOR.qc}55;color:${DLV_STATUS_COLOR.qc};font-weight:600;font-size:11px;margin-left:6px;`;
     sub.textContent = DLV_QC_SUB_LABEL[d.qc_substatus];
     meta.appendChild(sub);
   }
@@ -1426,7 +1422,7 @@ async function jdOpenSpecsReadonly(deliverableId) {
       const card = document.createElement('div');
       card.style.cssText = 'background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:8px 10px;';
       const lblEl = document.createElement('label');
-      lblEl.style.cssText = 'font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--text3); font-weight:600; display:block; margin-bottom:4px;';
+      lblEl.style.cssText = 'font-size:11px; color:var(--text3); font-weight:600; display:block; margin-bottom:4px;';
       lblEl.textContent = lbl;
       card.appendChild(lblEl);
       if (block && Object.keys(block).length > 0) {
@@ -1512,7 +1508,7 @@ document.getElementById('deliverables-list').addEventListener('click', async fun
     return;
   }
   const hdr = document.createElement('div');
-  hdr.style.cssText = 'font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin-bottom:5px;font-weight:600;';
+  hdr.style.cssText = 'font-size:11px;color:var(--text3);margin-bottom:5px;font-weight:600;';
   hdr.textContent = rows.length + ' asset collegat' + (rows.length === 1 ? 'o' : 'i');
   panel.appendChild(hdr);
   rows.forEach(r => {
@@ -1521,7 +1517,7 @@ document.getElementById('deliverables-list').addEventListener('click', async fun
 
     // ID pill
     const idEl = document.createElement('span');
-    idEl.style.cssText = 'font-size:10px;font-family:var(--font-mono);background:rgba(98,114,245,0.12);color:var(--indigo2);padding:1px 5px;border-radius:3px;';
+    idEl.style.cssText = 'font-size:11px;font-family:var(--font-mono);background:rgba(98,114,245,0.12);color:var(--indigo2);padding:1px 5px;border-radius:3px;';
     const refId = r.asset_id ? ('A#' + r.asset_id) : (r.physical_asset_id ? ('PA#' + r.physical_asset_id) : ('#' + r.id));
     idEl.textContent = refId;
 
@@ -1532,13 +1528,13 @@ document.getElementById('deliverables-list').addEventListener('click', async fun
 
     // Source badge
     const srcEl = document.createElement('span');
-    srcEl.style.cssText = 'font-size:10px;color:var(--text3);';
+    srcEl.style.cssText = 'font-size:11px;color:var(--text3);';
     srcEl.textContent = SOURCE_LABEL[r.source] || (r.source || '');
 
     // Confirmed_at
     if (r.confirmed_at) {
       const conf = document.createElement('span');
-      conf.style.cssText = 'font-size:10px;color:#22c55e;';
+      conf.style.cssText = 'font-size:11px;color:#22c55e;';
       const dt = new Date(r.confirmed_at).toLocaleDateString('it-IT');
       conf.textContent = '✓ ' + dt;
       row.appendChild(idEl);
@@ -1547,7 +1543,7 @@ document.getElementById('deliverables-list').addEventListener('click', async fun
       row.appendChild(conf);
     } else {
       const pend = document.createElement('span');
-      pend.style.cssText = 'font-size:10px;color:#fbbf24;';
+      pend.style.cssText = 'font-size:11px;color:#fbbf24;';
       pend.textContent = '⏳';
       row.appendChild(idEl);
       row.appendChild(lblEl);
@@ -1558,7 +1554,7 @@ document.getElementById('deliverables-list').addEventListener('click', async fun
     // Note (opzionale)
     if (r.notes) {
       const notesRow = document.createElement('div');
-      notesRow.style.cssText = 'width:100%;font-size:10px;color:var(--text3);padding-left:2px;';
+      notesRow.style.cssText = 'width:100%;font-size:11px;color:var(--text3);padding-left:2px;';
       notesRow.textContent = escapeHtml(r.notes);
       panel.appendChild(row);
       panel.appendChild(notesRow);

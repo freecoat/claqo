@@ -24,7 +24,7 @@
     padding: 18px 14px;
   }
   .manuale-toc h3 {
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+    font-size: 11px; 
     color: var(--text3); margin: 0 0 10px 4px; font-weight: 600;
   }
   .manuale-toc-search {
@@ -88,7 +88,7 @@
     border-bottom-width: 2px;
     padding: 1px 7px;
     border-radius: 5px;
-    font-family: 'DM Mono', monospace;
+    font-family:var(--font-mono);
     font-size: 12px;
     color: var(--text);
   }
@@ -117,8 +117,7 @@
     color: var(--text);
     font-weight: 600;
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    
   }
   .manuale-content section { scroll-margin-top: calc(var(--topbar-h) + 16px); }
   .manuale-content section.hidden { display: none; }
@@ -201,8 +200,9 @@
 
       <h2>Come è strutturata l'interfaccia</h2>
       <ul>
-        <li><strong>Sidebar sinistra</strong>: navigazione tra le sezioni. Si può collassare con il tasto in alto a sinistra (<kbd>Ctrl</kbd>+<kbd>B</kbd>). In modalità collassata, hover su un'icona per 1 secondo mostra il nome.</li>
-        <li><strong>Topbar</strong>: titolo della pagina + azioni contestuali + campanella notifiche + nome utente.</li>
+        <li><strong>Sidebar sinistra</strong>: dieci aree più Impostazioni. Le pagine di ogni area sono schede in alto. Trascina una voce per cambiare l'ordine. Si può collassare con il tasto in alto a sinistra (<kbd>Ctrl</kbd>+<kbd>B</kbd>). In modalità collassata, hover su un'icona per 1 secondo mostra il nome.</li>
+        <li><strong>Topbar</strong>: titolo dell'area, azioni della pagina, ricerca, scansione, notifiche e menu utente (tema, dimensioni, lingua, uscita). Le azioni che non ci stanno finiscono sotto "⋯".</li>
+        <li><strong>Ricerca</strong> (<kbd>Ctrl</kbd>+<kbd>K</kbd>): apre una pagina, trova progetti, job, quotazioni, clienti, fatture e supporti, o passa la domanda all'AI.</li>
         <li><strong>Copilot</strong>: pulsante 💬 fisso in basso a destra. Apre un drawer laterale con l'assistente AI. Vedi <a href="#copilot">AI Copilot</a>.</li>
       </ul>
     </section>
@@ -562,6 +562,7 @@ form: client_id=42, email="referente@cliente.it", full_name="Mario Rossi"
       <table>
         <thead><tr><th>Tasto</th><th>Contesto</th><th>Azione</th></tr></thead>
         <tbody>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Globale</td><td>Cerca pagine e dati, o chiedi all'AI</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Globale</td><td>Toggle sidebar collassata/espansa</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Pianificazione</td><td>Annulla l'ultima azione (move, delete, multi-move)</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Pianificazione</td><td>Ripeti azione annullata</td></tr>

@@ -27,6 +27,7 @@ Default: weighted_revenue=False → comportamento storico (lineare). Il
 cost-side interno (costo stimato per risorsa) usa già il weighted_factor a
 prescindere via `_bookings_hours_cost`.
 """
+from contextlib import contextmanager
 from typing import Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import and_
@@ -209,6 +210,18 @@ def _assignment_hours(a) -> float:
     return max(0.0, (a.end_datetime - a.start_datetime).total_seconds() / 3600.0)
 
 
+@contextmanager
+def cached_default_policy(db):
+    """Dentro il blocco l'orario aziendale si legge una volta per tenant e non
+    una per booking. Solo per letture: una modifica alla policy fatta nel
+    blocco non si vedrebbe."""
+    db.info["default_policies"] = {}
+    try:
+        yield
+    finally:
+        db.info.pop("default_policies", None)
+
+
 def _default_policy(db, tenant_id=None):
     """Orario aziendale (policy predefinita) del tenant indicato, o di
     quello della richiesta corrente."""
@@ -218,10 +231,17 @@ def _default_policy(db, tenant_id=None):
     if tenant_id is None:
         from app.context import current_tenant_id
         tenant_id = current_tenant_id()
-    return db.query(WorkingHoursPolicy).filter(
+    info = getattr(db, "info", None)
+    cache = info.get("default_policies") if isinstance(info, dict) else None
+    if cache is not None and tenant_id in cache:
+        return cache[tenant_id]
+    policy = db.query(WorkingHoursPolicy).filter(
         WorkingHoursPolicy.is_default == True,  # noqa: E712
         WorkingHoursPolicy.tenant_id == tenant_id,
     ).first()
+    if cache is not None:
+        cache[tenant_id] = policy
+    return policy
 
 
 # Oltre questa durata un intervallo non viene diviso giorno per giorno

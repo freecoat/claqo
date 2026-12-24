@@ -4,7 +4,6 @@
 {% block title %}Cestino — Claqo{% endblock %}
 {% block topbar_title %}Amministrazione <span class="text-muted">/</span> Cestino{% endblock %}
 {% block topbar_actions %}
-  <a href="/admin/users" class="btn btn-secondary btn-sm">← Utenti</a>
   {% if has_permission(_user, 'purge_total') %}
   <button class="btn btn-secondary btn-sm color-rose" onclick="purgeExpired()" title="Cancella definitivamente i record scaduti (oltre il retention)">⏱ Purga scaduti</button>
   {% endif %}

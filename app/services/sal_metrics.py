@@ -415,7 +415,7 @@ def matrix_metrics(db, *, year: int, granularity: str = "month") -> dict:
     cumulato > 0 a fine anno. Riga "total" = Σ sui progetti inclusi.
     """
     from datetime import datetime as _dt
-    from sqlalchemy.orm import joinedload
+    from sqlalchemy.orm import joinedload, selectinload
     from app.models import (
         Project, Job, JobCostLine, Booking, BookingAssignment,
         BookingStatus, BookingExecutionStatus,
@@ -450,9 +450,9 @@ def matrix_metrics(db, *, year: int, granularity: str = "month") -> dict:
         db.query(Project)
         .options(
             joinedload(Project.client),
-            joinedload(Project.jobs).joinedload(Job.cost_lines),
-            joinedload(Project.jobs).joinedload(Job.bookings)
-            .joinedload(Booking.assignments)
+            selectinload(Project.jobs).selectinload(Job.cost_lines),
+            selectinload(Project.jobs).selectinload(Job.bookings)
+            .selectinload(Booking.assignments)
             .joinedload(BookingAssignment.resource),
         )
         .filter(Project.tenant_id == tid, Project.deleted_at.is_(None))

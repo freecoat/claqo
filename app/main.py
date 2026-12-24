@@ -2943,7 +2943,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.395", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.396", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3055,6 +3055,9 @@ templates.env.globals["app_env"] = settings.app_env  # v3.5.0-alpha.172.318 — 
 # v3.5.0-alpha.172.356 — branding del tenant nell'interfaccia (logo + "powered by Claqo")
 from app.services.branding import ui_branding as _ui_branding
 templates.env.globals["ui_branding"] = _ui_branding
+# α.172.396 — menu e schede (app/services/navigation.py)
+from app.services.navigation import nav_for as _nav_for
+templates.env.globals["nav_for"] = _nav_for
 
 # v3.5.0-alpha.172.40 (Sprint 5.A BLOCCO 6) — JCLBilledSlice immutability
 # event listener model-level. Defense-in-depth: nessuna modifica ORM ai
@@ -3661,6 +3664,8 @@ app.include_router(mail_router.router)  # Client email Sotto-fase 1 — /mail
 app.include_router(email_links_router.router)  # Client email F2 — email agganciate
 from app.routers import media as media_router  # feat/media-library Fase A — browser unificato asset
 app.include_router(media_router.router)
+from app.routers import quick_search as quick_search_router
+app.include_router(quick_search_router.router)  # α.172.396 — ricerca rapida Ctrl+K
 
 
 @app.get("/", response_class=HTMLResponse)

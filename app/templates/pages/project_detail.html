@@ -475,7 +475,7 @@
       <div id="ts-pub-current" style="margin-bottom:14px;display:none;">
         <div class="text-sm text-muted mb-2">Link attivo:</div>
         <div style="display:flex;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;">
-          <input class="form-input" id="ts-pub-url" readonly style="flex:1;font-family:'DM Mono',monospace;font-size:12px;background:transparent;border:0;">
+          <input class="form-input" id="ts-pub-url" readonly style="flex:1;font-family:var(--font-mono);font-size:12px;background:transparent;border:0;">
           <button class="btn btn-secondary btn-sm" onclick="tsCopyUrl()">📋 Copia</button>
         </div>
         <div class="text-xs text-muted mt-2" id="ts-pub-expires"></div>
@@ -520,7 +520,7 @@
       <div id="ts-pubedit-current" style="margin-bottom:14px;display:none;">
         <div class="text-sm text-muted mb-2">Link attivo:</div>
         <div style="display:flex;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;">
-          <input class="form-input" id="ts-pubedit-url" readonly style="flex:1;font-family:'DM Mono',monospace;font-size:12px;background:transparent;border:0;">
+          <input class="form-input" id="ts-pubedit-url" readonly style="flex:1;font-family:var(--font-mono);font-size:12px;background:transparent;border:0;">
           <button class="btn btn-secondary btn-sm" onclick="tsCopyEditUrl()">📋 Copia</button>
         </div>
         <div class="text-xs text-muted mt-2" id="ts-pubedit-expires"></div>
@@ -1633,7 +1633,7 @@ function tsRenderCameras() {
     const fCodec = sp && sp.codecs ? sp.codecs : null;
     const fCS = sp && sp.color_space_in ? sp.color_space_in : null;
     const fAspect = sp && sp.format_aspect ? sp.format_aspect : null;
-    const specBadge = sp ? `<span style="background:var(--indigo-bg);color:var(--indigo2);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:500;margin-left:8px;" title="${escapeHtml(sp.manufacturer||'')} · ${escapeHtml(sp.sensor_format||'')} · ${sp.dynamic_range_stops||'?'} stops · mount ${escapeHtml(sp.mount||'?')}">✓ spec applicate</span>` : '';
+    const specBadge = sp ? `<span style="background:var(--indigo-bg);color:var(--indigo2);padding:1px 7px;border-radius:10px;font-size:11px;font-weight:500;margin-left:8px;" title="${escapeHtml(sp.manufacturer||'')} · ${escapeHtml(sp.sensor_format||'')} · ${sp.dynamic_range_stops||'?'} stops · mount ${escapeHtml(sp.mount||'?')}">✓ spec applicate</span>` : '';
     return `
     <div class="card mb-3" style="background:var(--bg);">
       <div class="flex items-center justify-between mb-2">

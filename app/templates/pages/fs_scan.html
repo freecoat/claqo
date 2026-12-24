@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set active_page = "fs_scan" %}
 {% block title %}Filesystem scan — Claqo{% endblock %}
-{% block topbar_title %}📂 Scansione filesystem → import Asset DAM{% endblock %}
+{% block topbar_title %}Scansione filesystem → import Asset DAM{% endblock %}
 {% block topbar_actions %}
   <a href="/media" class="btn btn-secondary btn-sm">← Media</a>
 {% endblock %}
@@ -251,7 +251,7 @@ function renderFsResults() {
     const tBadge = document.createElement('span');
     const colors = { video: '#a855f7', audio: '#22c55e', image: '#fb923c', document: '#6272f5', other: '#94a3b8' };
     const c = colors[f.asset_type] || '#94a3b8';
-    tBadge.style.cssText = `padding:1px 8px;border-radius:8px;font-size:10px;font-weight:600;background:${c}22;color:${c};`;
+    tBadge.style.cssText = `padding:1px 8px;border-radius:8px;font-size:11px;font-weight:600;background:${c}22;color:${c};`;
     tBadge.textContent = f.asset_type;
     typeTd.appendChild(tBadge); tr.appendChild(typeTd);
     const sizeTd = document.createElement('td');
@@ -259,7 +259,7 @@ function renderFsResults() {
     sizeTd.textContent = fmtSize(f.size);
     tr.appendChild(sizeTd);
     const mimeTd = document.createElement('td');
-    mimeTd.style.cssText = 'font-family:var(--font-mono);font-size:10px;color:var(--text2);';
+    mimeTd.style.cssText = 'font-family:var(--font-mono);font-size:11px;color:var(--text2);';
     mimeTd.textContent = f.mime;
     tr.appendChild(mimeTd);
     tbody.appendChild(tr);
