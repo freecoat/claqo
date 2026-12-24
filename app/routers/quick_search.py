@@ -6,11 +6,13 @@ pagina; ciò che appartiene a un progetto segue la visibilità dei progetti.
 Nessun importo nelle risposte.
 """
 from fastapi import APIRouter, Depends
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.context import current_tenant_id
 from app.database import get_db
 from app.models import Client, Invoice, Job, PhysicalAsset, Project, Quote, User
+from app.services.archive_notify import is_staff
 from app.services.archive_search import _ilike_any, _visible_projects
 from app.services.rbac import can_view_finance, current_user
 
@@ -74,10 +76,15 @@ async def quick_search(q: str = "", db: Session = Depends(get_db), user: User = 
         add("invoices", [row(i.number, i.client.name if i.client else "", f"/finance#invoice-{i.id}")
                          for i in invoices])
 
-    items = (db.query(PhysicalAsset)
-             .filter(PhysicalAsset.tenant_id == tid, PhysicalAsset.deleted_at.is_(None),
-                     _ilike_any([PhysicalAsset.label, PhysicalAsset.volume, PhysicalAsset.serial_number], q))
-             .order_by(PhysicalAsset.id.desc()).limit(PER_GROUP).all())
+    items = db.query(PhysicalAsset).filter(
+        PhysicalAsset.tenant_id == tid, PhysicalAsset.deleted_at.is_(None),
+        _ilike_any([PhysicalAsset.label, PhysicalAsset.volume, PhysicalAsset.serial_number], q))
+    if visible is not None and not is_staff(user):
+        # stessa regola di archive_notify.can_follow: lo staff dell'archivio vede
+        # tutto, gli altri i supporti dei propri progetti o senza progetto
+        items = items.filter(or_(PhysicalAsset.project_id.is_(None),
+                                 PhysicalAsset.project_id.in_(visible or {0})))
+    items = items.order_by(PhysicalAsset.id.desc()).limit(PER_GROUP).all()
     add("items", [row(a.volume or a.label, a.label if a.volume else a.serial_number, f"/physical-assets/{a.id}")
                   for a in items])
     return {"groups": groups}

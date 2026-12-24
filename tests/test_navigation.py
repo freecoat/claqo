@@ -97,3 +97,14 @@ def test_quick_search_hides_money_and_foreign_projects_without_permission(env):
         g = _groups(staff, "ART25")
         assert not set(g) & {"quotes", "clients", "invoices"}
         assert "projects" not in g                  # non assegnato al progetto
+        assert "items" not in g                     # né i supporti di quel progetto
+
+
+def test_quick_search_shows_items_without_project_to_everyone(env):
+    from app.models import PhysicalAsset
+    env["s"].get(PhysicalAsset, env["a1"]).project_id = None
+    env["s"].commit()
+    staff = env["client_for"]("v@t1.it", 1)
+    with staff:
+        urls = [r["url"] for r in _groups(staff, "ART25").get("items", [])]
+    assert urls == [f"/physical-assets/{env['a1']}"]
