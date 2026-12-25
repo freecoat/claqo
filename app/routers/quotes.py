@@ -101,7 +101,8 @@ RequireApproveQuotes = Depends(requires_permission("edit_quotes", "approve_quote
 
 CATEGORY_FALLBACK = "Altro"
 # α.172.377 — righe job e consegne con prezzo effettivo (sconti inclusi).
-from app.services.quote_pricing import effective_unit_price as _eff_up, effective_line_total as _eff_total
+from app.services.quote_pricing import effective_unit_price as _eff_up, effective_line_total as _eff_total, \
+    overrun_unit_price as _overrun_up
 
 # v3.5.0-alpha.172.93 (Bundle K2) — Auto-classify DeliverableNature da PriceItem.
 # Match su name/keywords case-insensitive. Se hit → nature=physical.
@@ -286,6 +287,7 @@ def _create_job_from_quote(db: Session, q: Quote, user_id: Optional[int] = None)
                 quantity_quoted=line.quantity,
                 unit=line.unit,
                 unit_price=_eff_up(line, q),
+                overrun_unit_price=_overrun_up(line, q),
                 total_quoted=_eff_total(line, q),
                 total_expected=_eff_total(line, q),
                 is_lump_sum=is_lump_sum_unit(line.unit),
@@ -903,6 +905,7 @@ async def promote_line_to_cost_line(
             quantity_quoted=line.quantity,
             unit=line.unit,
             unit_price=_eff_up(line),
+            overrun_unit_price=_overrun_up(line),
             total_quoted=_eff_total(line),
             total_expected=_eff_total(line),
         )
@@ -2013,6 +2016,7 @@ async def add_quote_line(
                 quantity_actual=0.0,
                 unit=line.unit,
                 unit_price=_eff_up(line),
+                overrun_unit_price=_overrun_up(line),
                 total_quoted=_eff_total(line),
                 total_accrued=0.0,
                 total_expected=_eff_total(line),
@@ -2393,6 +2397,7 @@ async def update_quote_line(
         jcl.quantity_quoted = line.quantity
         jcl.unit = line.unit
         jcl.unit_price = _eff_up(line)
+        jcl.overrun_unit_price = _overrun_up(line)
         jcl.total_quoted = _eff_total(line)
         jcl.is_lump_sum = not _is_time_u(line.unit)  # α.172.302
         # total_expected si aggiorna se non è ancora stato sovrascritto manualmente
@@ -4154,6 +4159,7 @@ async def migrate_job(
                 jcl.quantity_quoted = new_line.quantity
                 jcl.unit = new_line.unit
                 jcl.unit_price = _eff_up(new_line)
+                jcl.overrun_unit_price = _overrun_up(new_line)
                 jcl.total_quoted = _eff_total(new_line)
                 # quantity_actual NON tocco (è effettivo registrato)
                 cost_lines_rebound += 1
@@ -4222,6 +4228,7 @@ async def migrate_job(
                         quantity_quoted=nl.quantity,
                         unit=nl.unit,
                         unit_price=_eff_up(nl),
+                        overrun_unit_price=_overrun_up(nl),
                         total_quoted=_eff_total(nl),
                         total_expected=_eff_total(nl),
                         is_lump_sum=is_lump_sum_unit(nl.unit),

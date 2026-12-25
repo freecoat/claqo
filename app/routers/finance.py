@@ -1393,9 +1393,19 @@ async def emit_invoice_from_advance(
     proj = db.query(Project).filter(
         Project.id == ap.project_id, Project.tenant_id == current_tenant_id(),
     ).first()
-    if not proj or not proj.client_id:
-        raise HTTPException(400, "Progetto senza cliente — impossibile emettere fattura")
-    client_obj = db.query(Client).filter(Client.id == proj.client_id).first()
+    if not proj:
+        raise HTTPException(404, "Progetto non trovato")
+    # α.172.406 — intestatario = cliente del preventivo a cui è allocato l'acconto
+    from app.services import invoice_client as _icl
+    try:
+        client_id = _icl.single_client_id(
+            db, _icl.clients_of_jobs(db, [a.job_cost_line.job_id for a in ap.allocations
+                                          if a.job_cost_line]), proj.client_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not client_id:
+        raise HTTPException(400, "Preventivo e progetto senza cliente — impossibile emettere fattura")
+    client_obj = db.query(Client).filter(Client.id == client_id).first()
     tenant_obj = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
 
     num = invoice_number.strip() if invoice_number else _next_invoice_number_for_advance(db, issue_date.year)
@@ -1423,7 +1433,7 @@ async def emit_invoice_from_advance(
     inv = Invoice(
         tenant_id=current_tenant_id(),  # v3.5.0-alpha.172.37 Sprint 3.E
         number=num,
-        client_id=proj.client_id,
+        client_id=client_id,
         project_id=ap.project_id,
         kind=InvoiceKind.advance,
         status=InvoiceStatus.draft,

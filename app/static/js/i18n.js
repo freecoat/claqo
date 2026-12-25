@@ -676,6 +676,7 @@ window.MF_I18N = {
   'fin.tab.anomalies':       {it: '⚠ Anomalie',        en: '⚠ Anomalies',       fr: '⚠ Anomalies',      de: '⚠ Anomalien'},
   'fin.tab.advances_drafts': {it: '💰 Bozze acconti',  en: '💰 Advance drafts', fr: '💰 Brouillons acomptes', de: '💰 Anzahlungsentwürfe'},
   'fin.new_invoice':         {it: '+ Nuova fattura',   en: '+ New invoice',     fr: '+ Nouvelle facture', de: '+ Neue Rechnung'},
+  'fin.compose_mixed': {it: "Questi lotti sono di preventivi intestati a clienti diversi: emetti una fattura per ciascuno dal dettaglio del lotto.", en: "These batches come from quotes made out to different clients: issue one invoice each from the batch detail.", fr: "Ces lots proviennent de devis adressés à des clients différents : émettez une facture pour chacun depuis le détail du lot.", de: "Diese Batches stammen aus Angeboten an verschiedene Kunden: Stellen Sie je eine Rechnung aus den Batch-Details aus.", es: "Estos lotes son de presupuestos a nombre de clientes distintos: emite una factura para cada uno desde el detalle del lote."},
   'fin.compose_invoice':     {it: '📦 Componi fattura', en: '📦 Compose invoice', fr: '📦 Composer facture', de: '📦 Rechnung erstellen'},
   'fin.col.invoice_number':  {it: 'Numero',            en: 'Number',            fr: 'Numéro',           de: 'Nummer'},
   'fin.col.issue_date':      {it: 'Data emiss.',       en: 'Issue date',        fr: 'Émission',         de: 'Ausstellung'},

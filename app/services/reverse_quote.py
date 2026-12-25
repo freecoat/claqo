@@ -191,7 +191,7 @@ def attach_to_pending_quote(
     from app.models import JobDeliverable, DeliverableUnitNature, DeliverableBillingStatus
     # α.172.302 — JCL per righe NON deliverable (flag riga/listino/legacy).
     from app.services.cost_line_sync import line_is_deliverable, is_lump_sum_unit
-    from app.services.quote_pricing import effective_unit_price, effective_line_total
+    from app.services.quote_pricing import effective_unit_price, effective_line_total, overrun_unit_price
     jcl = None
     spawned_deliverables = []
     if not line_is_deliverable(line):
@@ -207,6 +207,7 @@ def attach_to_pending_quote(
                 quantity_quoted=line.quantity,
                 unit=line.unit,
                 unit_price=effective_unit_price(line),
+                overrun_unit_price=overrun_unit_price(line),
                 total_quoted=effective_line_total(line),
                 total_expected=effective_line_total(line),
                 is_lump_sum=is_lump_sum_unit(line.unit),

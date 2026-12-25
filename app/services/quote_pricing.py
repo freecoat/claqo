@@ -42,5 +42,14 @@ def effective_unit_price(line, quote=None) -> float:
     return round(float(line.unit_price or 0.0) * discount_factor(line, quote), 4)
 
 
+def overrun_unit_price(line, quote=None):
+    """Prezzo della quantità oltre il quotato: il listino della riga, senza
+    sconti (α.172.406, decisione di Matteo; è la clausola "secondo il corrente
+    listino" dei preventivi). None se non supera il prezzo concordato: in quel
+    caso vale il prezzo concordato anche oltre il quotato."""
+    listino = round(float(line.unit_price or 0.0), 4)
+    return listino if listino > effective_unit_price(line, quote) + 0.00005 else None
+
+
 def effective_line_total(line, quote=None) -> float:
     return round(float(line.quantity or 0.0) * effective_unit_price(line, quote), 2)

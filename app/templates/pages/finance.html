@@ -2902,6 +2902,14 @@ async function reloadComposablePreview() {
       <span class="mono color-indigo">${fmtCurrency(data.total_approved_sum)}</span>
     </div>
   `;
+  if (data.mixed_clients) {
+    const w = document.createElement('div');
+    w.className = 'color-rose text-sm';
+    w.style.marginTop = '8px';
+    w.textContent = mfT('fin.compose_mixed');
+    host.appendChild(w);
+    return;
+  }
   submitBtn.disabled = false;
 }
 

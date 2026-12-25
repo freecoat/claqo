@@ -56,6 +56,7 @@ router = APIRouter(prefix="/finance/api/billing", tags=["billing"])
 # ── RBAC helpers ───────────────────────────────────────────────────────
 
 from app.services import batch_line_billing as _blb  # α.172.380 (3c)
+from app.services import invoice_client as _icl  # α.172.406
 from app.services import batch_events as _bev  # α.172.384 (3d)
 
 
@@ -276,15 +277,20 @@ def _next_batch_code(db: Session, project=None) -> str:
 def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
     # v3.5.0-alpha.90 — Esponi client_id/client_name nella lista batch
     # (richiesta Matteo: voglio vedere il cliente anche qui).
-    _client = (b.project.client if (b.project and getattr(b.project, "client", None)) else None)
+    # α.172.406 — è l'intestatario della fattura: il cliente del preventivo.
+    from sqlalchemy.orm import object_session as _os
+    _sess = _os(b)
+    _names = _icl.client_names(_sess, _icl.batch_clients(_sess, [b])) if _sess is not None else {}
+    if not _names and b.project and getattr(b.project, "client", None):
+        _names = {b.project.client.id: b.project.client.name}
     out = {
         "id": b.id,
         "code": b.code,
         "project_id": b.project_id,
         "project_title": b.project.title if b.project else None,
         "project_code": b.project.code if b.project else None,
-        "client_id": _client.id if _client else None,
-        "client_name": _client.name if _client else None,
+        "client_id": next(iter(_names)) if len(_names) == 1 else None,
+        "client_name": ", ".join(sorted(_names.values(), key=str.casefold)) or None,
         "status": b.status.value,
         "period_start": b.period_start.isoformat() if b.period_start else None,
         "period_end": b.period_end.isoformat() if b.period_end else None,
@@ -769,6 +775,16 @@ def _transmit_core(
             f"{period_start.isoformat()} → {period_end.isoformat()}"
         )
 
+    # α.172.406 — un lotto diventa una fattura: un solo intestatario
+    _clients = _icl.clients_of_jobs(
+        db, [c.job_id for c in candidates] + [jd.job_id for jd in jd_candidates])
+    if len(_clients) > 1:
+        raise ValueError(
+            "Le righe scelte sono di preventivi intestati a clienti diversi: "
+            f"{_icl.describe(db, _clients)}. Invia un cost report per ciascun cliente, "
+            "selezionando solo le sue righe."
+        )
+
     # v3.5.0-alpha.115 — passa project per espandere {PROJECT_CODE}/{CLIENT_CODE}
     _proj = db.query(Project).filter(Project.id == project_id).first()
     batch = BillingBatch(
@@ -915,7 +931,7 @@ async def list_batches(
     in ordine cronologico decrescente di trasmissione.
 
     v3.5.0-alpha.86 (S3.1) — Filtri estesi: client_id + period.
-    client_id richiede join con Project (Project.client_id)."""
+    α.172.406: client_id = intestatario (cliente del preventivo)."""
     _require_finance(request)
     q = db.query(BillingBatch).options(
         joinedload(BillingBatch.project).joinedload(Project.client),  # α.90: eager client
@@ -924,8 +940,7 @@ async def list_batches(
     if project_id:
         q = q.filter(BillingBatch.project_id == project_id)
     if client_id:
-        from app.models import Project as _Project
-        q = q.join(_Project, BillingBatch.project_id == _Project.id).filter(_Project.client_id == client_id)
+        q = q.filter(BillingBatch.id.in_(_icl.batch_ids_for_client(db, client_id)))
     if from_date:
         q = q.filter(BillingBatch.period_end >= from_date)
     if to_date:
@@ -978,12 +993,17 @@ async def list_composable_batches(
     if period_end:
         q = q.filter(BillingBatch.period_start <= period_end)
     batches = q.order_by(BillingBatch.period_start.asc()).all()
+    # α.172.406 — con più intestatari la fattura unica non si può comporre
+    _clients = _icl.batch_clients(db, batches)
+    _names = _icl.client_names(db, _clients)
     return {
         "project_id": project_id,
+        "mixed_clients": len(_clients) > 1,
         "project_code": project.code,
         "project_title": project.title,
         "billing_frequency": getattr(project, "billing_frequency", "monthly"),
-        "client_name": project.client.name if project.client else None,
+        "client_name": ", ".join(sorted(_names.values(), key=str.casefold))
+                       or (project.client.name if project.client else None),
         "batches": [_batch_to_dict(b, with_lines=False) for b in batches],
         "total_approved_sum": round(sum(b.total_approved or 0 for b in batches), 2),
     }
@@ -1417,8 +1437,15 @@ async def emit_invoice(
     invoice_number = num
     # Ricava client_id dal progetto → cliente
     project = db.query(Project).filter(Project.id == batch.project_id).first()
-    if not project or not project.client_id:
-        raise HTTPException(400, "Progetto senza cliente, impossibile fatturare")
+    if not project:
+        raise HTTPException(404, "Progetto non trovato")
+    # α.172.406 — intestatario = cliente del preventivo, non del progetto
+    try:
+        client_id = _icl.single_client_id(db, _icl.batch_clients(db, [batch]), project.client_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not client_id:
+        raise HTTPException(400, "Preventivo e progetto senza cliente, impossibile fatturare")
 
     subtotal = batch.total_approved
     vat_amount = subtotal * vat_rate / 100
@@ -1426,7 +1453,7 @@ async def emit_invoice(
 
     # v3.5.0-alpha.52 — Snapshot dati fiscali al momento dell'emissione.
     # Modifiche successive a tenant/cliente NON corrompono la fattura storica.
-    client_obj = db.query(Client).filter(Client.id == project.client_id).first()
+    client_obj = db.query(Client).filter(Client.id == client_id).first()
     tenant_obj = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
 
     # v3.5.0-alpha.172.41 (Sprint 6.A BLOCCO 6 parte 2) — pre-emit SDI
@@ -1467,7 +1494,7 @@ async def emit_invoice(
         # v3.5.0-alpha.172.37 (Sprint 3.E) — denormalizzato tenant_id
         tenant_id=current_tenant_id(),
         number=invoice_number,
-        client_id=project.client_id,
+        client_id=client_id,
         status=InvoiceStatus.approved,  # α.172.380 (3c): emessa, non bozza
         issue_date=issue_date,
         due_date=_dd(issue_date, due_date, _pt(project, tenant_obj)),
@@ -1668,8 +1695,8 @@ async def compose_invoice_from_batches(
     project = db.query(Project).filter(
         Project.id == project_id, Project.tenant_id == current_tenant_id(),
     ).first()
-    if not project or not project.client_id:
-        raise HTTPException(400, "Progetto senza cliente, impossibile fatturare")
+    if not project:
+        raise HTTPException(404, "Progetto non trovato")
     _proc_require(db, request, "emit", project.id)  # α.172.382
 
     # Trova batch da aggregare
@@ -1696,6 +1723,13 @@ async def compose_invoice_from_batches(
     batches = q.order_by(BillingBatch.period_start.asc()).all()
     if not batches:
         raise HTTPException(404, "Nessun batch approvato in cassetto per i criteri forniti")
+    # α.172.406 — intestatario = cliente del preventivo, non del progetto
+    try:
+        client_id = _icl.single_client_id(db, _icl.batch_clients(db, batches), project.client_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not client_id:
+        raise HTTPException(400, "Preventivo e progetto senza cliente, impossibile fatturare")
 
     # Subtotal cumulativo
     subtotal = sum(b.total_approved or 0 for b in batches)
@@ -1710,7 +1744,7 @@ async def compose_invoice_from_batches(
         due_date = issue_date + timedelta(days=int(project.billing_terms_days))
 
     # Snapshot fiscali
-    client_obj = db.query(Client).filter(Client.id == project.client_id).first()
+    client_obj = db.query(Client).filter(Client.id == client_id).first()
     tenant_obj = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
 
     batch_codes = ", ".join(b.code for b in batches)
@@ -1720,7 +1754,7 @@ async def compose_invoice_from_batches(
         # v3.5.0-alpha.172.37 (Sprint 3.E)
         tenant_id=current_tenant_id(),
         number=invoice_number,
-        client_id=project.client_id,
+        client_id=client_id,
         status=InvoiceStatus.approved,  # α.172.380 (3c): emessa, non bozza
         issue_date=issue_date,
         due_date=_dd(issue_date, due_date, _pt(project, tenant_obj)),
@@ -2030,11 +2064,17 @@ async def emit_closing_invoice(
         BillingBatch.invoice_id.is_(None),
     ).all()
 
+    # α.172.406 — intestatario = cliente del preventivo, non del progetto
+    try:
+        client_id = _icl.single_client_id(db, _icl.batch_clients(db, open_batches), proj.client_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
     subtotal = sum(b.total_approved or 0 for b in open_batches)
     vat_amount = subtotal * vat_rate / 100
     total = subtotal + vat_amount
 
-    client_obj = db.query(Client).filter(Client.id == proj.client_id).first()
+    client_obj = db.query(Client).filter(Client.id == client_id).first()
     tenant_obj = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
 
     closing_note = (notes or "") + f"\nFATTURA DI CHIUSURA PROGETTO {proj.code}"
@@ -2043,7 +2083,7 @@ async def emit_closing_invoice(
     invoice = Invoice(
         tenant_id=current_tenant_id(),  # v3.5.0-alpha.172.37 Sprint 3.E
         number=invoice_number,
-        client_id=proj.client_id,
+        client_id=client_id,
         status=InvoiceStatus.approved,  # α.172.380 (3c): emessa, non bozza
         issue_date=issue_date,
         due_date=_dd(issue_date, due_date, _pt(proj, tenant_obj)),
@@ -2482,7 +2522,7 @@ def _refer_jcl_to_sales_impl(
         number=new_number,
         version=1,
         project_id=project.id,
-        client_id=project.client_id,
+        client_id=next(iter(_icl.clients_of_jobs(db, [job.id])), project.client_id),
         title=f"Addendum extra: {project.title or project.code}",
         status=QuoteStatus.draft,
         issue_date=date.today(),

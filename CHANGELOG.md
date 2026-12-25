@@ -1,5 +1,11 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.406 — Fatture intestate come da preventivo, sforamenti a listino (25 dic 2026)
+
+- La fattura è intestata al cliente del preventivo, non più a quello del progetto. Vale per lotto singolo, fattura composta, chiusura progetto e acconti. L'elenco dei lotti mostra e filtra questo cliente.
+- Un lotto o una fattura non può mescolare preventivi di clienti diversi: Claqo lo segnala e indica quali job separare.
+- Preventivi nuovi: le ore oltre il quotato valgono il prezzo di listino della riga, senza sconti. Se il listino non supera il prezzo concordato, resta il prezzo concordato. I job già creati non cambiano.
+
 ## v3.5.0-alpha.172.405 — Cost report: prezzo oltre il quotato (25 dic 2026)
 
 - Una voce può avere un prezzo diverso per la quantità oltre il quotato (di solito il listino, senza lo sconto di chiusura). Fino al quotato vale il prezzo concordato. Senza questo prezzo non cambia nulla.

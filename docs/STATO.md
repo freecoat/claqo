@@ -8,11 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.405** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report con riporto iniziale (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.406** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report con riporto iniziale (ramo `ui-redesign`, non ancora in main)
+
+### α.172.406 (25 dic, ramo `ui-redesign`)
+
+`services/invoice_client.py`: intestatario = `Quote.client_id` del job della riga, poi `Job.client_id`, poi progetto; clienti misti = 400 in trasmissione, composizione, chiusura. `quote_pricing.overrun_unit_price` valorizza `job_cost_lines.overrun_unit_price` alla nascita della riga, alla modifica della riga di preventivo e al passaggio di versione. Gli acconti creati a mano sul progetto (senza preventivo) restano al cliente del progetto.
 
 ### α.172.405 (25 dic, ramo `ui-redesign`)
 
-`job_cost_lines.overrun_unit_price` (auto-migrate): `cost_line_sync.line_amount` valorizza la quantità oltre `quantity_quoted` a questo prezzo, `line_quantity` è l'inverso. NULL = comportamento di prima. Lo imposta solo l'importazione dei cost report Excel di Matteo, dove gli sforamenti sono a listino: per i preventivi nuovi resta da decidere.
+`job_cost_lines.overrun_unit_price` (auto-migrate): `cost_line_sync.line_amount` valorizza la quantità oltre `quantity_quoted` a questo prezzo, `line_quantity` è l'inverso. NULL = comportamento di prima.
 
 ### α.172.404 (25 dic, ramo `ui-redesign`)
 
