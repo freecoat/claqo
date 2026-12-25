@@ -1511,7 +1511,7 @@ async function openBatchDetail(batchId) {
     </div>
     ${overSum > 0.01 || extraSum > 0.01
       ? `<div style="margin-top:8px; padding:8px 12px; background:rgba(251,191,36,.06); border-left:3px solid #fbbf24; border-radius:4px; font-size:12px;">
-          💡 Per le righe in over o extra puoi <b>fatturare subito</b> (resta nel batch) oppure <b>↪ Rimandare</b> al consuntivo finale (riga per riga). Le rimandate tornano "Da fatturare" e potranno essere incluse in un batch successivo.
+          💡 ${escapeHtml(mfT('bb.extras_hint'))}
         </div>` : ''}
     ${b.notes ? `<div class="text-sm text-muted" style="margin-top:8px;">📝 ${escapeHtml(b.notes)}</div>` : ''}
     ${b.referent && b.referent.name ? `<div class="text-sm" style="margin-top:8px;">${escapeHtml(mfT('bb.validator'))}: <b>${escapeHtml(b.referent.name)}</b>${b.referent.reason !== 'assigned' && b.referent.assigned_name ? ` <span class="text-muted">(${escapeHtml(mfT('bb.instead_of'))} ${escapeHtml(b.referent.assigned_name)})</span>` : ''}</div>` : ''}
@@ -1703,7 +1703,10 @@ function renderBatchFooter(b) {
     if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, ${jsArg(b.code)}, 'draft')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
     if (act.validate) {
       buttons += `<button class="btn btn-secondary" onclick="returnBatch(${b.id})">↩ ${escapeHtml(mfT('bb.btn.return'))}</button>`;
-      buttons += `<button class="btn btn-primary" onclick="approveBatch(${b.id})">✅ ${escapeHtml(mfT('bb.btn.validate'))}</button>`;
+      // α.172.407 — con extra o sforamenti la scelta è esplicita: approvarli o tenere il quotato
+      const beyond = (b.beyond_quote || 0) > 0.01;
+      if (beyond) buttons += `<button class="btn btn-secondary" onclick="approveBatch(${b.id}, true)">${escapeHtml(mfT('bb.btn.validate_quoted'))}</button>`;
+      buttons += `<button class="btn btn-primary" onclick="approveBatch(${b.id})">✅ ${escapeHtml(mfT(beyond ? 'bb.btn.validate_extras' : 'bb.btn.validate'))}</button>`;
     } else if (act.emit) {
       buttons += `<button class="btn btn-primary" onclick="openEmitInvoice()">💶 Emetti fattura</button>`;
     } else {
@@ -1801,10 +1804,15 @@ async function editBatchLine(lineId, newValue, inputEl) {
   }
 }
 
-async function approveBatch(batchId) {
-  if (!confirm(mfT('bb.confirm_validate'))) return;
+async function approveBatch(batchId, onlyQuoted) {
+  const beyond = (_currentBatch && _currentBatch.id === batchId && _currentBatch.beyond_quote) || 0;
+  let msg = mfT('bb.confirm_validate');
+  if (beyond > 0.01) msg = mfT(onlyQuoted ? 'bb.confirm_quoted' : 'bb.confirm_extras') + ' ' + fmtCurrency(beyond) + '\n\n' + msg;
+  if (!confirm(msg)) return;
+  const fd = new FormData();
+  fd.append('only_quoted', onlyQuoted ? 'true' : 'false');
   try {
-    await api('POST', `/finance/api/billing/${batchId}/approve`);
+    await api('POST', `/finance/api/billing/${batchId}/approve`, fd);
     toast(mfT('bb.validated_ok'), 'success');
     await openBatchDetail(batchId);
     await loadBatches();

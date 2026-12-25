@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.406** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report con riporto iniziale (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.407** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report con riporto iniziale (ramo `ui-redesign`, non ancora in main)
+
+### α.172.407 (25 dic, ramo `ui-redesign`)
+
+`services/batch_overruns.py`: `quoted_part(riga)` = parte coperta dal preventivo al netto di fatturato, perso e acconti pagati precedenti; `approved_beyond_quote(lotto)`. `POST /{lotto}/approve` accetta `only_quoted`; il dettaglio espone `beyond_quote`; l'emissione dalla bozza risponde 409 se è > 0.
 
 ### α.172.406 (25 dic, ramo `ui-redesign`)
 

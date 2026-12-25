@@ -57,6 +57,7 @@ router = APIRouter(prefix="/finance/api/billing", tags=["billing"])
 
 from app.services import batch_line_billing as _blb  # α.172.380 (3c)
 from app.services import invoice_client as _icl  # α.172.406
+from app.services import batch_overruns as _bov  # α.172.407
 from app.services import batch_events as _bev  # α.172.384 (3d)
 
 
@@ -350,7 +351,8 @@ def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
             # over = sforamento sul quotato (per righe non-extra; gli extra
             # sono tutti "fuori budget" per definizione e vengono trattati come
             # categoria a sé nella UI).
-            over = 0.0 if l.is_extra else max(0.0, tp - tq)
+            # α.172.407: tiene conto del quotato già fatturato nei lotti precedenti.
+            over = 0.0 if (l.is_extra or sess is None) else max(0.0, tp - _bov.quoted_part(sess, l))
             out["lines"].append({
                 "id": l.id,
                 "job_cost_line_id": l.job_cost_line_id,
@@ -368,6 +370,8 @@ def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
                 "total_quoted": round(tq, 2),
                 "over": round(over, 2),
             })
+        # α.172.407 — approvato oltre il preventivo (sforamenti + extra)
+        out["beyond_quote"] = _bov.approved_beyond_quote(sess, b) if sess is not None else 0.0
     return out
 
 
@@ -909,7 +913,8 @@ async def transmit_to_billing(
     b = db.query(BillingBatch).filter(BillingBatch.id == out["id"]).first()
     if b is not None:
         _bev.log(db, b, _bev.SUBMITTED, user, note=notes, total=b.total_proposed)
-        if _proc.is_mandatory(db, "cost_report", "validate"):
+        if (_proc.is_mandatory(db, "cost_report", "validate")
+                or _bov.approved_beyond_quote(db, b) > 0.01):  # α.172.407
             _notify_batch(db, b, "cost_report", "validate", kind="cost_report_submitted",
                           title=f"Cost report da validare: {_who(_project)}",
                           body=f"{b.code} · {b.period_start} → {b.period_end}", actor=user)
@@ -1039,7 +1044,8 @@ async def get_batch(batch_id: int, request: Request, db: Session = Depends(get_d
         "emit": _can(db, user, "invoice", "emit", batch.project) and (
             batch.status == BillingBatchStatus.approved
             or (batch.status == BillingBatchStatus.draft
-                and not _is_mandatory_validate(db))),
+                and not _is_mandatory_validate(db)
+                and out["beyond_quote"] <= 0.01)),
     }
     from app.services.account_manager import referent_dict
     out["referent"] = referent_dict(db, batch.project)
@@ -1296,11 +1302,42 @@ async def refer_batch_line_to_sales(
     }
 
 
+def _keep_quoted_only(db: Session, batch: BillingBatch, user) -> None:
+    """α.172.407 — extra non approvati: vale il costo in quotazione."""
+    targets = [(ln, min(ln.total_approved or 0.0, _bov.quoted_part(db, ln))) for ln in batch.lines]
+    if sum(t for _, t in targets) <= 0.005:
+        raise HTTPException(
+            400, "Il lotto contiene solo extra: nessun importo in quotazione. "
+                 "Rimandalo al producer o annullalo.")
+    note = "Oltre il preventivo, non approvato"
+    for ln, target in targets:
+        old = ln.total_approved or 0.0
+        if old - target <= 0.001:
+            continue
+        ln.total_approved = target
+        db.query(LossEntry).filter(LossEntry.billing_batch_line_id == ln.id).delete(
+            synchronize_session=False)
+        db.add(LossEntry(
+            tenant_id=current_tenant_id(), project_id=batch.project_id,
+            job_cost_line_id=ln.job_cost_line_id, billing_batch_line_id=ln.id,
+            amount=round(ln.total_proposed - target, 2), reason=LossReason.other, notes=note,
+            created_by_user_id=user.id if user else None))
+        _bev.log(db, batch, _bev.LINE_EDITED, user, note=note, line_id=ln.id,
+                 description=(ln.description or "")[:200], proposed=ln.total_proposed,
+                 old_approved=old, new_approved=target, reason=LossReason.other.value)
+    _recompute_batch_totals(batch)
+
+
 @router.post("/{batch_id}/approve")
-async def approve_batch(batch_id: int, request: Request, db: Session = Depends(get_db)):
+async def approve_batch(batch_id: int, request: Request, only_quoted: bool = Form(False),
+                        db: Session = Depends(get_db)):
     """L'account manager valida il cost report = approva il lotto (draft →
     approved), eventualmente dopo averlo rettificato. Da qui la contabilità
-    emette la fattura. α.172.384 (3d)."""
+    emette la fattura. α.172.384 (3d).
+
+    α.172.407 — validare approva anche gli extra del pacchetto. Con
+    `only_quoted` gli extra non sono approvati: ogni riga scende alla parte
+    coperta dal preventivo e la differenza resta tracciata come persa."""
     _perm_first(request, "validate_cost_report")  # α.172.384
     batch = db.query(BillingBatch).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
@@ -1312,6 +1349,8 @@ async def approve_batch(batch_id: int, request: Request, db: Session = Depends(g
         raise HTTPException(400, f"Batch non può essere approvato dallo stato {batch.status.value}")
     if not batch.lines:
         raise HTTPException(400, "Batch senza linee, niente da approvare")
+    if only_quoted:
+        _keep_quoted_only(db, batch, user)
     batch.status = BillingBatchStatus.approved
     batch.approved_by_user_id = user.id if user else None
     batch.approved_at = now_utc()
@@ -1415,6 +1454,12 @@ async def emit_invoice(
     if batch.status == BillingBatchStatus.draft and batch.lines:
         from app.services import processes as _proc
         if not _proc.is_mandatory(db, "cost_report", "validate"):
+            # α.172.407 — gli extra vanno approvati anche se il passaggio è facoltativo
+            _beyond = _bov.approved_beyond_quote(db, batch)
+            if _beyond > 0.01:
+                raise HTTPException(
+                    409, f"Il lotto contiene {_beyond:.2f} € oltre il preventivo: vanno approvati "
+                         "da chi valida il cost report prima della fattura")
             _u = current_user_optional(request)
             batch.status = BillingBatchStatus.approved
             batch.approved_by_user_id = _u.id if _u else None

@@ -1,5 +1,11 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.407 — Extra dei cost report: approvati nel pacchetto, altrimenti vale il quotato (25 dic 2026)
+
+- Chi valida un lotto con sforamenti o extra sceglie: "Valida e approva gli extra" oppure "Valida solo il quotato". Nel secondo caso ogni riga scende all'importo del preventivo e la differenza resta tracciata come persa.
+- Un lotto con importi oltre il preventivo non si fattura senza approvazione, nemmeno se in Impostazioni → Processi la validazione è facoltativa.
+- Lo sforamento si calcola anche quando il quotato è già stato fatturato in un lotto precedente: prima quelle righe non risultavano oltre il preventivo.
+
 ## v3.5.0-alpha.172.406 — Fatture intestate come da preventivo, sforamenti a listino (25 dic 2026)
 
 - La fattura è intestata al cliente del preventivo, non più a quello del progetto. Vale per lotto singolo, fattura composta, chiusura progetto e acconti. L'elenco dei lotti mostra e filtra questo cliente.
