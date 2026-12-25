@@ -110,7 +110,7 @@ def test_quick_search_shows_items_without_project_to_everyone(env):
     assert urls == [f"/physical-assets/{env['a1']}"]
 
 
-# ── α.172.401 — categorie, indice delle impostazioni, palette ─────────
+# ── α.172.402 — categorie, indice delle impostazioni, palette ─────────
 
 _ROOT = Path(__file__).resolve().parents[1]
 
@@ -155,4 +155,15 @@ def test_nessun_indaco_scritto_a_mano_nelle_pagine():
         src = f.read_text(encoding="utf-8")
         if re.search(r"extends\s+[\"']base", src) and re.search(r"rgba\(98, ?114, ?245", src):
             bad.append(f.name)
+    assert bad == []
+
+
+def test_testo_libero_nei_gestori_in_linea_passa_da_jsarg():
+    """escapeHtml() dentro onclick="f('...')" non protegge: il browser riconverte &#39; in '."""
+    bad = []
+    rx = re.compile(r"""on(?:click|change|input)="[^"]*'(?:\$\{|' ?\+ ?)[^}"]*(?:escapeHtml|safeName|Esc\b)""")
+    for f in [*(_ROOT / "app/templates").rglob("*.html"), *(_ROOT / "app/static/js").glob("*.js")]:
+        for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if rx.search(line):
+                bad.append(f"{f.name}:{i}")
     assert bad == []

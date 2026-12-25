@@ -8,11 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.401** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.402** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette (ramo `ui-redesign`, non ancora in main)
 
-### α.172.401 (25 dic, ramo `ui-redesign`)
+### α.172.402 (25 dic, ramo `ui-redesign`)
 
-`navigation.py`: `NAV_GROUPS`, `SETTINGS_GROUPS`, `Page.group`; `nav_for` restituisce `groups` e `settings_index`. `ui.css`: `--cat-work/business/library` per tema, `--cat` dal `data-cat` più vicino; `.seg` per le viste dentro una pagina. Indaco e colori di stato nel CSS delle pagine passati a variabili; restano fissi i colori che sono dati (risorse, reparti, planning, grafici) e le pagine pubbliche senza tema.
+`navigation.py`: `NAV_GROUPS`, `SETTINGS_GROUPS`, `Page.group`; `nav_for` restituisce `groups` e `settings_index`. `ui.css`: `--cat-work/business/library` per tema, `--cat` dal `data-cat` più vicino; `.seg` per le viste dentro una pagina. Indaco e colori di stato nel CSS delle pagine passati a variabili; restano fissi i colori che sono dati (risorse, reparti, planning, grafici) e le pagine pubbliche senza tema. `jsArg()` in `global.js` per il testo libero dentro `onclick`.
 
 ### α.172.396 (25 dic, ramo `ui-redesign`)
 

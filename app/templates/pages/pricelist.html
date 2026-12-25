@@ -750,7 +750,7 @@ function snapRow(s) {
       <button class="btn btn-ghost btn-sm" onclick="snapDelete(${s.id}, true)" title="Elimina definitivamente" style="color:var(--rose);"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>`;
   } else {
     actions = `
-      <button class="btn btn-primary btn-sm" onclick="snapRestore(${s.id}, '${safeName.replace(/'/g, "\\'")}', ${s.item_count})" title="Ripristina questo snapshot">↺ Ripristina</button>
+      <button class="btn btn-primary btn-sm" onclick="snapRestore(${s.id}, ${jsArg(s.name)}, ${s.item_count})" title="Ripristina questo snapshot">↺ Ripristina</button>
       <a class="btn btn-ghost btn-sm" href="/pricelist/api/snapshots/${s.id}/download" title="Scarica .json"><i data-lucide="download" style="width:13px;height:13px;"></i></a>`;
     if (s.kind !== 'preset') {
       actions += `<button class="btn btn-ghost btn-sm" onclick="snapDelete(${s.id}, false)" title="Sposta nel cestino" style="color:var(--rose);"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>`;
@@ -882,7 +882,7 @@ async function snapShowPresets() {
             <div style="font-weight:500;">${escapeHtml(p.filename)}</div>
             <div class="text-xs text-muted">${escapeHtml(p.description || '')} · ${p.item_count} voci · schema ${escapeHtml(p.schema_version || '?')}</div>
           </div>
-          <button class="btn btn-secondary btn-sm" onclick="snapLoadPreset('${escapeHtml(p.filename).replace(/'/g, "\\'")}')">Carica come snapshot</button>
+          <button class="btn btn-secondary btn-sm" onclick="snapLoadPreset(${jsArg(p.filename)})">Carica come snapshot</button>
         </div>`;
     }).join('');
   } catch(e) {

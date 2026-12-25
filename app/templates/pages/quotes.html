@@ -1558,11 +1558,11 @@ function renderQuotesList() {
     const chevron = isOpen ? '▼' : '▶';
     const uniqueStatuses = [...new Set(versions.map(v => v.status))];
     const stackedHtml = stackedStatusCards(uniqueStatuses);
-    const versionsCountBadge = `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();toggleQuoteFolder('${baseCodeEsc.replace(/'/g, "&#39;")}');" title="${versions.length} versioni — clic per espandere/comprimere" style="padding:1px 7px;background:rgba(167,139,250,0.15);color:var(--purple);border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-weight:600;font-size:11px;margin-right:4px;">📐 ${versions.length} vers.</button>`;
+    const versionsCountBadge = `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();toggleQuoteFolder(${jsArg(folder.base)});" title="${versions.length} versioni — clic per espandere/comprimere" style="padding:1px 7px;background:rgba(167,139,250,0.15);color:var(--purple);border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-weight:600;font-size:11px;margin-right:4px;">📐 ${versions.length} vers.</button>`;
     const hasAnyJob = versions.some(v => v.has_job);
 
     html.push(`
-    <tr class="qrow-folder" data-base="${baseCodeEsc}" style="cursor:pointer;background:color-mix(in srgb, var(--indigo) 5%, transparent);border-top:1px solid color-mix(in srgb, var(--indigo) 18%, transparent);" onclick="toggleQuoteFolder('${baseCodeEsc.replace(/'/g, "&#39;")}')">
+    <tr class="qrow-folder" data-base="${baseCodeEsc}" style="cursor:pointer;background:color-mix(in srgb, var(--indigo) 5%, transparent);border-top:1px solid color-mix(in srgb, var(--indigo) 18%, transparent);" onclick="toggleQuoteFolder(${jsArg(folder.base)})">
       <td class="mono" style="font-size:12px;font-weight:600;">
         <span style="display:inline-block;width:14px;color:var(--indigo2);">${chevron}</span>${baseCodeEsc}
       </td>

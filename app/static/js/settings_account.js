@@ -30,9 +30,9 @@ async function loadAccountSettings() {
       actions =
         '<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-bottom:8px;">' +
         '<input type="checkbox" ' + (p.auto_sync_calendar ? 'checked' : '') +
-        ' onchange="toggleAccountSync(\'' + escapeHtml(pid) + '\', this.checked)"> ' +
+        ' onchange="toggleAccountSync(' + jsArg(pid) + ', this.checked)"> ' +
         '<span data-i18n="settings.account.autoSync">Sync calendario automatico</span></label>' +
-        '<button class="btn btn-danger btn-sm" onclick="disconnectAccount(\'' + escapeHtml(pid) + '\')" ' +
+        '<button class="btn btn-danger btn-sm" onclick="disconnectAccount(' + jsArg(pid) + ')" ' +
         'data-i18n="settings.account.disconnect">Scollega</button>';
       // Opt-in email (Gmail): scope gmail.modify (o gmail.readonly legacy) in aggiunta.
       if (pid === 'google') {

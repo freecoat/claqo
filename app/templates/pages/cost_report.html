@@ -1229,7 +1229,7 @@ async function renderBookingSummary(jobId) {
             ${data.by_resource.map(r => {
               const b = r.breakdown;
               const cost = (b.weighted_factor || 0) * (r.rate || 0) / 8; // assume rate giornaliero ÷ 8h
-              return `<tr style="cursor:pointer;" title="Clicca per vedere i job lavorati da questa risorsa" onclick="openResourceJobs(${r.resource_id}, '${escapeHtml(r.resource_name).replace(/'/g, '&apos;')}')">
+              return `<tr style="cursor:pointer;" title="Clicca per vedere i job lavorati da questa risorsa" onclick="openResourceJobs(${r.resource_id}, ${jsArg(r.resource_name)})">
                 <td>${escapeHtml(r.resource_name)} <span class="text-xs text-muted">↗</span></td>
                 <td class="mono text-right">${fmtH(b.regular_hours)}</td>
                 <td class="mono text-right" style="color:var(--amber);">${fmtH(b.overtime_hours)}</td>
@@ -2191,7 +2191,7 @@ function renderBillingWidget() {
     // senso (la fattura è stata emessa, vai per annullamento fattura).
     const canWithdraw = (b.status === 'draft' || b.status === 'approved');
     const withdrawBtn = canWithdraw
-      ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); withdrawBatch(${b.id}, '${escapeHtml(b.code)}', '${b.status}')" title="Ritira il batch (cancel): rilascia le righe → tornano 'Da fatturare'. Disponibile solo finché non è stata emessa fattura." style="color:var(--rose);">↩ Ritira</button>`
+      ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); withdrawBatch(${b.id}, ${jsArg(b.code)}, '${b.status}')" title="Ritira il batch (cancel): rilascia le righe → tornano 'Da fatturare'. Disponibile solo finché non è stata emessa fattura." style="color:var(--rose);">↩ Ritira</button>`
       : '';
     return `<div onclick="window.open('/finance#batch-${b.id}', '_blank')" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:var(--bg2); border:1px solid var(--border); border-radius:8px; cursor:pointer;" title="Apri batch in /finance">
       <div style="font-weight:600; font-family:var(--font-mono); font-size:13px; color:var(--indigo2);">${escapeHtml(b.code)}</div>

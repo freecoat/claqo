@@ -1,6 +1,6 @@
 # Claqo — Changelog
 
-## v3.5.0-alpha.172.401 — Colori per categoria, impostazioni in un indice, palette rispettate (25 dic 2026)
+## v3.5.0-alpha.172.402 — Colori per categoria, impostazioni in un indice, palette rispettate (25 dic 2026)
 
 **Categorie e percorsi**
 - Menu diviso in tre gruppi con etichetta, linea e colore: Lavoro, Amministrazione, Materiali. Lo stesso colore torna nell'icona del titolo, nelle schede e nella riga sotto il mouse.
@@ -20,6 +20,7 @@
 - Intestazione distinta, righe alternate, colonne più compatte: a 1280 px i pulsanti delle quotazioni non sono più tagliati. Cestino grigio, rosso solo al passaggio.
 
 **Corretto**
+- Sicurezza: nomi, codici e descrizioni inseriti nei pulsanti degli elenchi potevano eseguire codice nel browser di chi apriva la pagina (quotazioni, finanza, cost report, listino, media).
 - Spaziature `mb-3`, `mt-4`, `pb-3` usate in 126 punti ma mai definite.
 - Telefono: schede del progetto sovrapposte. Job: stato mostrato in inglese.
 

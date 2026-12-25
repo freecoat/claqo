@@ -1556,7 +1556,7 @@ function renderBatchLines(b) {
       ? `<span class="text-xs" style="color:var(--amber);" title="Riga extra: nessun quotato di riferimento">[extra]</span>`
       : `<span class="mono">${fmtCurrency(l.total_quoted || 0)}</span>`;
     const deferBtn = isDraft
-      ? `<button class="btn btn-ghost btn-sm" onclick="deferBatchLine(${l.id}, '${escapeHtml((l.description || '').slice(0, 40))}')" title="Rimanda al consuntivo finale: la riga viene rimossa dal batch e torna 'Da fatturare' nel cost report" style="color:var(--amber);">↪ Rimanda</button>`
+      ? `<button class="btn btn-ghost btn-sm" onclick="deferBatchLine(${l.id}, ${jsArg((l.description || '').slice(0, 40))})" title="Rimanda al consuntivo finale: la riga viene rimossa dal batch e torna 'Da fatturare' nel cost report" style="color:var(--amber);">↪ Rimanda</button>`
       : '';
     // v3.5.0-alpha.64: bottone ↪ AM (refer-to-sales) per righe in over o extra
     // del batch in draft. Usa la modal modale per scegliere extend/new.
@@ -1700,7 +1700,7 @@ function renderBatchFooter(b) {
   const act = b.actions || {};
   if (b.status === 'draft') {
     // α.172.384 (3d) — l'account manager valida (anche dopo rettifiche) o rimanda al producer
-    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'draft')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
+    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, ${jsArg(b.code)}, 'draft')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
     if (act.validate) {
       buttons += `<button class="btn btn-secondary" onclick="returnBatch(${b.id})">↩ ${escapeHtml(mfT('bb.btn.return'))}</button>`;
       buttons += `<button class="btn btn-primary" onclick="approveBatch(${b.id})">✅ ${escapeHtml(mfT('bb.btn.validate'))}</button>`;
@@ -1710,7 +1710,7 @@ function renderBatchFooter(b) {
       buttons += `<span class="text-sm text-muted" style="align-self:center;">${escapeHtml(mfT('bb.waiting_validation'))}</span>`;
     }
   } else if (b.status === 'approved') {
-    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'approved')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
+    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, ${jsArg(b.code)}, 'approved')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
     if (!act.emit) { f.innerHTML = buttons + `<span class="text-sm text-muted" style="align-self:center;">${escapeHtml(mfT('bb.waiting_invoice'))}</span>`; return; }
     // v3.5.0-alpha.121 (F20) — Se ci sono ≥2 batch approvati composable
     // sullo stesso progetto, propone aggregazione invece di emit singolo.
@@ -1729,7 +1729,7 @@ function renderBatchFooter(b) {
     if (b.invoice_id) {
       buttons += `<button class="btn btn-secondary" onclick="closeModal('modal-batch-detail'); goToInvoice(${b.invoice_id});">🔗 Vai alla fattura</button>`;
       // Storno fattura (TD04) — v3.5.0-alpha.111
-      buttons += `<button class="btn btn-ghost" onclick="openStornoModal(${b.invoice_id}, '${escapeHtml(b.invoice_number || '')}')" style="color:var(--rose);" title="Emetti nota di credito (TD04) per stornare totalmente o parzialmente questa fattura.">📉 Storna fattura</button>`;
+      buttons += `<button class="btn btn-ghost" onclick="openStornoModal(${b.invoice_id}, ${jsArg(b.invoice_number || '')})" style="color:var(--rose);" title="Emetti nota di credito (TD04) per stornare totalmente o parzialmente questa fattura.">📉 Storna fattura</button>`;
     }
   }
   f.innerHTML = buttons;
@@ -2137,7 +2137,7 @@ async function loadInvoices() {
       ? `<span title="Nota di credito (storno)">📉 ${escapeHtml(i.number)}</span>${driftBadge}`
       : escapeHtml(i.number) + driftBadge;
     const stornoBtn = (!isNC && i.status !== 'cancelled')
-      ? `<button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="openStornoModal(${i.id}, '${escapeHtml(i.number)}')" title="Emetti nota di credito TD04 a storno">📉</button>`
+      ? `<button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="openStornoModal(${i.id}, ${jsArg(i.number)})" title="Emetti nota di credito TD04 a storno">📉</button>`
       : '';
     // v3.5.0-alpha.120 (F14) — fatture cancelled non stampabili (backend 409).
     const pdfBtn = (i.status === 'cancelled')

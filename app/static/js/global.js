@@ -681,6 +681,12 @@ function mfEnsureScript(src) {
 }
 
 // ── HTML escape ───────────────────────────────────────────────
+// Testo libero come argomento di un gestore in linea: onclick="f(${jsArg(nome)})", senza apici attorno.
+// escapeHtml() da solo non basta: il browser riconverte &#39; in ' prima di eseguire il codice.
+function jsArg(v) {
+  return escapeHtml(JSON.stringify(String(v ?? '')));
+}
+
 function escapeHtml(s) {
   if (s == null) return '';
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

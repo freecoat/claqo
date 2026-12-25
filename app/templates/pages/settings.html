@@ -2252,7 +2252,7 @@ function renderAISettings() {
           </div>` : '';
     const retiredWarn = retiredSaved ? `
           <div class="ai-card-error">⚠ ${mfT('aic.retired_warn')}
-            ${retiredSaved.suggested ? ` <button class="btn btn-secondary btn-sm" onclick="aiUseModel('${p.id}','${escapeHtml(retiredSaved.suggested)}')">${mfT('aic.use')} ${escapeHtml(retiredSaved.suggested)}</button>` : ''}
+            ${retiredSaved.suggested ? ` <button class="btn btn-secondary btn-sm" onclick="aiUseModel('${p.id}',${jsArg(retiredSaved.suggested)})">${mfT('aic.use')} ${escapeHtml(retiredSaved.suggested)}</button>` : ''}
           </div>` : '';
     const placeholder = cfg.has_key ? '••••••••  (lascia vuoto per non modificare)' : 'incolla API key';
     return `

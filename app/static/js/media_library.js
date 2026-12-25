@@ -240,15 +240,15 @@ function _mediaGroupRowHtml(r) {
   const cks = r.checksum ? escapeHtml(String(r.checksum).slice(0, 10)) : '<span class="text-muted">—</span>';
   const checked = _mediaSel.has(key) ? 'checked' : '';
   return `<tr data-key="${escapeHtml(key)}" style="cursor:pointer;">
-    <td><input type="checkbox" ${checked} onclick="event.stopPropagation();mfMediaToggleRow('${escapeHtml(key)}',this.checked)"></td>
-    <td class="ml-wrap ml-name" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(r.name || '')}</td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaAvail(r)}</td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${escapeHtml(type)}</td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${projCli}</td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaStatusBadge(r)}</td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')" class="ml-wrap ml-path">${storage}</td>
-    <td onclick="mfMediaOpenDetail('${escapeHtml(key)}')"><code style="font-size:11px;">${cks}</code></td>
-    <td class="text-right" onclick="mfMediaOpenDetail('${escapeHtml(key)}')">${_mediaFmtSize(r.size_bytes)}</td>
+    <td><input type="checkbox" ${checked} onclick="event.stopPropagation();mfMediaToggleRow(${jsArg(key)},this.checked)"></td>
+    <td class="ml-wrap ml-name" onclick="mfMediaOpenDetail(${jsArg(key)})">${escapeHtml(r.name || '')}</td>
+    <td onclick="mfMediaOpenDetail(${jsArg(key)})">${_mediaAvail(r)}</td>
+    <td onclick="mfMediaOpenDetail(${jsArg(key)})">${escapeHtml(type)}</td>
+    <td onclick="mfMediaOpenDetail(${jsArg(key)})">${projCli}</td>
+    <td onclick="mfMediaOpenDetail(${jsArg(key)})">${_mediaStatusBadge(r)}</td>
+    <td onclick="mfMediaOpenDetail(${jsArg(key)})" class="ml-wrap ml-path">${storage}</td>
+    <td onclick="mfMediaOpenDetail(${jsArg(key)})"><code style="font-size:11px;">${cks}</code></td>
+    <td class="text-right" onclick="mfMediaOpenDetail(${jsArg(key)})">${_mediaFmtSize(r.size_bytes)}</td>
   </tr>`;
 }
 
