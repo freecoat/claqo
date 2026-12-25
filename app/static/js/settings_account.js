@@ -12,7 +12,7 @@ async function loadAccountSettings() {
     if (!r.ok) throw new Error('status ' + r.status);
     data = await r.json();
   } catch (e) {
-    box.innerHTML = '<p class="text-sm" style="color:#ef4444;">' + escapeHtml(String(e)) + '</p>';
+    box.innerHTML = '<p class="text-sm" style="color:var(--rose);">' + escapeHtml(String(e)) + '</p>';
     return;
   }
   box.innerHTML = '';

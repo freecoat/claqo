@@ -2,7 +2,7 @@
 {% set active_page = "projects" %}
 
 {% block title %}Progetto — Claqo{% endblock %}
-{% block topbar_title %}<a href="/projects" class="text-muted" style="text-decoration:none;">Progetti</a> <span class="text-muted">/</span> <span id="breadcrumb-title">—</span>{% endblock %}
+{% block topbar_title %}<span id="breadcrumb-title">—</span>{% endblock %}
 
 {% block topbar_actions %}
   <button class="btn btn-secondary btn-sm" id="follow-project-btn" data-follow-project="{{ project_id }}">☆</button>
@@ -198,7 +198,7 @@
 
 <!-- ── Sezione Accessi TPN (v3.5.0-alpha.70.1) ──────────────── -->
 <div id="section-access" class="hidden">
-  <div class="card mb-3" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.2);">
+  <div class="card mb-3" style="background:color-mix(in srgb, var(--indigo) 6%, transparent);border-color:color-mix(in srgb, var(--indigo) 20%, transparent);">
     <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
       <strong>🔒 Compartimentalizzazione TPN</strong> — Solo gli utenti elencati qui sotto possono accedere agli asset DAM di questo progetto.
       Le risorse pianificate sui job del progetto ottengono <strong>auto-grant</strong> (visibile in lista sotto).
@@ -514,7 +514,7 @@
       <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-ts-publish-edit')">✕</button>
     </div>
     <div class="modal-body">
-      <div class="text-xs" style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);color:#f59e0b;padding:8px 12px;border-radius:6px;margin-bottom:14px;">
+      <div class="text-xs" style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);color:var(--amber);padding:8px 12px;border-radius:6px;margin-bottom:14px;">
         ⚠ Chi apre questo link può <strong>modificare</strong> la scheda tecnica senza login. Tracciabilità via nome+email obbligatori. Default scadenza 30 giorni.
       </div>
       <div id="ts-pubedit-current" style="margin-bottom:14px;display:none;">
@@ -711,7 +711,7 @@
     background:none; border:0; color:var(--text2); cursor:pointer;
     padding:0 4px; font-size:14px; line-height:1;
   }
-  .rs-chip-x:hover { color:#ef4444; }
+  .rs-chip-x:hover { color:var(--rose); }
   .rs-job-card { background: var(--bg2); border:1px solid var(--border); border-radius:var(--radius); padding:12px; margin-bottom:10px; }
   .rs-drop {
     min-height:60px; padding:6px; border:2px dashed transparent; border-radius:8px;
@@ -1068,9 +1068,9 @@ async function msLoad() {
     }
     const STATUS_LABELS = {
       pending:   '<span style="color:var(--text2);">⏳ In attesa</span>',
-      imminent:  '<span style="color:#fb923c; font-weight:500;">⚠ Imminente</span>',
-      missed:    '<span style="color:#ef4444; font-weight:500;">⛔ Scaduta</span>',
-      done:      '<span style="color:#22c55e; font-weight:500;">✓ Completata</span>',
+      imminent:  '<span style="color:var(--amber); font-weight:500;">⚠ Imminente</span>',
+      missed:    '<span style="color:var(--rose); font-weight:500;">⛔ Scaduta</span>',
+      done:      '<span style="color:var(--green); font-weight:500;">✓ Completata</span>',
     };
     tbody.innerHTML = list.map(m => `<tr>
       <td class="mono">${fmtDate(m.target_date)}</td>
@@ -2012,7 +2012,7 @@ function showProjectCrossCheckModal(data) {
   const diffs = data.differences || [];
   if (!diffs.length) {
     const ok = document.createElement('div');
-    ok.style.cssText = 'padding:14px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:6px;color:#22c55e;';
+    ok.style.cssText = 'padding:14px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:6px;color:var(--green);';
     ok.textContent = '✓ Nessuna discrepanza rilevata. Dati allineati con info pubbliche.';
     body.appendChild(ok);
   } else {

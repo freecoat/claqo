@@ -12,40 +12,31 @@
 {% block content %}
 
 <!-- ── Tab bar ─────────────────────────────────────────────────── -->
-<div class="card" style="margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:none;padding:0;">
-  <div style="display:flex;gap:0;">
-    <button class="tab-btn active" id="tab-proposals" onclick="switchStorageTab('proposals')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid var(--indigo2);color:var(--text);cursor:pointer;font-size:13px;font-weight:600;">
+<div class="seg">
+    <button class="tab-btn active" id="tab-proposals" onclick="switchStorageTab('proposals')">
       📥 Proposte
     </button>
-    <button class="tab-btn" id="tab-volumes" onclick="switchStorageTab('volumes')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+    <button class="tab-btn" id="tab-volumes" onclick="switchStorageTab('volumes')">
       💾 Volumi
     </button>
-    <button class="tab-btn" id="tab-agents" onclick="switchStorageTab('agents')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+    <button class="tab-btn" id="tab-agents" onclick="switchStorageTab('agents')">
       🤖 Agent
     </button>
-    <button class="tab-btn" id="tab-jobs" onclick="switchStorageTab('jobs')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+    <button class="tab-btn" id="tab-jobs" onclick="switchStorageTab('jobs')">
       📋 Job
     </button>
-    <button class="tab-btn" id="tab-tickets" onclick="switchStorageTab('tickets')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+    <button class="tab-btn" id="tab-tickets" onclick="switchStorageTab('tickets')">
       🎫 Ticket
     </button>
-    <button class="tab-btn" id="tab-transfers" onclick="switchStorageTab('transfers')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+    <button class="tab-btn" id="tab-transfers" onclick="switchStorageTab('transfers')">
       🚚 Transfer
     </button>
-    <button class="tab-btn" id="tab-map" onclick="switchStorageTab('map')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+    <button class="tab-btn" id="tab-map" onclick="switchStorageTab('map')">
       🗺 Mappa
     </button>
-  </div>
 </div>
 
-<div class="card" style="border-top-left-radius:0;border-top-right-radius:0;">
+<div class="card">
 
   <!-- ── Pane: Proposte ──────────────────────────────────────── -->
   <div id="pane-proposals">
@@ -650,9 +641,6 @@ function switchStorageTab(tab) {
     const isActive = (t === tab);
     pane.style.display = isActive ? '' : 'none';
     btn.classList.toggle('active', isActive);
-    btn.style.borderBottomColor = isActive ? 'var(--indigo2)' : 'transparent';
-    btn.style.color = isActive ? 'var(--text)' : 'var(--text3)';
-    btn.style.fontWeight = isActive ? '600' : '500';
   });
 }
 
@@ -1211,7 +1199,7 @@ const TICKET_STATUS_COLOR = {
   done: '#22c55e', cancelled: '#9ca3af'
 };
 const TICKET_STATUS_BG = {
-  requested: 'rgba(251,191,36,.16)', in_progress: 'rgba(98,114,245,.16)',
+  requested: 'rgba(251,191,36,.16)', in_progress: 'color-mix(in srgb, var(--indigo) 16%, transparent)',
   done: 'rgba(34,197,94,.16)', cancelled: 'rgba(156,163,175,.16)'
 };
 
@@ -1321,7 +1309,7 @@ const TRANSFER_STATUS_COLOR = {
   done: '#22c55e', failed: '#ef4444', cancelled: '#9ca3af'
 };
 const TRANSFER_STATUS_BG = {
-  requested: 'rgba(251,191,36,.16)', in_progress: 'rgba(98,114,245,.16)',
+  requested: 'rgba(251,191,36,.16)', in_progress: 'color-mix(in srgb, var(--indigo) 16%, transparent)',
   done: 'rgba(34,197,94,.16)', failed: 'rgba(239,68,68,.16)',
   cancelled: 'rgba(156,163,175,.16)'
 };
@@ -1377,12 +1365,12 @@ function _transferLinkCell(t) {
     const now = new Date();
     if (exp < now) {
       html += ' <span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;'
-        + 'background:rgba(239,68,68,.16);color:#ef4444;">SCADUTO</span>';
+        + 'background:rgba(239,68,68,.16);color:var(--rose);">SCADUTO</span>';
     } else {
       const days = Math.ceil((exp - now) / 86400000);
       if (days < 7) {
         html += ' <span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;'
-          + 'background:rgba(251,191,36,.16);color:#fbbf24;">⏰ ' + days + 'g</span>';
+          + 'background:rgba(251,191,36,.16);color:var(--amber);">⏰ ' + days + 'g</span>';
       }
     }
   }
@@ -1562,7 +1550,7 @@ const DESTRUCTION_STATUS_COLOR = {
   done: '#22c55e', rejected: '#ef4444', cancelled: '#9ca3af'
 };
 const DESTRUCTION_STATUS_BG = {
-  requested: 'rgba(251,191,36,.16)', approved: 'rgba(98,114,245,.16)',
+  requested: 'rgba(251,191,36,.16)', approved: 'color-mix(in srgb, var(--indigo) 16%, transparent)',
   done: 'rgba(34,197,94,.16)', rejected: 'rgba(239,68,68,.16)',
   cancelled: 'rgba(156,163,175,.16)'
 };
@@ -1709,7 +1697,7 @@ async function loadAssetMap() {
       let action;
       if (it.destruction_pending) {
         action = '<span style="display:inline-block;padding:2px 9px;border-radius:10px;font-size:11px;font-weight:600;'
-          + 'background:rgba(251,191,36,.16);color:#fbbf24;">🗑 richiesta</span>';
+          + 'background:rgba(251,191,36,.16);color:var(--amber);">🗑 richiesta</span>';
       } else {
         action = '<button class="btn btn-ghost btn-sm" style="color:var(--rose);" '
           + 'data-asset-id="' + it.id + '" data-asset-name="' + escapeHtml(it.filename || '') + '" '

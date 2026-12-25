@@ -13,6 +13,7 @@
   cursor:pointer; text-decoration:none; white-space:nowrap; transition:background .12s, border-color .12s; }
 .ar-btn:hover { background:var(--bg3); border-color:var(--indigo-border); color:var(--text); }
 .ar-btn svg { width:15px; height:15px; flex:none; }
+.ar-actions > .ar-btn.primary { order:9; font-weight:600; }   /* azione principale: ultima a destra, come in tutte le pagine */
 .ar-btn.primary { background:var(--accent-fill); border-color:var(--accent-fill); color:var(--on-accent); }
 .ar-btn.primary:hover { background:color-mix(in srgb, var(--accent-fill) 88%, var(--on-accent)); }
 .ar-btn.icon { width:36px; padding:0; justify-content:center; }

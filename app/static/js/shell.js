@@ -16,10 +16,11 @@
     const nav = document.querySelector('.sidebar-nav');
     const order = store.get(ORDER_KEY);
     if (!nav || !Array.isArray(order)) return;
-    const items = [...nav.querySelectorAll('[data-area]')];
     const rank = el => { const i = order.indexOf(el.dataset.area); return i < 0 ? order.length : i; };
-    items.map((el, i) => ({ el, i })).sort((a, b) => rank(a.el) - rank(b.el) || a.i - b.i)
-      .forEach(x => nav.appendChild(x.el));
+    nav.querySelectorAll('.nav-group').forEach(g => {
+      [...g.querySelectorAll('[data-area]')].map((el, i) => ({ el, i }))
+        .sort((a, b) => rank(a.el) - rank(b.el) || a.i - b.i).forEach(x => g.appendChild(x.el));
+    });
   }
   function initNavDrag() {
     const nav = document.querySelector('.sidebar-nav');
@@ -28,7 +29,7 @@
     const clear = () => nav.querySelectorAll('.drop-before,.drop-after').forEach(e => e.classList.remove('drop-before', 'drop-after'));
     const spot = e => {
       const over = e.target.closest('[data-area]');
-      if (!over || !src || over === src) return null;
+      if (!over || !src || over === src || over.parentNode !== src.parentNode) return null;   // solo nella sua categoria
       const r = over.getBoundingClientRect();
       return { over, after: e.clientY > r.top + r.height / 2 };
     };
@@ -56,6 +57,30 @@
     nav.addEventListener('dragend', () => { clear(); if (src) src.classList.remove('nav-drag-src'); src = null; });
   }
   window.mfResetNavOrder = function () { localStorage.removeItem(ORDER_KEY); location.reload(); };
+
+  // ── Indice delle impostazioni: filtro per nome o sinonimo ──
+  function initSettingsIndex() {
+    const box = document.querySelector('.set-index'), input = document.getElementById('set-find');
+    if (!box || !input) return;
+    if (mfIsMobile()) {      // su telefono l'indice si apre a richiesta e si chiude dopo la scelta
+      box.open = false;
+      box.addEventListener('click', e => { if (e.target.closest('.set-link')) box.open = false; });
+    }
+    const links = [...box.querySelectorAll('.set-link')];
+    const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    input.addEventListener('input', () => {
+      const words = norm(input.value).split(/\s+/).filter(Boolean);
+      links.forEach(a => { a.hidden = !words.every(w => norm(a.textContent + ' ' + a.dataset.words).includes(w)); });
+      box.querySelectorAll('.set-group').forEach(g => { g.hidden = !g.querySelector('.set-link:not([hidden])'); });
+      box.querySelector('.set-none').hidden = links.some(a => !a.hidden);
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { const a = links.find(x => !x.hidden); if (a && input.value.trim()) a.click(); }
+      if (e.key === 'Escape') { input.value = ''; input.dispatchEvent(new Event('input')); }
+    });
+    const on = box.querySelector('.set-link.active');
+    if (on && !mfIsMobile()) box.scrollTop = Math.max(0, on.offsetTop - box.clientHeight / 2);
+  }
 
   // ── Popover generico: un clic apre, fuori o Esc chiude ──
   function popover(btn, pop, onOpen) {
@@ -189,6 +214,7 @@
     initNavDrag();
     popover(document.getElementById('user-menu-btn'), document.getElementById('user-menu'), renderUserMenu);
     initTopbarFit();
+    initSettingsIndex();
     const tab = document.querySelector('.area-tabs .active');
     if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'center' });
   });

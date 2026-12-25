@@ -185,9 +185,9 @@
   }
   .cp-badge { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; font-weight: 500; white-space: nowrap; }
   .cp-badge.proposed { background: var(--indigo-bg); color: var(--indigo2); }
-  .cp-badge.applied { background: rgba(34,197,94,.14); color: #22c55e; }
+  .cp-badge.applied { background: rgba(34,197,94,.14); color: var(--green); }
   .cp-badge.rejected { background: var(--bg2); color: var(--text3); }
-  .cp-badge.failed { background: rgba(239,68,68,.14); color: #ef4444; }
+  .cp-badge.failed { background: rgba(239,68,68,.14); color: var(--rose); }
   .cp-action-card .cp-action-title { font-weight: 600; font-size: 14px; margin: 4px 0 6px; color: var(--text); }
   .cp-action-card .cp-action-summary { color: var(--text2); margin: 4px 0 6px; }
   .cp-action-card .cp-action-summary b { color: var(--text); font-weight: 600; }
@@ -200,7 +200,7 @@
   .cp-action-card .cp-mini-table td:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
   .cp-action-card .cp-action-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
   .cp-action-card .cp-ac-result { margin-top: 8px; font-size: 13px; color: var(--text2); }
-  .cp-action-card .cp-ac-result.err { color: #ef4444; }
+  .cp-action-card .cp-ac-result.err { color: var(--rose); }
   .cp-action-card .cp-ac-result a { color: var(--indigo2); }
   .cp-action-card .cp-debug-toggle {
     margin-left: auto; background: none; border: none; color: var(--text3); font-size: 12px;
@@ -285,14 +285,14 @@
     background: transparent; border: 0; color: var(--text3); cursor: pointer;
     padding: 2px 5px; font-size: 14px; line-height: 1;
   }
-  .cp-attachment .cp-att-x:hover { color: #ef4444; }
+  .cp-attachment .cp-att-x:hover { color: var(--rose); }
   .cp-attachment.uploading { opacity: 0.6; }
-  .cp-attachment.error { border-color: #ef4444; color: #ef4444; }
+  .cp-attachment.error { border-color: #ef4444; color: var(--rose); }
   /* Drop zone overlay quando si trascina sopra il drawer */
   body.cp-dragover #copilot-drawer::after {
     content: attr(data-drop-label);
     position: absolute; inset: 0; z-index: 100;
-    background: rgba(98,114,245,0.12);
+    background: color-mix(in srgb, var(--indigo) 12%, transparent);
     border: 2px dashed var(--indigo);
     display: flex; align-items: center; justify-content: center;
     color: var(--indigo2); font-size: 18px; font-weight: 600;

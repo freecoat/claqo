@@ -286,7 +286,7 @@ function _mediaRenderGroupedAll() {
     const summary = mfT('media.group.header_summary')
       .replace('{count}', g.count).replace('{size}', _mediaFmtSize(g.size_bytes_total));
     const rowsHtml = collapsed ? '' : groupRows.map(_mediaGroupRowHtml).join('');
-    return `<tr class="media-group-header" data-group-label="${escapeHtml(g.label)}" style="cursor:pointer;background:rgba(98,114,245,0.05);">
+    return `<tr class="media-group-header" data-group-label="${escapeHtml(g.label)}" style="cursor:pointer;background:color-mix(in srgb, var(--indigo) 5%, transparent);">
         <td colspan="9">
           <strong>${collapsed ? '▶' : '▼'} ${escapeHtml(g.label)}</strong>
           <span class="text-muted text-sm"> · ${escapeHtml(summary)}</span></td>

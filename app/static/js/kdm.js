@@ -77,9 +77,6 @@ function kdmSwitchTab(name) {
   document.querySelectorAll('.tab-btn[data-tab]').forEach(function(b) {
     var isActive = b.dataset.tab === name;
     b.classList.toggle('active', isActive);
-    b.style.borderBottomColor = isActive ? 'var(--indigo2)' : 'transparent';
-    b.style.color = isActive ? 'var(--text)' : 'var(--text3)';
-    b.style.fontWeight = isActive ? '600' : '500';
   });
   var pane = document.getElementById('kdm-tab-' + name);
   if (pane) pane.style.display = '';
@@ -131,7 +128,7 @@ async function kdmLoadRequests() {
   try {
     _kdmRequests = await api('GET', '/kdm/api/requests');
   } catch (e) {
-    body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#ef4444;padding:24px;">Errore: ' + escapeHtml(e.message || '') + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--rose);padding:24px;">Errore: ' + escapeHtml(e.message || '') + '</td></tr>';
     return;
   }
   _kdmRequests.sort(function(a, b) {
@@ -157,8 +154,8 @@ function kdmRenderRequests() {
   }
   var html = rows.map(function(r) {
     var matchCell = r.dcp_cpl_id
-      ? '<span style="color:#22c55e;">✓ ' + escapeHtml(String(r.matched_confidence || '')) + '%</span>'
-      : '<span style="color:#fbbf24;">⚠</span>';
+      ? '<span style="color:var(--green);">✓ ' + escapeHtml(String(r.matched_confidence || '')) + '%</span>'
+      : '<span style="color:var(--amber);">⚠</span>';
     var win = escapeHtml((r.valid_from || '') + (r.valid_to ? ' → ' + r.valid_to : ''));
     var title = escapeHtml(r.requested_title || r.requested_cpl_uuid || '—');
     var checked = _kdmSelected[r.id] ? ' checked' : '';
@@ -173,7 +170,7 @@ function kdmRenderRequests() {
         '<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();kdmOpenDetail(' + r.id + ')" data-i18n="kdm.action.open">Apri</button>' +
       '</td>' +
       '<td class="text-right">' +
-        '<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();kdmDeleteRequest(' + r.id + ')" style="color:#ef4444;" title="' + mfT('kdm.action.delete') + '" data-i18n="kdm.action.delete" data-i18n-attr="title">✕</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();kdmDeleteRequest(' + r.id + ')" style="color:var(--rose);" title="' + mfT('kdm.action.delete') + '" data-i18n="kdm.action.delete" data-i18n-attr="title">✕</button>' +
       '</td>' +
     '</tr>';
   }).join('');
@@ -230,7 +227,7 @@ async function kdmLoadArchive() {
   try {
     rows = await api('GET', '/kdm/api/requests?archived=1');
   } catch (e) {
-    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#ef4444;padding:24px;">Errore: ' + escapeHtml(e.message || '') + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--rose);padding:24px;">Errore: ' + escapeHtml(e.message || '') + '</td></tr>';
     return;
   }
   if (!rows.length) {
@@ -239,7 +236,7 @@ async function kdmLoadArchive() {
     return;
   }
   body.innerHTML = rows.map(function(r) {  // eslint-disable-line
-    var matchCell = r.dcp_cpl_id ? '<span style="color:#22c55e;">✓</span>' : '—';
+    var matchCell = r.dcp_cpl_id ? '<span style="color:var(--green);">✓</span>' : '—';
     var win = escapeHtml((r.valid_from || '') + (r.valid_to ? ' → ' + r.valid_to : ''));
     var title = escapeHtml(r.requested_title || r.requested_cpl_uuid || '—');
     return '<tr style="cursor:pointer;" onclick="kdmOpenDetail(' + r.id + ')">' +
@@ -332,7 +329,7 @@ async function kdmOpenDetail(id) {
   if (d.has_client_cert) meta.push('🔐 ' + mfT('kdm.detail.has_cert'));
   if (d.source_link_id) meta.push('🔗 ' + mfT('kdm.detail.from_link'));
   if (d.job_deliverable_produced_id) meta.push('📦 ' + mfT('kdm.detail.deliverable_done'));
-  if (!d.has_credentials) meta.push('<span style="color:#fbbf24;">⚠ ' + mfT('kdm.cert.required_warn') + '</span>');
+  if (!d.has_credentials) meta.push('<span style="color:var(--amber);">⚠ ' + mfT('kdm.cert.required_warn') + '</span>');
   document.getElementById('kdm-detail-meta').innerHTML = meta.join(' &nbsp;·&nbsp; ');  // eslint-disable-line
 
   // Credenziali (certificati + serial)
@@ -455,7 +452,7 @@ function kdmRenderCerts(certs) {
     var lbl = c.label ? ' <span class="text-muted">(' + escapeHtml(c.label) + ')</span>' : '';
     return '<div style="display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--border);">' +
       '<span style="flex:1;">' + icon + ' ' + main + lbl + '</span>' +
-      '<button class="btn btn-ghost btn-sm" style="color:#ef4444;" onclick="kdmCertDelete(' + c.id + ')">✕</button>' +
+      '<button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="kdmCertDelete(' + c.id + ')">✕</button>' +
     '</div>';
   }).join('');
 }
@@ -596,7 +593,7 @@ async function kdmLoadLinks() {
     _kdmLinks = await api('GET', '/kdm/api/links');
   } catch (e) {
     _kdmLinks = [];
-    container.innerHTML = '<div class="text-muted text-sm" style="padding:8px 0;color:#ef4444;">Errore caricamento link</div>';
+    container.innerHTML = '<div class="text-muted text-sm" style="padding:8px 0;color:var(--rose);">Errore caricamento link</div>';
     return;
   }
   _kdmLinkSel = {};
@@ -678,15 +675,15 @@ function kdmRenderLinks() {
   var html = rows.map(function(l) {
     var when = l.created_at ? escapeHtml(l.created_at.slice(0, 10)) : '—';
     var exp = l.expires_at ? escapeHtml(l.expires_at.slice(0, 10)) : mfT('kdm.link.no_expiry');
-    var expStyle = l.is_expired ? 'color:#ef4444;font-weight:600;' : '';
+    var expStyle = l.is_expired ? 'color:var(--rose);font-weight:600;' : '';
     var revokedStyle = l.revoked ? 'opacity:0.55;' : '';
     var dur = l.duration_days ? (l.duration_days + ' gg') : '—';
     var name = escapeHtml(l.label || mfT('kdm.link.unnamed'));
     var proj = l.project_name ? ('<span class="text-muted"> · ' + escapeHtml(l.project_name) + '</span>') : '';
     var client = l.client_name ? ('<span class="text-muted"> · ' + escapeHtml(l.client_name) + '</span>') : '';
     var statusBadge = l.revoked
-      ? ' <span style="color:#ef4444;font-size:11px;font-weight:600;" data-i18n="kdm.link.filter.revoked">Revocato</span>'
-      : (l.is_expired ? ' <span style="color:#f59e0b;font-size:11px;font-weight:600;" data-i18n="kdm.link.filter.expired">Scaduto</span>' : '');
+      ? ' <span style="color:var(--rose);font-size:11px;font-weight:600;" data-i18n="kdm.link.filter.revoked">Revocato</span>'
+      : (l.is_expired ? ' <span style="color:var(--amber);font-size:11px;font-weight:600;" data-i18n="kdm.link.filter.expired">Scaduto</span>' : '');
     var reqTitle = l.requested_title ? ('<div class="text-sm text-muted">' + escapeHtml(l.requested_title) + '</div>') : '';
     var editBtn = !l.revoked
       ? '<button class="btn btn-ghost btn-sm" onclick="kdmEditLink(' + l.id + ')" title="' + escapeHtml(mfT('kdm.link.edit')) + '" data-i18n-attr="title">✎</button>'
@@ -701,7 +698,7 @@ function kdmRenderLinks() {
       '</div>' +
       '<button class="btn btn-ghost btn-sm" onclick="kdmCopyLink(' + l.id + ')" data-i18n="kdm.link.copy">Copia</button>' +
       editBtn +
-      '<button class="btn btn-ghost btn-sm" style="color:#ef4444;" onclick="kdmRevokeLink(' + l.id + ')" data-i18n="kdm.link.revoke">Revoca</button>' +
+      '<button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="kdmRevokeLink(' + l.id + ')" data-i18n="kdm.link.revoke">Revoca</button>' +
     '</div>';
   }).join('');
   container.innerHTML = header + html;  // eslint-disable-line
@@ -845,7 +842,7 @@ async function kdmLoadFacilities() {
   try {
     _kdmFacilities = await api('GET', '/kdm/api/facilities');
   } catch (e) {
-    pane.innerHTML = '<div style="color:#ef4444;padding:24px;text-align:center;">Errore: ' + escapeHtml(e.message || '') + '</div>';
+    pane.innerHTML = '<div style="color:var(--rose);padding:24px;text-align:center;">Errore: ' + escapeHtml(e.message || '') + '</div>';
     return;
   }
   if (!_kdmFacilities.length) {
@@ -857,7 +854,7 @@ async function kdmLoadFacilities() {
   var html = '<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-bottom:10px;">' +
     '<div id="kdm-fac-bulk" style="display:none;align-items:center;gap:10px;padding:6px 12px;background:var(--bg2);border-radius:6px;margin-right:auto;">' +
       '<span class="text-sm" id="kdm-fac-bulk-n"></span>' +
-      '<button class="btn btn-ghost btn-sm" style="color:#ef4444;" onclick="kdmFacilityBulkDelete()" data-i18n="kdm.facility.delete_selected">Elimina selezionati</button>' +
+      '<button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="kdmFacilityBulkDelete()" data-i18n="kdm.facility.delete_selected">Elimina selezionati</button>' +
     '</div>' +
     '<button class="btn btn-secondary btn-sm" onclick="kdmOpenNewFacility()" data-i18n="kdm.btn.add_facility">+ Cinema</button>' +
   '</div>' +
@@ -878,7 +875,7 @@ async function kdmLoadFacilities() {
       '<td class="text-sm mono">' + (f.screen_count || '—') + '</td>' +
       '<td class="text-right">' +
         '<button class="btn btn-ghost btn-sm" onclick="kdmEditFacility(' + f.id + ')" data-i18n="kdm.action.edit">Modifica</button> ' +
-        '<button class="btn btn-ghost btn-sm" style="color:#ef4444;" onclick="kdmDeleteFacility(' + f.id + ')" data-i18n="kdm.action.delete">Elimina</button>' +
+        '<button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="kdmDeleteFacility(' + f.id + ')" data-i18n="kdm.action.delete">Elimina</button>' +
       '</td>' +
     '</tr>';
   }).join('') +
@@ -979,7 +976,7 @@ async function kdmLoadCpl() {
   try {
     _kdmCpls = await api('GET', '/kdm/api/cpl');
   } catch (e) {
-    list.innerHTML = '<div style="color:#ef4444;padding:24px;text-align:center;">Errore: ' + escapeHtml(e.message || '') + '</div>';
+    list.innerHTML = '<div style="color:var(--rose);padding:24px;text-align:center;">Errore: ' + escapeHtml(e.message || '') + '</div>';
     return;
   }
   kdmRenderCpl();
@@ -1042,7 +1039,7 @@ async function kdmToggleCplRequests(cid) {
     }
     if (window.applyI18n) applyI18n();
   } catch (e) {
-    body.innerHTML = '<span style="color:#ef4444;">' + escapeHtml(e.message || 'Errore') + '</span>';
+    body.innerHTML = '<span style="color:var(--rose);">' + escapeHtml(e.message || 'Errore') + '</span>';
   }
 }
 

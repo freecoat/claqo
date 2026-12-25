@@ -19,6 +19,7 @@
 <style>
   /* v3.5.0-alpha.83 — Custom tooltip booking */
   #tl-tooltip {
+    --green: #22c55e; --amber: #f59e0b; --rose: #f43f5e; --purple: #a855f7;   /* fondo sempre scuro, in ogni tema */
     position: fixed; z-index: 3000;
     background: rgba(20, 24, 36, 0.96);
     backdrop-filter: blur(10px);
@@ -63,7 +64,7 @@
   }
   #tl-tooltip .ttip-warn {
     margin-top: 6px; padding: 6px 8px;
-    background: rgba(251,146,60,0.12); color: #fb923c;
+    background: rgba(251,146,60,0.12); color: var(--amber);
     border-radius: 4px; font-size: 11px;
   }
   #tl-tooltip .ttip-badge {
@@ -71,9 +72,9 @@
     font-size: 11px; font-weight: 600;
   }
   #tl-tooltip .badge-tentative { background: rgba(154,160,184,0.20); color: #c8cee0; }
-  #tl-tooltip .badge-confirmed { background: rgba(98,114,245,0.22); color: #a7b3f9; }
-  #tl-tooltip .badge-in_progress { background: rgba(251,146,60,0.20); color: #fb923c; }
-  #tl-tooltip .badge-done { background: rgba(34,197,94,0.20); color: #22c55e; }
+  #tl-tooltip .badge-confirmed { background: color-mix(in srgb, var(--indigo) 22%, transparent); color: #a7b3f9; }
+  #tl-tooltip .badge-in_progress { background: rgba(251,146,60,0.20); color: var(--amber); }
+  #tl-tooltip .badge-done { background: rgba(34,197,94,0.20); color: var(--green); }
   #tl-tooltip .badge-not_done { background: rgba(220,38,38,0.18); color: #f87171; }
   #tl-tooltip .badge-cancelled { background: rgba(154,160,184,0.15); color: #9aa0b8; }
 </style>
@@ -279,7 +280,7 @@
       </label>
     </div>
     <style>
-      .mf-toggle-pill.is-on { border-color: var(--indigo); background: rgba(98,114,245,0.10); color: var(--indigo2); }
+      .mf-toggle-pill.is-on { border-color: var(--indigo); background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo2); }
       .mf-toggle-pill.is-on #f-hnd-state { color: var(--indigo2); font-weight: 600; }
       .mf-toggle-pill:hover { border-color: var(--border2); }
     </style>
@@ -690,7 +691,7 @@
            Sempre visibile: lega/cambia il DeliveryItem da cui derivano le tech specs.
            Se il deliverable arriva dal picker quote è pre-selezionato; altrimenti
            si sceglie qui dai capitolati del tenant. -->
-      <div id="dsm-capitolato-bar" style="display:flex; gap:8px; align-items:center; margin-bottom:10px; padding:8px 10px; background:rgba(98,114,245,0.10); border:1px solid rgba(98,114,245,0.25); border-radius:6px; flex-wrap:wrap;">
+      <div id="dsm-capitolato-bar" style="display:flex; gap:8px; align-items:center; margin-bottom:10px; padding:8px 10px; background:color-mix(in srgb, var(--indigo) 10%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 25%, transparent); border-radius:6px; flex-wrap:wrap;">
         <label class="text-xs" style="margin:0; font-weight:600; color:var(--indigo2);">🎯 Item capitolato:</label>
         <select id="dsm-cap-template" class="form-select" style="flex:1; min-width:160px; height:30px; font-size:12px;" onchange="dsmCapTemplateChange()">
           <option value="">— capitolato —</option>
@@ -700,7 +701,7 @@
         </select>
         <button class="btn btn-ghost btn-sm" id="dsm-cap-unlink" onclick="dsmCapUnlink()" title="Scollega: torna all'editor specifiche libero" style="font-size:11px; display:none;">✕ scollega</button>
       </div>
-      <div id="dsm-prefill-bar" style="display:flex; gap:8px; align-items:center; margin-bottom:14px; padding:8px 10px; background:rgba(98,114,245,0.06); border-radius:6px; flex-wrap:wrap;">
+      <div id="dsm-prefill-bar" style="display:flex; gap:8px; align-items:center; margin-bottom:14px; padding:8px 10px; background:color-mix(in srgb, var(--indigo) 6%, transparent); border-radius:6px; flex-wrap:wrap;">
         <label class="text-xs text-muted" style="margin:0;">Pre-fill da template:</label>
         <select id="dsm-template-select" class="form-select" style="flex:1; min-width:180px; height:30px; font-size:12px;">
           <option value="">— scegli un DeliveryTemplate —</option>
@@ -769,7 +770,7 @@
         <!-- ─── Risorse assegnate (multi-row) ────────── -->
         <div class="form-group">
           <label class="form-label" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span>Risorse <span id="tlb-ass-counter" style="color:#6272f5; font-weight:600;">(0)</span> <span style="color:var(--text3,#888); font-weight:normal;">— almeno 1</span></span>
+            <span>Risorse <span id="tlb-ass-counter" style="color:var(--indigo2); font-weight:600;">(0)</span> <span style="color:var(--text3,#888); font-weight:normal;">— almeno 1</span></span>
             <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
               <!-- v3.4.50: preset dropdown + sync orario -->
               <select id="tlb-preset-load" class="form-select" data-no-search="true" style="width:auto; min-width:180px; height:30px; padding:2px 8px; font-size:12px;" onchange="tlbApplyPreset(this.value)">
@@ -812,7 +813,7 @@
         <div id="bk-billable-block" style="display:none; margin-bottom:16px; padding:10px; border:1px solid var(--border,#2a2e3d); border-radius:8px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <strong style="font-size:13px;">Ore fatturabili al cliente</strong>
-            <span id="bk-billable-total" style="font-variant-numeric:tabular-nums; font-weight:600; color:#6272f5;">—</span>
+            <span id="bk-billable-total" style="font-variant-numeric:tabular-nums; font-weight:600; color:var(--indigo2);">—</span>
           </div>
           <!-- α.172.378 (3b): pausa pranzo tolta, straordinario da approvare -->
           <div id="bk-billable-note" class="text-xs text-muted" style="display:none; margin-top:4px;"></div>
@@ -870,7 +871,7 @@
         <div class="form-group" id="tlb-deliverables-group" style="display:none;">
           <label class="form-label">📦 Consegne linkate <span style="color:var(--text3); font-weight:normal;">(opzionale — booking contribuisce al cost split delle consegne selezionate)</span></label>
           <input type="text" id="tlb-deliverables-search" class="form-input" placeholder="🔎 Cerca consegna per nome o unità…" style="margin-bottom:6px;" oninput="tlbFilterDeliverables(this.value)">
-          <div id="tlb-deliverables-list" style="max-height:180px; overflow-y:auto; background:rgba(98,114,245,0.04); border:1px solid var(--border); border-radius:6px; padding:6px 10px;">
+          <div id="tlb-deliverables-list" style="max-height:180px; overflow-y:auto; background:color-mix(in srgb, var(--indigo) 4%, transparent); border:1px solid var(--border); border-radius:6px; padding:6px 10px;">
             <div class="text-muted text-sm" style="padding:4px 0;">— caricamento…</div>
           </div>
           <div id="tlb-deliverables-empty" class="text-muted text-xs" style="display:none; padding:4px 2px;">Nessuna consegna corrisponde alla ricerca.</div>
@@ -1021,7 +1022,7 @@
         <div id="rvq-pi-suggestions" style="display:none; position:absolute; top:100%; left:0; right:0; background:var(--bg-elev,#1a1d29); border:1px solid var(--border,#2a2e3d); border-radius:6px; max-height:200px; overflow-y:auto; z-index:100; box-shadow:0 4px 12px rgba(0,0,0,.3); margin-top:2px;"></div>
       </div>
 
-      <div id="rvq-preview" style="background:rgba(98,114,245,0.06); border:1px solid var(--indigo-border,rgba(98,114,245,0.3)); border-radius:6px; padding:10px 12px; font-size:12px; margin-top:10px;">
+      <div id="rvq-preview" style="background:color-mix(in srgb, var(--indigo) 6%, transparent); border:1px solid var(--indigo-border,color-mix(in srgb, var(--indigo) 30%, transparent)); border-radius:6px; padding:10px 12px; font-size:12px; margin-top:10px;">
         <div style="color:var(--text3); margin-bottom:4px;">Anteprima riga generata:</div>
         <div id="rvq-preview-line" style="color:var(--text2); font-style:italic;">Scegli una voce listino per vedere l'anteprima</div>
       </div>
@@ -1132,7 +1133,7 @@
       </div>
     </div>
     <div class="modal-footer" style="display:flex;justify-content:space-between;">
-      <button id="ms-delete-btn" class="btn btn-ghost btn-sm" onclick="msModalDelete()" style="color:#ef4444;display:none;">🗑 Elimina</button>
+      <button id="ms-delete-btn" class="btn btn-ghost btn-sm" onclick="msModalDelete()" style="color:var(--rose);display:none;">🗑 Elimina</button>
       <div style="display:flex;gap:8px;margin-left:auto;">
         <button class="btn btn-secondary" onclick="closeModal('modal-milestone')">Annulla</button>
         <button class="btn btn-primary" onclick="msModalSave()">💾 Salva</button>
@@ -1175,7 +1176,7 @@
       <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-bulk-edit')">✕</button>
     </div>
     <div class="modal-body">
-      <div id="bulk-summary" style="background:rgba(98,114,245,0.08); border:1px solid rgba(98,114,245,0.3); border-radius:6px; padding:10px 12px; font-size:13px; margin-bottom:14px;"></div>
+      <div id="bulk-summary" style="background:color-mix(in srgb, var(--indigo) 8%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 30%, transparent); border-radius:6px; padding:10px 12px; font-size:13px; margin-bottom:14px;"></div>
 
       <h5 style="margin:14px 0 6px; font-size:11px; color:var(--text3,#888);">📅 Data &amp; orario</h5>
 

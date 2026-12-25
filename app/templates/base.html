@@ -60,7 +60,8 @@
   </style>
   {% block head %}{% endblock %}
 </head>
-<body class="{% if full_screen %}no-chrome{% endif %}">
+{% set nav = nav_for(request.state.current_user, active_page|default(''), request.url.path) %}
+<body class="{% if full_screen %}no-chrome{% endif %}"{% if nav.current %} data-cat="{{ nav.current.group or nav.current.id }}"{% endif %}>
 <div class="app-shell">
 
   {% if not full_screen %}
@@ -81,7 +82,6 @@
     {% endif %}
 
     {% set _user = request.state.current_user %}
-    {% set nav = nav_for(_user, active_page|default(''), request.url.path) %}
     {% macro nav_link(a) %}
       <a href="{{ a.href }}" data-area="{{ a.id }}" class="nav-item{% if a.active %} active{% endif %}"{% if a.active %} aria-current="true"{% endif %}{% if not a.footer %} draggable="true"{% endif %}>
         <span class="nav-icon"><i data-lucide="{{ a.icon }}"></i></span><span data-i18n="{{ a.key }}">{{ a.label }}</span>
@@ -89,9 +89,14 @@
     {% endmacro %}
     {# Voci e permessi: app/services/navigation.py #}
     <nav class="sidebar-nav" aria-label="Menu principale">
-      {% for a in nav.areas if not a.footer %}{{ nav_link(a) }}{% endfor %}
+      {% for g in nav.groups %}
+      <div class="nav-group" data-cat="{{ g.id or 'home' }}"{% if g.label %} role="group" aria-label="{{ g.label }}"{% endif %}>
+        {% if g.label %}<div class="nav-group-title" data-i18n="{{ g.key }}">{{ g.label }}</div>{% endif %}
+        {% for a in g.areas %}{{ nav_link(a) }}{% endfor %}
+      </div>
+      {% endfor %}
     </nav>
-    <div class="sidebar-footer">
+    <div class="sidebar-footer" data-cat="settings">
       {% for a in nav.areas if a.footer %}{{ nav_link(a) }}{% endfor %}
     </div>
   </aside>
@@ -119,7 +124,8 @@
         <button class="topbar-sidebar-toggle" id="mf-sidebar-toggle" title="Mostra/nascondi menu (Ctrl+B)" onclick="mfToggleSidebar()">
           <i data-lucide="panel-left-close"></i>
         </button>
-        <span class="topbar-title">{% if nav.is_index %}<span data-i18n="{{ nav.current.key }}">{{ nav.current.label }}</span>{% else %}{{ self.topbar_title() }}{% endif %}</span>
+        {% if nav.current %}<span class="topbar-area" aria-hidden="true"><i data-lucide="{{ nav.current.icon }}"></i></span>{% endif %}
+        <span class="topbar-title">{% if nav.current and (nav.settings_index or not nav.is_index) %}<a href="{{ nav.current.href }}" data-i18n="{{ nav.current.key }}">{{ nav.current.label }}</a><span class="crumb-sep" aria-hidden="true">/</span>{% endif %}{% if nav.settings_index %}<span id="set-title">{% for p in nav.current.pages if p.active %}<span data-i18n="{{ p.key }}">{{ p.label }}</span>{% endfor %}</span>{% elif nav.is_index %}<span data-i18n="{{ nav.current.key }}">{{ nav.current.label }}</span>{% else %}{{ self.topbar_title() }}{% endif %}</span>
       </div>
       <div class="topbar-actions" id="page-actions">{% block topbar_actions %}{% endblock %}</div>
       {% if request.state.current_user %}
@@ -157,7 +163,7 @@
       </div>
       {% endif %}
     </header>
-    {% if nav.current and nav.current.pages|length > 1 %}
+    {% if nav.current and not nav.settings_index and nav.current.pages|length > 1 %}
     <nav class="area-tabs" aria-label="{{ nav.current.label }}">
       {% for p in nav.current.pages %}
       <a href="{{ p.href }}" data-nav-id="{{ p.id }}" class="area-tab{% if p.active %} active{% endif %}"{% if p.active %} aria-current="page"{% endif %} data-i18n="{{ p.key }}">{{ p.label }}</a>
@@ -166,9 +172,27 @@
     {% endif %}
     {% endif %}
 
+    {% if nav.settings_index and not full_screen %}
+    <div class="set-layout">
+      <details class="set-index" open>
+        <summary data-i18n="set.index">Tutte le impostazioni</summary>
+        <label class="search-bar set-find"><i data-lucide="search"></i><input type="search" id="set-find" data-i18n="set.find" data-i18n-attr="placeholder" placeholder="Trova un'impostazione"></label>
+        <nav aria-label="Impostazioni">
+          {% for g in nav.settings_index %}
+          <div class="set-group">
+            <div class="set-group-title" data-i18n="{{ g.key }}">{{ g.label }}</div>
+            {% for p in g.pages %}<a href="{{ p.href }}" data-nav-id="{{ p.id }}" {% if p.pane %}data-pane="{{ p.pane }}" {% endif %}data-words="{{ p.words }}" class="set-link{% if p.active %} active{% endif %}"{% if p.active %} aria-current="page"{% endif %}><i data-lucide="{{ p.icon }}"></i><span data-i18n="{{ p.key }}">{{ p.label }}</span></a>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </nav>
+        <p class="set-none" hidden data-i18n="set.none">Nessuna impostazione trovata</p>
+      </details>
+    {% endif %}
     <main class="page-content">
       {% block content %}{% endblock %}
     </main>
+    {% if nav.settings_index and not full_screen %}</div>{% endif %}
   </div>
 
   {% if request.state.current_user and not full_screen %}

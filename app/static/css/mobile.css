@@ -37,7 +37,7 @@
 
   --m-accent:    #6272f5;   /* indaco Claqo */
   --m-accent-d:  #4a59d8;   /* premuto */
-  --m-accent-soft: rgba(98, 114, 245, 0.14); /* tint accent (chip, attivo) */
+  --m-accent-soft: color-mix(in srgb, var(--indigo) 14%, transparent); /* tint accent (chip, attivo) */
 
   --m-text:      #eceef5;   /* testo primario */
   --m-text-2:    #b4bacb;   /* testo secondario */
@@ -438,7 +438,7 @@ button {
   background: var(--m-accent);
   border-color: var(--m-accent);
   color: #fff;
-  box-shadow: 0 4px 14px rgba(98, 114, 245, 0.30);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--indigo) 30%, transparent);
 }
 .m-btn-primary:active { background: var(--m-accent-d); border-color: var(--m-accent-d); }
 
@@ -652,7 +652,7 @@ button {
 }
 
 /* tint "soft" (testo colorato su fondo tenue) — leggibile, non sgargiante */
-.m-badge-accent  { background: var(--m-accent-soft);  color: #9ba6f9; border-color: rgba(98,114,245,0.30); }
+.m-badge-accent  { background: var(--m-accent-soft);  color: #9ba6f9; border-color: color-mix(in srgb, var(--indigo) 30%, transparent); }
 .m-badge-success { background: var(--m-success-soft); color: #5fd6a0; border-color: rgba(67,193,135,0.30); }
 .m-badge-danger  { background: var(--m-danger-soft);  color: #f17d7d; border-color: rgba(236,91,91,0.30); }
 .m-badge-warn    { background: var(--m-warn-soft);    color: #edbc78; border-color: rgba(231,164,78,0.30); }
@@ -667,7 +667,7 @@ button {
 .m-badge-out  { background: var(--m-bg3);          color: var(--m-muted); border-color: var(--m-border); }
 
 /* timbra: tipo punch */
-.m-badge-shift { background: var(--m-accent-soft); color: #9ba6f9; border-color: rgba(98,114,245,0.30); }
+.m-badge-shift { background: var(--m-accent-soft); color: #9ba6f9; border-color: color-mix(in srgb, var(--indigo) 30%, transparent); }
 .m-badge-break { background: var(--m-warn-soft);   color: #edbc78; border-color: rgba(231,164,78,0.30); }
 .m-badge-ot    { background: var(--m-danger-soft); color: #f17d7d; border-color: rgba(236,91,91,0.30); }
 .m-badge-other { background: var(--m-bg3);         color: var(--m-muted); border-color: var(--m-border); }
@@ -787,7 +787,7 @@ button {
   text-align: center;
   padding: var(--m-sp-5) var(--m-sp-4);
   background:
-    radial-gradient(140% 120% at 50% 0%, rgba(98,114,245,0.10) 0%, transparent 60%),
+    radial-gradient(140% 120% at 50% 0%, color-mix(in srgb, var(--indigo) 10%, transparent) 0%, transparent 60%),
     var(--m-bg2);
 }
 .m-timbra-status {
@@ -988,7 +988,7 @@ button {
   color: var(--m-text-2); font-size: var(--m-fs-cap); font-weight: var(--m-fw-med);
   cursor: pointer; user-select: none; white-space: nowrap;
 }
-.m-chip.active { background: var(--m-accent-soft); color: #9ba6f9; border-color: rgba(98,114,245,0.40); }
+.m-chip.active { background: var(--m-accent-soft); color: #9ba6f9; border-color: color-mix(in srgb, var(--indigo) 40%, transparent); }
 
 .m-list-row {
   display: flex; align-items: center; gap: var(--m-sp-3);
@@ -1047,7 +1047,7 @@ button {
 .m-bubble-typing { color: var(--m-muted); letter-spacing: 2px; }
 .m-action-card {
   align-self: flex-start; width: 86%;
-  background: var(--m-accent-soft); border: 1px solid rgba(98,114,245,0.30);
+  background: var(--m-accent-soft); border: 1px solid color-mix(in srgb, var(--indigo) 30%, transparent);
   border-radius: 12px; padding: var(--m-sp-3);
 }
 .m-action-title { font-size: var(--m-fs-cap); font-weight: var(--m-fw-semi); color: #9ba6f9; margin-bottom: var(--m-sp-2); }

@@ -10,37 +10,30 @@
 
 {% block content %}
 
-<div class="card" style="margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:none;padding:0;">
-  <div style="display:flex;gap:0;">
+<div class="seg">
     <button class="tab-btn active" id="kdm-tab-btn-requests" data-tab="requests"
-            onclick="kdmSwitchTab('requests')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid var(--indigo2);color:var(--text);cursor:pointer;font-size:13px;font-weight:600;">
+            onclick="kdmSwitchTab('requests')">
       <span data-i18n="kdm.tab.requests">Richieste</span>
     </button>
     <button class="tab-btn" id="kdm-tab-btn-archive" data-tab="archive"
-            onclick="kdmSwitchTab('archive')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+            onclick="kdmSwitchTab('archive')">
       <span data-i18n="kdm.tab.archive">Archivio</span>
     </button>
     <button class="tab-btn" id="kdm-tab-btn-facilities" data-tab="facilities"
-            onclick="kdmSwitchTab('facilities')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+            onclick="kdmSwitchTab('facilities')">
       <span data-i18n="kdm.tab.facilities">Cinema/Server</span>
     </button>
     <button class="tab-btn" id="kdm-tab-btn-cpl" data-tab="cpl"
-            onclick="kdmSwitchTab('cpl')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+            onclick="kdmSwitchTab('cpl')">
       <span data-i18n="kdm.tab.cpl">CPL DCP</span>
     </button>
     <button class="tab-btn" id="kdm-tab-btn-links" data-tab="links"
-            onclick="kdmSwitchTab('links')"
-            style="padding:12px 20px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text3);cursor:pointer;font-size:13px;font-weight:500;">
+            onclick="kdmSwitchTab('links')">
       <span data-i18n="kdm.tab.links">🔗 Link</span>
     </button>
-  </div>
 </div>
 
-<div class="card" style="border-top-left-radius:0;border-top-right-radius:0;">
+<div class="card">
 
   {# ── Tab: Richieste ── #}
   <div id="kdm-tab-requests" class="kdm-tab">
@@ -50,7 +43,7 @@
     {# Toolbar selezione multipla #}
     <div id="kdm-bulk-toolbar" style="display:none;align-items:center;gap:10px;margin-bottom:10px;padding:8px 12px;background:var(--bg2);border-radius:6px;">
       <span class="text-sm"><span id="kdm-bulk-count">0</span> <span data-i18n="kdm.bulk.selected">selezionate</span></span>
-      <button class="btn btn-ghost btn-sm" style="color:#ef4444;" onclick="kdmBulkDelete()" data-i18n="kdm.bulk.delete">Elimina selezionate</button>
+      <button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="kdmBulkDelete()" data-i18n="kdm.bulk.delete">Elimina selezionate</button>
     </div>
 
     <div class="table-wrap">
@@ -163,7 +156,7 @@
     {# Toolbar selezione multipla link #}
     <div id="kdm-link-bulk-toolbar" style="display:none;align-items:center;gap:10px;margin-bottom:10px;padding:8px 12px;background:var(--bg2);border-radius:6px;">
       <span class="text-sm text-muted" id="kdm-link-sel-count"></span>
-      <button class="btn btn-ghost btn-sm" style="color:#ef4444;" onclick="kdmBulkRevokeLinks()" data-i18n="kdm.link.revoke_selected">Revoca selezionati</button>
+      <button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="kdmBulkRevokeLinks()" data-i18n="kdm.link.revoke_selected">Revoca selezionati</button>
     </div>
 
     {# Lista link #}

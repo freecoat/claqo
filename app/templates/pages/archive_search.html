@@ -17,7 +17,7 @@
   .as-tab svg { width:15px; height:15px; }
   .as-tab .n { font-variant-numeric:tabular-nums; font-size:11.5px; padding:0 6px; border-radius:10px; background:var(--bg3); color:var(--text2); }
   .as-tab:hover { color:var(--text); }
-  .as-tab.on { color:var(--text); border-color:var(--indigo); background:var(--indigo-bg, rgba(98,114,245,.12)); }
+  .as-tab.on { color:var(--text); border-color:var(--indigo); background:var(--indigo-bg, color-mix(in srgb, var(--indigo) 12%, transparent)); }
   .as-tab.on .n { background:var(--indigo); color:#fff; }
   .as-tab.zero { opacity:.5; }
   .as-filters { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:16px; }
@@ -37,9 +37,9 @@
   .as-row:hover { background:var(--bg3); }
   .as-ico { flex:0 0 34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; }
   .as-ico svg { width:17px; height:17px; }
-  .as-ico.items { background:rgba(98,114,245,.14); color:#8f9bff; }
+  .as-ico.items { background:color-mix(in srgb, var(--indigo) 14%, transparent); color:#8f9bff; }
   .as-ico.files { background:rgba(34,197,94,.13); color:#4ade80; }
-  .as-ico.notes { background:rgba(245,158,11,.13); color:#fbbf24; }
+  .as-ico.notes { background:rgba(245,158,11,.13); color:var(--amber); }
   .as-ico.projects { background:rgba(168,85,247,.14); color:#c084fc; }
   .as-main { min-width:0; flex:1; }
   .as-t { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -49,7 +49,7 @@
   .as-b { font-size:11px; padding:2px 8px; border-radius:20px; border:1px solid var(--border); color:var(--text2); white-space:nowrap; }
   .as-b.type { color:var(--text); }
   .as-b.ok { color:#4ade80; border-color:rgba(74,222,128,.35); }
-  .as-b.warn { color:#fbbf24; border-color:rgba(251,191,36,.35); }
+  .as-b.warn { color:var(--amber); border-color:rgba(251,191,36,.35); }
   .as-b.off { color:var(--text3, #6b7280); }
   .as-b .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; vertical-align:0; }
   .as-empty { padding:28px; text-align:center; color:var(--text2); font-size:13.5px; background:var(--bg2);

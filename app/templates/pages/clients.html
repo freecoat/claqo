@@ -180,7 +180,7 @@ async function loadClients() {
     renderClients();
   } catch(e) {
     console.error('[clients] loadClients failed:', e);
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:#ef4444;">
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--rose);">
       <b>Errore caricamento</b>: ${e.message}<br>
       <span class="text-xs text-muted">Apri DevTools (F12) → tab Console per dettagli.</span><br>
       <button class="btn btn-ghost btn-sm" onclick="loadClients()" style="margin-top:8px;">Riprova</button>
@@ -423,7 +423,7 @@ async function openClientDetail(id) {
   const hasProjects = (c.projects || []).length > 0;
   // Memorizziamo nome e hasProjects in data-* per evitare escaping pasticciato dentro onclick.
   footer.innerHTML = `
-    <button class="btn btn-ghost btn-sm" style="color:#ef4444;margin-right:auto;"
+    <button class="btn btn-ghost btn-sm" style="color:var(--rose);margin-right:auto;"
             data-client-id="${c.id}" data-has-projects="${hasProjects ? '1' : ''}"
             onclick="deleteClient(this)">
       Elimina
@@ -672,7 +672,7 @@ function showCrossCheckModal(data, kind) {
   const diffs = data.differences || [];
   if (!diffs.length) {
     const ok = document.createElement('div');
-    ok.style.cssText = 'padding:14px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:6px;color:#22c55e;';
+    ok.style.cssText = 'padding:14px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:6px;color:var(--green);';
     ok.textContent = '✓ Nessuna discrepanza rilevata. Dati DB allineati alle info pubbliche.';
     body.appendChild(ok);
   } else {

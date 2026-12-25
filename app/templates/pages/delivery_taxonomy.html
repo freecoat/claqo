@@ -74,7 +74,7 @@ async function dtxReload() {
       `${_dtxCurrentItems.length} record (${presetCount} preset globali · ${customCount} custom tenant)`;
     dtxRender(host);
   } catch(e) {
-    host.innerHTML = `<div class="text-sm" style="color:#ef4444;padding:20px;">Errore: ${e.message||''}</div>`;
+    host.innerHTML = `<div class="text-sm" style="color:var(--rose);padding:20px;">Errore: ${e.message||''}</div>`;
   }
 }
 
@@ -123,9 +123,9 @@ function dtxRender(host) {
     const tdOrigin = document.createElement('td');
     tdOrigin.style.cssText = 'padding:6px 8px;text-align:center;';
     if (it.is_preset_global) {
-      tdOrigin.innerHTML = '<span style="padding:1px 6px;background:rgba(98,114,245,.15);color:#6272f5;border-radius:8px;font-size:11px;">🔒 GLOBAL</span>';
+      tdOrigin.innerHTML = '<span style="padding:1px 6px;background:color-mix(in srgb, var(--indigo) 15%, transparent);color:var(--indigo2);border-radius:8px;font-size:11px;">🔒 GLOBAL</span>';
     } else {
-      tdOrigin.innerHTML = '<span style="padding:1px 6px;background:rgba(34,197,94,.15);color:#22c55e;border-radius:8px;font-size:11px;">✎ CUSTOM</span>';
+      tdOrigin.innerHTML = '<span style="padding:1px 6px;background:rgba(34,197,94,.15);color:var(--green);border-radius:8px;font-size:11px;">✎ CUSTOM</span>';
     }
     tr.appendChild(tdOrigin);
     const tdStatus = document.createElement('td');
@@ -143,7 +143,7 @@ function dtxRender(host) {
       tdAct.appendChild(ed);
       const rm = document.createElement('button');
       rm.className = 'btn btn-ghost btn-sm';
-      rm.style.cssText = 'font-size:11px;padding:1px 6px;color:#ef4444;';
+      rm.style.cssText = 'font-size:11px;padding:1px 6px;color:var(--rose);';
       rm.textContent = '✕';
       rm.onclick = async () => {
         if (!confirm(`Disattivare "${it.name}"?`)) return;

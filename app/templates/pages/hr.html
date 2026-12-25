@@ -30,7 +30,7 @@
   .hr-tot-card .lbl { font-size: 11px; opacity: .7; letter-spacing: .5px; }
   .hr-tot-card .val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .hr-tot-card .unit { font-size: 12px; opacity: .6; margin-left: 3px; }
-  .hr-tot-grand { border-left-color: #6272f5; background: rgba(98,114,245,0.12); }
+  .hr-tot-grand { border-left-color: var(--indigo); background: color-mix(in srgb, var(--indigo) 12%, transparent); }
   .kind-badge {
     display: inline-block; padding: 2px 8px; border-radius: 12px;
     font-size: 11px; font-weight: 600;
@@ -38,26 +38,12 @@
   }
   .punch-row td.col-dur { font-variant-numeric: tabular-nums; text-align: right; }
   .punch-row td.col-time { font-variant-numeric: tabular-nums; }
-  .punch-row.in-progress { background: rgba(98,114,245,0.04); }
+  .punch-row.in-progress { background: color-mix(in srgb, var(--indigo) 4%, transparent); }
   .in-progress-tag {
-    color: #6272f5; font-size: 11px; font-weight: 600;
+    color: var(--indigo2); font-size: 11px; font-weight: 600;
     
   }
   /* ── View toggle (v3.4.30) ───────────────────────────────────── */
-  .hr-view-toggle {
-    display: inline-flex; gap: 0; margin-bottom: 12px;
-    background: var(--bg2,#1a1d2e); border: 1px solid var(--border,#2a2e3d);
-    border-radius: 6px; padding: 2px;
-  }
-  .hr-view-toggle button {
-    background: transparent; border: 0; padding: 6px 14px;
-    color: var(--text2,#9ca3af); font-size: 12px; cursor: pointer;
-    border-radius: 4px; transition: background var(--t,.18s), color var(--t,.18s);
-  }
-  .hr-view-toggle button.active {
-    background: rgba(98,114,245,0.15); color: var(--indigo2,#7e8ef7);
-    font-weight: 500;
-  }
   /* ── Vista calendario ───────────────────────────────────────── */
   .cal-toolbar {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -84,9 +70,9 @@
   }
   .cal-day:hover { background: var(--bg2,#1a1d2e); }
   .cal-day.other-month { opacity: 0.35; }
-  .cal-day.today { background: rgba(98,114,245,0.10); border-left: 3px solid var(--indigo,#6272f5); }
+  .cal-day.today { background: color-mix(in srgb, var(--indigo) 10%, transparent); border-left: 3px solid var(--indigo,#6272f5); }
   .cal-day.weekend { background: rgba(255,255,255,0.02); }
-  .cal-day.has-vacation { background: rgba(98,114,245,0.06); }
+  .cal-day.has-vacation { background: color-mix(in srgb, var(--indigo) 6%, transparent); }
   .cal-day.has-sick { background: rgba(239,68,68,0.06); }
   .cal-day-num { font-size: 12px; font-weight: 500; color: var(--text2,#9ca3af); }
   .cal-day.today .cal-day-num {
@@ -113,7 +99,7 @@
     background: var(--bg-elev,#1a1d29); border: 1px solid var(--border,#2a2e3d);
     border-radius: 6px; padding: 8px 12px; min-width: 110px;
   }
-  .cal-tot.grand { border-left-color: var(--indigo,#6272f5); background: rgba(98,114,245,0.10); }
+  .cal-tot.grand { border-left-color: var(--indigo,#6272f5); background: color-mix(in srgb, var(--indigo) 10%, transparent); }
   .cal-tot .lbl { font-size:11px; opacity: .7; letter-spacing: .5px; }
   .cal-tot .val { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
   .cal-tot .unit { font-size: 11px; opacity: .6; margin-left: 2px; }
@@ -123,7 +109,7 @@
 {% block content %}
 
 <!-- ── View toggle (Tabella / Calendario) — v3.4.30 ─────────── -->
-<div class="hr-view-toggle" role="tablist">
+<div class="hr-view-toggle seg" role="tablist">
   <button id="view-tab-table" class="active" onclick="setHRView('table')">📋 Tabella timbrature</button>
   <button id="view-tab-calendar" onclick="setHRView('calendar')">📅 Calendario complessivo</button>
   <button id="view-tab-internal" onclick="setHRView('internal')">🛠 Booking interni</button>
@@ -196,7 +182,7 @@
 <!-- v3.5.0-alpha.111.22 — Allarme timesheet incompleto fine mese -->
 <div class="card" id="tscomplete-card" style="margin-bottom:16px; display:none; border-left:4px solid #fb923c;">
   <div class="flex items-center justify-between" style="margin-bottom:10px; gap:8px; flex-wrap:wrap;">
-    <h3 style="font-size:14px; margin:0; color:#fb923c;">⚠ <span id="tsc-banner-text">Allarme timesheet</span></h3>
+    <h3 style="font-size:14px; margin:0; color:var(--amber);">⚠ <span id="tsc-banner-text">Allarme timesheet</span></h3>
     <div style="display:flex; gap:6px; align-items:center;">
       <label style="font-size:12px; color:var(--text3);">Mese:</label>
       <input type="month" id="tsc-month" class="form-input" style="width:140px;">
@@ -228,8 +214,8 @@
     <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('department','csv')">CSV reparto</button>
     <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('department','xlsx')">XLSX reparto</button>
     <span style="color:var(--text3); margin:0 4px;">|</span>
-    <button class="btn btn-primary btn-sm" onclick="exportTimesheet('all','csv')" title="Tutti i dipendenti azienda">CSV azienda</button>
-    <button class="btn btn-primary btn-sm" onclick="exportTimesheet('all','xlsx')">XLSX azienda</button>
+    <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('all','csv')" title="Tutti i dipendenti azienda">CSV azienda</button>
+    <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('all','xlsx')">XLSX azienda</button>
     {% endif %}
   </div>
   <p class="text-sm text-muted" style="margin-top:8px; margin-bottom:0;" data-i18n="hr.xlsx_help">XLSX include 2 fogli (Dettaglio + Totali per Risorsa×Mese×Tipo). Range default = mese corrente.</p>
@@ -550,7 +536,7 @@ async function reloadHR() {
     data = await api('GET', `/hr/api/timeline${qs ? '?' + qs : ''}`);
   } catch(e) {
     document.getElementById('punches-tbody').innerHTML =
-      `<tr><td colspan="9" style="text-align:center;color:#ef4444;padding:24px;">Errore: ${escapeHtml(e.message || 'caricamento timeline')}</td></tr>`;
+      `<tr><td colspan="9" style="text-align:center;color:var(--rose);padding:24px;">Errore: ${escapeHtml(e.message || 'caricamento timeline')}</td></tr>`;
     return;
   }
   renderTotals(data);
@@ -597,11 +583,11 @@ function renderTotals(data) {
 function _breakdownBadges(bd) {
   if (!bd) return '<span class="text-muted">—</span>';
   const parts = [];
-  if (bd.regular_h > 0) parts.push(`<span style="color:#6272f5;">Reg. ${bd.regular_h.toFixed(1)}h</span>`);
-  if (bd.overtime_h > 0) parts.push(`<span style="color:#fb923c;font-weight:500;">Str. ${bd.overtime_h.toFixed(1)}h</span>`);
-  if (bd.night_h > 0) parts.push(`<span style="color:#a78bfa;">Notte ${bd.night_h.toFixed(1)}h</span>`);
-  if (bd.is_holiday) parts.push(`<span style="color:#ef4444;font-weight:500;">Festivo</span>`);
-  else if (bd.is_sunday) parts.push(`<span style="color:#fb923c;">Domenicale</span>`);
+  if (bd.regular_h > 0) parts.push(`<span style="color:var(--indigo2);">Reg. ${bd.regular_h.toFixed(1)}h</span>`);
+  if (bd.overtime_h > 0) parts.push(`<span style="color:var(--amber);font-weight:500;">Str. ${bd.overtime_h.toFixed(1)}h</span>`);
+  if (bd.night_h > 0) parts.push(`<span style="color:var(--purple);">Notte ${bd.night_h.toFixed(1)}h</span>`);
+  if (bd.is_holiday) parts.push(`<span style="color:var(--rose);font-weight:500;">Festivo</span>`);
+  else if (bd.is_sunday) parts.push(`<span style="color:var(--amber);">Domenicale</span>`);
   return parts.length ? parts.join(' · ') : '<span class="text-muted">—</span>';
 }
 
@@ -616,7 +602,7 @@ function renderTable(entries) {
       const col = CAT_COLOR[e.unav_kind] || '#9ca3af';
       // α.172.30.1 — riga assenza cliccabile per editing (era bug: click no-op).
       // Endpoint server-side fa permission gate (staff=propria, elevated=qualsiasi).
-      return `<tr class="punch-row" onclick='openEditUnavRow(${e.unav_id})' style="background:rgba(98,114,245,0.04);cursor:pointer;">
+      return `<tr class="punch-row" onclick='openEditUnavRow(${e.unav_id})' style="background:color-mix(in srgb, var(--indigo) 4%, transparent);cursor:pointer;">
         <td>${fmtDate(e.start_datetime)}</td>
         <td>
           <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${e.resource_color || '#888'};margin-right:6px;"></span>
@@ -734,7 +720,7 @@ function updatePunchDuration() {
   }
   if (netH > 8) {
     const ot = netH - 8;
-    html += ` <span style="color:#fb923c;">(${ot.toFixed(1)}h straordinario)</span>`;
+    html += ` <span style="color:var(--amber);">(${ot.toFixed(1)}h straordinario)</span>`;
   }
   box.style.display = 'block';
   out.innerHTML = html;
@@ -1091,7 +1077,7 @@ async function reloadCalendar() {
   try {
     data = await api('GET', `/hr/api/calendar?${params.toString()}`);
   } catch(e) {
-    document.getElementById('cal-grid').innerHTML = `<div style="grid-column:1/-1; padding:24px; color:#ef4444; text-align:center;">${escapeHtml(e.message || 'Errore caricamento calendario')}</div>`;
+    document.getElementById('cal-grid').innerHTML = `<div style="grid-column:1/-1; padding:24px; color:var(--rose); text-align:center;">${escapeHtml(e.message || 'Errore caricamento calendario')}</div>`;
     return;
   }
   renderCalendarTotals(data.totals);
@@ -1208,7 +1194,7 @@ async function reloadPendingUnav() {
       </div>`;
     }).join('') + '</div>';
   } catch(e) {
-    host.innerHTML = '<div class="text-muted" style="padding:10px; font-size:12px; color:#ef4444;">Errore: ' + (e.message||'') + '</div>';
+    host.innerHTML = '<div class="text-muted" style="padding:10px; font-size:12px; color:var(--rose);">Errore: ' + (e.message||'') + '</div>';
     card.style.display = '';
   }
 }
@@ -1266,7 +1252,7 @@ function renderMyHoursSummary(summary, fromIso, toIso) {
   if (!summary || !summary.breakdown) { host.innerHTML = ''; return; }
   const b = summary.breakdown, u = summary.unavailability || {};
   const periodLabel = `${new Date(fromIso).toLocaleDateString('it-IT',{day:'numeric',month:'short'})} → ${new Date(toIso).toLocaleDateString('it-IT',{day:'numeric',month:'short',year:'numeric'})}`;
-  const cell = (lbl, val, color, highlight) => `<div style="padding:10px 12px; background:${highlight ? 'rgba(98,114,245,0.10)' : 'var(--bg2,#1a1d2e)'}; border:1px solid ${highlight ? 'rgba(98,114,245,0.3)' : 'var(--border,#2a2e3d)'}; border-radius:6px; min-width:0;">
+  const cell = (lbl, val, color, highlight) => `<div style="padding:10px 12px; background:${highlight ? 'color-mix(in srgb, var(--indigo) 10%, transparent)' : 'var(--bg2,#1a1d2e)'}; border:1px solid ${highlight ? 'color-mix(in srgb, var(--indigo) 30%, transparent)' : 'var(--border,#2a2e3d)'}; border-radius:6px; min-width:0;">
     <div style="font-size:11px; color:var(--text3,#888); margin-bottom:4px;">${lbl}</div>
     <div style="font-size:18px; font-weight:${highlight ? 600 : 500}; color:${color || 'var(--text,#fff)'};">${val}</div>
   </div>`;
@@ -1323,7 +1309,7 @@ function renderMyUnavList(rows) {
       const stLbl = STATUS_LBL[u.status] || u.status;
       const stCol = STATUS_COL[u.status] || '#9ca3af';
       const reason = u.reason ? ` <span style="color:var(--text3);">· ${escapeHtml(u.reason)}</span>` : '';
-      const reject = u.rejection_reason ? `<div style="font-size:11px; color:#ef4444; margin-top:2px;">Motivo rifiuto: ${escapeHtml(u.rejection_reason)}</div>` : '';
+      const reject = u.rejection_reason ? `<div style="font-size:11px; color:var(--rose); margin-top:2px;">Motivo rifiuto: ${escapeHtml(u.rejection_reason)}</div>` : '';
       const isPending = u.status === 'pending';
       const canEdit = isPending || isElevated;
       const canDelete = isPending || isElevated;
@@ -1506,7 +1492,7 @@ async function tscLoad() {
           <span class="mono">${r.punched_hours.toFixed(1)}h</span>
           <span class="mono" style="color:var(--text3);">+${r.unav_hours.toFixed(1)}h ferie</span>
           <span class="mono ${r.completion_pct < 80 ? 'color-rose' : ''}">${r.completion_pct.toFixed(0)}%</span>
-          <span class="mono" style="color:#fb923c;">-${r.missing_hours.toFixed(1)}h</span>
+          <span class="mono" style="color:var(--amber);">-${r.missing_hours.toFixed(1)}h</span>
         </div>`).join('');
       const headerRow = `
         <div style="padding:6px 10px; background:var(--bg3); display:grid; grid-template-columns:2fr 1.5fr 80px 80px 60px 80px; gap:8px; font-size:11px; color:var(--text3); letter-spacing:.5px;">

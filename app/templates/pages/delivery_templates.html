@@ -371,7 +371,7 @@ async function dtLoadSamplesStatus() {
     const tdSt = document.createElement('td');
     const badge = document.createElement('span');
     if (s.parsed) {
-      badge.style.cssText = 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500;background:rgba(34,197,94,.18);color:#22c55e;';
+      badge.style.cssText = 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500;background:rgba(34,197,94,.18);color:var(--green);';
       badge.textContent = '✓ Parsato';
     } else {
       badge.style.cssText = 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500;background:rgba(148,163,184,.18);color:var(--text3);';
@@ -702,7 +702,7 @@ function renderEditableValue(parent, key, value, depth) {
   row.appendChild(valHost);
   const rmBtn = document.createElement('button');
   rmBtn.className = 'btn btn-ghost btn-sm';
-  rmBtn.style.cssText = 'color:#ef4444;padding:2px 6px;font-size:11px;align-self:start;';
+  rmBtn.style.cssText = 'color:var(--rose);padding:2px 6px;font-size:11px;align-self:start;';
   rmBtn.textContent = '✕';
   rmBtn.title = 'Rimuovi campo';
   rmBtn.onclick = () => row.remove();
@@ -1311,7 +1311,7 @@ async function openDetail(tid) {
     paneList.style.display = 'none';
     body.appendChild(paneList);
     const itemsCard = document.createElement('div');
-    itemsCard.style.cssText = 'padding:12px 14px; background:rgba(98,114,245,.06); border:1px solid rgba(98,114,245,.18); border-radius:8px;';
+    itemsCard.style.cssText = 'padding:12px 14px; background:color-mix(in srgb, var(--indigo) 6%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 18%, transparent); border-radius:8px;';
     const h = document.createElement('div');
     h.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;';
     const ht = document.createElement('div');
@@ -1482,13 +1482,13 @@ function renderItemsPane(pane, tid) {
     meta.style.cssText = 'display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:11px;color:var(--text3);';
     if (it.ai_extracted) {
       const b = document.createElement('span');
-      b.style.cssText = 'padding:1px 6px;background:rgba(98,114,245,.15);color:#6272f5;border-radius:8px;font-size:11px;';
+      b.style.cssText = 'padding:1px 6px;background:color-mix(in srgb, var(--indigo) 15%, transparent);color:var(--indigo2);border-radius:8px;font-size:11px;';
       b.textContent = `🤖 conf ${it.ai_confidence ? (it.ai_confidence*100).toFixed(0)+'%' : '?'}`;
       meta.appendChild(b);
     }
     if (it.pending_review) {
       const b = document.createElement('span');
-      b.style.cssText = 'padding:1px 6px;background:rgba(245,158,11,.15);color:#f59e0b;border-radius:8px;font-size:11px;';
+      b.style.cssText = 'padding:1px 6px;background:rgba(245,158,11,.15);color:var(--amber);border-radius:8px;font-size:11px;';
       b.textContent = '⚠ review';
       meta.appendChild(b);
     }
@@ -1500,7 +1500,7 @@ function renderItemsPane(pane, tid) {
     // α.172.235 — cestino per-riga diretto
     const del = document.createElement('button');
     del.className = 'btn btn-ghost btn-sm';
-    del.style.cssText = 'color:#ef4444;padding:2px 6px;font-size:13px;';
+    del.style.cssText = 'color:var(--rose);padding:2px 6px;font-size:13px;';
     del.textContent = '🗑'; del.title = mfT('dt.delete_item');
     del.onclick = (e) => {
       e.stopPropagation();
@@ -1564,7 +1564,7 @@ function dtSetExtractBadge(status, msg) {
   const btn = document.getElementById('dt-ai-extract-btn');
   if (status === 'running') {
     el.style.display = 'block';
-    el.style.cssText = 'display:block;margin-bottom:10px;padding:8px 12px;border-radius:6px;font-size:13px;background:rgba(98,114,245,.10);border:1px solid rgba(98,114,245,.30);color:var(--text2);';
+    el.style.cssText = 'display:block;margin-bottom:10px;padding:8px 12px;border-radius:6px;font-size:13px;background:color-mix(in srgb, var(--indigo) 10%, transparent);border:1px solid color-mix(in srgb, var(--indigo) 30%, transparent);color:var(--text2);';
     el.innerHTML = '⏳ ' + mfT('dt.extract_running');
     if (btn) { btn.disabled = true; btn.innerHTML = '⏳ ' + mfT('dt.extract_running_short'); }
   } else if (status === 'done') {
@@ -1701,7 +1701,7 @@ function makeTimelineSegmentEditor(container, initialSegs, opts) {
         const rmBtn = document.createElement('button');
         rmBtn.type = 'button';
         rmBtn.className = 'btn btn-ghost btn-sm';
-        rmBtn.style.cssText = 'padding:1px 6px;font-size:11px;color:#ef4444;';
+        rmBtn.style.cssText = 'padding:1px 6px;font-size:11px;color:var(--rose);';
         rmBtn.textContent = '✕';
         rmBtn.onclick = () => { collect(); segs.splice(i, 1); render(); };
         d.appendChild(rmBtn);
@@ -1893,7 +1893,7 @@ async function openItemEditor(item, tid) {
   tlSegLabelTxt.textContent = 'Timeline (testa/coda)';
   tlSegLabel.appendChild(tlSegLabelTxt);
   const tlInhBadge = document.createElement('span');
-  tlInhBadge.style.cssText = 'font-size:11px;color:#fbbf24;text-transform:none;font-weight:600;';
+  tlInhBadge.style.cssText = 'font-size:11px;color:var(--amber);text-transform:none;font-weight:600;';
   tlSegLabel.appendChild(tlInhBadge);
   tlSec.appendChild(tlSegLabel);
 
@@ -2082,7 +2082,7 @@ async function openItemEditor(item, tid) {
       edBtn.onclick = () => openAudioTrackEditor(t, itemFull.id, ov);
       actions.appendChild(edBtn);
       const rmBtn = document.createElement('button');
-      rmBtn.className = 'btn btn-ghost btn-sm'; rmBtn.style.cssText = 'font-size:11px;padding:1px 6px;color:#ef4444;'; rmBtn.textContent = '✕';
+      rmBtn.className = 'btn btn-ghost btn-sm'; rmBtn.style.cssText = 'font-size:11px;padding:1px 6px;color:var(--rose);'; rmBtn.textContent = '✕';
       rmBtn.onclick = async () => {
         if (!confirm(`Eliminare traccia "${t.track_label}"?`)) return;
         try {
@@ -2128,7 +2128,7 @@ async function openItemEditor(item, tid) {
   const delBtn = document.createElement('button');
   if (!isNew) {
     delBtn.className = 'btn btn-ghost btn-sm';
-    delBtn.style.cssText = 'color:#ef4444;';
+    delBtn.style.cssText = 'color:var(--rose);';
     delBtn.textContent = 'Elimina item';
     delBtn.onclick = async () => {
       if (!confirm(`Eliminare l'item "${v.name}" e tutte le sue tracce audio?`)) return;
@@ -2468,7 +2468,7 @@ async function renderPresetsPane(pane, tid) {
 
     const delBtn = document.createElement('button');
     delBtn.className = 'btn btn-ghost btn-sm';
-    delBtn.style.cssText = 'font-size:11px;padding:2px 8px;color:#ef4444;';
+    delBtn.style.cssText = 'font-size:11px;padding:2px 8px;color:var(--rose);';
     delBtn.textContent = '✕';
     delBtn.title = 'Elimina preset (soft-delete)';
     delBtn.dataset.presetId = preset.id;
@@ -2665,7 +2665,7 @@ async function openPresetEditor(preset, tid, pane) {
     const rmBtn = document.createElement('button');
     rmBtn.type = 'button';
     rmBtn.className = 'btn btn-ghost btn-sm';
-    rmBtn.style.cssText = 'color:#ef4444;padding:2px 6px;font-size:13px;align-self:end;';
+    rmBtn.style.cssText = 'color:var(--rose);padding:2px 6px;font-size:13px;align-self:end;';
     rmBtn.textContent = '✕';
     rmBtn.title = 'Rimuovi traccia';
     rmBtn.addEventListener('click', () => row.remove());
@@ -2835,7 +2835,7 @@ function renderSuggestedRows() {
     td5.style.cssText = 'padding:6px 4px;text-align:center;';
     const rmBtn = document.createElement('button');
     rmBtn.className = 'btn btn-ghost btn-sm';
-    rmBtn.style.cssText = 'color:#ef4444;padding:1px 6px;font-size:11px;';
+    rmBtn.style.cssText = 'color:var(--rose);padding:1px 6px;font-size:11px;';
     rmBtn.textContent = '✕';
     rmBtn.onclick = () => { _currentSuggested.splice(idx, 1); renderSuggestedRows(); };
     td5.appendChild(rmBtn);
@@ -3564,7 +3564,7 @@ function renderHeadPreview(data) {
       <div>TC start: <strong>${escapeHtml(p.default_tc_start || '—')}</strong> · Program: <strong>${escapeHtml(p.default_program_start || '—')}</strong> · ${data.mode === 'vision' ? ('vision ' + (data.page_count || '') + 'pp') : 'testo'}</div>
       <div style="margin-top:6px;">Timeline:<ul style="margin:4px 0 0 16px;">${segs || '<li>—</li>'}</ul></div>
       <div style="margin-top:6px;">Audio config:${presets || ' —'}</div>
-      ${sugg ? `<div style="margin-top:6px;color:#fbbf24;">Taxonomy da aggiungere a mano (<a href="/settings/delivery-taxonomy">apri</a>):<ul style="margin:4px 0 0 16px;">${sugg}</ul></div>` : ''}
+      ${sugg ? `<div style="margin-top:6px;color:var(--amber);">Taxonomy da aggiungere a mano (<a href="/settings/delivery-taxonomy">apri</a>):<ul style="margin:4px 0 0 16px;">${sugg}</ul></div>` : ''}
       <div style="margin-top:10px;display:flex;gap:8px;">
         <button type="button" class="btn btn-primary btn-sm" onclick="applyHeadSpecs()">Applica</button>
         <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('head-preview').style.display='none'">Annulla</button>

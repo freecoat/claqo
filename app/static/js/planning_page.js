@@ -30,13 +30,13 @@ const FA_CONFIG = {
     data: () => PROJECTS_SEED,
     search: (it, q) => ((it.code||'').toLowerCase().includes(q) || (it.title||'').toLowerCase().includes(q) || (it.client_name||'').toLowerCase().includes(q)),
     display: it => `${it.code} — ${it.title}`,
-    render: it => `<div><span class="mono" style="color:#6272f5;">${escapeHtml(it.code)}</span> — ${escapeHtml(it.title||'')}</div><div class="fa-meta">${escapeHtml(it.client_name||'—')}</div>`,
+    render: it => `<div><span class="mono" style="color:var(--indigo2);">${escapeHtml(it.code)}</span> — ${escapeHtml(it.title||'')}</div><div class="fa-meta">${escapeHtml(it.client_name||'—')}</div>`,
   },
   job: {
     data: () => JOBS_SEED,
     search: (it, q) => ((it.code||'').toLowerCase().includes(q) || (it.title||'').toLowerCase().includes(q) || (it.client||'').toLowerCase().includes(q) || (it.project_code||'').toLowerCase().includes(q) || (it.project_title||'').toLowerCase().includes(q)),
     display: it => `${it.code} — ${it.title}`,
-    render: it => `<div><span class="mono" style="color:#6272f5;">${escapeHtml(it.code)}</span> — ${escapeHtml(it.title||'')}</div><div class="fa-meta">${escapeHtml(it.client||'—')} · ${escapeHtml(it.project_code||'—')}</div>`,
+    render: it => `<div><span class="mono" style="color:var(--indigo2);">${escapeHtml(it.code)}</span> — ${escapeHtml(it.title||'')}</div><div class="fa-meta">${escapeHtml(it.client||'—')} · ${escapeHtml(it.project_code||'—')}</div>`,
   },
   resource: {
     data: () => RESOURCES_SEED,
@@ -672,7 +672,7 @@ function dhBuildCard(d, colorFg) {
   // α.172.202 — badge etichetta sezione nella card kanban
   if (d.section_label) {
     const labelBadge = document.createElement('span');
-    labelBadge.style.cssText = 'display:inline-block;margin-top:3px;background:rgba(167,139,250,0.15);color:#a78bfa;border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-size:10px;font-weight:600;padding:1px 6px;';
+    labelBadge.style.cssText = 'display:inline-block;margin-top:3px;background:rgba(167,139,250,0.15);color:var(--purple);border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-size:10px;font-weight:600;padding:1px 6px;';
     labelBadge.textContent = '📦 ' + d.section_label;
     card.appendChild(labelBadge);
   }
@@ -680,7 +680,7 @@ function dhBuildCard(d, colorFg) {
   if (d.quote_number) {
     const qn = document.createElement('div');
     qn.className = 'text-xs mono';
-    qn.style.cssText = 'color:#6272f5; margin-top:2px;';
+    qn.style.cssText = 'color:var(--indigo2); margin-top:2px;';
     qn.textContent = '📄 ' + d.quote_number;
     card.appendChild(qn);
   }
@@ -701,7 +701,7 @@ function dhBuildCard(d, colorFg) {
   // v3.5.0-alpha.172.100 — QC modal trigger su ogni card
   const qcBtn = document.createElement('button');
   qcBtn.className = 'btn btn-ghost btn-sm';
-  qcBtn.style.cssText = 'color:#fbbf24;font-size:11px;padding:2px 6px;margin-top:5px;';
+  qcBtn.style.cssText = 'color:var(--amber);font-size:11px;padding:2px 6px;margin-top:5px;';
   qcBtn.textContent = '🔍 QC';
   qcBtn.title = 'QC: storia eventi + nuovo round';
   qcBtn.addEventListener('click', (e) => {
@@ -740,7 +740,7 @@ function dhRenderList(host, items) {
     const tdLabel = document.createElement('td');
     if (d.section_label) {
       const badge = document.createElement('span');
-      badge.style.cssText = 'background:rgba(167,139,250,0.15);color:#a78bfa;border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-size:10px;font-weight:600;padding:2px 7px;white-space:nowrap;';
+      badge.style.cssText = 'background:rgba(167,139,250,0.15);color:var(--purple);border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-size:10px;font-weight:600;padding:2px 7px;white-space:nowrap;';
       badge.textContent = '📦 ' + escapeHtml(d.section_label);
       tdLabel.appendChild(badge);
       if (d.broadcaster || d.template_code) {
@@ -777,7 +777,7 @@ function dhRenderList(host, items) {
     tdQc.className = 'text-center';
     const qcBtn = document.createElement('button');
     qcBtn.className = 'btn btn-ghost btn-sm';
-    qcBtn.style.cssText = 'color:#fbbf24;font-size:11px;padding:2px 6px;';
+    qcBtn.style.cssText = 'color:var(--amber);font-size:11px;padding:2px 6px;';
     qcBtn.textContent = '🔍 QC';
     qcBtn.title = 'QC: storia eventi + nuovo round';
     qcBtn.addEventListener('click', (e) => {
@@ -806,7 +806,7 @@ function dhDragEnd(e) {
 }
 function dhDragOver(e) {
   e.preventDefault();
-  e.currentTarget.style.background = 'rgba(98,114,245,0.10)';
+  e.currentTarget.style.background = 'color-mix(in srgb, var(--indigo) 10%, transparent)';
 }
 function dhDrop(e) {
   e.preventDefault();
@@ -1195,7 +1195,7 @@ function dsmRenderStructured(v, tax, deliverableData) {
       `<option value="${escapeHtml(x)}"${sel===x?' selected':''}>${escapeHtml(x)}</option>`).join('');
 
   const banner = document.createElement('div');
-  banner.style.cssText = 'padding:8px 10px;margin-bottom:12px;border-radius:6px;background:rgba(98,114,245,0.08);font-size:12px;color:var(--text2);';
+  banner.style.cssText = 'padding:8px 10px;margin-bottom:12px;border-radius:6px;background:color-mix(in srgb, var(--indigo) 8%, transparent);font-size:12px;color:var(--text2);';
   banner.innerHTML = '🎯 Specifiche tecniche derivate dal <b>capitolato</b>. '
     + 'Le modifiche aggiornano il DeliveryItem collegato.';
   host.appendChild(banner);
@@ -2475,7 +2475,7 @@ async function renderAgenda() {
   if (!fFrom && !fTo) {
     const banner = document.createElement('div');
     banner.className = 'pl-empty';
-    banner.style.cssText = 'background:rgba(98,114,245,0.08); padding:8px 12px; margin-bottom:10px; font-size:12px;';
+    banner.style.cssText = 'background:color-mix(in srgb, var(--indigo) 8%, transparent); padding:8px 12px; margin-bottom:10px; font-size:12px;';
     banner.textContent = `Mostro i prossimi 30 giorni · ${all.length} eventi · ${dayKeys.length} giornate. Estendi con "Da"/"A" per altri intervalli.`;
     host.appendChild(banner);
   }
@@ -2598,7 +2598,7 @@ async function renderTodo() {
   // v3.5.0-alpha.22: sort default = priorità (high→low) poi data start asc.
   merged.sort(_cmpByPrioThenDate);
 
-  host.innerHTML = '<div style="padding:8px 12px; background:rgba(98,114,245,0.06); border-radius:6px; margin-bottom:10px; font-size:12px; color:var(--text2);">💡 Per richieste ferie/malattia e riepilogo ore → <a href="/hr/">Le mie ore</a></div>' +
+  host.innerHTML = '<div style="padding:8px 12px; background:color-mix(in srgb, var(--indigo) 6%, transparent); border-radius:6px; margin-bottom:10px; font-size:12px; color:var(--text2);">💡 Per richieste ferie/malattia e riepilogo ore → <a href="/hr/">Le mie ore</a></div>' +
     merged.map(it => renderTodoCard(it, today, tomorrow)).join('');
 }
 
@@ -2678,7 +2678,7 @@ function renderTodoCard(it, today, tomorrow) {
   // v3.5.0-alpha.24: badge segmenti per booking splittati (pausa pranzo)
   const segCount = (it._segments && it._segments.length > 1) ? it._segments.length : 0;
   const segBadge = segCount
-    ? ` <span title="Booking splittato in ${segCount} segmenti" style="margin-left:6px; padding:1px 6px; background:rgba(98,114,245,0.10); border-radius:3px; font-size:10px; color:var(--text2);">${segCount} segmenti</span>`
+    ? ` <span title="Booking splittato in ${segCount} segmenti" style="margin-left:6px; padding:1px 6px; background:color-mix(in srgb, var(--indigo) 10%, transparent); border-radius:3px; font-size:10px; color:var(--text2);">${segCount} segmenti</span>`
     : '';
 
   const prio = it.priority || 'normal';
@@ -2842,7 +2842,7 @@ async function todoOpenDetail(bookingId) {
         const role = r.resource_role ? ' <span class="text-muted text-sm">· '+escapeHtml(r.resource_role)+'</span>' : '';
         const totH = r.total_h.toFixed(2).replace(/\.?0+$/, '');
         const segBadge = r.segments.length > 1
-          ? ` <span class="text-muted text-sm" title="${r.segments.join(' + ')}" style="margin-left:6px; padding:1px 6px; background:rgba(98,114,245,0.10); border-radius:3px; font-size:10px;">${r.segments.length} segmenti</span>`
+          ? ` <span class="text-muted text-sm" title="${r.segments.join(' + ')}" style="margin-left:6px; padding:1px 6px; background:color-mix(in srgb, var(--indigo) 10%, transparent); border-radius:3px; font-size:10px;">${r.segments.length} segmenti</span>`
           : '';
         return `<div style="padding:3px 0; border-bottom:1px dashed rgba(255,255,255,0.05);">
           <b>${escapeHtml(r.resource_name || ('#'+r.resource_id))}</b>${role}${dept}
@@ -2856,7 +2856,7 @@ async function todoOpenDetail(bookingId) {
     if (d.notes) {
       html += `
         <div class="text-muted text-sm">Note</div>
-        <div style="white-space:pre-wrap;background:rgba(98,114,245,.05);padding:6px 10px;border-left:2px solid #6272f5;border-radius:3px;">${escapeHtml(d.notes)}</div>`;
+        <div style="white-space:pre-wrap;background:color-mix(in srgb, var(--indigo) 5%, transparent);padding:6px 10px;border-left:2px solid var(--indigo);border-radius:3px;">${escapeHtml(d.notes)}</div>`;
     }
     if (d.not_done_reason) {
       html += `
@@ -3766,7 +3766,7 @@ function tlShowUndoToast(label) {
     document.body.appendChild(host);
   }
   host.innerHTML = `<span>${escapeHtml(label)}</span>
-    <button class="btn btn-ghost btn-sm" id="tl-undo-btn" style="color:#fb923c;">Annulla</button>
+    <button class="btn btn-ghost btn-sm" id="tl-undo-btn" style="color:var(--amber);">Annulla</button>
     <span id="tl-undo-count" style="color:var(--text3); font-size:11px;">5s</span>`;
   host.style.display = 'flex';
   let countdown = 5;
@@ -3986,7 +3986,7 @@ function tlContextMenu(x, y, choices) {
         b.textContent = labelClean + (hasSub ? '   ▸' : '');
         b.style.cssText = `text-align:left; padding:8px 12px; border-radius:4px; background:transparent; border:none; color:var(--text,#eee); font-size:13px; cursor:pointer; font-family:inherit; display:flex; justify-content:space-between; gap:8px;`;
         b.onmouseenter = () => {
-          b.style.background = 'rgba(98,114,245,0.15)';
+          b.style.background = 'color-mix(in srgb, var(--indigo) 15%, transparent)';
           // v3.5.0-alpha.66.4.1: bug fix — _closeSub deve scattare SOLO sulle
           // voci del menu PADRE (per chiudere un sub aperto su altra voce
           // padre). Le voci DENTRO il submenu NON devono chiudere il proprio
@@ -4290,7 +4290,7 @@ async function tlBulkLoadEligibleCostLines(bookingIds) {
     if (!r.same_project) {
       sel.innerHTML = '<option value="">— progetti diversi: non disponibile —</option>';
       sel.disabled = true;
-      help.innerHTML = `<span style="color:#fbbf24;">⚠ I booking selezionati appartengono a progetti diversi (o non hanno job). Per cambiare lavorazione seleziona booking dello <b>stesso progetto</b>.</span>`;
+      help.innerHTML = `<span style="color:var(--amber);">⚠ I booking selezionati appartengono a progetti diversi (o non hanno job). Per cambiare lavorazione seleziona booking dello <b>stesso progetto</b>.</span>`;
       return;
     }
     if (!r.lines || !r.lines.length) {
@@ -4428,7 +4428,7 @@ function tlBulkRenderResultDetail(res) {
     for (const f of failed) {
       const reason = f.reason || f.error || 'errore';
       const idLab = f.id ? `#${f.id}` : (f.booking_id ? `#${f.booking_id}` : '?');
-      html += `<li style="margin-bottom:2px;"><span class="mono">${idLab}</span> — <span style="color:#fbbf24;">${escapeHtml(String(reason))}</span></li>`;
+      html += `<li style="margin-bottom:2px;"><span class="mono">${idLab}</span> — <span style="color:var(--amber);">${escapeHtml(String(reason))}</span></li>`;
     }
     html += `</ul>`;
   }
@@ -4480,7 +4480,7 @@ function tlOnSelectionChange() {
     const has = selA.length >= 1;
     btn.disabled = !has;
     btn.style.opacity = has ? '1' : '0.4';
-    btn.style.background = has ? 'rgba(98,114,245,0.18)' : '';
+    btn.style.background = has ? 'color-mix(in srgb, var(--indigo) 18%, transparent)' : '';
     btn.style.color = has ? 'var(--indigo2,#7e8ef7)' : '';
     btn.title = has
       ? `Modifica in blocco i ${selA.length} booking selezionat${selA.length === 1 ? 'o' : 'i'}`
@@ -5413,7 +5413,7 @@ async function tlbLoadDeliverables(jobId, bookingId) {
       const sj = d.spec_json || {};
       const fileType = sj.package || sj.container || '';
       const ftBadge = fileType
-        ? `<span class="text-xs" style="background:rgba(98,114,245,0.18); color:var(--indigo,#6272f5); border-radius:4px; padding:1px 6px; margin-left:4px; white-space:nowrap;">${escapeHtml(fileType)}</span>`
+        ? `<span class="text-xs" style="background:color-mix(in srgb, var(--indigo) 18%, transparent); color:var(--indigo,#6272f5); border-radius:4px; padding:1px 6px; margin-left:4px; white-space:nowrap;">${escapeHtml(fileType)}</span>`
         : '';
       const searchKey = `${(d.name || '').toLowerCase()} ${(d.unit || '').toLowerCase()} ${statLbl.toLowerCase()} ${fileType.toLowerCase()}`;
       return `<label class="tlb-dlv-row" data-search="${escapeHtml(searchKey)}" style="display:flex; align-items:center; gap:8px; padding:4px 0; cursor:pointer; border-bottom:1px dashed rgba(255,255,255,0.05);">
@@ -5675,7 +5675,7 @@ function tlbProjectSearch() {
   box.innerHTML = candidates.map(p =>
     `<div onmousedown="tlbSelectProject(${p.id})" style="padding:8px 10px; cursor:pointer; border-bottom:1px solid var(--border,#2a2e3d); font-size:12px;">
       <div style="font-weight:500; color:var(--text,#eee);">
-        <span class="mono" style="color:#6272f5;">${escapeHtml(p.code)}</span> — ${escapeHtml(p.title||'')}
+        <span class="mono" style="color:var(--indigo2);">${escapeHtml(p.code)}</span> — ${escapeHtml(p.title||'')}
       </div>
       <div style="color:var(--text3,#888); font-size:11px; margin-top:2px;">${escapeHtml(p.client_name||'—')}</div>
     </div>`
@@ -5719,8 +5719,8 @@ function tlbJobSearch() {
   // v3.4.54: ambito ristretto al progetto selezionato (eliminazione ambiguità nomi)
   let candidates = projectId ? QUOTES_SEED.filter(qt => qt.project_id === projectId) : [];
   if (!projectId) {
-    box.innerHTML = '<div style="padding:10px; color:#f59e0b; font-size:12px;">⚠ Scegli prima un progetto</div>' +
-      `<div onmousedown="rvqOpen()" style="padding:9px 10px; cursor:pointer; font-size:12px; background:rgba(245,158,11,0.06); border-top:1px solid var(--border,#2a2e3d); color:#f59e0b; font-weight:500;">
+    box.innerHTML = '<div style="padding:10px; color:var(--amber); font-size:12px;">⚠ Scegli prima un progetto</div>' +
+      `<div onmousedown="rvqOpen()" style="padding:9px 10px; cursor:pointer; font-size:12px; background:rgba(245,158,11,0.06); border-top:1px solid var(--border,#2a2e3d); color:var(--amber); font-weight:500;">
         + Genera <b>Quotazione a Consuntivo</b> da questo booking…
       </div>`;
     box.style.display = '';
@@ -5734,7 +5734,7 @@ function tlbJobSearch() {
     );
   }
   candidates = candidates.slice(0, 12);
-  const extraCTA = `<div onmousedown="rvqOpen()" style="padding:9px 10px; cursor:pointer; font-size:12px; background:rgba(245,158,11,0.06); border-top:1px solid var(--border,#2a2e3d); color:#f59e0b; font-weight:500;">
+  const extraCTA = `<div onmousedown="rvqOpen()" style="padding:9px 10px; cursor:pointer; font-size:12px; background:rgba(245,158,11,0.06); border-top:1px solid var(--border,#2a2e3d); color:var(--amber); font-weight:500;">
     + Genera <b>Quotazione a Consuntivo</b> da questo booking (progetto senza quote)…
   </div>`;
   if (!candidates.length) {
@@ -5747,10 +5747,10 @@ function tlbJobSearch() {
     const statusColor = qt.status === 'approved' ? '#22c55e'
       : qt.status === 'sent' ? '#f59e0b'
       : qt.status === 'draft' ? '#6272f5' : 'var(--text3)';
-    const phantomBadge = qt.is_phantom ? ' <span style="background:rgba(98,114,245,0.15); color:#6272f5; padding:1px 5px; border-radius:3px; font-size:10px;" title="Quotazione a Consuntivo — in standby">📌 CONSUNTIVO</span>' : '';
+    const phantomBadge = qt.is_phantom ? ' <span style="background:color-mix(in srgb, var(--indigo) 15%, transparent); color:var(--indigo2); padding:1px 5px; border-radius:3px; font-size:10px;" title="Quotazione a Consuntivo — in standby">📌 CONSUNTIVO</span>' : '';
     return `<div class="tlb-job-item" onmousedown="tlbSelectJob(${qt.id})" style="padding:8px 10px; cursor:pointer; border-bottom:1px solid var(--border,#2a2e3d); font-size:12px;">
       <div style="font-weight:500; color:var(--text,#eee);">
-        <span class="mono" style="color:#6272f5;">${escapeHtml(qt.number)}</span> — ${escapeHtml(qt.title)}
+        <span class="mono" style="color:var(--indigo2);">${escapeHtml(qt.number)}</span> — ${escapeHtml(qt.title)}
         <span style="color:${statusColor}; font-size:10px; margin-left:6px; text-transform:uppercase;">${qt.status}</span>${phantomBadge}
       </div>
       <div style="color:var(--text3,#888); font-size:11px; margin-top:2px;">
@@ -5834,14 +5834,14 @@ async function rvqOnProjectChange() {
     const ctx = await api('GET', `/projects/api/${pid}/job-context`);
     window._rvqContext = ctx;
     let bits = [];
-    if (ctx.is_internal) bits.push('<span style="color:#22c55e;">✓ Progetto interno</span>');
+    if (ctx.is_internal) bits.push('<span style="color:var(--green);">✓ Progetto interno</span>');
     // v3.5.0-alpha.171.11 — Phantom redesign α.170+: Quotazione a Consuntivo
     // permessa SEMPRE, anche con quote approvate (memory project_phantom_quote_redesign).
     // Pre-fix: messaggio rosso ⚠ disorientava utente → pensava il flusso fosse bloccato.
     // Ora: info neutre per ogni stato; phantom è sempre disponibile (1-per-progetto in standby).
-    if (ctx.approved_quotes.length) bits.push(`<span style="color:#22c55e;">✅ ${ctx.approved_quotes.length} quote approvate sul progetto. Quotazione a Consuntivo (standby) raccoglie lavorazioni emerse FUORI quote — sarà promote/merge nelle approvate.</span>`);
-    if (ctx.pending_quotes.length) bits.push(`<span style="color:#f59e0b;">${ctx.pending_quotes.length} quote pending (draft/sent) — attaccabili</span>`);
-    if (ctx.phantom_quotes.length) bits.push(`<span style="color:#6272f5;">📌 ${ctx.phantom_quotes.length} Quotazione a Consuntivo esistente${ctx.phantom_quotes.length > 1 ? 'i' : ''}</span>`);
+    if (ctx.approved_quotes.length) bits.push(`<span style="color:var(--green);">✅ ${ctx.approved_quotes.length} quote approvate sul progetto. Quotazione a Consuntivo (standby) raccoglie lavorazioni emerse FUORI quote — sarà promote/merge nelle approvate.</span>`);
+    if (ctx.pending_quotes.length) bits.push(`<span style="color:var(--amber);">${ctx.pending_quotes.length} quote pending (draft/sent) — attaccabili</span>`);
+    if (ctx.phantom_quotes.length) bits.push(`<span style="color:var(--indigo2);">📌 ${ctx.phantom_quotes.length} Quotazione a Consuntivo esistente${ctx.phantom_quotes.length > 1 ? 'i' : ''}</span>`);
     if (!bits.length) bits.push('<span>Nessuna quote — verrà creata Quotazione a Consuntivo</span>');
     meta.innerHTML = bits.join(' · ');
     document.getElementById('rvq-mode-group').style.display = '';
@@ -5924,7 +5924,7 @@ function rvqUpdatePreview() {
   const hours = rvqReadBookingHours();
   const qty = rvqComputeQty(hours, it.unit);
   const total = qty * (it.price_list || 0);
-  out.innerHTML = `<b>${escapeHtml(it.name)}</b> — ${qty} ${escapeHtml(it.unit||'day')} × € ${(it.price_list||0).toFixed(2)} = <b style="color:#22c55e;">€ ${total.toFixed(2)}</b><br><span style="color:var(--text3); font-size:11px;">Da ${hours.toFixed(1)} ore-persona del booking corrente</span>`;
+  out.innerHTML = `<b>${escapeHtml(it.name)}</b> — ${qty} ${escapeHtml(it.unit||'day')} × € ${(it.price_list||0).toFixed(2)} = <b style="color:var(--green);">€ ${total.toFixed(2)}</b><br><span style="color:var(--text3); font-size:11px;">Da ${hours.toFixed(1)} ore-persona del booking corrente</span>`;
 }
 
 async function rvqSave() {

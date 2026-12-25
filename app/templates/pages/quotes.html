@@ -15,7 +15,7 @@
      orizzontale rendeva male (pillola vuota a fianco). Adesso TOP card
      (priority piu' alta nell'order) sopra a piena larghezza/altezza, sotto
      compaiono N strisce sottili (~4px) colore segnaposto delle altre status. */
-  .qrow-folder:hover { background: rgba(98,114,245,0.10) !important; }
+  .qrow-folder:hover { background: color-mix(in srgb, var(--indigo) 10%, transparent) !important; }
   .qrow-version:hover { background: rgba(255,255,255,0.04) !important; }
   .qstatus-chip {
     display: inline-block; padding: 3px 10px; font-size: 11px; font-weight: 600;
@@ -49,9 +49,9 @@
     
     color: var(--indigo2);
   }
-  .ql-cat-disc-row { background: rgba(98,114,245,0.04); }
+  .ql-cat-disc-row { background: color-mix(in srgb, var(--indigo) 4%, transparent); }
   .ql-cat-disc-row td { padding: 6px 12px; font-size: 12px; color: var(--text2); }
-  .ql-cat-sub-row { background: rgba(98,114,245,0.02); border-top: 1px dashed var(--border); }
+  .ql-cat-sub-row { background: color-mix(in srgb, var(--indigo) 2%, transparent); border-top: 1px dashed var(--border); }
   .ql-cat-sub-row td { padding: 4px 12px; }
   /* v3.5.0-alpha.27: section_label intra-categoria + righe opzionali */
   .ql-section-header { background: rgba(167,139,250,0.05); }
@@ -60,11 +60,11 @@
     45deg, transparent, transparent 6px,
     rgba(245,158,11,0.04) 6px, rgba(245,158,11,0.04) 12px); }
   .ql-row-optional .inline-edit { color: rgba(255,255,255,0.7); }
-  .ql-row-optional [data-line-total] { color: #f59e0b; font-style: italic; }
+  .ql-row-optional [data-line-total] { color: var(--amber); font-style: italic; }
   .ql-opt-badge {
     display: inline-block; padding: 1px 7px; font-size:11px; font-weight: 600;
     
-    background: rgba(245,158,11,0.18); color: #f59e0b;
+    background: rgba(245,158,11,0.18); color: var(--amber);
     border: 1px solid rgba(245,158,11,0.4); border-radius: 4px;
     white-space: nowrap;
   }
@@ -73,7 +73,7 @@
     border-top: 1px dashed rgba(245,158,11,0.4);
   }
   .totals-line.opt-header {
-    color: #f59e0b; font-size: 13px; font-weight: 600;
+    color: var(--amber); font-size: 13px; font-weight: 600;
   }
   .totals-line.opt-header small { font-weight: 400; }
   .inline-edit {
@@ -97,7 +97,7 @@
   .pricelist-result:hover { background: var(--indigo-bg); }
   .pricelist-result .cat-tag {
     font-size:11px; color: var(--indigo2);
-    background: rgba(98,114,245,0.12); padding: 1px 6px; border-radius: 3px;
+    background: color-mix(in srgb, var(--indigo) 12%, transparent); padding: 1px 6px; border-radius: 3px;
     margin-right: 6px;
   }
   .totals-line { display:flex; justify-content:space-between; align-items:center; padding:6px 0; }
@@ -121,7 +121,7 @@
     display: inline-flex; align-items: center; gap: 6px;
     transition: background 0.12s, color 0.12s;
   }
-  .quote-tabs .qt-tab:hover { background: rgba(98,114,245,0.08); color: var(--text); }
+  .quote-tabs .qt-tab:hover { background: color-mix(in srgb, var(--indigo) 8%, transparent); color: var(--text); }
   .quote-tabs .qt-tab.active {
     background: var(--bg2); color: var(--indigo2); font-weight: 600;
     border-color: var(--border); border-bottom-color: var(--bg2);
@@ -133,7 +133,7 @@
     padding: 1px 6px; border-radius: 8px; font-size: 11px; font-weight: 600;
     font-family:var(--font-mono);
   }
-  .quote-tabs .qt-tab.active .qt-tab-count { background: rgba(98,114,245,0.20); color: var(--indigo2); }
+  .quote-tabs .qt-tab.active .qt-tab-count { background: color-mix(in srgb, var(--indigo) 20%, transparent); color: var(--indigo2); }
   .quote-tabs .qt-tab-subtotal { font-size: 11px; color: var(--text2); font-weight: 500; }
   .quote-tabs .qt-tab.active .qt-tab-subtotal { color: var(--indigo2); }
   /* Badge nature mini accanto a Q.tà */
@@ -142,8 +142,8 @@
     padding: 1px 5px; border-radius: 7px; margin-left: 4px; vertical-align: middle;
     
   }
-  .ql-nature-badge.nature-jcl { background: rgba(34,197,94,0.15); color: #22c55e; }
-  .ql-nature-badge.nature-del { background: rgba(245,158,11,0.15); color: #f59e0b; }
+  .ql-nature-badge.nature-jcl { background: rgba(34,197,94,0.15); color: var(--green); }
+  .ql-nature-badge.nature-del { background: rgba(245,158,11,0.15); color: var(--amber); }
 </style>
 {% endblock %}
 
@@ -195,11 +195,11 @@
     <table>
       <thead>
         <tr>
-          <th style="width:120px;" data-i18n="col.number">Numero</th>
-          <th style="min-width:220px;" data-i18n="quotes.col.project_title">Progetto / Titolo quote</th>
-          <th style="min-width:140px;" data-i18n="col.client">Cliente</th>
-          <th style="width:100px;" data-i18n="col.date">Data</th>
-          <th style="width:100px;" data-i18n="col.deadline">Scadenza</th>
+          <th style="width:96px;" data-i18n="col.number">Numero</th>
+          <th style="min-width:170px;" data-i18n="quotes.col.project_title">Progetto / Titolo quote</th>
+          <th style="min-width:110px;" data-i18n="col.client">Cliente</th>
+          <th style="width:84px;" data-i18n="col.date">Data</th>
+          <th style="width:84px;" data-i18n="col.deadline">Scadenza</th>
           <th class="text-right" style="width:120px;" data-i18n="col.total">Totale</th>
           <th style="width:90px;" data-i18n="col.status">Stato</th>
           <th style="width:140px;"></th>
@@ -291,7 +291,7 @@
       background: var(--surface, #1c1f2e); border: 1px solid var(--indigo, #6272f5); border-radius: 10px; padding: 8px 14px; width: fit-content; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
     .ql-picker-results { max-height: 240px; overflow-y: auto; margin-top: 6px; }
     .ql-picker-row { padding: 7px 10px; border-radius: 6px; cursor: pointer; }
-    .ql-picker-row:hover { background: rgba(98,114,245,0.15); }
+    .ql-picker-row:hover { background: color-mix(in srgb, var(--indigo) 15%, transparent); }
     /* v3.4.34.2: Listino flottante (position:fixed) — sempre visibile,
        non scorre con la pagina. Solo scroll interno alla lista risultati.
        v3.4.34.3: il padding-right è applicato all'INTERO wrapper editor
@@ -332,7 +332,7 @@
     }
     .qe-status-draft    { background: rgba(148,163,184,0.16); color:#94a3b8; border-color: rgba(148,163,184,0.4); }
     .qe-status-sent     { background: rgba(96,165,250,0.16); color:#60a5fa; border-color: rgba(96,165,250,0.4); }
-    .qe-status-approved { background: rgba(34,197,94,0.18); color:#22c55e; border-color: rgba(34,197,94,0.45); }
+    .qe-status-approved { background: rgba(34,197,94,0.18); color:var(--green); border-color: rgba(34,197,94,0.45); }
     .qe-status-rejected { background: rgba(239,68,68,0.16); color:#f87171; border-color: rgba(239,68,68,0.4); }
     .qe-status-cancelled{ background: rgba(120,113,108,0.16); color:#a8a29e; border-color: rgba(120,113,108,0.4); }
     .qe-status-invoiced { background: rgba(168,85,247,0.16); color:#c084fc; border-color: rgba(168,85,247,0.4); }
@@ -361,7 +361,7 @@
     }
     table .cat-drag-handle:active { cursor: grabbing; }
     tbody.ql-cat-tbody.ghost { opacity: .35; }
-    tbody.ql-cat-tbody.dragging { opacity: .55; background: rgba(98,114,245,.05); }
+    tbody.ql-cat-tbody.dragging { opacity: .55; background: color-mix(in srgb, var(--indigo) 5%, transparent); }
     /* v3.4.34.2: top row con Riepilogo + Stato&azioni affiancati,
        STESSA ALTEZZA (align-items:stretch + h:100% sulle card). */
     .quote-top-row {
@@ -465,7 +465,7 @@
           </div>
           <button id="btn-approve-create-job" class="btn btn-primary btn-sm mt-3 needs-approve" style="width:100%;" onclick="approveAndCreateJob()">✓ Approva quote → Job</button>
           <button id="btn-migrate-job" class="btn btn-primary btn-sm mt-2 needs-approve" style="display:none;width:100%;" onclick="openMigratePreview()">↪ Migra Job a questa versione</button>
-          <div id="migrate-only-hint" style="display:none;margin-top:8px;padding:8px 10px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);border-radius:4px;font-size:11px;color:#f59e0b;line-height:1.4;">
+          <div id="migrate-only-hint" style="display:none;margin-top:8px;padding:8px 10px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);border-radius:4px;font-size:11px;color:var(--amber);line-height:1.4;">
             ⚠️ Versione legata a un Job esistente sul parent. Usa <b>Migra Job</b> per propagare le modifiche al Job; <i>Approvata</i> diretto è bloccato (creerebbe un Job duplicato).
           </div>
         </div>
@@ -624,7 +624,7 @@
               <label class="form-label" data-i18n="quotes.allocation_optional">Allocazione a voci di quote (opzionale)</label>
               <div id="as-allocations-host" style="background:var(--bg2); border:1px solid var(--border); border-radius:6px; padding:8px; max-height:240px; overflow:auto;"></div>
               <!-- v3.5.0-alpha.140 — Display riepilogo selezione voci -->
-              <div id="as-allocations-summary" style="margin-top:6px; padding:6px 10px; background:rgba(98,114,245,0.10); border-radius:4px; font-size:12px; display:none;"></div>
+              <div id="as-allocations-summary" style="margin-top:6px; padding:6px 10px; background:color-mix(in srgb, var(--indigo) 10%, transparent); border-radius:4px; font-size:12px; display:none;"></div>
               <div class="text-xs text-muted" style="margin-top:4px;">
                 Se nessuna allocazione → l'acconto copre l'intero progetto pro-quota.
                 Se selezionata almeno una voce → l'acconto copre SOLO quelle voci (pct=% della voce coperta).
@@ -1270,7 +1270,7 @@
     display:inline-block; padding:2px 7px; border-radius:3px;
     font-size:11px; font-weight:500; line-height:1.4;
   }
-  .al-tag-cat { background:rgba(98,114,245,0.12); color:var(--indigo2); }
+  .al-tag-cat { background:color-mix(in srgb, var(--indigo) 12%, transparent); color:var(--indigo2); }
   .al-tag-dept { background:var(--bg3); color:var(--text2); }
 
   .al-more-hint { padding:10px; text-align:center; font-size:11.5px; color:var(--text3); font-style:italic; }
@@ -1400,7 +1400,7 @@ let _quotesAll = [];     // dataset completo da filtrare client-side
 // `superseded` escluso dal folder header (visibile solo nelle version row).
 const QSTATUS_META = {
   approved:   { label: 'Approvata', color: '#10b981', bg: 'rgba(16,185,129,0.18)',  border: 'rgba(16,185,129,0.40)',  priority: 1 },
-  sent:       { label: 'Inviata',   color: '#6272f5', bg: 'rgba(98,114,245,0.18)',  border: 'rgba(98,114,245,0.40)',  priority: 2 },
+  sent:       { label: 'Inviata',   color: '#6272f5', bg: 'color-mix(in srgb, var(--indigo) 18%, transparent)',  border: 'color-mix(in srgb, var(--indigo) 40%, transparent)',  priority: 2 },
   draft:      { label: 'Bozza',     color: '#94a3b8', bg: 'rgba(148,163,184,0.18)', border: 'rgba(148,163,184,0.40)', priority: 3 },
   expired:    { label: 'Scaduta',   color: '#f59e0b', bg: 'rgba(245,158,11,0.18)',  border: 'rgba(245,158,11,0.40)',  priority: 4 },
   rejected:   { label: 'Rifiutata', color: '#ef4444', bg: 'rgba(239,68,68,0.18)',   border: 'rgba(239,68,68,0.40)',   priority: 5 },
@@ -1558,11 +1558,11 @@ function renderQuotesList() {
     const chevron = isOpen ? '▼' : '▶';
     const uniqueStatuses = [...new Set(versions.map(v => v.status))];
     const stackedHtml = stackedStatusCards(uniqueStatuses);
-    const versionsCountBadge = `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();toggleQuoteFolder('${baseCodeEsc.replace(/'/g, "&#39;")}');" title="${versions.length} versioni — clic per espandere/comprimere" style="padding:1px 7px;background:rgba(167,139,250,0.15);color:#a78bfa;border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-weight:600;font-size:11px;margin-right:4px;">📐 ${versions.length} vers.</button>`;
+    const versionsCountBadge = `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();toggleQuoteFolder('${baseCodeEsc.replace(/'/g, "&#39;")}');" title="${versions.length} versioni — clic per espandere/comprimere" style="padding:1px 7px;background:rgba(167,139,250,0.15);color:var(--purple);border:1px solid rgba(167,139,250,0.3);border-radius:8px;font-weight:600;font-size:11px;margin-right:4px;">📐 ${versions.length} vers.</button>`;
     const hasAnyJob = versions.some(v => v.has_job);
 
     html.push(`
-    <tr class="qrow-folder" data-base="${baseCodeEsc}" style="cursor:pointer;background:rgba(98,114,245,0.05);border-top:1px solid rgba(98,114,245,0.18);" onclick="toggleQuoteFolder('${baseCodeEsc.replace(/'/g, "&#39;")}')">
+    <tr class="qrow-folder" data-base="${baseCodeEsc}" style="cursor:pointer;background:color-mix(in srgb, var(--indigo) 5%, transparent);border-top:1px solid color-mix(in srgb, var(--indigo) 18%, transparent);" onclick="toggleQuoteFolder('${baseCodeEsc.replace(/'/g, "&#39;")}')">
       <td class="mono" style="font-size:12px;font-weight:600;">
         <span style="display:inline-block;width:14px;color:var(--indigo2);">${chevron}</span>${baseCodeEsc}
       </td>
@@ -1594,7 +1594,7 @@ function renderQuotesList() {
       <td class="mono" style="font-size:12px;color:var(--text2);" onclick="openEditor(${v.id})">
         <span style="display:inline-block;width:14px;"></span>
         <span style="color:var(--text3);">↳</span>
-        <span style="margin-left:4px;padding:1px 6px;background:rgba(167,139,250,0.10);color:#a78bfa;border-radius:4px;font-weight:600;">v${v.version_number || v.version || 1}</span>
+        <span style="margin-left:4px;padding:1px 6px;background:rgba(167,139,250,0.10);color:var(--purple);border-radius:4px;font-weight:600;">v${v.version_number || v.version || 1}</span>
       </td>
       <td class="text-muted text-sm" onclick="openEditor(${v.id})">${escapeHtml(v.title || latest.title || '—')}</td>
       <td class="text-muted text-sm" onclick="openEditor(${v.id})">${escapeHtml(v.client || '—')}</td>
@@ -2161,7 +2161,7 @@ function renderLines() {
           html += `
             <tr class="ql-section-header">
               <td></td>
-              <td colspan="7" style="padding:6px 8px 4px 12px;color:#a78bfa;font-size:12px;font-weight:600;letter-spacing:0.3px;border-top:1px dashed rgba(167,139,250,0.3);">
+              <td colspan="7" style="padding:6px 8px 4px 12px;color:var(--purple);font-size:12px;font-weight:600;letter-spacing:0.3px;border-top:1px dashed rgba(167,139,250,0.3);">
                 📦 ${escapeHtml(currentSection)}
               </td>
             </tr>`;
@@ -2209,7 +2209,7 @@ function renderLines() {
         <td colspan="6" style="text-align:right;color:var(--text);font-size:12px;font-weight:600;padding:4px 12px;border-top:1px dashed var(--border);">
           ↳ Totale categoria <strong>${escapeHtml(cat)}</strong> (al netto):
         </td>
-        <td class="mono text-right" style="font-size:13px;font-weight:700;color:#22c55e;padding:4px 12px;border-top:1px dashed var(--border);" data-cat-net="${safeCat}">
+        <td class="mono text-right" style="font-size:13px;font-weight:700;color:var(--green);padding:4px 12px;border-top:1px dashed var(--border);" data-cat-net="${safeCat}">
           ${mfFormatMoney(catNet, cb.currency, cb.live_rate)}
         </td>
         <td></td>
@@ -2434,7 +2434,7 @@ function renderLineRow(l) {
   // riga porta in chiaro la propria appartenenza, così è ovvio cosa fa il
   // pulsante 🏷 e si può cambiare sezione con un click.
   const secBadge = l.section_label
-    ? `<button onclick="editLineSection(${l.id})" class="text-xs" style="margin-left:6px; padding:1px 6px; background:rgba(167,139,250,0.15); color:#a78bfa; border:1px solid rgba(167,139,250,0.3); border-radius:8px; font-weight:600; font-size:11px; cursor:pointer;" title="Sezione attuale — click per cambiare">📦 ${escapeHtml(l.section_label)}</button>`
+    ? `<button onclick="editLineSection(${l.id})" class="text-xs" style="margin-left:6px; padding:1px 6px; background:rgba(167,139,250,0.15); color:var(--purple); border:1px solid rgba(167,139,250,0.3); border-radius:8px; font-weight:600; font-size:11px; cursor:pointer;" title="Sezione attuale — click per cambiare">📦 ${escapeHtml(l.section_label)}</button>`
     : '';
   return `
     <tr class="ql-row${isOpt ? ' ql-row-optional' : ''}" data-line-id="${l.id}" data-optional="${isOpt ? '1' : '0'}">
@@ -2485,7 +2485,7 @@ function renderLineRow(l) {
       <td class="mono text-right" style="font-weight:600;" data-line-total="${l.id}">${mfFormatMoney(l.total, cb.currency, cb.live_rate)}</td>
       <td style="white-space:nowrap;">
         <button class="btn btn-ghost btn-sm" onclick="editLineSection(${l.id})" title="Etichetta sezione (es. SKY, NBCU…)">🏷</button>
-        <button class="btn btn-ghost btn-sm" onclick="toggleLineOptional(${l.id})" title="${isOpt ? 'Rendi obbligatoria' : 'Rendi opzionale'}" style="${isOpt ? 'color:#f59e0b;' : ''}">${isOpt ? '◎' : '○'}</button>
+        <button class="btn btn-ghost btn-sm" onclick="toggleLineOptional(${l.id})" title="${isOpt ? 'Rendi obbligatoria' : 'Rendi opzionale'}" style="${isOpt ? 'color:var(--amber);' : ''}">${isOpt ? '◎' : '○'}</button>
         <button class="btn btn-ghost btn-sm" onclick="changeLineCategory(${l.id})" title="Sposta in altra categoria">📁</button>
         <button class="btn btn-ghost btn-sm" onclick="duplicateLine(${l.id})" title="Duplica questa voce sotto">⧉</button>
         <button class="btn btn-ghost btn-sm color-rose" onclick="deleteLine(${l.id})" title="Rimuovi">✕</button>
@@ -2748,7 +2748,7 @@ function renderAdvanceSchedules() {
   const totalFixed = list.reduce((acc, s) => acc + (s.amount_fixed || 0), 0);
   const totalCalc = subtotalQuote * totalPct + totalFixed;
   const summary = document.createElement('div');
-  summary.style.cssText = 'margin-top:6px; padding:6px 10px; background:rgba(98,114,245,0.08); border-radius:4px; font-size:12px; color:var(--text2);';
+  summary.style.cssText = 'margin-top:6px; padding:6px 10px; background:color-mix(in srgb, var(--indigo) 8%, transparent); border-radius:4px; font-size:12px; color:var(--text2);';
   summary.textContent = 'Totale rate: ' + (totalPct * 100).toFixed(1) + '% del quote' +
     (totalFixed > 0 ? ' + ' + fmtCurrency(totalFixed) + ' fissi' : '') +
     ' = ' + fmtCurrency(totalCalc);
@@ -4233,7 +4233,7 @@ function quoteShowUndoToast(label) {
     document.body.appendChild(host);
   }
   host.innerHTML = `<span>${escapeHtml(label)}</span>
-    <button class="btn btn-ghost btn-sm" id="q-undo-toast-btn" style="color:#fb923c;font-weight:600;">↺ Annulla</button>`;
+    <button class="btn btn-ghost btn-sm" id="q-undo-toast-btn" style="color:var(--amber);font-weight:600;">↺ Annulla</button>`;
   host.style.display = 'flex';
   document.getElementById('q-undo-toast-btn').onclick = () => { quoteUndo(); host.style.display = 'none'; };
   clearTimeout(window._quoteUndoToastTimer);

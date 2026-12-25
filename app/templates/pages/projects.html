@@ -252,7 +252,7 @@ function renderProjects(projects) {
         {% if has_permission(request.state.current_user, 'delete_projects') %}
         <!-- v3.5.0-alpha.8: tasto sempre attivo, il backend (409+can_force)
              gestisce quote attive bloccanti e pulizia totale admin. -->
-        <button class="btn btn-ghost btn-sm" data-pid="${p.id}" data-plabel="${escapeHtml(p.title || p.code)}" onclick="event.stopPropagation(); deleteProject(this);" title="Sposta nel cestino" style="color:#ef4444;">🗑</button>
+        <button class="btn btn-ghost btn-sm row-del" data-pid="${p.id}" data-plabel="${escapeHtml(p.title || p.code)}" onclick="event.stopPropagation(); deleteProject(this);" title="Sposta nel cestino">🗑</button>
         {% endif %}
       </td>
     </tr>`).join('');

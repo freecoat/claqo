@@ -493,10 +493,10 @@ function renderRows(rows) {
     const tdNat = document.createElement('td'); tdNat.style.padding = '6px';
     const badge = document.createElement('span');
     if (m.asset_nature === 'digital') {
-      badge.style.cssText = 'padding:2px 8px;background:rgba(98,114,245,.18);color:var(--indigo2);border-radius:10px;font-size:11px;font-weight:600;';
+      badge.style.cssText = 'padding:2px 8px;background:color-mix(in srgb, var(--indigo) 18%, transparent);color:var(--indigo2);border-radius:10px;font-size:11px;font-weight:600;';
       badge.textContent = 'digital';
     } else if (m.asset_nature === 'physical') {
-      badge.style.cssText = 'padding:2px 8px;background:rgba(168,139,250,.18);color:#a78bfa;border-radius:10px;font-size:11px;font-weight:600;';
+      badge.style.cssText = 'padding:2px 8px;background:rgba(168,139,250,.18);color:var(--purple);border-radius:10px;font-size:11px;font-weight:600;';
       badge.textContent = 'physical';
     } else {
       badge.style.cssText = 'padding:2px 8px;background:var(--bg2);color:var(--text3);border-radius:10px;font-size:11px;';
@@ -871,8 +871,8 @@ function renderShAssets() {
     const badge = document.createElement('span');
     badge.style.cssText = 'padding:1px 6px;border-radius:8px;font-size:11px;font-weight:600;'
       + (nature === 'physical'
-          ? 'background:rgba(168,139,250,.18);color:#a78bfa;'
-          : 'background:rgba(98,114,245,.18);color:var(--indigo2);');
+          ? 'background:rgba(168,139,250,.18);color:var(--purple);'
+          : 'background:color-mix(in srgb, var(--indigo) 18%, transparent);color:var(--indigo2);');
     badge.textContent = nature === 'physical' ? (kind || 'physical') : 'digital';
     const onToggle = () => {
       const set = (nature === 'physical' ? _shSelected.physical : _shSelected.digital);
@@ -1071,8 +1071,8 @@ async function loadShipments() {
     const dirSpan = document.createElement('span');
     dirSpan.style.cssText = 'padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600;'
       + (b.direction === 'ingest'
-          ? 'background:rgba(34,197,94,.15);color:#22c55e;'
-          : 'background:rgba(251,146,60,.15);color:#fb923c;');
+          ? 'background:rgba(34,197,94,.15);color:var(--green);'
+          : 'background:rgba(251,146,60,.15);color:var(--amber);');
     dirSpan.textContent = b.direction === 'ingest' ? '📥 Ingr.' : '📤 Uscita';
     dirBadge.appendChild(dirSpan); tr.appendChild(dirBadge);
     td(b.carrier || '—', 'font-size:12px;');
@@ -1188,7 +1188,7 @@ async function openShipmentDetail(batchId) {
       const name = document.createElement('b'); name.textContent = pa.label; name.style.flex = '1';
       top.appendChild(name);
       const kind = document.createElement('span');
-      kind.style.cssText = 'padding:1px 8px;border-radius:8px;font-size:11px;font-weight:600;background:rgba(168,139,250,.18);color:#a78bfa;';
+      kind.style.cssText = 'padding:1px 8px;border-radius:8px;font-size:11px;font-weight:600;background:rgba(168,139,250,.18);color:var(--purple);';
       kind.textContent = pa.kind || 'physical';
       top.appendChild(kind);
       const link = document.createElement('a');
@@ -1253,7 +1253,7 @@ async function openShipmentDetail(batchId) {
       name.style.fontSize = '12px';
       row.appendChild(name);
       const type = document.createElement('span');
-      type.style.cssText = 'padding:1px 8px;border-radius:8px;font-size:11px;font-weight:600;background:rgba(98,114,245,.18);color:var(--indigo2);';
+      type.style.cssText = 'padding:1px 8px;border-radius:8px;font-size:11px;font-weight:600;background:color-mix(in srgb, var(--indigo) 18%, transparent);color:var(--indigo2);';
       type.textContent = da.asset_type || 'digital';
       row.appendChild(type);
       body.appendChild(row);

@@ -220,7 +220,7 @@ async function sendToStation(s) {
 function renderStationBanner() {
   const el = document.getElementById('dnd-station');
   if (!PST.req) { el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="card" style="padding:10px 14px;margin-bottom:8px;display:flex;gap:10px;align-items:center;border-color:rgba(98,114,245,.45);">
+  el.innerHTML = `<div class="card" style="padding:10px 14px;margin-bottom:8px;display:flex;gap:10px;align-items:center;border-color:color-mix(in srgb, var(--indigo) 45%, transparent);">
     <span style="flex:1;">📲 ${E(TV('ss.waiting_on', { name: PST.req.station_name || '' }))}</span>
     <button class="btn btn-secondary btn-sm" id="pst-cancel">${E(T('ss.cancel_req'))}</button></div>`;
   document.getElementById('pst-cancel').onclick = async () => {

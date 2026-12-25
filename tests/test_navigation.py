@@ -108,3 +108,51 @@ def test_quick_search_shows_items_without_project_to_everyone(env):
     with staff:
         urls = [r["url"] for r in _groups(staff, "ART25").get("items", [])]
     assert urls == [f"/physical-assets/{env['a1']}"]
+
+
+# ── α.172.401 — categorie, indice delle impostazioni, palette ─────────
+
+_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _i18n_line(key):
+    src = (_ROOT / "app/static/js/i18n.js").read_text(encoding="utf-8")
+    return next((r for r in src.splitlines() if r.strip().startswith(f"'{key}'")), "")
+
+
+@pytest.mark.parametrize("key", ["nav.group.work", "nav.group.business", "nav.group.library",
+                                 "set.group.docs", "set.group.access", "set.group.system",
+                                 "set.index", "set.find", "set.none",
+                                 "status.quoting", "status.on_hold", "status.invoiced"])
+def test_nuove_etichette_in_cinque_lingue(key):
+    line = _i18n_line(key)
+    assert all(f"{lang}:" in line for lang in ("it", "en", "fr", "de", "es")), (key, line)
+
+
+def test_ogni_voce_impostazioni_apre_un_pannello_che_esiste():
+    from app.services import navigation as nav
+    html = (_ROOT / "app/templates/pages/settings.html").read_text(encoding="utf-8")
+    panes = [p.href.split("#", 1)[1] for a in nav.AREAS if a.id == "settings"
+             for p in a.pages if p.href.startswith("/settings#")]
+    assert len(panes) >= 10
+    assert [p for p in panes if f'id="pane-{p}"' not in html] == []
+
+
+def test_ogni_tema_ha_la_sua_terna_di_colori():
+    css = (_ROOT / "app/static/css/ui.css").read_text(encoding="utf-8")
+    themes = set(re.findall(r"^\.theme-([a-z-]+) \{", (_ROOT / "app/static/css/main.css").read_text(encoding="utf-8"), re.M))
+    assert len(themes) >= 14
+    rules = [r for r in css.splitlines() if "--cat-work:" in r]
+    for t in themes:
+        assert any(re.search(rf"\.theme-{t}(?![\w-])", r) and "--cat-business:" in r and "--cat-library:" in r
+                   for r in rules), t
+
+
+def test_nessun_indaco_scritto_a_mano_nelle_pagine():
+    """Un colore scritto a mano resta indaco anche con le altre palette."""
+    bad = []
+    for f in (_ROOT / "app/templates").rglob("*.html"):
+        src = f.read_text(encoding="utf-8")
+        if re.search(r"extends\s+[\"']base", src) and re.search(r"rgba\(98, ?114, ?245", src):
+            bad.append(f.name)
+    assert bad == []

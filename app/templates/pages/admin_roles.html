@@ -4,7 +4,6 @@
 {% block title %}Ruoli e permessi — Claqo{% endblock %}
 {% block topbar_title %}Amministrazione <span class="text-muted">/</span> Ruoli e permessi{% endblock %}
 {% block topbar_actions %}
-  <a href="/admin/users" class="btn btn-secondary btn-sm">← Utenti</a>
   <button class="btn btn-primary btn-sm" onclick="openNewRole()">+ Nuovo ruolo</button>
 {% endblock %}
 
@@ -27,7 +26,7 @@
         <div class="flex items-center gap-2">
           <span class="mono text-sm text-muted">[<span id="re-code">—</span>]</span>
           <h2 id="re-name" style="font-size:18px; font-weight:600;">—</h2>
-          <span id="re-system-badge" style="display:none; background:rgba(98,114,245,0.15); color:#6272f5; padding:2px 8px; border-radius:10px; font-size:11px; ">Built-in</span>
+          <span id="re-system-badge" style="display:none; background:color-mix(in srgb, var(--indigo) 15%, transparent); color:var(--indigo2); padding:2px 8px; border-radius:10px; font-size:11px; ">Built-in</span>
         </div>
         <p id="re-desc" class="text-sm text-muted" style="margin-top:4px;">—</p>
         <p class="text-sm text-muted" style="margin-top:4px;"><span id="re-user-count">0</span> utenti con questo ruolo</p>
@@ -122,7 +121,7 @@ async function loadRoles() {
     <div class="role-list-item" data-id="${r.id}" onclick='selectRole(${r.id})' style="padding:12px 16px; border-bottom:1px solid var(--border); cursor:pointer; transition:background 0.12s;">
       <div class="flex items-center justify-between">
         <div>
-          <div style="font-weight:600;">${escapeHtml(r.name)} ${r.is_system ? '<span style="color:#6272f5; font-size:11px; margin-left:4px;">preset</span>' : ''}</div>
+          <div style="font-weight:600;">${escapeHtml(r.name)} ${r.is_system ? '<span style="color:var(--indigo2); font-size:11px; margin-left:4px;">preset</span>' : ''}</div>
           <div class="mono text-xs text-muted">${escapeHtml(r.code)} · ${r.permissions.length} permessi · ${r.user_count} utenti</div>
         </div>
         ${r.is_active ? '' : '<span class="text-xs text-muted">○ disattivato</span>'}
@@ -138,7 +137,7 @@ function selectRole(id) {
   CURRENT_ROLE = ROLES.find(r => r.id === id);
   if (!CURRENT_ROLE) return;
   document.querySelectorAll('.role-list-item').forEach(el => {
-    el.style.background = Number(el.dataset.id) === id ? 'rgba(98,114,245,0.10)' : '';
+    el.style.background = Number(el.dataset.id) === id ? 'color-mix(in srgb, var(--indigo) 10%, transparent)' : '';
   });
   document.getElementById('role-editor').style.display = '';
   document.getElementById('re-code').textContent = CURRENT_ROLE.code;
@@ -160,10 +159,10 @@ function renderMatrix() {
   const has = new Set(CURRENT_ROLE.permissions);
   let html = '';
   for (const [cat, perms] of Object.entries(PERMS_CATALOG)) {
-    html += `<div style="margin-bottom:14px;"><div style="font-weight:600; font-size:11px; color:var(--text2); margin-bottom:6px; padding:4px 8px; background:rgba(98,114,245,0.08); border-radius:4px;">${escapeHtml(cat)}</div>`;
+    html += `<div style="margin-bottom:14px;"><div style="font-weight:600; font-size:11px; color:var(--text2); margin-bottom:6px; padding:4px 8px; background:color-mix(in srgb, var(--indigo) 8%, transparent); border-radius:4px;">${escapeHtml(cat)}</div>`;
     for (const [key, [label]] of Object.entries(perms)) {
       const checked = isAdmin || has.has(key) ? 'checked' : '';
-      html += `<label style="display:flex; align-items:center; gap:10px; padding:6px 8px; cursor:${isAdmin ? 'not-allowed' : 'pointer'}; border-radius:4px;" onmouseenter="this.style.background='rgba(98,114,245,0.05)'" onmouseleave="this.style.background=''">
+      html += `<label style="display:flex; align-items:center; gap:10px; padding:6px 8px; cursor:${isAdmin ? 'not-allowed' : 'pointer'}; border-radius:4px;" onmouseenter="this.style.background='color-mix(in srgb, var(--indigo) 5%, transparent)'" onmouseleave="this.style.background=''">
         <input type="checkbox" data-perm="${escapeHtml(key)}" ${checked} ${isAdmin ? 'disabled' : ''}>
         <span style="flex:1;">${escapeHtml(label)}</span>
         <span class="mono text-xs text-muted">${escapeHtml(key)}</span>

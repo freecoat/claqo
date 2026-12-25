@@ -6,18 +6,6 @@
 {% block head %}
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <style>
-  .settings-grid { display:grid; grid-template-columns:200px 1fr; gap:24px; align-items:flex-start; }
-  .settings-tabs { display:flex; flex-direction:column; gap:2px; position:sticky; top:120px; }
-  .settings-tab {
-    display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:0;
-    padding:8px 10px; cursor:pointer; border-radius:var(--radius);
-    color:var(--text2); font-size:14px; font-weight:500; transition: background var(--t), color var(--t);
-  }
-  .settings-tab svg { width:16px; height:16px; flex:none; }
-  .settings-group { font-size:12.5px; color:var(--text3); padding:0 10px 4px; }
-  .settings-tab + .settings-group { margin-top:16px; }
-  .settings-tab:hover { background:var(--hover); color:var(--text); }
-  .settings-tab.active { background:var(--indigo-bg); color:var(--text); }
   .settings-pane { display:none; }
   .settings-pane.active { display:block; }
   /* v3.5.0-alpha.172.197 — pulse banner Content Lockdown */
@@ -53,39 +41,12 @@
   .ai-card-body .full { grid-column: 1 / -1; }
   .ai-card-actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
   .ai-card-meta { font-size:11px; color:var(--text3); margin-top:6px; }
-  .ai-card-error { font-size:11px; color:#ef4444; margin-top:6px; }
+  .ai-card-error { font-size:11px; color:var(--rose); margin-top:6px; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="settings-grid">
-  <div class="settings-tabs">
-    <div class="settings-group" data-i18n="set.group.me">Per me</div>
-    <button type="button" class="settings-tab active" data-pane="aspect" onclick="showPane('aspect')"><i data-lucide="palette"></i> <span data-i18n="set.tab.aspect">Aspetto</span></button>
-    <button type="button" class="settings-tab" data-pane="account" onclick="showPane('account')"><i data-lucide="user"></i> <span data-i18n="set.tab.account">Account</span></button>
-    <button type="button" class="settings-tab" data-pane="mfa" onclick="showPane('mfa')"><i data-lucide="shield-check"></i> <span data-i18n="set.tab.mfa">Verifica in due passaggi</span></button>
-    <button type="button" class="settings-tab" data-pane="ai" onclick="showPane('ai')"><i data-lucide="bot"></i> <span data-i18n="set.tab.ai">Assistente AI</span></button>
-    <button type="button" class="settings-tab" data-pane="claude" onclick="showPane('claude')"><i data-lucide="plug"></i> <span data-i18n="mcp.tab">Connettore Claude</span></button>
-    <button type="button" class="settings-tab" data-pane="diag" onclick="showPane('diag')"><i data-lucide="activity"></i> <span data-i18n="set.tab.diag">Diagnostica</span></button>
-    {% if is_elevated(user) or is_admin(user) %}
-    <div class="settings-group" data-i18n="set.group.company">Per l'azienda</div>
-    <button type="button" class="settings-tab" data-pane="company" onclick="showPane('company')"><i data-lucide="building-2"></i> <span data-i18n="set.tab.company">Azienda</span></button>
-    <button type="button" class="settings-tab" data-pane="hours" onclick="showPane('hours')"><i data-lucide="clock"></i> <span data-i18n="set.tab.hours">Orari lavorativi</span></button>
-    {% if has_permission(user, 'manage_roles') or has_permission(user, 'view_settings_global') %}
-    <button type="button" class="settings-tab" data-pane="processes" onclick="showPane('processes')"><i data-lucide="workflow"></i> <span data-i18n="proc.tab">Processi</span></button>
-    {% endif %}
-    <button type="button" class="settings-tab" data-pane="techsheet" onclick="showPane('techsheet')"><i data-lucide="list"></i> <span data-i18n="set.tab.techsheet">Scheda tecnica</span></button>
-    {% if is_admin(user) %}
-    <button type="button" class="settings-tab" data-pane="numbering" onclick="showPane('numbering')"><i data-lucide="hash"></i> <span data-i18n="set.tab.numbering">Numerazione documenti</span></button>
-    <button type="button" class="settings-tab" data-pane="naming" onclick="showPane('naming')"><i data-lucide="file-type"></i> <span data-i18n="set.tab.naming">Nomi dei file</span></button>
-    <button type="button" class="settings-tab" data-pane="storage" onclick="showPane('storage')"><i data-lucide="hard-drive"></i> <span data-i18n="nav.storage">Storage</span></button>
-    <button type="button" class="settings-tab" data-pane="data" onclick="showPane('data')"><i data-lucide="database"></i> <span data-i18n="set.tab.data">Dati</span></button>
-    <button type="button" class="settings-tab" data-pane="security" onclick="showPane('security')"><i data-lucide="shield-alert"></i> <span data-i18n="set.tab.lockdown">Blocco contenuti (TPN)</span></button>
-    {% endif %}
-    {% endif %}
-  </div>
-
-  <div>
+<div class="settings-panes">
     <!-- ── Pannello Aspetto ───────────────────────────────────── -->
     <div class="settings-pane active" id="pane-aspect">
       <div class="card mb-4">
@@ -243,7 +204,7 @@
       <div class="card mb-4">
         <!-- α.172.32 B — Multi-preset WorkingHoursPolicy selector + CRUD -->
         <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap;">
-          <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:280px;">
+          <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:min(280px,100%); flex-wrap:wrap;">
             <label class="form-label" style="margin:0; white-space:nowrap;">Preset attivo:</label>
             <select id="wh-policy-selector" class="form-select" style="flex:1; max-width:380px;" onchange="onWhPolicyChange()">
               <option value="">— Caricamento… —</option>
@@ -255,7 +216,7 @@
             <button class="btn btn-secondary btn-sm" onclick="whNewPolicy()" title="Crea nuovo preset">+ Nuovo</button>
             <button class="btn btn-ghost btn-sm" onclick="whDuplicatePolicy()" title="Duplica preset corrente">📑 Duplica</button>
             <button class="btn btn-ghost btn-sm" id="wh-set-default-btn" onclick="whSetDefault()" title="Imposta come default tenant">★ Default</button>
-            <button class="btn btn-ghost btn-sm" id="wh-delete-btn" onclick="whDeletePolicy()" title="Elimina preset" style="color:#ef4444;">🗑 Elimina</button>
+            <button class="btn btn-ghost btn-sm row-del" id="wh-delete-btn" onclick="whDeletePolicy()" title="Elimina preset">🗑 Elimina</button>
           </div>
           {% endif %}
         </div>
@@ -265,7 +226,7 @@
           Smart split nei booking rispetta questi orari + accrual ferie/ROL/permessi.
         </p>
         <!-- α.172.33 — Festività legate alle policy -->
-        <div style="background:rgba(98,114,245,0.08); border:1px solid var(--indigo-border, rgba(98,114,245,0.3)); border-radius:6px; padding:10px 14px; margin-bottom:14px; font-size:12.5px;">
+        <div style="background:color-mix(in srgb, var(--indigo) 8%, transparent); border:1px solid var(--indigo-border, color-mix(in srgb, var(--indigo) 30%, transparent)); border-radius:6px; padding:10px 14px; margin-bottom:14px; font-size:12.5px;">
           📅 <strong>Festività</strong> (locali, aziendali, override nazionali) sono legate alle policy CCNL.
           <a href="/hr/holidays" class="btn btn-secondary btn-sm" style="margin-left:8px;">Gestisci calendario festività →</a>
         </div>
@@ -594,7 +555,7 @@
 
     <!-- ── Pannello MFA TOTP (v3.5.0-alpha.70.4) ────────────────── -->
     <div class="settings-pane" id="pane-mfa">
-      <div class="card mb-4" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.2);">
+      <div class="card mb-4" style="background:color-mix(in srgb, var(--indigo) 6%, transparent);border-color:color-mix(in srgb, var(--indigo) 20%, transparent);">
         <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
           <strong>🔒 Multi-Factor Authentication (TOTP)</strong> — Aggiunge un secondo fattore al login (codice a 6 cifre da app authenticator).
           Compatibile con Google Authenticator, Authy, Microsoft Authenticator, 1Password.
@@ -661,7 +622,7 @@
               {% endif %}
             </p>
           </div>
-          <div id="cmp-saved-badge" class="text-sm" style="color:#22c55e; opacity:0; transition:opacity .25s;">✓ Salvato</div>
+          <div id="cmp-saved-badge" class="text-sm" style="color:var(--green); opacity:0; transition:opacity .25s;">✓ Salvato</div>
         </div>
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
@@ -1165,7 +1126,6 @@ AWS_S3_DEFAULT_BUCKET=Claqo-prod</pre>
       </div>
     </div>
     {% endif %}
-  </div>
 </div>
 {% endblock %}
 
@@ -1220,7 +1180,13 @@ const FONTS = [
 ];
 
 function showPane(id) {
-  document.querySelectorAll('.settings-tab').forEach(t => t.classList.toggle('active', t.dataset.pane === id));
+  document.querySelectorAll('.set-link').forEach(a => {
+    const on = a.dataset.pane === id;
+    a.classList.toggle('active', on);
+    if (!on) return a.removeAttribute('aria-current');
+    a.setAttribute('aria-current', 'page');
+    document.getElementById('set-title')?.replaceChildren(a.querySelector('span').cloneNode(true));
+  });
   document.querySelectorAll('.settings-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + id));
   if (id === 'hours') whReload();
   if (id === 'storage') { fspReload(); s3StatusReload(); }
@@ -1320,11 +1286,14 @@ async function procSave(pk, sk) {
   } catch (e) { toast(e.message || 'Errore', 'error'); }
 }
 
-// α.172.330 — /settings#ai (link delle notifiche AI) apre direttamente la scheda.
-document.addEventListener('DOMContentLoaded', () => {
+// L'indice (base.html) porta a /settings#<pannello>: qui si apre il pannello.
+function openPaneFromHash() {
   const h = (window.location.hash || '').slice(1);
-  if ((h === 'ai' || h === 'claude') && document.querySelector(`.settings-tab[data-pane="${h}"]`)) showPane(h);
-});
+  showPane(document.getElementById('pane-' + h) && document.querySelector(`.set-link[data-pane="${h}"]`) ? h : 'aspect');
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', openPaneFromHash);
+document.addEventListener('DOMContentLoaded', openPaneFromHash);
 
 // ── α.172.335 — Costi AI per funzione ───────────────────────────────
 function aiuKindLabel(k) {
@@ -1580,8 +1549,8 @@ function _nmbRenderPalette() {
     const btn = document.createElement('button');
     btn.type = 'button';
     if (isSupported) {
-      btn.style.cssText = 'padding:5px 9px; background:rgba(98,114,245,.08); color:var(--indigo2); ' +
-        'border:1px solid rgba(98,114,245,.30); border-radius:14px; font-family:monospace; ' +
+      btn.style.cssText = 'padding:5px 9px; background:color-mix(in srgb, var(--indigo) 8%, transparent); color:var(--indigo2); ' +
+        'border:1px solid color-mix(in srgb, var(--indigo) 30%, transparent); border-radius:14px; font-family:monospace; ' +
         'font-size:11px; cursor:pointer;';
       btn.title = v.desc + ' — click per inserire al cursore';
       btn.onclick = () => _nmbInsertAtCaret(v.v);
@@ -2161,19 +2130,19 @@ async function adminImportZip() {
   try {
     const res = await api('POST', '/settings/admin/data/import', fd);
     const lines = [];
-    lines.push(`<div style="color:#22c55e;"><b>✓ Restore completato</b> · export v${escapeHtml(res.export_version || '?')}</div>`);
+    lines.push(`<div style="color:var(--green);"><b>✓ Restore completato</b> · export v${escapeHtml(res.export_version || '?')}</div>`);
     if (res.exported_at) lines.push(`<div class="text-xs text-muted">Exported: ${escapeHtml(res.exported_at)}</div>`);
     for (const a of (res.actions || [])) {
       lines.push(`<div class="text-sm">• ${escapeHtml(a)}</div>`);
     }
     for (const w of (res.warnings || [])) {
-      lines.push(`<div class="text-sm" style="color:#f59e0b;">⚠ ${escapeHtml(w)}</div>`);
+      lines.push(`<div class="text-sm" style="color:var(--amber);">⚠ ${escapeHtml(w)}</div>`);
     }
     lines.push('<div class="text-sm" style="margin-top:8px;"><b>Riavvia il server</b> per ricaricare il DB.</div>');
     resultBox.innerHTML = lines.join('');
     toast('Import completato. Riavvia il server.', 'success', 5000);
   } catch(e) {
-    resultBox.innerHTML = `<div style="color:#ef4444;"><b>Errore:</b> ${escapeHtml(e.message || 'restore fallito')}</div>`;
+    resultBox.innerHTML = `<div style="color:var(--rose);"><b>Errore:</b> ${escapeHtml(e.message || 'restore fallito')}</div>`;
     toast('Errore restore: ' + (e.message || ''), 'error', 6000);
   }
 }
@@ -2192,7 +2161,7 @@ async function loadAISettings() {
     _aiState = data;
     renderAISettings();
   } catch (e) {   // ruolo senza accesso all'AI: la scheda non serve
-    document.querySelector('.settings-tab[data-pane="ai"]')?.remove();
+    document.querySelector('.set-link[data-pane="ai"]')?.remove();
   }
 }
 

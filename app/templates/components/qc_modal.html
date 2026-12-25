@@ -16,14 +16,14 @@
   .qcm-header { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid var(--border, #2a2f44); }
   .qcm-title { font-size:15px; font-weight:600; color:var(--text1, #e2e6ff); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .qcm-status-chip { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; }
-  .qcm-grade-chip { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:rgba(245,158,11,0.18); color:#f59e0b; border:1px solid rgba(245,158,11,0.4); }
+  .qcm-grade-chip { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:rgba(245,158,11,0.18); color:var(--amber); border:1px solid rgba(245,158,11,0.4); }
   .qcm-tabs { display:flex; gap:0; border-bottom:1px solid var(--border, #2a2f44); padding:0 16px; background:rgba(255,255,255,0.02); }
   .qcm-tab { padding:10px 16px; background:transparent; border:none; color:var(--text2, #94a3b8); font-size:13px; font-weight:500; cursor:pointer; border-bottom:2px solid transparent; transition:color 0.15s, border-color 0.15s; }
   .qcm-tab.active { color:var(--indigo2, #a7b3f9); border-bottom-color:var(--indigo2, #a7b3f9); }
   .qcm-tab:hover:not(.active) { color:var(--text1, #e2e6ff); }
   .qcm-body { padding:16px 20px; overflow-y:auto; flex:1; min-height:200px; }
   .qcm-summary { display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; margin-bottom:16px; }
-  .qcm-summary-cell { background:rgba(98,114,245,0.05); border-left:3px solid var(--indigo2, #6272f5); border-radius:0 4px 4px 0; padding:6px 10px; }
+  .qcm-summary-cell { background:color-mix(in srgb, var(--indigo) 5%, transparent); border-left:3px solid var(--indigo2, #6272f5); border-radius:0 4px 4px 0; padding:6px 10px; }
   .qcm-summary-cell .lbl { font-size:11px; color:var(--text2, #94a3b8); }
   .qcm-summary-cell .val { font-size:18px; font-weight:600; color:var(--text1, #e2e6ff); }
   .qcm-event { background:var(--bg2, #1f2235); border:1px solid var(--border, #2a2f44); border-radius:6px; padding:10px 12px; margin-bottom:8px; border-left:3px solid var(--indigo2, #6272f5); }
@@ -34,15 +34,15 @@
   .qcm-event.video { border-left-color:#ef4444; }
   .qcm-event.audio { border-left-color:#f59e0b; }
   .qcm-event.text { border-left-color:#10b981; }
-  .qcm-event.qc_started { border-left-color:#6272f5; background:rgba(98,114,245,0.06); }
+  .qcm-event.qc_started { border-left-color:var(--indigo); background:color-mix(in srgb, var(--indigo) 6%, transparent); }
   .qcm-event.qc_passed { border-left-color:#22c55e; background:rgba(34,197,94,0.06); }
   .qcm-event.qc_failed { border-left-color:#ef4444; background:rgba(239,68,68,0.06); }
   .qcm-event.qc_conditional { border-left-color:#fbbf24; background:rgba(251,191,36,0.06); }
   .qcm-event.qc_reopened { border-left-color:#a78bfa; background:rgba(167,139,250,0.06); }
   .qcm-event-grade { display:inline-block; padding:1px 6px; border-radius:8px; font-size:11px; font-weight:600; margin-right:6px; }
-  .qcm-event-grade.g1 { background:rgba(34,197,94,0.18); color:#22c55e; }
-  .qcm-event-grade.g2 { background:rgba(251,191,36,0.18); color:#fbbf24; }
-  .qcm-event-grade.g3 { background:rgba(239,68,68,0.18); color:#ef4444; }
+  .qcm-event-grade.g1 { background:rgba(34,197,94,0.18); color:var(--green); }
+  .qcm-event-grade.g2 { background:rgba(251,191,36,0.18); color:var(--amber); }
+  .qcm-event-grade.g3 { background:rgba(239,68,68,0.18); color:var(--rose); }
   .qcm-form-row { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
   .qcm-form-row > * { flex:1; min-width:120px; }
   .qcm-form-row .qcm-field-full { flex:1 1 100%; min-width:100%; }
@@ -55,11 +55,11 @@
   .qcm-action-btn { padding:6px 12px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid; transition:transform 0.1s ease, box-shadow 0.1s ease; }
   .qcm-action-btn:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 2px 6px rgba(0,0,0,0.2); }
   .qcm-action-btn:disabled { opacity:0.45; cursor:not-allowed; }
-  .qcm-action-start { background:rgba(98,114,245,0.18); color:#a7b3f9; border-color:rgba(98,114,245,0.4); }
-  .qcm-action-pass { background:rgba(34,197,94,0.18); color:#22c55e; border-color:rgba(34,197,94,0.4); }
-  .qcm-action-fail { background:rgba(239,68,68,0.18); color:#ef4444; border-color:rgba(239,68,68,0.4); }
-  .qcm-action-conditional { background:rgba(251,191,36,0.18); color:#fbbf24; border-color:rgba(251,191,36,0.4); }
-  .qcm-action-reopen { background:rgba(167,139,250,0.18); color:#a78bfa; border-color:rgba(167,139,250,0.4); }
+  .qcm-action-start { background:color-mix(in srgb, var(--indigo) 18%, transparent); color:#a7b3f9; border-color:color-mix(in srgb, var(--indigo) 40%, transparent); }
+  .qcm-action-pass { background:rgba(34,197,94,0.18); color:var(--green); border-color:rgba(34,197,94,0.4); }
+  .qcm-action-fail { background:rgba(239,68,68,0.18); color:var(--rose); border-color:rgba(239,68,68,0.4); }
+  .qcm-action-conditional { background:rgba(251,191,36,0.18); color:var(--amber); border-color:rgba(251,191,36,0.4); }
+  .qcm-action-reopen { background:rgba(167,139,250,0.18); color:var(--purple); border-color:rgba(167,139,250,0.4); }
   .qcm-action-rebuild { background:rgba(148,163,184,0.18); color:#94a3b8; border-color:rgba(148,163,184,0.4); }
   .qcm-close { background:transparent; border:none; color:var(--text2, #94a3b8); font-size:20px; cursor:pointer; padding:0 4px; }
   .qcm-close:hover { color:var(--text1, #e2e6ff); }
@@ -220,7 +220,7 @@ const QCM_EVENT_LABEL = {
 
 const QCM_STATUS_META = {
   not_started:  { lbl:'Non avviato',   bg:'rgba(148,163,184,0.18)', color:'#94a3b8', border:'rgba(148,163,184,0.4)' },
-  in_progress:  { lbl:'In corso',      bg:'rgba(98,114,245,0.18)',  color:'#a7b3f9', border:'rgba(98,114,245,0.4)'  },
+  in_progress:  { lbl:'In corso',      bg:'color-mix(in srgb, var(--indigo) 18%, transparent)',  color:'#a7b3f9', border:'color-mix(in srgb, var(--indigo) 40%, transparent)'  },
   passed:       { lbl:'Pass',          bg:'rgba(34,197,94,0.18)',   color:'#22c55e', border:'rgba(34,197,94,0.4)'   },
   failed:       { lbl:'Fail',          bg:'rgba(239,68,68,0.18)',   color:'#ef4444', border:'rgba(239,68,68,0.4)'   },
   conditional:  { lbl:'Conditional',   bg:'rgba(251,191,36,0.18)',  color:'#fbbf24', border:'rgba(251,191,36,0.4)'  },
@@ -281,7 +281,7 @@ function qcmRenderHeader() {
   const meta = QCM_STATUS_META[r.overall_status] || QCM_STATUS_META.not_started;
   let html = `<span class="qcm-status-chip" style="background:${meta.bg};color:${meta.color};border:1px solid ${meta.border};">${meta.lbl}</span>`;
   if (r.last_qc_number) {
-    html += ` <span class="qcm-status-chip" style="background:rgba(98,114,245,0.18);color:#a7b3f9;border:1px solid rgba(98,114,245,0.4);">Round #${r.last_qc_number}</span>`;
+    html += ` <span class="qcm-status-chip" style="background:color-mix(in srgb, var(--indigo) 18%, transparent);color:#a7b3f9;border:1px solid color-mix(in srgb, var(--indigo) 40%, transparent);">Round #${r.last_qc_number}</span>`;
   }
   if (r.max_grade) {
     html += ` <span class="qcm-grade-chip">Max grade ${r.max_grade}</span>`;

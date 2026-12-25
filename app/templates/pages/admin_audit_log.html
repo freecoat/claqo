@@ -5,7 +5,7 @@
 
 {% block content %}
 
-<div class="card mb-3" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.2);">
+<div class="card mb-3" style="background:color-mix(in srgb, var(--indigo) 6%, transparent);border-color:color-mix(in srgb, var(--indigo) 20%, transparent);">
   <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
     <strong>🔒 Audit trail TPN</strong> — Log append-only di tutti gli accessi e azioni su Asset DAM.
     Conservato indefinitamente per compliance. Include tentativi di accesso negati (action=deny).
@@ -84,7 +84,7 @@ async function loadLog() {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
     td.colSpan = 8;
-    td.style.cssText = 'text-align:center;color:#ef4444;padding:24px;';
+    td.style.cssText = 'text-align:center;color:var(--rose);padding:24px;';
     td.textContent = 'Errore: ' + (e.message || '');
     tr.appendChild(td); tbody.appendChild(tr);
   }

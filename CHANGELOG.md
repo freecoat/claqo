@@ -1,5 +1,28 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.401 — Colori per categoria, impostazioni in un indice, palette rispettate (25 dic 2026)
+
+**Categorie e percorsi**
+- Menu diviso in tre gruppi con etichetta, linea e colore: Lavoro, Amministrazione, Materiali. Lo stesso colore torna nell'icona del titolo, nelle schede e nella riga sotto il mouse.
+- Le pagine di dettaglio mostrano il percorso ("Progetti / titolo").
+- Pulsante principale sempre ultimo a destra nella barra in alto.
+
+**Impostazioni**
+- Un solo indice laterale con ricerca, al posto di 9 schede più 15 voci. Vale anche per Utenti, Ruoli, Reparti, Cestino.
+- I collegamenti diretti a una sezione (`/settings#hours`, `#data`…) ora la aprono davvero.
+
+**Palette**
+- Ogni tema ha la sua terna di colori di categoria, accordata alla palette. Nei temi Claqo il cue-amber resta agli stati in attesa.
+- Circa 160 righe con l'indaco scritto a mano ora seguono il tema: con Claqo Dark, Copper e gli altri non restano macchie blu.
+- Temi chiari: verde, ambra, rosso e viola di stato in versione scura, leggibile.
+
+**Elenchi**
+- Intestazione distinta, righe alternate, colonne più compatte: a 1280 px i pulsanti delle quotazioni non sono più tagliati. Cestino grigio, rosso solo al passaggio.
+
+**Corretto**
+- Spaziature `mb-3`, `mt-4`, `pb-3` usate in 126 punti ma mai definite.
+- Telefono: schede del progetto sovrapposte. Job: stato mostrato in inglese.
+
 ## v3.5.0-alpha.172.396 — Nuova interfaccia: menu, ricerca, aspetto (25 dic 2026)
 
 **Menu e percorsi**

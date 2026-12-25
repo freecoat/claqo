@@ -137,11 +137,11 @@ function renderExtraPermsMatrix() {
   // del ruolo toglierla = tolto a questo utente; sugli altri metterla = aggiunto.
   let html = '';
   for (const [cat, perms] of Object.entries(PERMS_CATALOG)) {
-    html += `<div style="margin-bottom:10px;"><div style="font-weight:600; font-size:11px; color:var(--text2); margin-bottom:4px; padding:3px 6px; background:rgba(98,114,245,0.06); border-radius:3px;">${escapeHtml(cat)}</div>`;
+    html += `<div style="margin-bottom:10px;"><div style="font-weight:600; font-size:11px; color:var(--text2); margin-bottom:4px; padding:3px 6px; background:color-mix(in srgb, var(--indigo) 6%, transparent); border-radius:3px;">${escapeHtml(cat)}</div>`;
     for (const [key, [label]] of Object.entries(perms)) {
       const inRole = rolePerms.has(key);
       const checked = inRole ? !userRevoked.has(key) : userExtras.has(key);
-      html += `<label style="display:flex; align-items:center; gap:8px; padding:4px 6px; cursor:pointer; border-radius:3px;" onmouseenter="this.style.background='rgba(98,114,245,0.05)'" onmouseleave="this.style.background=''">
+      html += `<label style="display:flex; align-items:center; gap:8px; padding:4px 6px; cursor:pointer; border-radius:3px;" onmouseenter="this.style.background='color-mix(in srgb, var(--indigo) 5%, transparent)'" onmouseleave="this.style.background=''">
         <input type="checkbox" data-extra-perm="${escapeHtml(key)}" data-in-role="${inRole ? '1' : '0'}" ${checked ? 'checked' : ''} onchange="updateExtraCount()">
         <span style="flex:1;">${escapeHtml(label)} <span class="text-xs" data-perm-src></span></span>
         <span class="mono text-xs text-muted">${escapeHtml(key)}</span>
@@ -204,7 +204,7 @@ function renderRolePreview() {
   for (const cat of Object.values(PERMS_CATALOG)) {
     for (const [key, [label]] of Object.entries(cat)) labelByKey[key] = label;
   }
-  let html = `<div style="padding:10px 12px; background:rgba(98,114,245,0.06); border:1px solid var(--border); border-radius:6px;">
+  let html = `<div style="padding:10px 12px; background:color-mix(in srgb, var(--indigo) 6%, transparent); border:1px solid var(--border); border-radius:6px;">
     <div style="font-size:11px; color:var(--text2); margin-bottom:6px;">
       Permessi inclusi in <b>${escapeHtml(role.name)}</b> · ${have.size} attivi
     </div>`;
@@ -213,7 +213,7 @@ function renderRolePreview() {
     if (!enabled.length) continue;
     html += `<div style="margin-top:6px;"><div style="font-size:11px; color:var(--text3); font-weight:600;">${escapeHtml(cat)}</div>
       <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:3px;">
-        ${enabled.map(k => `<span style="display:inline-block; padding:2px 7px; background:rgba(98,114,245,0.15); color:#a5b0ff; border-radius:10px; font-size:11px;">${escapeHtml(labelByKey[k]||k)}</span>`).join('')}
+        ${enabled.map(k => `<span style="display:inline-block; padding:2px 7px; background:color-mix(in srgb, var(--indigo) 15%, transparent); color:#a5b0ff; border-radius:10px; font-size:11px;">${escapeHtml(labelByKey[k]||k)}</span>`).join('')}
       </div></div>`;
   }
   if (!have.size) html += '<div style="font-size:11px; color:var(--text3);">Nessun permesso assegnato.</div>';
@@ -241,9 +241,9 @@ async function loadUsers() {
     <tr style="cursor:pointer;" onclick='openEditUser(${u.id})'>
       <td style="font-weight:500;">${escapeHtml(u.full_name || '')}</td>
       <td class="mono text-sm">${escapeHtml(u.email)}</td>
-      <td>${u.role_name ? `<span class="kind-badge" style="border-left:3px solid #6272f5;padding-left:6px;">${escapeHtml(u.role_name)}</span>` : '<span class="text-muted">—</span>'}</td>
+      <td>${u.role_name ? `<span class="kind-badge" style="border-left:3px solid var(--indigo);padding-left:6px;">${escapeHtml(u.role_name)}</span>` : '<span class="text-muted">—</span>'}</td>
       <td>${u.linked_resource_name ? `<span class="text-sm">${escapeHtml(u.linked_resource_name)}</span>` : '<span class="text-muted text-sm">—</span>'}</td>
-      <td>${u.is_active ? '<span style="color:#22c55e;">● Attivo</span>' : '<span style="color:var(--text3);">○ Disattivato</span>'}</td>
+      <td>${u.is_active ? '<span style="color:var(--green);">● Attivo</span>' : '<span style="color:var(--text3);">○ Disattivato</span>'}</td>
       <td class="text-sm text-muted">${u.last_login ? new Date(u.last_login).toLocaleString('it-IT') : '—'}</td>
       <td></td>
     </tr>`).join('');

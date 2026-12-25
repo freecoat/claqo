@@ -80,7 +80,7 @@
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg2,#1e2030);font-size:11px;">
         <strong style="color:var(--text2);" data-i18n="sal.legend.title">Legenda</strong>
         <span style="display:inline-flex;align-items:center;gap:6px;">
-          <span style="width:14px;height:14px;border-radius:3px;background:rgba(98,114,245,0.65);display:inline-block;"></span>
+          <span style="width:14px;height:14px;border-radius:3px;background:color-mix(in srgb, var(--indigo) 65%, transparent);display:inline-block;"></span>
           <span data-i18n="sal.legend.worked">Lavorato (cumulato)</span>
         </span>
         <span style="display:inline-flex;align-items:center;gap:6px;">
@@ -248,7 +248,7 @@ async function toggleSalDetail(projectId) {
       detail = await api('GET', '/finance/api/sal/projects/' + projectId + '/detail');
       _salDetailCache[projectId] = detail;
     } catch (e) {
-      cell.innerHTML = `<div style="color:#ef4444;">Errore: ${escapeHtml(e.message || 'dettaglio')}</div>`;
+      cell.innerHTML = `<div style="color:var(--rose);">Errore: ${escapeHtml(e.message || 'dettaglio')}</div>`;
       return;
     }
   }
@@ -430,7 +430,7 @@ function _salMatrixCell(c) {
     bg = 'rgba(46,196,182,' + Math.min(0.55, alpha) + ')';
     extra = 'border:1px dashed rgba(46,196,182,0.7);';
   } else {
-    bg = 'rgba(98,114,245,' + alpha + ')';
+    bg = 'color-mix(in srgb, var(--indigo) ' + Math.round(alpha * 100) + '%, transparent)';
   }
   const fg = (pct >= 0.55 || over) ? '#fff' : 'var(--text)';
   const basisLbl = planned ? mfT('sal.legend.planned') : mfT('sal.legend.worked');
@@ -473,7 +473,7 @@ async function loadSalMatrix() {
       api('GET', `/finance/api/sal/matrix?year=${year}&granularity=${gran}`),
     ]);
   } catch (e) {
-    wrap.innerHTML = '<div style="text-align:center;color:#ef4444;padding:24px;">Errore: '
+    wrap.innerHTML = '<div style="text-align:center;color:var(--rose);padding:24px;">Errore: '
       + escapeHtml(e.message || 'calendario') + '</div>';
     return;
   }

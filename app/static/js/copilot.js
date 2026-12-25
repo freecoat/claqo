@@ -1411,7 +1411,7 @@
         : `${(sizeKb / 1024).toFixed(1)} MB`;
       let badge;
       if (a._uploading) badge = `<span class="cp-att-meta">⏳ caricamento…</span>`;
-      else if (a._error) badge = `<span class="cp-att-meta" style="color:#ef4444;">⚠ ${escapeHtml(a._error)}</span>`;
+      else if (a._error) badge = `<span class="cp-att-meta" style="color:var(--rose);">⚠ ${escapeHtml(a._error)}</span>`;
       else if (a.kind === "image") badge = `<span class="cp-att-meta">🖼 ${a.width || "?"}x${a.height || "?"}</span>`;
       else if (a.extracted_text_chars) badge = `<span class="cp-att-meta">📝 ${a.extracted_text_chars} caratteri</span>`;
       else badge = `<span class="cp-att-meta">📄</span>`;

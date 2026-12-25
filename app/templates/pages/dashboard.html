@@ -146,46 +146,46 @@
 
 <style>
   /* Card "I miei booking di oggi" — riusa stili .todo-card del planning */
-  #my-bookings-host .todo-card { background: var(--bg-elev); border: 1px solid var(--border); border-left: 4px solid #6272f5; border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; position: relative; }
+  #my-bookings-host .todo-card { background: var(--bg-elev); border: 1px solid var(--border); border-left: 4px solid var(--indigo); border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; position: relative; }
   #my-bookings-host .todo-card.prio-low    { border-left-color: #6b7280; }
-  #my-bookings-host .todo-card.prio-normal { border-left-color: #6272f5; }
+  #my-bookings-host .todo-card.prio-normal { border-left-color: var(--indigo); }
   #my-bookings-host .todo-card.prio-high   { border-left-color: #ef4444; }
-  #my-bookings-host .todo-card.exec-in_progress { box-shadow: 0 0 0 1px rgba(98,114,245,.4) inset; }
+  #my-bookings-host .todo-card.exec-in_progress { box-shadow: 0 0 0 1px color-mix(in srgb, var(--indigo) 40%, transparent) inset; }
   #my-bookings-host .todo-card.exec-done { opacity: .6; }
   #my-bookings-host .todo-card.exec-not_done { opacity: .55; background: rgba(239,68,68,.04); }
   #my-bookings-host .todo-card.ot-pending { box-shadow: 0 0 0 2px rgba(251,146,60,.55) inset; }
   #my-bookings-host .when { font-size: 11px; color: var(--text3); font-variant-numeric: tabular-nums; }
-  #my-bookings-host .when.today { color: #fb923c; font-weight: 600; }
+  #my-bookings-host .when.today { color: var(--amber); font-weight: 600; }
   #my-bookings-host .what { font-size: 14px; font-weight: 500; margin-top: 2px; }
   #my-bookings-host .meta { font-size: 12px; color: var(--text3); margin-top: 4px; }
   #my-bookings-host .duration-strip { display:flex; align-items:center; gap:6px; margin-top:8px; padding:6px 8px; background: rgba(255,255,255,.02); border-radius: 4px; font-size: 12px; }
-  #my-bookings-host .dur-handle { background: rgba(98,114,245,.12); color: #6272f5; border: none; padding: 2px 8px; border-radius: 3px; font-size: 12px; font-weight: 700; cursor: pointer; }
-  #my-bookings-host .dur-handle:hover { background: rgba(98,114,245,.25); }
+  #my-bookings-host .dur-handle { background: color-mix(in srgb, var(--indigo) 12%, transparent); color: var(--indigo2); border: none; padding: 2px 8px; border-radius: 3px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  #my-bookings-host .dur-handle:hover { background: color-mix(in srgb, var(--indigo) 25%, transparent); }
   #my-bookings-host .actions { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
   #my-bookings-host .act-btn { padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border); background: transparent; color: var(--text2); font-size: 12px; cursor: pointer; }
   #my-bookings-host .act-btn:hover { background: rgba(255,255,255,.04); color: var(--text); }
-  #my-bookings-host .act-btn.primary { background: #6272f5; color: #fff; border-color: #6272f5; }
+  #my-bookings-host .act-btn.primary { background: var(--indigo); color: #fff; border-color: var(--indigo); }
   #my-bookings-host .act-btn.success { background: #10b981; color: #fff; border-color: #10b981; }
-  #my-bookings-host .act-btn.danger { color: #ef4444; border-color: rgba(239,68,68,.4); }
+  #my-bookings-host .act-btn.danger { color: var(--rose); border-color: rgba(239,68,68,.4); }
   #my-bookings-host .badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
   #my-bookings-host .badge-prio, #my-bookings-host .badge-exec, #my-bookings-host .badge-ot { font-size:11px; padding: 2px 8px; border-radius: 8px; font-weight: 700; }
   #my-bookings-host .badge-prio.low    { background: rgba(107,114,128,.18); color: #9ca3af; }
-  #my-bookings-host .badge-prio.normal { background: rgba(98,114,245,.18); color: #8b9aff; }
+  #my-bookings-host .badge-prio.normal { background: color-mix(in srgb, var(--indigo) 18%, transparent); color: #8b9aff; }
   #my-bookings-host .badge-prio.high   { background: rgba(239,68,68,.18); color: #fca5a5; }
-  #my-bookings-host .badge-exec.planned { background: rgba(98,114,245,.12); color: #8b9aff; }
+  #my-bookings-host .badge-exec.planned { background: color-mix(in srgb, var(--indigo) 12%, transparent); color: #8b9aff; }
   #my-bookings-host .badge-exec.in_progress { background: rgba(251,146,60,.18); color: #fcd34d; }
   #my-bookings-host .badge-exec.done { background: rgba(16,185,129,.18); color: #6ee7b7; }
   #my-bookings-host .badge-exec.not_done { background: rgba(239,68,68,.18); color: #fca5a5; }
-  #my-bookings-host .badge-ot { background: rgba(251,146,60,.25); color: #fb923c; }
+  #my-bookings-host .badge-ot { background: rgba(251,146,60,.25); color: var(--amber); }
   /* Badge stato esecuzione nella tabella generica */
   .exec-badge { font-size:11px; padding: 2px 8px; border-radius: 8px; font-weight: 700; }
-  .exec-badge.planned { background: rgba(98,114,245,.12); color: #8b9aff; }
+  .exec-badge.planned { background: color-mix(in srgb, var(--indigo) 12%, transparent); color: #8b9aff; }
   .exec-badge.in_progress { background: rgba(251,146,60,.18); color: #fcd34d; }
   .exec-badge.done { background: rgba(16,185,129,.18); color: #6ee7b7; }
   .exec-badge.not_done { background: rgba(239,68,68,.18); color: #fca5a5; }
   .prio-badge { font-size:11px; padding: 2px 8px; border-radius: 8px; font-weight: 700; }
   .prio-badge.low    { background: rgba(107,114,128,.18); color: #9ca3af; }
-  .prio-badge.normal { background: rgba(98,114,245,.18); color: #8b9aff; }
+  .prio-badge.normal { background: color-mix(in srgb, var(--indigo) 18%, transparent); color: #8b9aff; }
   .prio-badge.high   { background: rgba(239,68,68,.18); color: #fca5a5; }
 
   /* v3.5.0-alpha.66.19 — capacity-week strip + deadlines */
@@ -383,7 +383,7 @@ function renderMyBookingCard(it) {
   const editable = (exec !== 'done' && exec !== 'not_done');
   const meta = it.cost_line_description || it.job_code || '';
   // v3.4.42: notes inline + click area apre dettaglio booking
-  const notesBlock = it.notes ? `<div style="margin-top:6px;padding:6px 10px;background:rgba(98,114,245,.05);border-left:2px solid #6272f5;border-radius:3px;font-size:12px;white-space:pre-wrap;color:var(--text2);">📝 ${escapeHtml(it.notes)}</div>` : '';
+  const notesBlock = it.notes ? `<div style="margin-top:6px;padding:6px 10px;background:color-mix(in srgb, var(--indigo) 5%, transparent);border-left:2px solid var(--indigo);border-radius:3px;font-size:12px;white-space:pre-wrap;color:var(--text2);">📝 ${escapeHtml(it.notes)}</div>` : '';
   return `<div class="${cls.join(' ')}" data-bid="${it.booking_id}">
     <div class="when today">Oggi · ${t(s)}–${t(e)}</div>
     <div class="what" style="cursor:pointer;" onclick="myOpenDetail(${it.booking_id})" title="Vedi dettagli">${escapeHtml(it.title || '')} <span style="font-size:11px;color:var(--text3);">›</span></div>
@@ -501,7 +501,7 @@ async function myOpenDetail(bookingId) {
     </div>`;
     if (d.notes) {
       html += `<div class="text-muted text-sm">Note</div>
-      <div style="white-space:pre-wrap;background:rgba(98,114,245,.05);padding:6px 10px;border-left:2px solid #6272f5;border-radius:3px;">${escapeHtml(d.notes)}</div>`;
+      <div style="white-space:pre-wrap;background:color-mix(in srgb, var(--indigo) 5%, transparent);padding:6px 10px;border-left:2px solid var(--indigo);border-radius:3px;">${escapeHtml(d.notes)}</div>`;
     }
     if (d.not_done_reason) {
       html += `<div class="text-muted text-sm">Motivazione &laquo;non fatto&raquo;</div>

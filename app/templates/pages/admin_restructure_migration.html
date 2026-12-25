@@ -17,7 +17,7 @@
         <button class="btn btn-ghost btn-sm" onclick="notifyAdmins()" title="Manda notifica agli admin (idempotente)">📣 Notifica admin</button>
       </div>
     </div>
-    <div id="scan-summary" style="background:rgba(98,114,245,0.05);border-left:3px solid #6272f5;padding:8px 12px;border-radius:0 4px 4px 0;margin-bottom:12px;font-size:13px;">
+    <div id="scan-summary" style="background:color-mix(in srgb, var(--indigo) 5%, transparent);border-left:3px solid var(--indigo);padding:8px 12px;border-radius:0 4px 4px 0;margin-bottom:12px;font-size:13px;">
       Premi "Scan ora" per cercare JCL residuali.
     </div>
     <div class="table-wrap">
@@ -89,7 +89,7 @@ function renderCandidates() {
   const rows = _lastCandidates.map(c => {
     const ext = c.external_outsourced
       ? '<span class="text-xs" style="background:rgba(168,85,247,0.18);color:#c084fc;padding:1px 6px;border-radius:8px;font-weight:600;">OUTSOURCED</span>'
-      : '<span class="text-xs" style="background:rgba(245,158,11,0.15);color:#f59e0b;padding:1px 6px;border-radius:8px;font-weight:600;">DELIVERABLE</span>';
+      : '<span class="text-xs" style="background:rgba(245,158,11,0.15);color:var(--amber);padding:1px 6px;border-radius:8px;font-weight:600;">DELIVERABLE</span>';
     return `<tr data-jcl-id="${c.jcl_id}">
       <td class="mono">#${c.jcl_id}</td>
       <td>${escapeHtml(c.description || '—')}</td>

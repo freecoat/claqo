@@ -186,7 +186,7 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-ghost" id="ms-delete-btn" onclick="deleteSupplier()" style="margin-right:auto;display:none;color:#ef4444;">Elimina</button>
+      <button class="btn btn-ghost" id="ms-delete-btn" onclick="deleteSupplier()" style="margin-right:auto;display:none;color:var(--rose);">Elimina</button>
       <button class="btn btn-secondary" onclick="closeModal('modal-supplier')">Annulla</button>
       <button class="btn btn-primary" onclick="saveSupplier()">Salva</button>
     </div>
@@ -402,7 +402,7 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-ghost" id="mi-delete-btn" onclick="deleteInvoice()" style="margin-right:auto;display:none;color:#ef4444;">Elimina</button>
+      <button class="btn btn-ghost" id="mi-delete-btn" onclick="deleteInvoice()" style="margin-right:auto;display:none;color:var(--rose);">Elimina</button>
       <button class="btn btn-secondary" onclick="closeModal('modal-invoice')">Annulla</button>
       <button class="btn btn-primary" onclick="saveInvoice()">Salva</button>
     </div>
@@ -451,7 +451,7 @@ async function loadSuppliers() {
     _suppliers = await api('GET', '/suppliers/api?include_inactive=1');
   } catch(e) {
     document.getElementById('sup-tbody').innerHTML =
-      '<tr><td colspan="6" style="text-align:center;color:#ef4444;padding:24px;">Errore: ' + escapeHtml(e.message||'') + '</td></tr>';
+      '<tr><td colspan="6" style="text-align:center;color:var(--rose);padding:24px;">Errore: ' + escapeHtml(e.message||'') + '</td></tr>';
     return;
   }
   const fSel = document.getElementById('inv-f-supplier');
@@ -538,7 +538,7 @@ async function loadInvoices() {
     _invoices = await api('GET', '/suppliers/api/invoices?' + _supBuildQS());
   } catch(e) {
     document.getElementById('inv-tbody').innerHTML =
-      '<tr><td colspan="10" style="text-align:center;color:#ef4444;padding:24px;">Errore: ' + escapeHtml(e.message||'') + '</td></tr>';
+      '<tr><td colspan="10" style="text-align:center;color:var(--rose);padding:24px;">Errore: ' + escapeHtml(e.message||'') + '</td></tr>';
     return;
   }
   renderInvoices();
@@ -964,12 +964,12 @@ async function loadInvoicePayments(invoiceId) {
         <td style="padding:4px;color:var(--text2);">${escapeHtml(p.method||'—')}</td>
         <td style="padding:4px;color:var(--text3);font-size:11px;">${escapeHtml(p.reference||'—')}</td>
         <td style="padding:4px;text-align:right;">
-          <button type="button" class="btn btn-ghost btn-sm" style="color:#ef4444;padding:2px 6px;font-size:11px;" onclick="deletePayment(${p.id})">Elimina</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="color:var(--rose);padding:2px 6px;font-size:11px;" onclick="deletePayment(${p.id})">Elimina</button>
         </td>
       </tr>`).join('')}</tbody>
     </table>`;
   } catch(e) {
-    list.innerHTML = `<div style="color:#ef4444;font-size:12px;padding:6px 0;">Errore: ${escapeHtml(e.message||'')}</div>`;
+    list.innerHTML = `<div style="color:var(--rose);font-size:12px;padding:6px 0;">Errore: ${escapeHtml(e.message||'')}</div>`;
   }
 }
 
@@ -1157,7 +1157,7 @@ function ppRenderStep2() {
   cs.textContent = 'AI confidence: ' + conf;
   cc.appendChild(cs);
   if (ex.notes) {
-    const n = document.createElement('div'); n.className = 'text-xs'; n.style.cssText = 'color:#fb923c;margin-top:6px;';
+    const n = document.createElement('div'); n.className = 'text-xs'; n.style.cssText = 'color:var(--amber);margin-top:6px;';
     n.textContent = 'Note AI: ' + ex.notes; cc.appendChild(n);
   }
   // Supplier section

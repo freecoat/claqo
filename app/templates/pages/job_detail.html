@@ -45,18 +45,18 @@
   .lines-table td.col-hours { text-align: right; font-variant-numeric: tabular-nums; }
   .lines-table td.col-money { text-align: right; font-variant-numeric: tabular-nums; }
   .lines-table tr.line-extra { background: rgba(251,146,60,0.05); }
-  .lines-table tr.over-budget td.col-actual { color: #fb923c; font-weight: 600; }
+  .lines-table tr.over-budget td.col-actual { color: var(--amber); font-weight: 600; }
   .extra-badge {
     display: inline-block; padding: 1px 6px; border-radius: 8px;
     font-size:11px; font-weight: 600; 
-    background: rgba(251,146,60,0.2); color: #fb923c; margin-left: 6px;
+    background: rgba(251,146,60,0.2); color: var(--amber); margin-left: 6px;
   }
   .progress {
     display: inline-block; height: 4px; width: 50px;
     background: var(--bg3, #2a2e3d); border-radius: 2px; overflow: hidden;
     margin-left: 6px; vertical-align: middle;
   }
-  .progress-fill { height: 100%; background: #6272f5; }
+  .progress-fill { height: 100%; background: var(--indigo); }
   .progress-fill.over { background: #fb923c; }
 </style>
 {% endblock %}
@@ -79,7 +79,7 @@
   </div>
   <div class="job-meta-card">
     <div class="lbl">Stato</div>
-    <div class="val" id="job-status">{{ job.status.value if job.status.value else job.status }}</div>
+    {% set _st = job.status.value if job.status.value else job.status %}<div class="val" id="job-status" data-i18n="status.{{ _st }}">{{ {'draft':'Bozza','quoting':'In preventivo','approved':'Approvato','active':'Attivo','on_hold':'In attesa','completed':'Completato','invoiced':'Fatturato','cancelled':'Annullato'}.get(_st, _st) }}</div>
   </div>
   {% if can_view_finance(request.state.current_user) %}
   <div class="job-meta-card">
@@ -110,7 +110,7 @@
   {% if can_view_finance(request.state.current_user) %}
   <!-- v3.5.0-alpha.66.11 — Hardcost ore deliverable (solo finance) -->
   <div class="hours-card" id="card-deliverable-hardcost" style="display:none;">
-    <div class="lbl" title="Costo orario × ore booking attribuiti a deliverable. Cliente NON lo vede.">Hardcost ore deliverable <span style="font-size:11px; color:#a855f7;">INTERNO</span></div>
+    <div class="lbl" title="Costo orario × ore booking attribuiti a deliverable. Cliente NON lo vede.">Hardcost ore deliverable <span style="font-size:11px; color:var(--purple);">INTERNO</span></div>
     <div class="val" id="h-deliverable-hardcost">—<span class="unit" style="font-size:11px;">€ <span id="h-deliverable-hours">0</span>h</span></div>
   </div>
   {% endif %}
@@ -175,7 +175,7 @@
       <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-confirm-delivery')">✕</button>
     </div>
     <div class="modal-body">
-      <div id="cd-deliverable-info" style="background:rgba(98,114,245,0.05);border-left:3px solid #6272f5;padding:8px 12px;border-radius:0 4px 4px 0;margin-bottom:12px;font-size:13px;"></div>
+      <div id="cd-deliverable-info" style="background:color-mix(in srgb, var(--indigo) 5%, transparent);border-left:3px solid var(--indigo);padding:8px 12px;border-radius:0 4px 4px 0;margin-bottom:12px;font-size:13px;"></div>
       <input type="hidden" id="cd-deliverable-id">
       <div class="form-row">
         <div class="form-group" style="flex:1;">
@@ -239,7 +239,7 @@
       <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-new-deliverable')">✕</button></div>
     <div class="modal-body">
       <!-- v3.5.0-alpha.172.115 (Tier 2.5) — Cascading template → item con auto-fill specs -->
-      <div class="form-group" style="background:rgba(98,114,245,.06);border:1px solid rgba(98,114,245,.18);border-radius:6px;padding:10px 12px;margin-bottom:12px;">
+      <div class="form-group" style="background:color-mix(in srgb, var(--indigo) 6%, transparent);border:1px solid color-mix(in srgb, var(--indigo) 18%, transparent);border-radius:6px;padding:10px 12px;margin-bottom:12px;">
         <label class="form-label" style="margin-bottom:6px;font-weight:600;">📦 Capitolato + Item (precompila specs)</label>
         <div class="form-row" style="margin-bottom:6px;">
           <div class="form-group" style="margin:0;">
@@ -613,7 +613,7 @@ async function openLineDetail(lineId) {
   try {
     data = await api('GET', `/jobs/api/${JOB_ID}/cost-lines/${lineId}/detail`);
   } catch(e) {
-    document.getElementById('ld-body').innerHTML = `<div style="color:#ef4444;">Errore: ${escapeHtml(e.message||'')}</div>`;
+    document.getElementById('ld-body').innerHTML = `<div style="color:var(--rose);">Errore: ${escapeHtml(e.message||'')}</div>`;
     return;
   }
   const l = data.line;
@@ -646,7 +646,7 @@ async function openLineDetail(lineId) {
   if (data.resources.length) {
     resourcesHtml = '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
       data.resources.map(r =>
-        `<span style="padding:3px 9px; background:var(--bg3,rgba(255,255,255,0.05)); border-radius:12px; font-size:11px;">${escapeHtml(r.name)}${r.role?` · <span style="color:var(--text3);">${escapeHtml(r.role)}</span>`:''}${r.department_name?` <span style="color:#6272f5;">[${escapeHtml(r.department_name)}]</span>`:''}</span>`
+        `<span style="padding:3px 9px; background:var(--bg3,rgba(255,255,255,0.05)); border-radius:12px; font-size:11px;">${escapeHtml(r.name)}${r.role?` · <span style="color:var(--text3);">${escapeHtml(r.role)}</span>`:''}${r.department_name?` <span style="color:var(--indigo2);">[${escapeHtml(r.department_name)}]</span>`:''}</span>`
       ).join('') + '</div>';
   } else {
     resourcesHtml = '<div class="text-muted" style="font-size:12px; font-style:italic;">Nessuna risorsa coinvolta (dedotta dai booking).</div>';
@@ -660,9 +660,9 @@ async function openLineDetail(lineId) {
       ? ` · ${o.quantity} ${escapeHtml(o.unit)} × ${fmtE(o.unit_price)} = <b>${fmtE(o.total)}</b>`
       : ` · ${o.quantity} ${escapeHtml(o.unit)}`;
     originHtml = `<div style="font-size:12px;">
-      <span class="mono" style="color:#6272f5;">${escapeHtml(o.position||'')}</span>
+      <span class="mono" style="color:var(--indigo2);">${escapeHtml(o.position||'')}</span>
       ${escapeHtml(o.description)}${priceFragment}
-      ${CAN_VIEW_FINANCE ? `<br><a href="/quotes#${o.quote_id}" style="font-size:11px; color:#6272f5;">→ apri quote</a>` : ''}
+      ${CAN_VIEW_FINANCE ? `<br><a href="/quotes#${o.quote_id}" style="font-size:11px; color:var(--indigo2);">→ apri quote</a>` : ''}
     </div>`;
   } else if (l.is_extra) {
     originHtml = '<div class="text-muted" style="font-size:12px; font-style:italic;">Lavorazione extra (no quote line di origine).</div>';
@@ -679,7 +679,7 @@ async function openLineDetail(lineId) {
         </div>
         <div style="padding:8px 10px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:6px;">
           <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Maturato (da booking done)</div>
-          <div style="font-size:14px;">${fmtH2(l.quantity_actual)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)} = <b style="color:#22c55e;">${fmtE(l.total_accrued)}</b></div>
+          <div style="font-size:14px;">${fmtH2(l.quantity_actual)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)} = <b style="color:var(--green);">${fmtE(l.total_accrued)}</b></div>
         </div>
       </div>`
     : `<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
@@ -689,7 +689,7 @@ async function openLineDetail(lineId) {
         </div>
         <div style="padding:8px 10px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:6px;">
           <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Lavorate (da booking done)</div>
-          <div style="font-size:14px;"><b style="color:#22c55e;">${fmtH2(l.quantity_actual)}</b> ${escapeHtml(l.unit||'')}</div>
+          <div style="font-size:14px;"><b style="color:var(--green);">${fmtH2(l.quantity_actual)}</b> ${escapeHtml(l.unit||'')}</div>
         </div>
       </div>`;
 
@@ -881,7 +881,7 @@ function renderDeliverableKanban(list) {
       return `<div class="dlv-kanban-col" style="background:rgba(255,255,255,0.02);border-radius:8px;padding:10px;min-height:180px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border);">
           <span style="font-weight:600;font-size:12px;color:${DLV_STATUS_COLOR[c.key]};">${c.lbl}</span>
-          <span class="mono text-xs" style="background:rgba(98,114,245,0.15);color:var(--indigo2);padding:1px 6px;border-radius:8px;">${count}</span>
+          <span class="mono text-xs" style="background:color-mix(in srgb, var(--indigo) 15%, transparent);color:var(--indigo2);padding:1px 6px;border-radius:8px;">${count}</span>
         </div>
         ${cards}${empty}
       </div>`;
@@ -904,14 +904,14 @@ function renderDeliverableKanbanCard(d) {
   const isClosed = d.status === 'closed';
   const confirmBtn = (!isClosed && remaining > 0.005)
     ? `<button class="btn btn-primary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="event.stopPropagation();openConfirmDelivery(${d.id})" title="Conferma consegna">✓ Conferma</button>`
-    : (qtyP > 0 ? `<span class="text-xs" style="color:#22c55e;">✓ Completo</span>` : `<span class="text-xs text-muted">—</span>`);
+    : (qtyP > 0 ? `<span class="text-xs" style="color:var(--green);">✓ Completo</span>` : `<span class="text-xs text-muted">—</span>`);
   // v3.5.0-alpha.172.100 — QC modal trigger (nome risolto via _dlvCache, no
   // JSON.stringify in onclick: cfr feedback_no_jsonstringify_in_onclick).
-  const qcBtn = `<button class="btn btn-ghost btn-sm" style="font-size:11px;padding:3px 6px;color:#fbbf24;" onclick="event.stopPropagation();jdOpenQcModal(${d.id})" title="QC: storia eventi + nuovo round">🔍 QC</button>`;
+  const qcBtn = `<button class="btn btn-ghost btn-sm" style="font-size:11px;padding:3px 6px;color:var(--amber);" onclick="event.stopPropagation();jdOpenQcModal(${d.id})" title="QC: storia eventi + nuovo round">🔍 QC</button>`;
   // audit B — toggle asset nel kanban (usa data-*, no JSON.stringify)
-  const assetsBtnKanban = `<button class="btn btn-ghost btn-sm dlv-assets-toggle" data-dlv-id="${d.id}" title="Asset collegati" style="font-size:11px;padding:3px 6px;color:#a78bfa;" onclick="event.stopPropagation();">🔗</button>`;
+  const assetsBtnKanban = `<button class="btn btn-ghost btn-sm dlv-assets-toggle" data-dlv-id="${d.id}" title="Asset collegati" style="font-size:11px;padding:3px 6px;color:var(--purple);" onclick="event.stopPropagation();">🔗</button>`;
   const linked = (d.digital_asset_id || d.physical_asset_id)
-    ? `<span class="text-xs" style="color:#a78bfa;" title="Asset linkato">📎</span>`
+    ? `<span class="text-xs" style="color:var(--purple);" title="Asset linkato">📎</span>`
     : '';
   // Sub-badge QC se in stato qc
   const qcSub = (d.status === 'qc' && d.qc_substatus && DLV_QC_SUB_LABEL[d.qc_substatus])
@@ -1075,9 +1075,9 @@ function renderDeliverableCard(d) {
   const fileNaming = d.file_naming ? `<div class="text-xs" style="font-family:monospace;color:var(--text2);margin-top:2px;">📝 ${escapeHtml(d.file_naming)}</div>` : '';
   const isClosed = d.status === 'closed';
   // v3.5.0-alpha.172.100 — QC button anche su card Lista
-  const qcBtnList = `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();jdOpenQcModal(${d.id})" title="QC: storia eventi + nuovo round" style="color:#fbbf24;font-size:11px;padding:3px 6px;">🔍 QC</button>`;
+  const qcBtnList = `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();jdOpenQcModal(${d.id})" title="QC: storia eventi + nuovo round" style="color:var(--amber);font-size:11px;padding:3px 6px;">🔍 QC</button>`;
   // audit B — toggle panel asset collegati (usa data-* + delegated listener, no JSON.stringify)
-  const assetsBtnList = `<button class="btn btn-ghost btn-sm dlv-assets-toggle" data-dlv-id="${d.id}" title="Mostra tutti gli asset collegati (master, clone, QC)" style="font-size:11px;padding:3px 6px;color:#a78bfa;" onclick="event.stopPropagation();">🔗 asset</button>`;
+  const assetsBtnList = `<button class="btn btn-ghost btn-sm dlv-assets-toggle" data-dlv-id="${d.id}" title="Mostra tutti gli asset collegati (master, clone, QC)" style="font-size:11px;padding:3px 6px;color:var(--purple);" onclick="event.stopPropagation();">🔗 asset</button>`;
   return `
     <div class="card dlv-list-card" style="margin-bottom:8px;padding:12px 14px;cursor:pointer;" onclick="jdOpenSpecsReadonly(${d.id})" title="Click per vedere specifiche tecniche (read-only)">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -1517,7 +1517,7 @@ document.getElementById('deliverables-list').addEventListener('click', async fun
 
     // ID pill
     const idEl = document.createElement('span');
-    idEl.style.cssText = 'font-size:11px;font-family:var(--font-mono);background:rgba(98,114,245,0.12);color:var(--indigo2);padding:1px 5px;border-radius:3px;';
+    idEl.style.cssText = 'font-size:11px;font-family:var(--font-mono);background:color-mix(in srgb, var(--indigo) 12%, transparent);color:var(--indigo2);padding:1px 5px;border-radius:3px;';
     const refId = r.asset_id ? ('A#' + r.asset_id) : (r.physical_asset_id ? ('PA#' + r.physical_asset_id) : ('#' + r.id));
     idEl.textContent = refId;
 
@@ -1534,7 +1534,7 @@ document.getElementById('deliverables-list').addEventListener('click', async fun
     // Confirmed_at
     if (r.confirmed_at) {
       const conf = document.createElement('span');
-      conf.style.cssText = 'font-size:11px;color:#22c55e;';
+      conf.style.cssText = 'font-size:11px;color:var(--green);';
       const dt = new Date(r.confirmed_at).toLocaleDateString('it-IT');
       conf.textContent = '✓ ' + dt;
       row.appendChild(idEl);
@@ -1543,7 +1543,7 @@ document.getElementById('deliverables-list').addEventListener('click', async fun
       row.appendChild(conf);
     } else {
       const pend = document.createElement('span');
-      pend.style.cssText = 'font-size:11px;color:#fbbf24;';
+      pend.style.cssText = 'font-size:11px;color:var(--amber);';
       pend.textContent = '⏳';
       row.appendChild(idEl);
       row.appendChild(lblEl);

@@ -70,7 +70,7 @@
       '      </div>' +
       '    </div>' +
       '    <div class="modal-footer" style="display:flex;justify-content:space-between;gap:8px;">' +
-      '      <button class="btn btn-ghost btn-sm" type="button" id="evm-delete" style="color:#ef4444;" data-i18n="cal.event.delete">Elimina</button>' +
+      '      <button class="btn btn-ghost btn-sm" type="button" id="evm-delete" style="color:var(--rose);" data-i18n="cal.event.delete">Elimina</button>' +
       '      <div style="display:flex;gap:8px;">' +
       '        <button class="btn btn-secondary btn-sm" type="button" onclick="closeModal(\'' + MODAL_ID + '\')" data-i18n="cal.event.cancel">Annulla</button>' +
       '        <button class="btn btn-primary btn-sm" type="button" id="evm-save" data-i18n="cal.event.save">Salva</button>' +

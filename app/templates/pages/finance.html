@@ -36,7 +36,7 @@
 <!-- ── Sezione fatture ─────────────────────────────────────── -->
 <div id="section-invoices">
   <!-- v3.5.0-alpha.111: focus-bar quando arrivi via "Vai alla fattura" -->
-  <div id="inv-focus-bar" style="display:none; margin-bottom:10px; padding:8px 12px; background:rgba(98,114,245,.10); border:1px solid rgba(98,114,245,.30); border-radius:6px; font-size:13px;">
+  <div id="inv-focus-bar" style="display:none; margin-bottom:10px; padding:8px 12px; background:color-mix(in srgb, var(--indigo) 10%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 30%, transparent); border-radius:6px; font-size:13px;">
     🔗 Filtro su singola fattura: <b><span class="focus-num">—</span></b>
     <button class="btn btn-ghost btn-sm" onclick="clearInvoiceFocus()" style="margin-left:10px;">✕ Mostra tutte</button>
   </div>
@@ -58,7 +58,7 @@
     </div>
     <div id="pbs-body" style="display:none;">
       <div class="text-xs text-muted" style="padding:6px 16px 4px;">
-        Colonna <b>Admin</b> = imponibile fatturato non agganciato a slice JCL (fatture acconto/SAL/saldo manuali). Delta alto = potenziale incongruenza Cost Report. <span style="color:#f59e0b;">⚠</span> evidenzia delta &gt; 5% del quotato.
+        Colonna <b>Admin</b> = imponibile fatturato non agganciato a slice JCL (fatture acconto/SAL/saldo manuali). Delta alto = potenziale incongruenza Cost Report. <span style="color:var(--amber);">⚠</span> evidenzia delta &gt; 5% del quotato.
       </div>
       <div class="table-wrap">
         <table>
@@ -157,7 +157,7 @@
     </label>
     <span class="text-sm text-muted" id="batches-count"></span>
     <span style="margin-left:auto;" class="text-sm text-muted">
-      Manager+: editare importi prima dell'approvazione → ogni riduzione genera voce <b style="color:#ef4444;">perso</b>
+      Manager+: editare importi prima dell'approvazione → ogni riduzione genera voce <b style="color:var(--rose);">perso</b>
     </span>
   </div>
   <div class="card">
@@ -202,12 +202,12 @@
         <div style="font-weight:600; margin-bottom:6px; color:var(--text2);">Tipi anomalie</div>
         <table style="width:100%; font-size:12px; border-collapse:collapse;">
           <tbody>
-            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:#ef4444;" data-i18n="finance.extra_post_invoice">📅 Extra post-fattura</b></td><td style="padding:3px 6px;">Booking done/extra emersi DOPO che il periodo è già stato fatturato (JCLBilledSlice). Va riallineato con cliente.</td></tr>
-            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:#f59e0b;">📈 Sforamento monte ore</b></td><td style="padding:3px 6px;">JCL.quantity_actual &gt; quantity_quoted. Lavoro effettivo eccede preventivo.</td></tr>
-            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:#a78bfa;">📉 Quote vs consuntivo</b></td><td style="padding:3px 6px;">Drift fra quote_total e maturato reale a chiusura progetto. Sotto-quotato o over-prezzato.</td></tr>
-            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:#ef4444;">💸 Mancato recupero</b></td><td style="padding:3px 6px;">Maturato non trasmesso in batch, fuori finestra fatturabile. Rischio perdita irrecuperabile.</td></tr>
-            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:#6272f5;">➕ Extra puri</b></td><td style="padding:3px 6px;">JCL is_extra=True senza quote_line collegata. Lavorazione aggiunta post-approvazione.</td></tr>
-            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:#f59e0b;">⚖ Drift costo</b></td><td style="padding:3px 6px;">Σ Resource cost stimato ≠ Σ SupplierInvoice reale per il job. Errata stima cost-rate.</td></tr>
+            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:var(--rose);" data-i18n="finance.extra_post_invoice">📅 Extra post-fattura</b></td><td style="padding:3px 6px;">Booking done/extra emersi DOPO che il periodo è già stato fatturato (JCLBilledSlice). Va riallineato con cliente.</td></tr>
+            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:var(--amber);">📈 Sforamento monte ore</b></td><td style="padding:3px 6px;">JCL.quantity_actual &gt; quantity_quoted. Lavoro effettivo eccede preventivo.</td></tr>
+            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:var(--purple);">📉 Quote vs consuntivo</b></td><td style="padding:3px 6px;">Drift fra quote_total e maturato reale a chiusura progetto. Sotto-quotato o over-prezzato.</td></tr>
+            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:var(--rose);">💸 Mancato recupero</b></td><td style="padding:3px 6px;">Maturato non trasmesso in batch, fuori finestra fatturabile. Rischio perdita irrecuperabile.</td></tr>
+            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:var(--indigo2);">➕ Extra puri</b></td><td style="padding:3px 6px;">JCL is_extra=True senza quote_line collegata. Lavorazione aggiunta post-approvazione.</td></tr>
+            <tr><td style="padding:3px 6px; vertical-align:top;"><b style="color:var(--amber);">⚖ Drift costo</b></td><td style="padding:3px 6px;">Σ Resource cost stimato ≠ Σ SupplierInvoice reale per il job. Errata stima cost-rate.</td></tr>
           </tbody>
         </table>
       </div>
@@ -272,10 +272,10 @@
       font-family:inherit; transition: all var(--t);
     }
     .an-chip:hover { color:var(--text); border-color:var(--border2); }
-    .an-chip.is-active { color:var(--indigo2); border-color:var(--indigo); background:var(--indigo-bg, rgba(98,114,245,.1)); }
+    .an-chip.is-active { color:var(--indigo2); border-color:var(--indigo); background:var(--indigo-bg, color-mix(in srgb, var(--indigo) 10%, transparent)); }
     .an-action-bar {
       display:flex; align-items:center; gap:8px; padding:8px 12px;
-      background:rgba(98,114,245,.06); border:1px solid rgba(98,114,245,.25);
+      background:color-mix(in srgb, var(--indigo) 6%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 25%, transparent);
       border-radius:6px; margin-bottom:10px;
     }
     .an-action-bar select, .an-action-bar input { height:30px; }
@@ -368,7 +368,7 @@
         <textarea class="form-input" id="adv-conf-notes" rows="2"></textarea>
       </div>
       <!-- v3.5.0-alpha.172.50 — Banner spiegativo allocazione -->
-      <div style="margin-bottom:12px; padding:10px 12px; background:rgba(98,114,245,0.10); border:1px solid rgba(98,114,245,0.30); border-radius:6px; font-size:12px; line-height:1.5;">
+      <div style="margin-bottom:12px; padding:10px 12px; background:color-mix(in srgb, var(--indigo) 10%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 30%, transparent); border-radius:6px; font-size:12px; line-height:1.5;">
         <div style="font-weight:600; margin-bottom:4px;">💡 Come funziona l'allocazione</div>
         L'acconto può essere distribuito sulle <b>voci di lavorazione (JCL)</b> del progetto. Le voci a forfait/consegna restano nel modello deliverable (non visibili qui). Ogni allocazione "prenota" quella quota della JCL: quando emetterai la fattura ordinaria di quella voce, l'importo allocato sarà già coperto dall'acconto.
         <br>
@@ -390,7 +390,7 @@
         </div>
         <div id="adv-conf-allocs-host" style="background:var(--bg2); border:1px solid var(--border); border-radius:6px; padding:8px; max-height:280px; overflow:auto;"></div>
         <!-- v3.5.0-alpha.166 — Summary live: Σ alloc / AP.amount / residuo -->
-        <div id="adv-conf-allocs-summary" style="margin-top:6px; padding:6px 10px; background:rgba(98,114,245,0.10); border-radius:4px; font-size:12px;"></div>
+        <div id="adv-conf-allocs-summary" style="margin-top:6px; padding:6px 10px; background:color-mix(in srgb, var(--indigo) 10%, transparent); border-radius:4px; font-size:12px;"></div>
         <div class="text-xs text-muted" style="margin-top:4px;">Spunta JCL, modifica € a piacere. Preset "Riempimento" è il più rapido: distribuisce sequenzialmente le voci selezionate fino a coprire l'acconto.</div>
       </div>
       <hr style="border-color:var(--border); margin:14px 0;">
@@ -401,9 +401,9 @@
           <button type="button" class="btn btn-secondary btn-sm" onclick="submitAdvConfirm('confirmed')">✓ Conferma (pronto emit)</button>
           <button type="button" class="btn btn-primary btn-sm" onclick="openAdvEmitFromConfirm()">💶 Emetti fattura subito</button>
           <!-- v3.5.0-alpha.172.51 — Reset HARD: status draft/confirmed → pending + delete allocations -->
-          <button type="button" id="adv-conf-reset-btn" class="btn btn-ghost btn-sm" onclick="resetAdvToPending()" style="color:#fbbf24; display:none;" title="Reset hard: torna a pending ed elimina TUTTE le allocazioni JCL e deliverable">⟲ Resetta a pending</button>
+          <button type="button" id="adv-conf-reset-btn" class="btn btn-ghost btn-sm" onclick="resetAdvToPending()" style="color:var(--amber); display:none;" title="Reset hard: torna a pending ed elimina TUTTE le allocazioni JCL e deliverable">⟲ Resetta a pending</button>
         </div>
-        <div class="text-xs text-muted" style="margin-top:4px;">Bozza = modificabile · Confermato = pronto emit · <strong style="color:#fbbf24;">Reset = elimina TUTTE le allocazioni</strong> → ricominci da zero, JCL libere per altri acconti.</div>
+        <div class="text-xs text-muted" style="margin-top:4px;">Bozza = modificabile · Confermato = pronto emit · <strong style="color:var(--amber);">Reset = elimina TUTTE le allocazioni</strong> → ricominci da zero, JCL libere per altri acconti.</div>
       </div>
     </div>
     <div class="modal-footer">
@@ -528,7 +528,7 @@
       <div class="form-group" id="inv-force-wrap" style="display:none; padding:8px 12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); border-radius:6px;">
         <label class="form-label" style="display:flex; align-items:center; gap:8px;">
           <input type="checkbox" id="inv-force">
-          <span style="color:#f59e0b; font-weight:600;" data-i18n="finance.force_no_project">⚠ Forza fattura senza progetto/quotazione</span>
+          <span style="color:var(--amber); font-weight:600;" data-i18n="finance.force_no_project">⚠ Forza fattura senza progetto/quotazione</span>
         </label>
         <div class="text-xs text-muted" style="margin-top:4px;">
           Le fatture senza link a progetto E quotazione sono <b>fortemente sconsigliate</b>
@@ -672,7 +672,7 @@
           <option value="write_off_loss">📉 Write-off (LossEntry)</option>
           <option value="overhead_cost">📦 Dirotta su spese aziendali</option>
         </select>
-        <div class="text-xs text-muted" id="an-handle-effect" style="margin-top:6px; padding:6px 10px; background:rgba(98,114,245,0.08); border-radius:4px;"></div>
+        <div class="text-xs text-muted" id="an-handle-effect" style="margin-top:6px; padding:6px 10px; background:color-mix(in srgb, var(--indigo) 8%, transparent); border-radius:4px;"></div>
       </div>
       <div class="form-group" id="an-handle-target-wrap">
         <label class="form-label">Destinatario notifica</label>
@@ -1359,7 +1359,7 @@ function renderBatchHistory(b) {
     } else if (e.kind === 'line_deferred' || e.kind === 'line_referred') {
       what += ` — ${escapeHtml(d.description || '')} (${fmtCurrency(d.proposed)})`;
     } else if (e.kind === 'validated' && d.lost > 0.001) {
-      what += ` — <span style="color:#ef4444;">${escapeHtml(mfT('bb.lost'))} ${fmtCurrency(d.lost)}</span>`;
+      what += ` — <span style="color:var(--rose);">${escapeHtml(mfT('bb.lost'))} ${fmtCurrency(d.lost)}</span>`;
     } else if (e.kind === 'invoiced' && d.invoice_number) {
       what += ` ${escapeHtml(d.invoice_number)}`;
     }
@@ -1416,7 +1416,7 @@ async function loadBatches() {
     const period = b.period_start && b.period_end
       ? `${fmtDate(b.period_start)} → ${fmtDate(b.period_end)}` : '—';
     const lostHtml = b.total_lost > 0
-      ? `<span style="color:#ef4444;">${fmtCurrency(b.total_lost)}</span>`
+      ? `<span style="color:var(--rose);">${fmtCurrency(b.total_lost)}</span>`
       : '<span class="text-muted">—</span>';
     // v3.5.0-alpha.111: mostra numero + data emissione + link diretto alla fattura.
     const invHtml = b.invoice_number
@@ -1492,12 +1492,12 @@ async function openBatchDetail(batchId) {
   const overCard = overSum > 0.01
     ? `<div class="stat-card" style="background:rgba(239,68,68,.06); border:1px solid rgba(239,68,68,.25);">
          <div class="stat-label" title="Sforamento sul quotato (righe non-extra)">⚠ Over (sforamento)</div>
-         <div class="mono" style="font-size:18px; color:#ef4444;">${fmtCurrency(overSum)}</div>
+         <div class="mono" style="font-size:18px; color:var(--rose);">${fmtCurrency(overSum)}</div>
        </div>` : '';
   const extraCard = extraSum > 0.01
     ? `<div class="stat-card" style="background:rgba(251,146,60,.06); border:1px solid rgba(251,146,60,.25);">
          <div class="stat-label" title="Importo proposto da righe extra (lavorazioni fuori quote)">Extra</div>
-         <div class="mono" style="font-size:18px; color:#fb923c;">${fmtCurrency(extraSum)}</div>
+         <div class="mono" style="font-size:18px; color:var(--amber);">${fmtCurrency(extraSum)}</div>
        </div>` : '';
   document.getElementById('bd-meta').innerHTML = `
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px;">
@@ -1537,7 +1537,7 @@ function renderBatchLines(b) {
   tbody.innerHTML = b.lines.map(l => {
     const lost = (l.total_proposed || 0) - (l.total_approved || 0);
     const lostHtml = lost > 0.01
-      ? `<span style="color:#ef4444;">${fmtCurrency(lost)}</span>`
+      ? `<span style="color:var(--rose);">${fmtCurrency(lost)}</span>`
       : '<span class="text-muted">—</span>';
     // Editing solo se draft
     const approvedCell = isDraft
@@ -1550,13 +1550,13 @@ function renderBatchLines(b) {
     // (defer line → consuntivo finale, riga torna not_billed).
     const overVal = l.over || 0;
     const overHtml = overVal > 0.01
-      ? `<span class="mono" style="color:#ef4444;" title="Sforamento sul quotato">+${fmtCurrency(overVal)}</span>`
+      ? `<span class="mono" style="color:var(--rose);" title="Sforamento sul quotato">+${fmtCurrency(overVal)}</span>`
       : '<span class="text-muted">—</span>';
     const quotedHtml = (l.is_extra)
-      ? `<span class="text-xs" style="color:#fb923c;" title="Riga extra: nessun quotato di riferimento">[extra]</span>`
+      ? `<span class="text-xs" style="color:var(--amber);" title="Riga extra: nessun quotato di riferimento">[extra]</span>`
       : `<span class="mono">${fmtCurrency(l.total_quoted || 0)}</span>`;
     const deferBtn = isDraft
-      ? `<button class="btn btn-ghost btn-sm" onclick="deferBatchLine(${l.id}, '${escapeHtml((l.description || '').slice(0, 40))}')" title="Rimanda al consuntivo finale: la riga viene rimossa dal batch e torna 'Da fatturare' nel cost report" style="color:#fbbf24;">↪ Rimanda</button>`
+      ? `<button class="btn btn-ghost btn-sm" onclick="deferBatchLine(${l.id}, '${escapeHtml((l.description || '').slice(0, 40))}')" title="Rimanda al consuntivo finale: la riga viene rimossa dal batch e torna 'Da fatturare' nel cost report" style="color:var(--amber);">↪ Rimanda</button>`
       : '';
     // v3.5.0-alpha.64: bottone ↪ AM (refer-to-sales) per righe in over o extra
     // del batch in draft. Usa la modal modale per scegliere extend/new.
@@ -1568,7 +1568,7 @@ function renderBatchLines(b) {
       : '';
     return `<tr>
       <td>
-        <div style="font-size:13px;">${escapeHtml(l.description)}${l.is_extra ? ' <span class="text-xs" style="color:#fb923c;">[extra]</span>' : ''}</div>
+        <div style="font-size:13px;">${escapeHtml(l.description)}${l.is_extra ? ' <span class="text-xs" style="color:var(--amber);">[extra]</span>' : ''}</div>
         ${l.notes ? `<div class="text-xs text-muted">📝 ${escapeHtml(l.notes)}</div>` : ''}
       </td>
       <td class="mono text-right">${(l.quantity || 0).toFixed(2)} ${escapeHtml(l.unit || '')}</td>
@@ -1700,7 +1700,7 @@ function renderBatchFooter(b) {
   const act = b.actions || {};
   if (b.status === 'draft') {
     // α.172.384 (3d) — l'account manager valida (anche dopo rettifiche) o rimanda al producer
-    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'draft')" style="color:#ef4444;">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
+    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'draft')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
     if (act.validate) {
       buttons += `<button class="btn btn-secondary" onclick="returnBatch(${b.id})">↩ ${escapeHtml(mfT('bb.btn.return'))}</button>`;
       buttons += `<button class="btn btn-primary" onclick="approveBatch(${b.id})">✅ ${escapeHtml(mfT('bb.btn.validate'))}</button>`;
@@ -1710,7 +1710,7 @@ function renderBatchFooter(b) {
       buttons += `<span class="text-sm text-muted" style="align-self:center;">${escapeHtml(mfT('bb.waiting_validation'))}</span>`;
     }
   } else if (b.status === 'approved') {
-    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'approved')" style="color:#ef4444;">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
+    if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, '${escapeHtml(b.code)}', 'approved')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
     if (!act.emit) { f.innerHTML = buttons + `<span class="text-sm text-muted" style="align-self:center;">${escapeHtml(mfT('bb.waiting_invoice'))}</span>`; return; }
     // v3.5.0-alpha.121 (F20) — Se ci sono ≥2 batch approvati composable
     // sullo stesso progetto, propone aggregazione invece di emit singolo.
@@ -1729,7 +1729,7 @@ function renderBatchFooter(b) {
     if (b.invoice_id) {
       buttons += `<button class="btn btn-secondary" onclick="closeModal('modal-batch-detail'); goToInvoice(${b.invoice_id});">🔗 Vai alla fattura</button>`;
       // Storno fattura (TD04) — v3.5.0-alpha.111
-      buttons += `<button class="btn btn-ghost" onclick="openStornoModal(${b.invoice_id}, '${escapeHtml(b.invoice_number || '')}')" style="color:#ef4444;" title="Emetti nota di credito (TD04) per stornare totalmente o parzialmente questa fattura.">📉 Storna fattura</button>`;
+      buttons += `<button class="btn btn-ghost" onclick="openStornoModal(${b.invoice_id}, '${escapeHtml(b.invoice_number || '')}')" style="color:var(--rose);" title="Emetti nota di credito (TD04) per stornare totalmente o parzialmente questa fattura.">📉 Storna fattura</button>`;
     }
   }
   f.innerHTML = buttons;
@@ -1751,11 +1751,11 @@ async function renderLossPanel(projectId) {
       other: 'Altro',
     };
     const byReason = Object.entries(loss.by_reason || {}).map(([r, v]) =>
-      `<span style="display:inline-block; padding:2px 8px; background:rgba(239,68,68,.10); color:#ef4444; border-radius:6px; font-size:11px; margin-right:6px;">${escapeHtml(reasonLbl[r] || r)}: ${fmtCurrency(v.total)} (${v.count})</span>`
+      `<span style="display:inline-block; padding:2px 8px; background:rgba(239,68,68,.10); color:var(--rose); border-radius:6px; font-size:11px; margin-right:6px;">${escapeHtml(reasonLbl[r] || r)}: ${fmtCurrency(v.total)} (${v.count})</span>`
     ).join('');
     document.getElementById('bd-loss-panel').innerHTML = `
       <div style="background:rgba(239,68,68,.06); border:1px solid rgba(239,68,68,.25); border-radius:8px; padding:10px 12px; margin-top:14px;">
-        <div style="font-size:12px; color:#ef4444; font-weight:600; margin-bottom:6px;">📉 Perso aggregato sul progetto: ${fmtCurrency(loss.total_lost)} (${loss.count} voci)</div>
+        <div style="font-size:12px; color:var(--rose); font-weight:600; margin-bottom:6px;">📉 Perso aggregato sul progetto: ${fmtCurrency(loss.total_lost)} (${loss.count} voci)</div>
         <div>${byReason}</div>
       </div>`;
   } catch(_) {}
@@ -1955,7 +1955,7 @@ async function _checkOtherBatchesForProject(projectId, currentBatchId) {
     const total = others.reduce((s, b) => s + (b.total_approved || 0), 0);
     const otherCodes = others.map(b => b.code).join(', ');
     const html = `
-      <div style="background:rgba(98,114,245,.10); border:1px solid rgba(98,114,245,.35); border-radius:8px; padding:10px 12px;">
+      <div style="background:color-mix(in srgb, var(--indigo) 10%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 35%, transparent); border-radius:8px; padding:10px 12px;">
         <div class="text-sm">
           📦 <b>${others.length}</b> altr${others.length === 1 ? 'o batch aperto' : 'i batch aperti'} per questo progetto:
           <span class="mono text-xs">${escapeHtml(otherCodes)}</span> · totale aggiuntivo <b>${fmtCurrency(total)}</b>.
@@ -2022,7 +2022,7 @@ function recalcEmitTotals() {
   out.appendChild(mkRow('Imponibile lordo', subtotal, false));
   if (totalConsumed > 0.005) {
     const r = document.createElement('div');
-    r.style.cssText = 'display:flex; justify-content:space-between; padding:3px 0; color:#22c55e;';
+    r.style.cssText = 'display:flex; justify-content:space-between; padding:3px 0; color:var(--green);';
     const l = document.createElement('span');
     l.className = 'text-sm';
     l.textContent = 'Scomputo acconti';
@@ -2131,13 +2131,13 @@ async function loadInvoices() {
     const isNC = i.doc_type === 'TD04';
     // v3.5.0-alpha.114: badge drift se Σ lines ≠ stored subtotal
     const driftBadge = i.has_drift
-      ? ` <span title="⚠ Drift: somma righe ${fmtCurrency(i.lines_sum)} ≠ totale registrato ${fmtCurrency(i.subtotal)}. Fattura non modificabile post-emissione. Per correggere: storna via NC TD04 + riemetti." style="display:inline-block;padding:1px 4px;background:rgba(251,191,36,.18);color:#fbbf24;border-radius:4px;font-size:11px;font-weight:600;">⚠ drift</span>`
+      ? ` <span title="⚠ Drift: somma righe ${fmtCurrency(i.lines_sum)} ≠ totale registrato ${fmtCurrency(i.subtotal)}. Fattura non modificabile post-emissione. Per correggere: storna via NC TD04 + riemetti." style="display:inline-block;padding:1px 4px;background:rgba(251,191,36,.18);color:var(--amber);border-radius:4px;font-size:11px;font-weight:600;">⚠ drift</span>`
       : '';
     const numHtml = isNC
       ? `<span title="Nota di credito (storno)">📉 ${escapeHtml(i.number)}</span>${driftBadge}`
       : escapeHtml(i.number) + driftBadge;
     const stornoBtn = (!isNC && i.status !== 'cancelled')
-      ? `<button class="btn btn-ghost btn-sm" style="color:#ef4444;" onclick="openStornoModal(${i.id}, '${escapeHtml(i.number)}')" title="Emetti nota di credito TD04 a storno">📉</button>`
+      ? `<button class="btn btn-ghost btn-sm" style="color:var(--rose);" onclick="openStornoModal(${i.id}, '${escapeHtml(i.number)}')" title="Emetti nota di credito TD04 a storno">📉</button>`
       : '';
     // v3.5.0-alpha.120 (F14) — fatture cancelled non stampabili (backend 409).
     const pdfBtn = (i.status === 'cancelled')
@@ -2745,7 +2745,7 @@ async function _clRunPrecheck(projectId) {
     const za = document.createElement('div');
     za.style.cssText = 'margin-top:10px; padding:8px 10px; background:rgba(251,191,36,.10); border:1px solid rgba(251,191,36,.30); border-radius:6px; font-size:12px;';
     const zaHead = document.createElement('div');
-    zaHead.style.cssText = 'font-weight:600; color:#fbbf24; margin-bottom:4px;';
+    zaHead.style.cssText = 'font-weight:600; color:var(--amber); margin-bottom:4px;';
     zaHead.textContent = `⚠ ${r.zero_accrued_count} voci preventivate ma non eseguite (totale quotato ${fmtCurrency(r.zero_accrued_total_quoted)})`;
     za.appendChild(zaHead);
     const zaSub = document.createElement('div');

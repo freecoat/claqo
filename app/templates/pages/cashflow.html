@@ -74,7 +74,7 @@
 <div id="cf-pane-cash" class="cf-pane">
 
 <!-- v3.5.0-alpha.142 (#3) — Banner avviso fatture senza issue_date -->
-<div id="cf-missing-date-banner" style="display:none; padding:10px 14px; background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.45); border-radius:6px; color:#f59e0b; margin-bottom:12px; font-size:13px;"></div>
+<div id="cf-missing-date-banner" style="display:none; padding:10px 14px; background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.45); border-radius:6px; color:var(--amber); margin-bottom:12px; font-size:13px;"></div>
 
 <div class="stat-grid" id="cf-totals">
   <div class="stat-card stat-card-accent">
@@ -94,7 +94,7 @@
   </div>
   <div class="stat-card">
     <div class="stat-label">Outflow fornitori</div>
-    <div class="stat-value mono" id="tot-sup-paid" style="color:#ef4444;">—</div>
+    <div class="stat-value mono" id="tot-sup-paid" style="color:var(--rose);">—</div>
     <div class="stat-sub">pagamenti passivi anno</div>
   </div>
   <div class="stat-card">
@@ -165,7 +165,7 @@
 <!-- ── TAB 2 · Forecast / Pipeline ─────────────────────────────── -->
 <div id="cf-pane-forecast" class="cf-pane" style="display:none;">
 
-<div class="card mb-3" style="background:rgba(98,114,245,0.06);border-color:rgba(98,114,245,0.2);">
+<div class="card mb-3" style="background:color-mix(in srgb, var(--indigo) 6%, transparent);border-color:color-mix(in srgb, var(--indigo) 20%, transparent);">
   <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
     <strong>📈 Sales pipeline + cassa proiettata</strong> — Aggrega quote per stato + applica probability weighting (Salesforce-style).
     Default: <b>draft 10% · sent 30% · approved 90% · rejected 0% · expired 5%</b> (override per quote in modifica).
@@ -434,7 +434,7 @@ async function loadCashflow() {
       banner.appendChild(span);
       const lnk = document.createElement('a');
       lnk.href = '/finance#section-invoices';
-      lnk.style.cssText = 'color:#f59e0b; font-weight:600; text-decoration:underline;';
+      lnk.style.cssText = 'color:var(--amber); font-weight:600; text-decoration:underline;';
       lnk.textContent = '→ Apri lista fatture per correggere';
       banner.appendChild(lnk);
     } else {

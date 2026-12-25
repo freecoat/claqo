@@ -163,7 +163,7 @@
       </div>
 
       <!-- ─── Crea utente collegato (v3.4.23) ──────────────── -->
-      <div class="form-group" id="rs-create-user-section" style="display:none; padding:12px; background:rgba(98,114,245,0.06); border:1px solid var(--border); border-radius:6px;">
+      <div class="form-group" id="rs-create-user-section" style="display:none; padding:12px; background:color-mix(in srgb, var(--indigo) 6%, transparent); border:1px solid var(--border); border-radius:6px;">
         <label style="display:flex; gap:8px; align-items:center; cursor:pointer; font-weight:600;">
           <input type="checkbox" id="rs-create-user">
           <span>Crea utenza con accesso al sistema</span>
@@ -571,7 +571,7 @@ async function rsUnavLoad(resourceId) {
       </div>`;
     }).join('');
   } catch(e) {
-    list.innerHTML = '<div style="padding:10px; color:#ef4444; font-size:12px;">Errore: ' + (e.message||'') + '</div>';
+    list.innerHTML = '<div style="padding:10px; color:var(--rose); font-size:12px;">Errore: ' + (e.message||'') + '</div>';
   }
 }
 

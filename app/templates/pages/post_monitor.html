@@ -25,12 +25,6 @@
      drill-down. Filtri e drawer condivisi tra le due viste. -->
 <style>
   .pm-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-  .pm-view-toggle { display: flex; gap: 6px; }
-  .pm-view-toggle button {
-    background: var(--bg3); border: 1px solid var(--border); color: var(--text2);
-    padding: 6px 14px; border-radius: 6px; font-size: 12px; cursor: pointer;
-  }
-  .pm-view-toggle button.active { background: #6272f5; color: #fff; border-color: #6272f5; }
 
   .pm-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .pm-filter { position: relative; }
@@ -40,7 +34,7 @@
     display: flex; align-items: center; gap: 6px;
   }
   .pm-filter-btn .pm-filter-count {
-    background: #6272f5; color: #fff; border-radius: 10px; padding: 0 6px;
+    background: var(--indigo); color: #fff; border-radius: 10px; padding: 0 6px;
     font-size:11px; line-height: 16px; min-width: 16px; text-align: center;
   }
   .pm-filter-pop {
@@ -148,7 +142,7 @@
   .ps-badge { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--bg3, #2a2f45); color: var(--text); }
   .ps-ok, .ps-invoiced { background: rgba(52, 199, 89, .18); color: #6fe08e; }
   .ps-warn, .ps-due { background: rgba(255, 159, 10, .18); color: #ffb340; }
-  .ps-planned { background: rgba(98, 114, 245, .18); color: #a8b3ff; }
+  .ps-planned { background: color-mix(in srgb, var(--indigo) 18%, transparent); color: #a8b3ff; }
   .ps-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
   .ps-form .ps-f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text2); margin-bottom: 8px; flex: 1; min-width: 0; }
   .ps-form .ps-row { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -189,13 +183,13 @@
   .pb-table tbody th { position:sticky; left:0; z-index:2; background:var(--bg2); padding:4px 8px; font-weight:500;
     color:var(--text2); white-space:nowrap; text-align:left; font-family:var(--font-mono); font-size:11px; cursor:default; }
   .pb-table tr.pb-today th { color:#fff; background:#3b47b8; }
-  .pb-table tr.pb-today td { box-shadow: inset 0 2px 0 #6272f5, inset 0 -2px 0 #6272f5; }
+  .pb-table tr.pb-today td { box-shadow: inset 0 2px 0 var(--indigo), inset 0 -2px 0 var(--indigo); }
   .pb-table tr.pb-month th { border-top:2px solid var(--text3); }
   .pb-table td { height:26px; min-width:118px; max-width:150px; padding:0 5px; position:relative; color:#1b1f2e;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
   .pb-table td.pb-empty { background:transparent; }
   .pb-table td.pb-editable { cursor:pointer; }
-  .pb-table td.pb-editable:hover { outline:2px solid #6272f5; outline-offset:-2px; }
+  .pb-table td.pb-editable:hover { outline:2px solid var(--indigo); outline-offset:-2px; }
   .pb-table td.pb-fc { font-style:italic; border:1px dashed #44495c; }
   .pb-table td.pb-stale { border:2px dashed #e5484d; }
   .pb-table td.pb-free { text-decoration: underline dotted; }
@@ -236,7 +230,7 @@
   .pv-chip.pv-int { background:transparent; border:1px solid var(--border); }
 </style>
 <div class="pm-toolbar">
-  <div class="pm-view-toggle">
+  <div class="pm-view-toggle seg">
     <button id="pm-view-board-btn" class="active" onclick="pmSwitchView('board')" data-i18n="pb.view">Lavagna</button>
     <button id="pm-view-grid-btn" onclick="pmSwitchView('grid')" data-i18n="post_monitor.view.grid">Griglia</button>
     <button id="pm-view-gantt-btn" onclick="pmSwitchView('gantt')" data-i18n="post_monitor.view.gantt">Gantt</button>
@@ -476,7 +470,7 @@ async function pmLoad() {
     const msg = mfT("post_monitor.error.load");
     toast(msg, 'error');
     thead.innerHTML = "";
-    tbody.innerHTML = `<tr><td style="text-align:center;color:#ef4444;padding:24px;">`
+    tbody.innerHTML = `<tr><td style="text-align:center;color:var(--rose);padding:24px;">`
       + escapeHtml(msg) + `</td></tr>`;
     return;
   }

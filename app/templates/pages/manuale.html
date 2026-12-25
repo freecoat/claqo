@@ -134,8 +134,8 @@
     margin-left: 8px;
     vertical-align: middle;
   }
-  .manuale-chip.beta { background: rgba(251,146,60,.15); color: #fb923c; }
-  .manuale-chip.new  { background: rgba(34,197,94,.15);  color: #22c55e; }
+  .manuale-chip.beta { background: rgba(251,146,60,.15); color: var(--amber); }
+  .manuale-chip.new  { background: rgba(34,197,94,.15);  color: var(--green); }
 
   @media (max-width: 900px) {
     .manuale-shell { grid-template-columns: 1fr; }
@@ -200,7 +200,7 @@
 
       <h2>Come è strutturata l'interfaccia</h2>
       <ul>
-        <li><strong>Sidebar sinistra</strong>: dieci aree più Impostazioni. Le pagine di ogni area sono schede in alto. Trascina una voce per cambiare l'ordine. Si può collassare con il tasto in alto a sinistra (<kbd>Ctrl</kbd>+<kbd>B</kbd>). In modalità collassata, hover su un'icona per 1 secondo mostra il nome.</li>
+        <li><strong>Sidebar sinistra</strong>: dieci aree in tre categorie colorate (Lavoro, Amministrazione, Materiali) più Impostazioni. Le pagine di ogni area sono schede in alto; le Impostazioni hanno un indice con ricerca. Trascina una voce per cambiare l'ordine. Si può collassare con il tasto in alto a sinistra (<kbd>Ctrl</kbd>+<kbd>B</kbd>). In modalità collassata, hover su un'icona per 1 secondo mostra il nome.</li>
         <li><strong>Topbar</strong>: titolo dell'area, azioni della pagina, ricerca, scansione, notifiche e menu utente (tema, dimensioni, lingua, uscita). Le azioni che non ci stanno finiscono sotto "⋯".</li>
         <li><strong>Ricerca</strong> (<kbd>Ctrl</kbd>+<kbd>K</kbd>): apre una pagina, trova progetti, job, quotazioni, clienti, fatture e supporti, o passa la domanda all'AI.</li>
         <li><strong>Copilot</strong>: pulsante 💬 fisso in basso a destra. Apre un drawer laterale con l'assistente AI. Vedi <a href="#copilot">AI Copilot</a>.</li>
@@ -318,7 +318,7 @@
       <p>Il pulsante 💬 in basso a destra (FAB) apre un drawer laterale con l'assistente AI. È <em>context-aware</em>: rileva da URL su che entità stai lavorando (cliente, progetto, quote, job).</p>
 
       <h3>Configurazione</h3>
-      <p>Per attivarlo: <a href="/settings">Impostazioni</a> → tab "🤖 AI". Provider supportati:</p>
+      <p>Per attivarlo: <a href="/settings">Impostazioni</a> → "Assistente AI". Provider supportati:</p>
       <ul>
         <li><strong>Claude</strong> (Anthropic) — Opus / Sonnet / Haiku</li>
         <li><strong>OpenAI</strong> — GPT-4o / o1 / o3-mini</li>
@@ -546,7 +546,7 @@ form: client_id=42, email="referente@cliente.it", full_name="Mario Rossi"
       <p><a href="/admin/cestino">Cestino</a>. Le entità cancellate (Quote, Project, Booking, ecc.) finiscono qui (soft-delete) e sono ripristinabili. Retention automatica configurabile. Gli auto-numero/progressivi non si ricicliano (rimangono univoci anche con record cestinati).</p>
 
       <h3 id="admin-data">Export/Import dati <span class="manuale-chip new">α.34</span></h3>
-      <p><a href="/settings">Impostazioni</a> → tab "Dati" (solo admin). Export ZIP completo:</p>
+      <p><a href="/settings">Impostazioni</a> → "Dati" (solo admin). Export ZIP completo:</p>
       <ul>
         <li>Database SQLite</li>
         <li>Excel multi-sheet (listino, quotazioni)</li>
@@ -591,7 +591,7 @@ form: client_id=42, email="referente@cliente.it", full_name="Mario Rossi"
       <p>Il <strong>Booking</strong> è la prenotazione pianificata di una risorsa (parte del cost report). Il <strong>Timesheet</strong> (in HR) è il rendiconto delle ore effettivamente lavorate dallo staff. Sono due binari separati: il maturato del cost report viene dai booking <em>done</em>, non dal timesheet.</p>
 
       <h3>Come configuro un nuovo modello AI dopo che il vendor lo rilascia?</h3>
-      <p><a href="/settings">Impostazioni</a> → tab "🤖 AI" → seleziona provider → dropdown modello. La lista è sincronizzata con i nomi correnti. Se manca, scrivilo manualmente nel campo: viene salvato e usato finché non lo cambi.</p>
+      <p><a href="/settings">Impostazioni</a> → "Assistente AI" → seleziona provider → dropdown modello. La lista è sincronizzata con i nomi correnti. Se manca, scrivilo manualmente nel campo: viene salvato e usato finché non lo cambi.</p>
 
       <h3>L'AI inventa date passate o duplica voci</h3>
       <p>Non dovrebbe (system prompt esplicito su questo punto). Se succede:</p>
@@ -602,7 +602,7 @@ form: client_id=42, email="referente@cliente.it", full_name="Mario Rossi"
       </ul>
 
       <h3>Backup automatici?</h3>
-      <p>Non ci sono ancora backup schedulati automatici. Per backup manuale: <a href="/settings">Impostazioni</a> → tab "Dati" → "Scarica ZIP completo" con password.</p>
+      <p>Non ci sono ancora backup schedulati automatici. Per backup manuale: <a href="/settings">Impostazioni</a> → "Dati" → "Scarica ZIP completo" con password.</p>
 
       <h3>La timeline è lenta o non si aggiorna</h3>
       <p>Dalla v3.5.0-alpha.172.311 la Timeline risorse è disegnata su canvas: il numero di elementi nella pagina resta costante anche con migliaia di booking, quindi i blocchi del browser della vecchia timeline non dovrebbero più presentarsi. Se dopo un aggiornamento vedi comportamenti strani, forza un hard-refresh (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>) per scaricare JS/CSS aggiornati.</p>
