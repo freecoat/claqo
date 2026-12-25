@@ -13,6 +13,8 @@ cliente ha accettato.
 """
 from __future__ import annotations
 
+import math
+
 CATEGORY_FALLBACK = "Altro"
 
 
@@ -24,6 +26,12 @@ def _category(line) -> str:
     if pi is not None and getattr(pi, "category", None) is not None and pi.category.name:
         return pi.category.name
     return CATEGORY_FALLBACK
+
+
+def discount_changed(new: float, old) -> bool:
+    """True se lo sconto cambia. NaN conta come cambiato: ogni confronto con
+    NaN è falso, quindi `abs(new - old) > eps` lo lascerebbe passare."""
+    return not math.isclose(new, float(old or 0.0), rel_tol=0.0, abs_tol=1e-9)
 
 
 def discount_factor(line, quote=None) -> float:

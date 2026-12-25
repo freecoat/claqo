@@ -227,3 +227,24 @@ def test_discounts_of_an_approved_quote_are_locked(ctx):
     assert adm.put(cat, data={"category": "Altro", "pct": "-1"}).status_code == 400
     assert adm.put(pkg, data={"package_discount": "-0.1"}).status_code == 200
     assert adm.get(f"{BASE}/{b}").json()["beyond_quote"] == 1300
+
+
+@pytest.mark.parametrize("status,code", [("approved", 409), ("draft", 400)])
+def test_not_a_number_discounts_are_refused(ctx, status, code):
+    from app.models import Quote, QuoteLine, QuoteStatus
+    from app.services.ai_caps.commercial import _h_update_quote
+    s = ctx["s"]
+    qid = s.get(QuoteLine, ctx["color"].quote_line_id).quote_id
+    s.get(Quote, qid).status = QuoteStatus(status)
+    s.commit()
+    adm = as_role(ctx, "admin")
+    for bad in ("nan", "inf", "-inf"):
+        assert adm.put(f"/quotes/api/{qid}", data={"package_discount": bad}).status_code == code
+        assert adm.put(f"/quotes/api/{qid}/category-discount",
+                       data={"category": "Altro", "pct": bad}).status_code == code
+    for bad in ("nan", "inf", 500, -5):
+        with pytest.raises(ValueError):
+            _h_update_quote(s, {"quote_id": qid, "package_discount": bad})
+    s.rollback(); s.expire_all()
+    q = s.get(Quote, qid)
+    assert not q.package_discount and not q.category_discounts

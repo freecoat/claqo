@@ -484,10 +484,13 @@ def _h_update_quote(db: Session, data: dict) -> dict:
         q.vat_rate = float(data["vat_rate"]); changed.append("vat_rate")
     if data.get("package_discount") is not None:
         # Convenzione UI: discount positivo (0..1); in DB lo stocchiamo negativo
+        from app.services.quote_pricing import discount_changed
         pd = float(data["package_discount"])
         if pd > 1: pd = pd / 100.0  # accetta sia "0.1" sia "10"
-        new_pd = -abs(pd) if pd > 0 else 0.0
-        if status_v == "approved" and not q.is_phantom and abs(new_pd - (q.package_discount or 0.0)) > 1e-9:
+        if not 0.0 <= pd <= 1.0:   # esclude anche NaN e infinito
+            raise ValueError("package_discount deve essere tra 0 e 1 (es. 0.10) o tra 0 e 100 (es. 10).")
+        new_pd = -pd if pd > 0 else 0.0
+        if status_v == "approved" and not q.is_phantom and discount_changed(new_pd, q.package_discount):
             raise ValueError(f"Quote {q.number} è approvata: per cambiare lo sconto crea una nuova versione.")
         q.package_discount = new_pd
         changed.append("package_discount")

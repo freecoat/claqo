@@ -102,7 +102,7 @@ RequireApproveQuotes = Depends(requires_permission("edit_quotes", "approve_quote
 CATEGORY_FALLBACK = "Altro"
 # α.172.377 — righe job e consegne con prezzo effettivo (sconti inclusi).
 from app.services.quote_pricing import effective_unit_price as _eff_up, effective_line_total as _eff_total, \
-    overrun_unit_price as _overrun_up
+    overrun_unit_price as _overrun_up, discount_changed as _disc_changed
 
 # v3.5.0-alpha.172.93 (Bundle K2) — Auto-classify DeliverableNature da PriceItem.
 # Match su name/keywords case-insensitive. Se hit → nature=physical.
@@ -1450,7 +1450,7 @@ async def update_quote(
             q.number = new_number
 
     # α.172.407 — gli sconti fanno parte di ciò che è stato approvato
-    if package_discount is not None and abs(package_discount - (q.package_discount or 0.0)) > 1e-9:
+    if package_discount is not None and _disc_changed(package_discount, q.package_discount):
         _assert_quote_mutable(q, action="modifica sconto")
         if not -1.0 <= package_discount <= 0.0:
             raise HTTPException(400, "package_discount deve essere tra -1 e 0 (es. -0.10 = sconto 10%)")
@@ -1864,7 +1864,7 @@ async def update_category_discount(
     ).filter(Quote.id == quote_id).first()
     if not q: raise HTTPException(404, "Quotazione non trovata")
     discounts = dict(q.category_discounts or {})
-    if abs(pct - float(discounts.get(category) or 0.0)) > 1e-9:   # α.172.407
+    if _disc_changed(pct, discounts.get(category)):   # α.172.407
         _assert_quote_mutable(q, action="modifica sconto")
         if not 0.0 <= pct <= 1.0:
             raise HTTPException(400, "pct deve essere tra 0 e 1 (es. 0.15 = 15%)")
