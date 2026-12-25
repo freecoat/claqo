@@ -1,5 +1,11 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.403 — Cost report: elenco subito visibile (25 dic 2026)
+
+- L'elenco dei cost report compare subito; il ricalcolo parte dopo, in background. Con migliaia di prenotazioni collegate restava su "Caricamento…" per circa 20 secondi.
+- Ricalcolo del maturato con un sesto delle interrogazioni al database, stessi risultati.
+- I job senza preventivo stanno in fondo all'elenco.
+
 ## v3.5.0-alpha.172.402 — Colori per categoria, impostazioni in un indice, palette rispettate (25 dic 2026)
 
 **Categorie e percorsi**

@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.402** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.403** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report veloci (ramo `ui-redesign`, non ancora in main)
+
+### α.172.403 (25 dic, ramo `ui-redesign`)
+
+`recompute_cost_line_actual`: persone, sale e orari caricati insieme ai booking, ore fatturabili calcolate una volta; `reconcile-all` dentro `cached_default_policy`. `loadCrList`: prima `/api/list`, poi il ricalcolo. Resta aperto: `reconcile-all?force=1` a ogni apertura della pagina occupa il server per qualche secondo.
 
 ### α.172.402 (25 dic, ramo `ui-redesign`)
 

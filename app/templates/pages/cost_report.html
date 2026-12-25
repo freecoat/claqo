@@ -673,10 +673,11 @@ async function _crStartBackgroundSync() {
 }
 
 async function loadCrList() {
-  // v3.5.0-alpha.117 — Strategy C: reconcile in background, page load immediato.
-  _crStartBackgroundSync();
+  // Prima l'elenco, poi il ricalcolo in background: il server serve una
+  // richiesta alla volta e il ricalcolo farebbe aspettare l'elenco.
   try {
     _crAll = await api('GET', '/cost-report/api/list');
+    _crStartBackgroundSync();
   } catch(e) {
     document.getElementById('cr-list-tbody').innerHTML =
       `<tr><td colspan="9" style="text-align:center;color:var(--rose);padding:24px;">Errore: ${escapeHtml(e.message || 'caricamento lista')}</td></tr>`;

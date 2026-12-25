@@ -538,7 +538,14 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
         weighted = bool(job_row and job_row[0])
 
     # Tutti i booking non cancellati associati alla cost line
-    all_bookings = db.query(Booking).filter(
+    # (persone, sale e orari caricati insieme: una query invece di una per booking)
+    from sqlalchemy.orm import joinedload, selectinload
+    from app.models import BookingAssignment, Resource
+    all_bookings = db.query(Booking).options(
+        selectinload(Booking.assignments)
+        .joinedload(BookingAssignment.resource)
+        .joinedload(Resource.working_hours_policy)
+    ).filter(
         Booking.job_cost_line_id == jcl.id,
         Booking.status != BookingStatus.cancelled,
     ).all()
@@ -581,11 +588,13 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
     # resta lineare per non sovra-stimare i ricavi attesi.
     # Pre-α.172.37 il flag esisteva su Job ma NON era applicato — feature
     # dichiarata ma muta. Bug audit BLOCCO 4.
+    billable = {b.id: _booking_billable_hours(b) for b in all_bookings}
+    done_lin = sum(billable[b.id] for b in done_bookings)
     if weighted:
         done_hours = sum(_booking_hours_weighted(db, b) for b in done_bookings)
     else:
-        done_hours = sum(_booking_billable_hours(b) for b in done_bookings)
-    planned_hours = sum(_booking_billable_hours(b) for b in all_bookings)
+        done_hours = done_lin
+    planned_hours = sum(billable.values())
     new_qty_actual = _qty_from_hours(unit, done_hours, len(done_bookings))
     new_qty_planned = _qty_from_hours(unit, planned_hours, len(all_bookings))
     if lump:
@@ -594,7 +603,6 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
         # Prenotato tutto e svolto tutto → maturato = quotato. Il confronto
         # costi (persone + sale/macchine) vs quotato lo fa il cost report.
         qty_q = float(jcl.quantity_quoted or 0.0)
-        done_lin = sum(_booking_billable_hours(b) for b in done_bookings)
         ratio = min(1.0, done_lin / planned_hours) if planned_hours > 0 else 0.0
         new_qty_actual = round(qty_q * ratio, 4)
         new_qty_planned = qty_q if all_bookings else 0.0

@@ -76,7 +76,7 @@ async def list_cost_reports(
             Job.tenant_id == current_tenant_id(),
             Job.client_id.isnot(None),
         )
-        .order_by(Job.created_at.desc())
+        .order_by(Job.quote_id.is_(None), Job.created_at.desc(), Job.id.desc())  # senza preventivo in fondo
         .all()
     )
     # v3.5.0-alpha.60: pre-fetch slice per i 3 totali per-job in singola query
@@ -1149,7 +1149,7 @@ async def reconcile_all_jobs(force: int = 0, db: Session = Depends(get_db)):
     (modifiche pre-α.115, path indiretti, drift propagation). Non itera mai
     sui Job cancelled per non ricaricare 80k JCL storiche.
     """
-    from app.services.cost_line_sync import recompute_cost_line_actual
+    from app.services.cost_line_sync import cached_default_policy, recompute_cost_line_actual
     q = db.query(JobCostLine).filter(
         JobCostLine.tenant_id == current_tenant_id(),
     )
@@ -1161,13 +1161,14 @@ async def reconcile_all_jobs(force: int = 0, db: Session = Depends(get_db)):
         q = q.filter(JobCostLine.accrued_stale == True)  # noqa: E712
     target_jcls = q.all()
     updated = 0
-    for jcl in target_jcls:
-        try:
-            r = recompute_cost_line_actual(db, jcl)
-            if r.get("updated"):
-                updated += 1
-        except Exception as e:
-            print(f"[reconcile-all] jcl#{jcl.id} failed: {e}")
+    with cached_default_policy(db):
+        for jcl in target_jcls:
+            try:
+                r = recompute_cost_line_actual(db, jcl)
+                if r.get("updated"):
+                    updated += 1
+            except Exception as e:
+                print(f"[reconcile-all] jcl#{jcl.id} failed: {e}")
     db.commit()
     return {"stale_count": len(target_jcls), "lines_updated": updated, "forced": bool(force)}
 
