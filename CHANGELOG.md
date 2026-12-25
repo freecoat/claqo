@@ -1,5 +1,12 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.404 — Cost report: riporto dal consuntivo precedente (25 dic 2026)
+
+- Una voce può partire dalla quantità già maturata nel vecchio cost report, fino a una data. Le prenotazioni successive si sommano; quelle precedenti restano a calendario e nei costi interni senza contare due volte.
+- Vale anche per le voci a corpo o a quantità (LTO, proiezioni, settimane di conversioni), che così possono superare il quotato.
+- Il dettaglio della voce mostra la quota riportata e la data.
+- I totali del cost report (elenco, riquadri, vista mobile) contano anche le consegne: prima sommavano solo le lavorazioni e non coincidevano con il preventivo.
+
 ## v3.5.0-alpha.172.403 — Cost report: elenco subito visibile (25 dic 2026)
 
 - L'elenco dei cost report compare subito; il ricalcolo parte dopo, in background. Con migliaia di prenotazioni collegate restava su "Caricamento…" per circa 20 secondi.

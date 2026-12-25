@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.403** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report veloci (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.404** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report con riporto iniziale (ramo `ui-redesign`, non ancora in main)
+
+### α.172.404 (25 dic, ramo `ui-redesign`)
+
+`job_cost_lines.opening_quantity` / `opening_date` (auto-migrate in main.py): in `recompute_cost_line_actual` la quantità = riporto + prenotazioni con inizio dopo la data; `total_cost_accrued` resta su tutte. Solo importazione: nessun campo modificabile nell'interfaccia, sola lettura verso PAWS.
 
 ### α.172.403 (25 dic, ramo `ui-redesign`)
 

@@ -54,6 +54,25 @@ async def cost_report_page(request: Request, db: Session = Depends(get_db)):
     return _tpl().TemplateResponse("pages/cost_report.html", {"request": request, "jobs": jobs})
 
 
+def _deliverable_totals(rows) -> tuple[float, float, float, float, float]:
+    """Σ consegne: quotato, maturato, stimato a finire, fatturato, costo interno.
+
+    Le consegne non hanno una riga tra le cost line: senza questa somma i
+    totali del job non coincidono con il preventivo.
+    """
+    q = a = e = b = c = 0.0
+    for d in rows:
+        dq, da, db_ = d.total_quoted or 0.0, d.total_accrued or 0.0, d.billed_amount or 0.0
+        q += dq
+        a += da
+        # Persa = non verrà consegnata: resta solo quanto già maturato.
+        lost = getattr(d.billing_status, "value", d.billing_status) == "lost"
+        e += da if lost else max(dq, da)
+        b += db_
+        c += d.total_cost_accrued or 0.0
+    return q, a, e, b, c
+
+
 @router.get("/api/list")
 async def list_cost_reports(
     db: Session = Depends(get_db),
@@ -181,13 +200,22 @@ async def list_cost_reports(
     _tenant_obj = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
     _base_ccy = (_tenant_obj.default_currency if _tenant_obj else "EUR").upper()
 
+    dlv_by_job: dict[int, list] = {}
+    if job_ids:
+        for d in db.query(
+            JobDeliverable.job_id, JobDeliverable.total_quoted, JobDeliverable.total_accrued,
+            JobDeliverable.billed_amount, JobDeliverable.billing_status, JobDeliverable.total_cost_accrued,
+        ).filter(JobDeliverable.job_id.in_(job_ids), JobDeliverable.deleted_at.is_(None)):
+            dlv_by_job.setdefault(d.job_id, []).append(d)
+
     out = []
     for j in jobs:
-        total_quoted = sum(l.total_quoted for l in j.cost_lines)
-        total_accrued = sum(l.total_accrued for l in j.cost_lines)
-        total_expected = sum(l.total_expected for l in j.cost_lines)
+        dlv_q, dlv_a, dlv_e, dlv_b, dlv_c = _deliverable_totals(dlv_by_job.get(j.id, ()))
+        total_quoted = sum(l.total_quoted for l in j.cost_lines) + dlv_q
+        total_accrued = sum(l.total_accrued for l in j.cost_lines) + dlv_a
+        total_expected = sum(l.total_expected for l in j.cost_lines) + dlv_e
         # v3.5.0-alpha.66.21 — α.67 cost-side risorsa (STIMA: rate × ore done)
-        total_cost_accrued = sum((l.total_cost_accrued or 0.0) for l in j.cost_lines)
+        total_cost_accrued = sum((l.total_cost_accrued or 0.0) for l in j.cost_lines) + dlv_c
         # v3.5.0-alpha.115 — Cost REALE da fatture passive (Σ supplier invoices)
         total_cost_external = sum((l.total_cost_external or 0.0) for l in j.cost_lines)
         real_margin = round(total_accrued - total_cost_accrued, 2)
@@ -196,7 +224,7 @@ async def list_cost_reports(
         cost_effective = total_cost_external if total_cost_external > 0 else total_cost_accrued
         real_margin_effective = round(total_accrued - cost_effective, 2)
         # v3.5.0-alpha.60: 3 colonne aggregate per job.
-        billed_locked = round(sum(billed_map.get(l.id, 0.0) for l in j.cost_lines), 2)
+        billed_locked = round(sum(billed_map.get(l.id, 0.0) for l in j.cost_lines) + dlv_b, 2)
         accrued_post_period = round(max(0.0, total_accrued - billed_locked), 2)
         forecast_future = round(max(0.0, total_expected - total_accrued), 2)
         # v3.5.0-alpha.157 — OU finanziario: effective_accrued = max(total_accrued, billed_locked).
@@ -588,11 +616,6 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
         ).scalar()
         advance_consumed = float(cons_row or 0)
 
-    # Totali cost lines
-    total_quoted = sum(l.total_quoted for l in job.cost_lines)
-    total_accrued = sum(l.total_accrued for l in job.cost_lines)
-    total_expected = sum(l.total_expected for l in job.cost_lines)
-
     # v3.5.0-alpha.66.11 — Hardcost ORE DELIVERABLE per cost report INTERNO.
     # Per ogni JobDeliverable del job, somma (booking.hours × Resource.internal_cost_hourly).
     # Aggregato per JobCostLine per mostrare il valore per riga + totale job.
@@ -609,6 +632,11 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
         )
         .all()
     )
+    # Totali job = lavorazioni + consegne (stessa regola della lista).
+    dlv_q, dlv_a, dlv_e, dlv_b, dlv_c = _deliverable_totals(deliverables)
+    total_quoted = sum(l.total_quoted for l in job.cost_lines) + dlv_q
+    total_accrued = sum(l.total_accrued for l in job.cost_lines) + dlv_a
+    total_expected = sum(l.total_expected for l in job.cost_lines) + dlv_e
     deliverable_hardcost_by_jcl: dict[int, float] = {}
     deliverable_hours_by_jcl: dict[int, float] = {}
     deliverable_count_by_jcl: dict[int, int] = {}
@@ -681,7 +709,7 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
             "line_id": ql.id,
             "line_total": ql.total,
         })
-    sum_billed_locked = round(sum(billed_map.get(lid, 0.0) for lid in line_ids), 2)
+    sum_billed_locked = round(sum(billed_map.get(lid, 0.0) for lid in line_ids) + dlv_b, 2)
     sum_accrued_post_period = round(max(0.0, total_accrued - sum_billed_locked), 2)
     # v3.5.0-alpha.166 — sum_billed_total = slice + advance_paid_coverage,
     # usato per OU "fill" (acconto pagato copre voce → OU≈0).
@@ -796,9 +824,9 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
             #   cost_type configurato → "real_margin" sarà = total_accrued.
             # real_margin = total_accrued − total_cost_accrued (margine reale
             #   stimato basato sui rate interni configurati).
-            "total_cost_accrued": round(sum((l.total_cost_accrued or 0) for l in job.cost_lines), 2),
+            "total_cost_accrued": round(sum((l.total_cost_accrued or 0) for l in job.cost_lines) + dlv_c, 2),
             "real_margin": round(
-                total_accrued - sum((l.total_cost_accrued or 0) for l in job.cost_lines), 2
+                total_accrued - sum((l.total_cost_accrued or 0) for l in job.cost_lines) - dlv_c, 2
             ),
             # v3.5.0-alpha.115 — Cost reale da fatture passive (Σ JCL.total_cost_external)
             "total_cost_external": round(sum((l.total_cost_external or 0) for l in job.cost_lines), 2),
@@ -808,7 +836,7 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
                     if (l.total_cost_external or 0) > 0
                     else (l.total_cost_accrued or 0)
                     for l in job.cost_lines
-                ), 2
+                ) - dlv_c, 2
             ),
             "cost_drift": round(
                 sum((l.total_cost_external or 0) - (l.total_cost_accrued or 0)
@@ -819,7 +847,7 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
             "total_supplier_invoices": round(total_supplier_invoices, 2),
             "real_margin_full": round(
                 total_accrued
-                - sum((l.total_cost_accrued or 0) for l in job.cost_lines)
+                - sum((l.total_cost_accrued or 0) for l in job.cost_lines) - dlv_c
                 - total_supplier_invoices, 2
             ),
             # v3.5.0-alpha.55: due viste di Over/Under.
@@ -904,6 +932,9 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
                 "deliverable_count": deliverable_count_by_jcl.get(l.id, 0),
                 "quantity_quoted": l.quantity_quoted,
                 "quantity_actual": l.quantity_actual,
+                # v3.5.0-alpha.172.404 — quota che viene dal vecchio cost report
+                "opening_quantity": l.opening_quantity,
+                "opening_date": l.opening_date.isoformat() if l.opening_date else None,
                 # v3.5.0-alpha.55: quantity_planned derivata (qty_planned =
                 # total_expected / unit_price quando unit_price > 0).
                 "quantity_planned": (round(l.total_expected / l.unit_price, 4)

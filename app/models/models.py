@@ -2364,6 +2364,12 @@ class JobCostLine(SyncIdentityMixin, UpdatedAtMixin, Base):
     # monte ore: maturato = ore svolte / ore prenotate × quotato (max 100%),
     # costo = ore reali × costo persona/sala/macchina (vedi cost_line_sync).
     is_lump_sum: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # v3.5.0-alpha.172.404 — Riporto iniziale: quantità già maturata nel vecchio
+    # cost report fino a `opening_date` compreso. Le prenotazioni successive si
+    # sommano; quelle precedenti restano a calendario e nei costi interni ma non
+    # aggiungono quantità. NULL = nessun riporto (solo prenotazioni).
+    opening_quantity: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    opening_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     work_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # v3.5.0-alpha.46 — flow Cost Report ↔ Fatturazione.

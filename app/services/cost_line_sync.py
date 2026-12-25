@@ -588,15 +588,23 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
     # resta lineare per non sovra-stimare i ricavi attesi.
     # Pre-α.172.37 il flag esisteva su Job ma NON era applicato — feature
     # dichiarata ma muta. Bug audit BLOCCO 4.
-    billable = {b.id: _booking_billable_hours(b) for b in all_bookings}
-    done_lin = sum(billable[b.id] for b in done_bookings)
+    # v3.5.0-alpha.172.404 — con un riporto iniziale le prenotazioni fino a
+    # opening_date sono già dentro la quantità riportata: qui contano solo le
+    # successive. I costi interni (sotto) restano su tutte.
+    opening = getattr(jcl, "opening_quantity", None)
+    qty_bookings, qty_done = all_bookings, done_bookings
+    if opening is not None and jcl.opening_date:
+        qty_bookings = [b for b in all_bookings if b.start_datetime.date() > jcl.opening_date]
+        qty_done = [b for b in done_bookings if b.start_datetime.date() > jcl.opening_date]
+    billable = {b.id: _booking_billable_hours(b) for b in qty_bookings}
+    done_lin = sum(billable[b.id] for b in qty_done)
     if weighted:
-        done_hours = sum(_booking_hours_weighted(db, b) for b in done_bookings)
+        done_hours = sum(_booking_hours_weighted(db, b) for b in qty_done)
     else:
         done_hours = done_lin
     planned_hours = sum(billable.values())
-    new_qty_actual = _qty_from_hours(unit, done_hours, len(done_bookings))
-    new_qty_planned = _qty_from_hours(unit, planned_hours, len(all_bookings))
+    new_qty_actual = _qty_from_hours(unit, done_hours, len(qty_done))
+    new_qty_planned = _qty_from_hours(unit, planned_hours, len(qty_bookings))
     if lump:
         # v3.5.0-alpha.172.302 — A corpo: nessun monte ore. Avanzamento = ore
         # svolte / ore prenotate (lineari, max 100%) applicato alla qty quotata.
@@ -604,8 +612,13 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
         # costi (persone + sale/macchine) vs quotato lo fa il cost report.
         qty_q = float(jcl.quantity_quoted or 0.0)
         ratio = min(1.0, done_lin / planned_hours) if planned_hours > 0 else 0.0
-        new_qty_actual = round(qty_q * ratio, 4)
-        new_qty_planned = qty_q if all_bookings else 0.0
+        # Con un riporto l'avanzamento vale solo per la parte ancora da fare.
+        qty_left = max(0.0, qty_q - (opening or 0.0))
+        new_qty_actual = round(qty_left * ratio, 4)
+        new_qty_planned = qty_left if qty_bookings else 0.0
+    if opening is not None:
+        new_qty_actual = round(new_qty_actual + opening, 4)
+        new_qty_planned = round(new_qty_planned + opening, 4)
 
     # v3.5.0-alpha.66.21 — α.67 cost-side risorsa.
     # Per ogni assignment dei booking done, somma ore × Resource.internal_cost_hourly.
@@ -640,7 +653,7 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
     # actual_qty = ore done convertite (regola billable α.171: max umana)
     # expected_qty = ore planned convertite (NESSUN booking → 0, non quoted)
     new_qty_actual_final = new_qty_actual
-    expected_qty = new_qty_planned if all_bookings else 0.0
+    expected_qty = new_qty_planned if (all_bookings or opening is not None) else 0.0
     new_qty_actual = new_qty_actual_final
     new_accrued = round(new_qty_actual * (jcl.unit_price or 0.0), 2)
     new_expected = round(expected_qty * (jcl.unit_price or 0.0), 2)

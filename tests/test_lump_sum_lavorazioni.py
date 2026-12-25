@@ -174,6 +174,46 @@ def test_lump_all_done_caps_at_quoted(db, lump_jcl):
     assert jcl.total_accrued == pytest.approx(2000.0)
 
 
+# ── Riporto dal vecchio cost report (α.172.404) ──────────────────────
+
+def test_opening_hours_replace_past_bookings(db, quote_ctx):
+    from datetime import date
+    from app.models import JobCostLine, Resource, ResourceType
+    ln = _line(db, quote_ctx, description="Color", unit="hr", quantity=40.0,
+               unit_price=100.0, total=4000.0, is_deliverable=False)
+    _convert(db, quote_ctx)
+    jcl = db.query(JobCostLine).filter(JobCostLine.quote_line_id == ln.id).one()
+    res = Resource(tenant_id=1, name="Op", type=ResourceType.person_internal, is_active=True)
+    db.add(res); db.flush()
+    jcl.opening_quantity, jcl.opening_date = 30.0, date(2026, 6, 10)
+    recompute_cost_line_actual(db, jcl)
+    assert jcl.total_accrued == pytest.approx(3000.0)       # anche senza prenotazioni
+    assert jcl.total_expected == pytest.approx(3000.0)
+    _booking(db, jcl, 10, 9, 17, True, res)    # già dentro il riporto
+    _booking(db, jcl, 11, 9, 17, True, res)    # dopo: si somma
+    _booking(db, jcl, 12, 9, 17, False, res)   # dopo, ancora da fare
+    recompute_cost_line_actual(db, jcl)
+    assert jcl.quantity_actual == pytest.approx(38.0)
+    assert jcl.total_expected == pytest.approx(4600.0)
+    assert jcl.total_cost_accrued == pytest.approx(800.0)   # costi interni su tutte le svolte
+
+
+def test_opening_lump_can_exceed_quoted(db, lump_jcl):
+    from datetime import date
+    jcl, res = lump_jcl
+    jcl.opening_quantity, jcl.opening_date = 5.0, date(2026, 6, 10)
+    _booking(db, jcl, 9, 9, 17, True, res)
+    recompute_cost_line_actual(db, jcl)
+    assert jcl.quantity_actual == pytest.approx(5.0)        # quotate 2, fatte 5
+    assert jcl.total_expected == pytest.approx(5000.0)
+    jcl.opening_quantity = 1.0
+    _booking(db, jcl, 11, 9, 17, True, res)
+    _booking(db, jcl, 12, 9, 17, False, res)
+    recompute_cost_line_actual(db, jcl)
+    assert jcl.quantity_actual == pytest.approx(1.5)        # metà della parte restante
+    assert jcl.total_expected == pytest.approx(2000.0)
+
+
 def test_legacy_non_time_jcl_still_zeroed(db, quote_ctx):
     """JCL non-time senza is_lump_sum (legacy pre-restructure): resta azzerata."""
     from app.models import Job, JobCostLine
@@ -298,3 +338,24 @@ def test_lump_jcl_not_legacy_migration_candidate(db, lump_jcl):
     from app.services.jcl_to_deliverable_migrator import scan_legacy_jcl
     jcl, _ = lump_jcl
     assert jcl.id not in {c["jcl_id"] for c in scan_legacy_jcl(db, tenant_id=1)}
+
+
+def test_job_totals_include_deliverables(db, quote_ctx):
+    """Lista e dettaglio cost report: totali = lavorazioni + consegne."""
+    import asyncio
+    from app.models import JobDeliverable
+    from app.routers.cost_report import job_cost_report, list_cost_reports
+    _line(db, quote_ctx, description="Forfait", total=1000.0, unit_price=1000.0, is_deliverable=False)
+    _line(db, quote_ctx, description="DCP", total=600.0, unit_price=300.0, quantity=2.0, is_deliverable=True)
+    job = _convert(db, quote_ctx)
+    d = db.query(JobDeliverable).filter(JobDeliverable.job_id == job.id).first()
+    d.quantity_delivered, d.total_accrued, d.billed_amount = 1.0, 300.0, 100.0
+    db.flush()
+    s = asyncio.run(job_cost_report(job.id, db))["summary"]
+    r = next(x for x in asyncio.run(list_cost_reports(db)) if x["id"] == job.id)
+    for t in (s, r):
+        assert t["total_quoted"] == 1600.0
+        assert t["total_accrued"] == 300.0
+        assert t["billed_locked"] == 100.0
+        assert t["accrued_post_period"] == 200.0
+        assert t["total_expected"] == s["total_expected"] >= 600.0

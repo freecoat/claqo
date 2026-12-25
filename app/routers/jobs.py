@@ -340,6 +340,8 @@ async def get_cost_line_detail(job_id: int, line_id: int, request: Request, db: 
             "unit": line.unit, "unit_price": line.unit_price,
             "quantity_quoted": line.quantity_quoted,
             "quantity_actual": line.quantity_actual,
+            "opening_quantity": line.opening_quantity,
+            "opening_date": line.opening_date.isoformat() if line.opening_date else None,
             "total_quoted": line.total_quoted,
             "total_accrued": line.total_accrued,
             "total_expected": line.total_expected,
