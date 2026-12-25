@@ -99,6 +99,55 @@ def test_transmit_refuses_mixed_clients(env, two_quotes):  # noqa: F811
     assert r.json()["client_id"] == two_quotes["other"]
 
 
+def _advance(env, two_quotes, key):  # noqa: F811
+    from app.models import AdvancePayment, AdvancePaymentStatus, Invoice
+    s = env["s"]
+    inv = Invoice(tenant_id=1, number=f"ACC-{key}", client_id=two_quotes[key],
+                  project_id=env["project"], issue_date=date(2026, 12, 2), subtotal=300, total=366)
+    s.add(inv); s.flush()
+    ap = AdvancePayment(tenant_id=1, project_id=env["project"], invoice_id=inv.id, amount=300,
+                        balance_remaining=300, status=AdvancePaymentStatus.open)
+    s.add(ap); s.commit()
+    return ap.id
+
+
+def test_advance_only_reduces_its_own_client_invoice(env, two_quotes):  # noqa: F811
+    from app.models import AdvancePayment, BillingBatch
+    adm, s = as_role(env, "admin"), env["s"]
+    ap = _advance(env, two_quotes, "main")
+    rows = adm.get(f"/finance/api/projects/{env['project']}/advances").json()["rows"]
+    assert [r["client_id"] for r in rows] == [two_quotes["main"]]
+    data = {"issue_date": "2026-12-25", "advance_consumptions": f"{ap}:300"}
+    r = adm.post(f"{BASE}/{two_quotes['bb_other']}/invoice", data=data)
+    assert r.status_code == 409, r.text
+    s.rollback(); s.expire_all()
+    assert s.get(AdvancePayment, ap).balance_remaining == 300
+    assert s.get(BillingBatch, two_quotes["bb_other"]).invoice_id is None
+    r = adm.post(f"{BASE}/{two_quotes['bb_main']}/invoice", data=data)
+    assert r.status_code == 200, r.text
+    assert r.json()["subtotal"] == pytest.approx(700)
+
+
+def test_closing_skips_other_clients_advances(env, two_quotes):  # noqa: F811
+    from app.models import AdvancePayment, JobCostLine
+    s = env["s"]
+    mine, theirs = _advance(env, two_quotes, "other"), _advance(env, two_quotes, "main")
+    for k in ("main_free", "other_free", "main_batch", "other_batch"):
+        s.get(JobCostLine, two_quotes[k]).is_billable = False
+    s.commit()
+    adm = as_role(env, "admin")
+    url = f"{BASE}/closing-invoice/{env['project']}"
+    # due intestatari aperti: prima va emessa la fattura dell'altro cliente
+    assert adm.post(url, data={"issue_date": "2026-12-25"}).status_code == 400
+    assert adm.post(f"{BASE}/{two_quotes['bb_main']}/invoice",
+                    data={"issue_date": "2026-12-25"}).status_code == 200
+    r = adm.post(url, data={"issue_date": "2026-12-25"})
+    assert r.status_code == 200, r.text
+    s.expire_all()
+    assert s.get(AdvancePayment, mine).balance_remaining == 0
+    assert s.get(AdvancePayment, theirs).balance_remaining == 300
+
+
 def test_new_quote_overrun_at_list_price(db, quote_ctx):  # noqa: F811
     from app.models import JobCostLine
     from app.services.cost_line_sync import recompute_cost_line_actual

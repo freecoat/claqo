@@ -81,6 +81,19 @@ def single_client_id(db: Session, clients: dict[int, list[str]],
     return next(iter(clients), fallback)
 
 
+def advance_client_id(db: Session, ap) -> Optional[int]:
+    """Intestatario di un acconto: la sua fattura; se non è ancora emessa, il
+    cliente dei preventivi a cui è allocato, poi il progetto. None se le
+    allocazioni sono di clienti diversi."""
+    if ap.invoice is not None:
+        return ap.invoice.client_id
+    clients = clients_of_jobs(db, [a.job_cost_line.job_id for a in ap.allocations
+                                   if a.job_cost_line])
+    if len(clients) > 1:
+        return None
+    return next(iter(clients), ap.project.client_id if ap.project else None)
+
+
 def batch_ids_for_client(db: Session, client_id: int):
     """Sottoquery: i lotti con righe intestate a `client_id`."""
     return (db.query(BillingBatchLine.batch_id)

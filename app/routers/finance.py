@@ -775,6 +775,7 @@ async def list_project_advances(project_id: int, db: Session = Depends(get_db)):
         .order_by(AdvancePayment.created_at.asc())
         .all()
     )
+    from app.services import invoice_client as _icl  # α.172.406
     out = []
     total_amount = 0.0
     total_balance = 0.0
@@ -798,6 +799,7 @@ async def list_project_advances(project_id: int, db: Session = Depends(get_db)):
             "amount": round(ap.amount or 0, 2),
             "balance_remaining": round(ap.balance_remaining or 0, 2),
             "consumed": round(consumed, 2),
+            "client_id": _icl.advance_client_id(db, ap),
             "notes": ap.notes,
             "created_at": ap.created_at.isoformat() if ap.created_at else None,
             "invoice": {
@@ -1161,6 +1163,13 @@ async def confirm_advance_payment(
                         "attempted_amount": round(amt_v, 2),
                     },
                 )
+            # α.172.406 — acconto già fatturato: solo voci dello stesso cliente
+            if ap.invoice is not None:
+                from app.services import invoice_client as _icl
+                if ap.invoice.client_id not in _icl.clients_of_jobs(db, [jcl.job_id]):
+                    raise HTTPException(
+                        409, f"La voce '{jcl.description}' è di un preventivo intestato a un "
+                             "cliente diverso da quello dell'acconto")
             new_pairs.append((jid, amt_v, idx))
         # Vincolo Σ ≤ AP.amount (no over-alloc su questa AP)
         total_alloc = round(sum(p[1] for p in new_pairs), 2)

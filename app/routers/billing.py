@@ -194,6 +194,10 @@ def _apply_advance_consumptions(
                 409,
                 f"Acconto #{a_id} appartiene al progetto {ap.project_id}, non a {project_id}"
             )
+        # α.172.406 — l'acconto pagato da un cliente non riduce la fattura di un altro
+        if _icl.advance_client_id(db, ap) != invoice.client_id:
+            raise HTTPException(
+                409, f"Acconto #{a_id} è di un altro cliente: non si può scalare da questa fattura")
         if ap.status != AdvancePaymentStatus.open:
             raise HTTPException(409, f"Acconto #{a_id} non è in stato 'open' (attuale: {ap.status.value})")
         if amt > (ap.balance_remaining or 0) + 0.001:
@@ -2198,8 +2202,8 @@ async def emit_closing_invoice(
         if remaining_invoice_subtotal <= 0.005:
             break
         bal = ap.balance_remaining or 0.0
-        if bal <= 0.005:
-            continue
+        if bal <= 0.005 or _icl.advance_client_id(db, ap) != invoice.client_id:
+            continue  # α.172.406: gli acconti di altri clienti restano aperti
         take = min(bal, remaining_invoice_subtotal)
         auto_consumptions.append((ap.id, round(take, 2)))
         remaining_invoice_subtotal -= take

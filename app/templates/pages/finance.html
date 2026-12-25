@@ -1883,7 +1883,8 @@ async function _loadAdvancesForEmit(projectId) {
   if (!projectId) return;
   try {
     const data = await api('GET', '/finance/api/projects/' + projectId + '/advances');
-    const open = (data.rows || []).filter(r => r.status === 'open' && r.balance_remaining > 0.01);
+    const open = (data.rows || []).filter(r => r.status === 'open' && r.balance_remaining > 0.01
+      && r.client_id === _currentBatch.client_id);
     if (!open.length) return;
     section.style.display = 'block';
     const batchSubtotal = _currentBatch && _currentBatch.total_approved ? _currentBatch.total_approved : 0;

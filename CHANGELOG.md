@@ -4,6 +4,7 @@
 
 - La fattura è intestata al cliente del preventivo, non più a quello del progetto. Vale per lotto singolo, fattura composta, chiusura progetto e acconti. L'elenco dei lotti mostra e filtra questo cliente.
 - Un lotto o una fattura non può mescolare preventivi di clienti diversi: Claqo lo segnala e indica quali job separare.
+- L'acconto di un cliente non si scala dalla fattura di un altro e, una volta fatturato, non si alloca a voci di un altro cliente.
 - Preventivi nuovi: le ore oltre il quotato valgono il prezzo di listino della riga, senza sconti. Se il listino non supera il prezzo concordato, resta il prezzo concordato. I job già creati non cambiano.
 
 ## v3.5.0-alpha.172.405 — Cost report: prezzo oltre il quotato (25 dic 2026)
