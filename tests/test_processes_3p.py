@@ -109,12 +109,19 @@ def test_account_manager_field_guards(env):  # noqa: F811
 def test_optional_batch_approval_lets_draft_be_emitted(env, monkeypatch):  # noqa: F811
     import app.services.italian_tax as it
     from app.models import (BillingBatch, BillingBatchLine, BillingBatchStatus, Invoice,
-                            InvoiceStatus, Job, JobCostLine, JCLBillingStatus)
+                            InvoiceStatus, Job, JobCostLine, JCLBillingStatus, Quote,
+                            QuoteLine, QuoteStatus)
     monkeypatch.setattr(it, "invoice_sdi_compliance_check", lambda **kw: [])
     s = env["s"]
     job = Job(tenant_id=1, code="J-P", title="J", project_id=env["project"], client_id=env["client"])
     s.add(job); s.flush()
-    jcl = JobCostLine(tenant_id=1, job_id=job.id, description="Color", unit="day", unit_price=100,
+    # dentro il preventivo: gli extra vanno comunque approvati (α.172.407)
+    q = Quote(tenant_id=1, number="Q-P", title="Q", project_id=env["project"], client_id=env["client"],
+              status=QuoteStatus.approved, issue_date=date(2026, 12, 1))
+    s.add(q); s.flush()
+    ql = QuoteLine(quote_id=q.id, description="Color", quantity=1, unit="day", unit_price=100, total=100)
+    s.add(ql); s.flush()
+    jcl = JobCostLine(tenant_id=1, job_id=job.id, quote_line_id=ql.id, description="Color", unit="day", unit_price=100,
                       total_quoted=100, total_accrued=100, is_billable=True,
                       billing_status=JCLBillingStatus.in_batch)
     s.add(jcl); s.flush()

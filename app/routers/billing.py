@@ -460,6 +460,8 @@ async def preview_transmission(
         ]),
         JobCostLine.total_accrued > 0,
         JobCostLine.is_billable == True,
+        # α.172.407 — mai la stessa voce in due lotti aperti
+        JobCostLine.id.notin_(_bov.open_batch_cost_lines(db)),
     )
     if not include_extras:
         q = q.filter(JobCostLine.is_extra == False)
@@ -668,6 +670,8 @@ def _transmit_core(
         ]),
         JobCostLine.total_accrued > 0,
         JobCostLine.is_billable == True,
+        # α.172.407 — mai la stessa voce in due lotti aperti
+        JobCostLine.id.notin_(_bov.open_batch_cost_lines(db)),
     )
     if not include_extras:
         q = q.filter(JobCostLine.is_extra == False)
