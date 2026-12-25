@@ -359,3 +359,20 @@ def test_job_totals_include_deliverables(db, quote_ctx):
         assert t["billed_locked"] == 100.0
         assert t["accrued_post_period"] == 200.0
         assert t["total_expected"] == s["total_expected"] >= 600.0
+
+
+def test_cost_report_of_other_tenant_is_404(db, quote_ctx):
+    import asyncio
+    from fastapi import HTTPException
+    from app.models import Tenant
+    from app.routers.cost_report import job_booking_summary, job_cost_report
+    _line(db, quote_ctx, is_deliverable=False)
+    job = _convert(db, quote_ctx)
+    other = Tenant(id=99, name="Altra", slug="altra-cr")
+    db.add(other); db.flush()
+    job.tenant_id = other.id
+    db.flush()
+    for call in (job_cost_report(job.id, db), job_booking_summary(job.id, db=db)):
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(call)
+        assert e.value.status_code == 404

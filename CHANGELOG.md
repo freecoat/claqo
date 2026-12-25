@@ -6,6 +6,7 @@
 - Vale anche per le voci a corpo o a quantità (LTO, proiezioni, settimane di conversioni), che così possono superare il quotato.
 - Il dettaglio della voce mostra la quota riportata e la data.
 - I totali del cost report (elenco, riquadri, vista mobile) contano anche le consegne: prima sommavano solo le lavorazioni e non coincidevano con il preventivo.
+- Dettaglio del cost report e riepilogo prenotazioni: un job di un'altra azienda risponde 404.
 
 ## v3.5.0-alpha.172.403 — Cost report: elenco subito visibile (25 dic 2026)
 

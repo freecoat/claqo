@@ -495,7 +495,7 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
     ma rinominato `hours_cost_legacy_timesheet` per esplicitarne la deprecazione.
     Nuovo campo `bookings_hours_cost` è quello canonico.
     """
-    job = db.query(Job).options(
+    job = scoped(db.query(Job), Job).options(
         joinedload(Job.client),
         joinedload(Job.quote),
         joinedload(Job.cost_lines).joinedload(JobCostLine.price_item).joinedload(PriceItem.department),
@@ -628,6 +628,7 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
         )
         .filter(
             JobDeliverable.job_id == job_id,
+            JobDeliverable.tenant_id == current_tenant_id(),
             JobDeliverable.deleted_at.is_(None),
         )
         .all()
@@ -1359,7 +1360,7 @@ async def job_booking_summary(
     - resource_id: comma-separated list di Resource.id; le ore di altre risorse
       sono escluse dal calcolo (per drill-down su specifiche persone/sale)
     """
-    job = db.query(Job).filter(Job.id == job_id).first()
+    job = scoped(db.query(Job), Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(404, "Job non trovato")
 
