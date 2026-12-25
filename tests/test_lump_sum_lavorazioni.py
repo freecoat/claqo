@@ -376,3 +376,24 @@ def test_cost_report_of_other_tenant_is_404(db, quote_ctx):
         with pytest.raises(HTTPException) as e:
             asyncio.run(call)
         assert e.value.status_code == 404
+
+
+def test_overrun_price_applies_only_beyond_quoted(db, quote_ctx):
+    from datetime import date
+    from app.models import JobCostLine
+    from app.services.cost_line_sync import line_quantity
+    ln = _line(db, quote_ctx, description="Color", unit="hr", quantity=40.0,
+               unit_price=80.0, total=3200.0, is_deliverable=False)
+    _convert(db, quote_ctx)
+    jcl = db.query(JobCostLine).filter(JobCostLine.quote_line_id == ln.id).one()
+    jcl.opening_quantity, jcl.opening_date = 50.0, date(2026, 6, 10)
+    recompute_cost_line_actual(db, jcl)
+    assert jcl.total_accrued == pytest.approx(4000.0)       # senza prezzo extra: come prima
+    jcl.overrun_unit_price = 100.0
+    recompute_cost_line_actual(db, jcl)
+    assert jcl.total_accrued == pytest.approx(4200.0)       # 40 × 80 + 10 × 100
+    assert line_quantity(jcl, jcl.total_accrued) == pytest.approx(50.0)
+    jcl.opening_quantity = 30.0
+    recompute_cost_line_actual(db, jcl)
+    assert jcl.total_accrued == pytest.approx(2400.0)
+    assert line_quantity(jcl, jcl.total_accrued) == pytest.approx(30.0)

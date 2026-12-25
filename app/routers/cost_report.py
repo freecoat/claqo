@@ -20,7 +20,7 @@ from app.models import (
 from app.services.booking_cost import compute_assignment_breakdown, BookingBreakdown
 from app.services.working_hours import get_holidays
 from app.services.pdf_export import generate_client_cost_report_pdf
-from app.services.cost_line_sync import is_time_based_unit, hours_per_unit
+from app.services.cost_line_sync import is_time_based_unit, hours_per_unit, line_quantity
 from app.context import current_tenant_id
 from app.services.tenant_guard import scoped
 from app.services.rbac import requires_permission
@@ -938,8 +938,7 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
                 "opening_date": l.opening_date.isoformat() if l.opening_date else None,
                 # v3.5.0-alpha.55: quantity_planned derivata (qty_planned =
                 # total_expected / unit_price quando unit_price > 0).
-                "quantity_planned": (round(l.total_expected / l.unit_price, 4)
-                                     if l.unit_price else 0.0),
+                "quantity_planned": line_quantity(l, l.total_expected or 0.0),
                 "unit_price": l.unit_price,
                 "total_quoted": l.total_quoted,
                 "total_accrued": l.total_accrued,

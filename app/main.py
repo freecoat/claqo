@@ -1413,6 +1413,8 @@ def _auto_migrate_columns():
         # v3.5.0-alpha.172.404 — riporto dal vecchio cost report
         ("job_cost_lines", "opening_quantity", "FLOAT NULL"),
         ("job_cost_lines", "opening_date", "DATE NULL"),
+        # v3.5.0-alpha.172.405 — prezzo oltre il quotato
+        ("job_cost_lines", "overrun_unit_price", "FLOAT NULL"),
     ):
         if table not in insp.get_table_names():
             continue
@@ -2946,7 +2948,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.404", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.405", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 

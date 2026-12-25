@@ -679,7 +679,7 @@ async function openLineDetail(lineId) {
         </div>
         <div style="padding:8px 10px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:6px;">
           <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Maturato (da booking done)</div>
-          <div style="font-size:14px;">${fmtH2(l.quantity_actual)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)} = <b style="color:var(--green);">${fmtE(l.total_accrued)}</b></div>
+          <div style="font-size:14px;">${l.overrun_unit_price != null && l.quantity_actual > l.quantity_quoted ? `${fmtH2(l.quantity_quoted)} × ${fmtE(l.unit_price)} + ${fmtH2(l.quantity_actual - l.quantity_quoted)} × ${fmtE(l.overrun_unit_price)}` : `${fmtH2(l.quantity_actual)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)}`} = <b style="color:var(--green);">${fmtE(l.total_accrued)}</b></div>
         </div>
       </div>`
     : `<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">

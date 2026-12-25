@@ -2370,6 +2370,9 @@ class JobCostLine(SyncIdentityMixin, UpdatedAtMixin, Base):
     # aggiungono quantità. NULL = nessun riporto (solo prenotazioni).
     opening_quantity: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     opening_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # v3.5.0-alpha.172.405 — Prezzo della quantità oltre il quotato (listino,
+    # senza lo sconto di chiusura). NULL = stesso prezzo del quotato.
+    overrun_unit_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     work_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # v3.5.0-alpha.46 — flow Cost Report ↔ Fatturazione.

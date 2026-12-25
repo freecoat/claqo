@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.404** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report con riporto iniziale (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.405** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report con riporto iniziale (ramo `ui-redesign`, non ancora in main)
+
+### α.172.405 (25 dic, ramo `ui-redesign`)
+
+`job_cost_lines.overrun_unit_price` (auto-migrate): `cost_line_sync.line_amount` valorizza la quantità oltre `quantity_quoted` a questo prezzo, `line_quantity` è l'inverso. NULL = comportamento di prima. Lo imposta solo l'importazione dei cost report Excel di Matteo, dove gli sforamenti sono a listino: per i preventivi nuovi resta da decidere.
 
 ### α.172.404 (25 dic, ramo `ui-redesign`)
 

@@ -2603,8 +2603,8 @@ async function openLineDetailHere(lineId) {
       </div>
       <div style="padding:8px 10px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:6px;">
         <div style="font-size:11px; color:var(--text3); margin-bottom:4px;">Maturato (da booking done)</div>
-        <div style="font-size:14px;">${fmtH2(l.quantity_actual)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)} = <b style="color:var(--green);">${fmtE(l.total_accrued)}</b></div>
-        ${l.opening_quantity != null ? `<div class="text-xs text-muted" style="margin-top:4px;">${escapeHtml(mfT('cr.opening').replace('{q}', fmtH2(l.opening_quantity) + ' ' + (l.unit || '')).replace('{d}', l.opening_date ? new Date(l.opening_date + 'T00:00').toLocaleDateString() : ''))}</div>` : ''}
+        <div style="font-size:14px;">${l.overrun_unit_price != null && l.quantity_actual > l.quantity_quoted ? `${fmtH2(l.quantity_quoted)} × ${fmtE(l.unit_price)} + ${fmtH2(l.quantity_actual - l.quantity_quoted)} × ${fmtE(l.overrun_unit_price)}` : `${fmtH2(l.quantity_actual)} ${escapeHtml(l.unit||'')} × ${fmtE(l.unit_price)}`} = <b style="color:var(--green);">${fmtE(l.total_accrued)}</b></div>
+        ${l.opening_quantity != null ? `<div class="text-xs text-muted" style="margin-top:4px;">${escapeHtml(mfT('cr.opening').replace('{q}', fmtH2(l.opening_quantity) + ' ' + (l.unit || '')).replace('{d}', l.opening_date ? new Date(l.opening_date + 'T00:00').toLocaleDateString() : ''))}${l.notes ? '<br>' + escapeHtml(l.notes) : ''}</div>` : ''}
       </div>
     </div>
 

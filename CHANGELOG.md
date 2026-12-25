@@ -1,5 +1,10 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.405 — Cost report: prezzo oltre il quotato (25 dic 2026)
+
+- Una voce può avere un prezzo diverso per la quantità oltre il quotato (di solito il listino, senza lo sconto di chiusura). Fino al quotato vale il prezzo concordato. Senza questo prezzo non cambia nulla.
+- Il dettaglio della voce mostra i due prezzi e la nota sull'origine delle ore riportate.
+
 ## v3.5.0-alpha.172.404 — Cost report: riporto dal consuntivo precedente (25 dic 2026)
 
 - Una voce può partire dalla quantità già maturata nel vecchio cost report, fino a una data. Le prenotazioni successive si sommano; quelle precedenti restano a calendario e nei costi interni senza contare due volte.

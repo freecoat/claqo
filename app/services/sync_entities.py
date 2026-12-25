@@ -554,7 +554,7 @@ ENTITIES: Dict[str, EntitySpec] = {s.name: s for s in (
         delete_mode="custom", delete_fn=_delete_job_cost_line, after_write=_job_cost_line_rules,
         # Consuntivo calcolato da Claqo (prenotazioni, costi): solo lettura, → PAWS
         readonly_fields={"quantity_actual": _to_float, "total_accrued": _to_float,
-                         "opening_quantity": _to_float, "opening_date": _to_date,
+                         "opening_quantity": _to_float, "opening_date": _to_date, "overrun_unit_price": _to_float,
                          "total_cost_accrued": _to_float, "total_cost_external": _to_float},
         emit_events=True,
     ),

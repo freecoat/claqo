@@ -342,6 +342,7 @@ async def get_cost_line_detail(job_id: int, line_id: int, request: Request, db: 
             "quantity_actual": line.quantity_actual,
             "opening_quantity": line.opening_quantity,
             "opening_date": line.opening_date.isoformat() if line.opening_date else None,
+            "overrun_unit_price": line.overrun_unit_price,
             "total_quoted": line.total_quoted,
             "total_accrued": line.total_accrued,
             "total_expected": line.total_expected,
@@ -454,8 +455,9 @@ async def update_cost_line(
 
     # Ricalcolo totali coerenti — quantity_actual resta lock dai booking
     line.total_quoted = round(line.quantity_quoted * line.unit_price, 2)
-    line.total_accrued = round(line.quantity_actual * line.unit_price, 2)
-    line.total_expected = round(max(line.quantity_quoted, line.quantity_actual) * line.unit_price, 2)
+    from app.services.cost_line_sync import line_amount
+    line.total_accrued = line_amount(line, line.quantity_actual)
+    line.total_expected = line_amount(line, max(line.quantity_quoted, line.quantity_actual))
 
     db.commit()
     db.refresh(line)

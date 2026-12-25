@@ -490,6 +490,25 @@ def _qty_from_hours(unit: str, total_hours: float, n_bookings: int) -> float:
     return float(n_bookings)
 
 
+def line_amount(jcl, qty: float) -> float:
+    """Valore di `qty` su una voce: fino al quotato al prezzo concordato, il
+    resto a `overrun_unit_price` (se c'è)."""
+    price, over = jcl.unit_price or 0.0, getattr(jcl, "overrun_unit_price", None)
+    quoted = jcl.quantity_quoted or 0.0
+    if over is None or qty <= quoted:
+        return round(qty * price, 2)
+    return round(quoted * price + (qty - quoted) * over, 2)
+
+
+def line_quantity(jcl, amount: float) -> float:
+    """Inverso di `line_amount`: la quantità che vale `amount`."""
+    price, over = jcl.unit_price or 0.0, getattr(jcl, "overrun_unit_price", None)
+    base = (jcl.quantity_quoted or 0.0) * price
+    if over and amount > base + 0.01:
+        return round((jcl.quantity_quoted or 0.0) + (amount - base) / over, 4)
+    return round(amount / price, 4) if price else 0.0
+
+
 def recompute_cost_line_actual(db: Session, jcl) -> dict:
     """Ricomputa `quantity_actual`, `total_accrued`, `total_expected`
     per una JobCostLine aggregando i booking associati.
@@ -655,8 +674,8 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
     new_qty_actual_final = new_qty_actual
     expected_qty = new_qty_planned if (all_bookings or opening is not None) else 0.0
     new_qty_actual = new_qty_actual_final
-    new_accrued = round(new_qty_actual * (jcl.unit_price or 0.0), 2)
-    new_expected = round(expected_qty * (jcl.unit_price or 0.0), 2)
+    new_accrued = line_amount(jcl, new_qty_actual)
+    new_expected = line_amount(jcl, expected_qty)
 
     new_work_date = max(
         (b.start_datetime.date() for b in done_bookings if b.start_datetime),
