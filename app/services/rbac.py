@@ -434,7 +434,7 @@ def can_view_finance(user: Optional[User]) -> bool:
 # Importi che chi non ha view_finance non deve ricevere: nasconderli solo
 # nella pagina non basta, la risposta JSON resta leggibile dal browser.
 MONEY_KEYS = frozenset({
-    "budget", "budget_quoted", "unit_price", "total", "total_quoted", "total_accrued",
+    "budget", "budget_quoted", "unit_price", "overrun_unit_price", "total", "total_quoted", "total_accrued",
     "total_expected", "total_with_vat", "hardcosts_unit", "hardcosts_total",
     "daily_rate", "hourly_rate", "agreed_daily_rate", "agreed_hourly_rate",
     "internal_hardcost", "internal_cost_hourly", "total_charged_to_client",

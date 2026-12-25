@@ -397,3 +397,21 @@ def test_overrun_price_applies_only_beyond_quoted(db, quote_ctx):
     recompute_cost_line_actual(db, jcl)
     assert jcl.total_accrued == pytest.approx(2400.0)
     assert line_quantity(jcl, jcl.total_accrued) == pytest.approx(30.0)
+
+
+def test_line_detail_hides_prices_without_view_finance(db, quote_ctx, monkeypatch):
+    import asyncio
+    from app.models import JobCostLine
+    from app.routers.jobs import get_cost_line_detail
+    from app.services import rbac
+    ln = _line(db, quote_ctx, unit="hr", is_deliverable=False)
+    job = _convert(db, quote_ctx)
+    jcl = db.query(JobCostLine).filter(JobCostLine.quote_line_id == ln.id).one()
+    jcl.overrun_unit_price = 120.0
+    db.flush()
+    monkeypatch.setattr(rbac, "current_user_optional", lambda request: None)
+    for allowed in (False, True):
+        monkeypatch.setattr(rbac, "can_view_finance", lambda user, ok=allowed: ok)
+        line = asyncio.run(get_cost_line_detail(job.id, jcl.id, None, db))["line"]
+        assert line["overrun_unit_price"] == (120.0 if allowed else None)
+        assert line["unit_price"] == (100.0 if allowed else None)
