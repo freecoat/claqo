@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     AdvancePayment, AdvancePaymentAllocation, AdvancePaymentStatus, BillingBatch,
     BillingBatchLine, BillingBatchStatus, Invoice, JCLBilledSlice, JobCostLine, JobDeliverable,
-    LossEntry, QuoteLine,
+    LossEntry, QuoteLine, QuoteStatus,
 )
 from app.services.quote_pricing import effective_line_total
 
@@ -32,7 +32,8 @@ def _quote_total(db: Session, quote_line_id) -> float:
     quotato copiato su voci e consegne si può modificare. Senza preventivo, o
     con una quotazione a consuntivo non ancora promossa, il quotato è zero."""
     line = db.get(QuoteLine, quote_line_id) if quote_line_id else None
-    if line is None or line.quote is None or line.quote.is_phantom:
+    q = line.quote if line is not None else None
+    if q is None or q.is_phantom or q.status != QuoteStatus.approved:
         return 0.0
     return effective_line_total(line)
 

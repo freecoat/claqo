@@ -486,7 +486,10 @@ def _h_update_quote(db: Session, data: dict) -> dict:
         # Convenzione UI: discount positivo (0..1); in DB lo stocchiamo negativo
         pd = float(data["package_discount"])
         if pd > 1: pd = pd / 100.0  # accetta sia "0.1" sia "10"
-        q.package_discount = -abs(pd) if pd > 0 else 0.0
+        new_pd = -abs(pd) if pd > 0 else 0.0
+        if status_v == "approved" and not q.is_phantom and abs(new_pd - (q.package_discount or 0.0)) > 1e-9:
+            raise ValueError(f"Quote {q.number} è approvata: per cambiare lo sconto crea una nuova versione.")
+        q.package_discount = new_pd
         changed.append("package_discount")
     for date_field in ("issue_date", "valid_until"):
         raw = data.get(date_field)

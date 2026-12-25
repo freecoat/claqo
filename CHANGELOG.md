@@ -6,6 +6,7 @@
 - Un lotto con importi oltre il preventivo non si fattura senza approvazione, nemmeno se in Impostazioni → Processi la validazione è facoltativa.
 - Lo sforamento si calcola anche quando il quotato è già stato fatturato in un lotto precedente: prima quelle righe non risultavano oltre il preventivo.
 - Il confronto usa il preventivo approvato, non il quotato della voce (modificabile da chi vede la finanza). Le voci senza preventivo contano come extra.
+- Gli sconti (pacchetto e categoria) di un preventivo approvato non si modificano più: serve una nuova versione, come per le voci.
 - Una voce già in un lotto non fatturato non entra in un secondo lotto: prima lo stesso maturato poteva essere fatturato due volte.
 
 ## v3.5.0-alpha.172.406 — Fatture intestate come da preventivo, sforamenti a listino (25 dic 2026)

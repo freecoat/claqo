@@ -197,3 +197,33 @@ def test_deliverable_beyond_its_quote_line(ctx):
                                unit="pc", unit_price=amount, total_proposed=amount, total_approved=amount))
     s.commit()
     assert as_role(ctx, "admin").get(f"{BASE}/{b.id}").json()["beyond_quote"] == 400
+
+
+def test_discounts_of_an_approved_quote_are_locked(ctx):
+    from app.models import Quote, QuoteLine, QuoteStatus
+    from app.services.ai_caps.commercial import _h_update_quote as ai_update
+    s = ctx["s"]
+    qid = s.get(QuoteLine, ctx["color"].quote_line_id).quote_id
+    q = s.get(Quote, qid)
+    q.package_discount, q.category_discounts = -0.2, {"Altro": 0.1}
+    s.commit()
+    b = _batch(ctx, "BB-S", [(ctx["color"], 1300)])
+    adm = as_role(ctx, "admin")
+    assert adm.get(f"{BASE}/{b}").json()["beyond_quote"] == 580    # 1300 - 1000 x 0,9 x 0,8
+    pkg, cat = f"/quotes/api/{qid}", f"/quotes/api/{qid}/category-discount"
+    assert adm.put(pkg, data={"package_discount": "0.5"}).status_code == 409
+    assert adm.put(cat, data={"category": "Altro", "pct": "0"}).status_code == 409
+    with pytest.raises(ValueError):
+        ai_update(s, {"quote_id": qid, "package_discount": 0})
+    s.rollback()
+    # lo stesso valore, o altri campi, restano ammessi
+    assert adm.put(pkg, data={"package_discount": "-0.2", "notes": "ok"}).status_code == 200
+    assert adm.get(f"{BASE}/{b}").json()["beyond_quote"] == 580
+    # in bozza si modificano, entro i limiti; una bozza non copre nulla
+    s.expire_all()
+    s.get(Quote, qid).status = QuoteStatus.draft
+    s.commit()
+    assert adm.put(pkg, data={"package_discount": "0.5"}).status_code == 400
+    assert adm.put(cat, data={"category": "Altro", "pct": "-1"}).status_code == 400
+    assert adm.put(pkg, data={"package_discount": "-0.1"}).status_code == 200
+    assert adm.get(f"{BASE}/{b}").json()["beyond_quote"] == 1300

@@ -1449,7 +1449,12 @@ async def update_quote(
                     f"Esiste già una quote con number '{new_number}' (eventualmente nel cestino)")
             q.number = new_number
 
-    if package_discount is not None: q.package_discount = package_discount
+    # α.172.407 — gli sconti fanno parte di ciò che è stato approvato
+    if package_discount is not None and abs(package_discount - (q.package_discount or 0.0)) > 1e-9:
+        _assert_quote_mutable(q, action="modifica sconto")
+        if not -1.0 <= package_discount <= 0.0:
+            raise HTTPException(400, "package_discount deve essere tra -1 e 0 (es. -0.10 = sconto 10%)")
+        q.package_discount = package_discount
     if vat_rate is not None: q.vat_rate = vat_rate
     if notes is not None: q.notes = notes
     if payment_terms is not None: q.payment_terms = payment_terms
@@ -1859,6 +1864,10 @@ async def update_category_discount(
     ).filter(Quote.id == quote_id).first()
     if not q: raise HTTPException(404, "Quotazione non trovata")
     discounts = dict(q.category_discounts or {})
+    if abs(pct - float(discounts.get(category) or 0.0)) > 1e-9:   # α.172.407
+        _assert_quote_mutable(q, action="modifica sconto")
+        if not 0.0 <= pct <= 1.0:
+            raise HTTPException(400, "pct deve essere tra 0 e 1 (es. 0.15 = 15%)")
     if pct == 0:
         discounts.pop(category, None)
     else:
