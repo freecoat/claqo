@@ -15,13 +15,14 @@ function bbStatusBadge(st) {
 let _batchesCache = [];
 async function loadBatches() {
   const want = document.getElementById('batch-status-filter').value;
-  const qs = [want && want !== 'all' ? 'status=' + want : '', buildFinQS()].filter(Boolean).join('&');
+  const qs = [want && want !== 'all' ? 'status=' + (want === 'mine' ? 'draft' : want) : '', buildFinQS()].filter(Boolean).join('&');
   const tbody = document.getElementById('batches-table');
-  const line = html => { tbody.innerHTML = `<tr><td colspan="6" class="text-muted" style="text-align:center;padding:24px;">${html}</td></tr>`; };
+  const line = html => { tbody.innerHTML = `<tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px;">${html}</td></tr>`; };
   try {
     _batchesCache = await api('GET', '/finance/api/billing' + (qs ? '?' + qs : ''));
   } catch (e) { line(escapeHtml(e.message || '')); return; }
   const toValidate = _batchesCache.filter(b => b.status === 'draft').length;
+  if (want === 'mine') _batchesCache = _batchesCache.filter(b => b.mine);
   if (!want) _batchesCache = _batchesCache.filter(b => b.status === 'draft' || b.status === 'approved');
   if (!want || want === 'all' || want === 'draft') {
     const badge = document.getElementById('batches-badge');
@@ -37,6 +38,7 @@ async function loadBatches() {
       <td>${escapeHtml(b.client_name || '—')}</td>
       <td data-sort-value="${escapeHtml(b.period_start || '')}">${b.period_start && b.period_end ? `${fmtDate(b.period_start)} – ${fmtDate(b.period_end)}` : '—'}</td>
       <td>${bbStatusBadge(b.status)}</td>
+      <td>${b.status !== 'draft' ? '—' : `${escapeHtml(b.validator || '—')}${b.mine ? `<div><span class="btn btn-secondary btn-sm">${bbT('bb.f.go')}</span></div>` : ''}`}</td>
       <td class="mono text-right" data-sort-value="${b.total_approved || 0}"><b>${fmtCurrency(b.total_approved)}</b>${b.total_lost > 0.005 ? `<small class="is-bad">${bbT('crf.w.lost')} ${fmtCurrency(b.total_lost)}</small>` : ''}</td>
       <td onclick="event.stopPropagation()">${b.invoice_number
         ? `<a class="mf-link" href="#" onclick="goToInvoice(${b.invoice_id}); return false;">${escapeHtml(b.invoice_number)}</a>${b.invoice_issue_date ? `<small>${fmtDate(b.invoice_issue_date)}</small>` : ''}`
@@ -90,13 +92,13 @@ const bbCanValidate = () => !!(_currentBatch.status === 'draft' && _currentBatch
 function bbRender() {
   const b = _currentBatch, act = b.actions || {};
   document.getElementById('bd-title').innerHTML = `${escapeHtml(b.project_title || b.code)} <span class="text-sm text-muted">${escapeHtml([b.client_name, b.code].filter(Boolean).join(' · '))}</span>`;
-  // le azioni rare stanno in «Altro»: qui restano rimandare e validare
+  // azioni rare, accanto a rimandare e validare
   const more = [
     act.billed_outside ? `<button type="button" onclick="markBilledOutside(${b.id})">${bbT('bb.btn.billed_outside')}</button>` : '',
     act.cancel ? `<button type="button" onclick="cancelBatch(${b.id}, ${jsArg(b.code)})">${bbT('bb.btn.cancel')}</button>` : '',
     b.status === 'invoiced' && b.invoice_id ? `<button type="button" onclick="openStornoModal(${b.invoice_id}, ${jsArg(b.invoice_number || '')})">${bbT('bb.d.storno')}</button>` : '',
   ].join('');
-  document.getElementById('bd-more').innerHTML = more ? `<details class="mf-menu"><summary class="btn btn-secondary btn-sm">${bbT('crf.more')}</summary><div>${more}</div></details>` : '';
+  document.getElementById('bd-more').innerHTML = more ? `<div class="row-acts">${more}</div>` : '';
 
   const r = b.referent;
   const note = (html, cls) => `<p class="text-sm ${cls || 'text-muted'}" style="margin:8px 0 0;">${html}</p>`;
@@ -111,7 +113,7 @@ function bbRender() {
     ${r && r.name && b.status === 'draft' ? note(`${bbT('bb.validator')}: ${escapeHtml(r.name)}${r.reason !== 'assigned' && r.assigned_name ? ` (${bbT('bb.instead_of')} ${escapeHtml(r.assigned_name)})` : ''}`) : ''}`;
 
   const over = bbr.rows.filter(x => x.beyond > 0.02), ready = bbr.rows.filter(x => x.beyond <= 0.02);
-  document.getElementById('bd-lines').innerHTML = (over.length ? bbGroup('over', over) : '') + (ready.length ? bbGroup('ready', ready, !over.length) : '')
+  document.getElementById('bd-lines').innerHTML = (over.length ? bbGroup('over', over) : '') + (ready.length ? bbGroup('ready', ready, true) : '')
     || `<p class="text-muted">${bbT('crf.f.none')}</p>`;
   document.getElementById('bd-history').innerHTML = renderBatchHistory(b);
   bbFoot();

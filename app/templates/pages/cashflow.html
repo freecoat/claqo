@@ -76,6 +76,8 @@
 <!-- v3.5.0-alpha.142 (#3) — Banner avviso fatture senza issue_date -->
 <div id="cf-missing-date-banner" style="display:none; padding:10px 14px; background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.45); border-radius:6px; color:var(--amber); margin-bottom:12px; font-size:13px;"></div>
 
+<p class="text-sm text-muted" id="cf-outside" hidden style="margin:0 0 12px;"></p>
+
 <div class="stat-grid" id="cf-totals">
   <div class="stat-card stat-card-accent">
     <div class="stat-label">Fatturato</div>
@@ -436,6 +438,11 @@ async function loadCashflow() {
       banner.style.display = 'none';
     }
   }
+  const o = data.outside || {}, out = document.getElementById('cf-outside');
+  out.hidden = !o.rows;
+  out.textContent = o.rows ? [mfT('rd.cash.outside').replace('{x}', fmtCurrency(o.invoiced)),
+    o.estimated ? mfT('rd.cash.estimated').replace('{n}', o.estimated) : '',
+    o.paid_unknown ? mfT('rd.cash.unknown').replace('{x}', fmtCurrency(o.paid_unknown)) : ''].filter(Boolean).join(' ') : '';
   const months = data.months || [];
   // v3.5.0-alpha.123 (F16) — switch tra campi total (con IVA) e _net (imponibile).
   // Default OFF (mostra imponibile). Salvato in localStorage mf_cf_show_vat.

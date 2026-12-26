@@ -57,6 +57,14 @@
         <tbody id="ex-items"></tbody>
       </table></div>
 
+      <div id="ex-ai" class="hidden" style="margin-top:16px;">
+        <input type="file" id="ex-ai-files" multiple hidden accept="image/jpeg,image/png,image/webp,application/pdf" onchange="exRead(this)">
+        <div class="ex-ai-bar"><button type="button" class="btn btn-secondary" id="ex-ai-btn" onclick="document.getElementById('ex-ai-files').click()">
+          <i data-lucide="scan-text"></i> <span data-i18n="exp.ai.btn">Leggi scontrini con l'IA</span></button>
+          <span class="text-sm text-muted" id="ex-ai-say" data-i18n="exp.ai.help">Scegli una o più foto o PDF: l'IA compila le voci, tu controlli e confermi. Le immagini vanno al fornitore IA attivo.</span></div>
+        <div id="ex-ai-rows"></div>
+      </div>
+
       <form id="ex-form" class="hidden" style="margin-top:16px;" onsubmit="exSaveItem(event)">
         <div class="form-row">
           <div class="form-group"><label class="form-label" for="ex-f-date" data-i18n="exp.col.date">Data</label>
@@ -141,6 +149,7 @@ async function exOpen(id) {
 }
 
 function exShow(c) {
+  if (exState.claim?.id !== c.id) exAiClear();
   exState.claim = c;
   const a = c.actions;
   document.getElementById('ex-title').innerHTML = `<span class="mono">${escapeHtml(c.code)}</span> · ${escapeHtml(c.title)} ${exBadge(c.status)}`;
@@ -164,6 +173,7 @@ function exShow(c) {
         <button class="btn btn-ghost btn-sm" onclick="exDelItem(${i.id})">${exT('exp.delete')}</button>` : ''}</td>
     </tr>`).join('') : `<tr><td colspan="6" class="text-muted" style="text-align:center;padding:16px;">${exT('exp.no_items')}</td></tr>`;
   document.getElementById('ex-form').classList.toggle('hidden', !a.edit);
+  document.getElementById('ex-ai').classList.toggle('hidden', !a.edit);
   if (a.edit) { exLoadProjects(); exResetForm(); }
   const btn = (act, cls, key) => `<button class="btn ${cls}" onclick="exStep('${act}')">${exT(key)}</button>`;
   document.getElementById('ex-footer').innerHTML =
@@ -239,6 +249,101 @@ async function exSaveItem(ev) {
   finally { save.disabled = false; }
 }
 
+// ── Scontrini letti dall'IA: proposte da controllare, si salvano solo con la conferma (α.172.413) ──
+const EX_CATS = {{ categories | reject('equalto', 'km') | list | tojson }};
+let exAi = { rows: [], busy: false, n: 0 };
+
+function exAiClear() {
+  new Set(exAi.rows.map(r => r.url)).forEach(u => URL.revokeObjectURL(u));
+  exAi = { rows: [], busy: false, n: 0 };
+  exAiDraw();
+}
+
+async function exRead(input) {
+  const files = [...input.files], claim = exState.claim.id, run = exAi;
+  input.value = '';
+  if (!files.length || run.busy) return;
+  run.busy = true;
+  exAiKeep();
+  const btn = document.getElementById('ex-ai-btn'), say = document.getElementById('ex-ai-say');
+  btn.disabled = true;
+  let done = 0;
+  const tell = () => { say.textContent = mfT('exp.ai.reading').replace('{a}', Math.min(done + 1, files.length)).replace('{b}', files.length); };
+  tell();
+  const one = async file => {
+    const fd = new FormData(); fd.append('file', file);
+    let items, error = '';
+    try { items = (await api('POST', `/expenses/api/${claim}/read-receipt`, fd)).items; if (!items.length) error = mfT('exp.ai.nothing'); }
+    catch (e) { error = e.message; }
+    const url = URL.createObjectURL(file);
+    // non letto: resta la riga vuota con il file, da compilare a mano
+    (items && items.length ? items : [{ category: 'other' }]).forEach(i => run.rows.push({ ...i, file, url, error, key: ++run.n }));
+    done++; tell();
+  };
+  const queue = files.slice();
+  await Promise.all([1, 2].map(async () => { while (queue.length) await one(queue.shift()); }));
+  run.busy = false;
+  btn.disabled = false;
+  say.textContent = mfT('exp.ai.help');
+  if (run === exAi) exAiDraw(); else new Set(run.rows.map(r => r.url)).forEach(u => URL.revokeObjectURL(u));
+}
+
+// quello che si è scritto nelle righe prima di ridisegnarle
+function exAiKeep() {
+  exAi.rows.forEach(r => ['date', 'category', 'description', 'amount', 'project'].forEach(k => {
+    const el = document.getElementById(`ex-ai-${k}-${r.key}`); if (el) r[k] = el.value;
+  }));
+}
+
+function exAiDraw() {
+  const host = document.getElementById('ex-ai-rows');
+  const lab = (r, k, key, html) => `<label><span>${exT(key)}</span>${html}</label>`;
+  const val = v => escapeHtml(String(v ?? ''));
+  host.innerHTML = !exAi.rows.length ? '' : `<h4>${exT('exp.ai.check')}</h4>` + exAi.rows.map(r => `<div class="ex-ai-row">
+      <a href="${r.url}" target="_blank" rel="noopener">${r.file.type.startsWith('image/') ? `<img src="${r.url}" alt="${escapeHtml(r.file.name)}">` : escapeHtml(r.file.name)}</a>
+      <div>${r.error ? `<p class="is-warn">${escapeHtml(r.error)}</p>` : ''}${r.foreign ? `<p class="is-warn">${escapeHtml(mfT('exp.ai.foreign').replace('{x}', r.foreign))}</p>` : ''}
+        <div class="ex-ai-fields">
+        ${lab(r, 'date', 'exp.col.date', `<input class="form-input" type="date" id="ex-ai-date-${r.key}" max="${exToday()}" value="${val(r.date)}">`)}
+        ${lab(r, 'category', 'exp.category', `<select class="form-select" data-no-search="true" id="ex-ai-category-${r.key}">${EX_CATS.map(c => `<option value="${c}" ${c === r.category ? 'selected' : ''}>${exT('exp.cat.' + c)}</option>`).join('')}</select>`)}
+        ${lab(r, 'amount', 'exp.amount', `<input class="form-input" type="number" min="0.01" step="0.01" id="ex-ai-amount-${r.key}" value="${val(r.amount)}">`)}
+        ${lab(r, 'description', 'exp.description', `<input class="form-input" maxlength="255" id="ex-ai-description-${r.key}" value="${val(r.description)}">`)}
+        ${lab(r, 'project', 'exp.project_opt', `<select class="form-select" id="ex-ai-project-${r.key}"><option value="">—</option>${(exState.projects || []).map(p => `<option value="${p.id}" ${String(p.id) === String(r.project || '') ? 'selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}</select>`)}
+        </div></div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="exAiDrop(${r.key})">${exT('exp.ai.drop')}</button></div>`).join('')
+    + `<div style="text-align:right;"><button type="button" class="btn btn-secondary" id="ex-ai-save" onclick="exAiSave()">${exT('exp.ai.add').replace('{n}', exAi.rows.length)}</button></div>`;
+  mfApplySearchable(host);
+}
+
+function exAiDrop(key) {
+  exAiKeep();
+  exAi.rows = exAi.rows.filter(r => r.key !== key);
+  exAiDraw();
+}
+
+async function exAiSave() {
+  exAiKeep();
+  const base = `/expenses/api/${exState.claim.id}`, btn = document.getElementById('ex-ai-save');
+  if (exAi.busy) return;
+  btn.disabled = exAi.busy = true;
+  const left = [];
+  for (const r of exAi.rows) {
+    const fd = new FormData();
+    fd.append('item_date', r.date || ''); fd.append('category', r.category); fd.append('description', r.description || '');
+    if (r.amount) fd.append('amount', r.amount);
+    if (r.project) fd.append('project_id', r.project);
+    try {
+      if (!r.date || !r.amount || !(r.description || '').trim()) throw new Error(mfT('exp.ai.fill'));
+      const saved = await api('POST', `${base}/items`, fd);
+      const up = new FormData(); up.append('file', r.file);
+      try { await api('POST', `${base}/items/${saved.id}/receipt`, up); } catch (e) { toast(e.message, 'error', 6000); }
+    } catch (e) { left.push({ ...r, error: e.message }); }
+  }
+  exAi.rows = left; exAi.busy = false;
+  exAiDraw();
+  await exOpen(exState.claim.id); exLoad();
+  if (left.length) toast(mfT('exp.ai.left').replace('{n}', left.length), 'error', 6000);
+}
+
 async function exDelItem(id) {
   if (!confirm(mfT('exp.confirm_del_item'))) return;
   try { await api('DELETE', `/expenses/api/${exState.claim.id}/items/${id}`); await exOpen(exState.claim.id); exLoad(); }
@@ -263,6 +368,7 @@ async function exStep(act) {
     const ref = prompt(mfT('exp.prompt_ref'));
     if (ref === null) return;
     fd.append('paid_on', exToday()); fd.append('payment_ref', ref);
+  } else if (act === 'submit' && exAi.rows.length) { toast(mfT('exp.ai.pending'), 'error', 6000); return;
   } else if (act === 'submit' && c.missing_receipts && !confirm(`${c.missing_receipts} ${mfT('exp.no_receipt')}. ${mfT('exp.confirm_submit')}`)) return;
   try { exShow(await api('POST', `/expenses/api/${c.id}/${act}`, fd)); toast(mfT('exp.saved'), 'success'); exLoad(); }
   catch (e) { toast(e.message, 'error'); }

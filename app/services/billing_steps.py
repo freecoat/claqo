@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     AdvancePayment, AdvancePaymentStatus, BillingBatch, BillingBatchStatus, Booking, BookingState,
-    DeliverableStatus, Invoice, InvoiceStatus, Job, JobCostLine, JobDeliverable, Project,
+    DeliverableStatus, Invoice, InvoiceStatus, Job, JobCostLine, JobStatus, JobDeliverable, Project,
     ProjectBillingStep, ProjectStatus, Quote, QuoteStatus,
 )
 from app.services import invoice_client as _icl
@@ -187,6 +187,35 @@ def _paid(db: Session, tenant_id: int, ids: Optional[list[int]]) -> dict[int, fl
         or_(Invoice.doc_type.is_(None), Invoice.doc_type != "TD04"), Invoice.project_id.isnot(None))
     for pid, paid, net, gross in q.filter(Invoice.project_id.in_(ids)) if ids is not None else q:
         out[pid] = out.get(pid, 0.0) + paid * ((net or 0.0) / gross if gross else 1.0)
+    return out
+
+
+def work(db: Session, tenant_id: int, ids: Optional[list[int]] = None) -> dict[int, dict[str, float]]:
+    """Dal cost report, in valuta base: {progetto: {quoted, done, expected}}.
+
+    `expected` è il complessivo a fine lavori: quanto fatto, extra compresi, più quanto resta del preventivo."""
+    out: dict[int, dict[str, float]] = {}
+
+    def add(pid, fx, quoted, done, expected):
+        o = out.setdefault(pid, {"quoted": 0.0, "done": 0.0, "expected": 0.0})
+        for k, v in (("quoted", quoted), ("done", done), ("expected", expected)):
+            o[k] += (v or 0.0) * (fx or 1.0)
+
+    def scoped(q):
+        q = q.outerjoin(Quote, Quote.id == Job.quote_id).filter(
+            Job.tenant_id == tenant_id, Job.project_id.isnot(None), Job.status != JobStatus.cancelled)
+        return q.filter(Job.project_id.in_(ids)) if ids is not None else q
+
+    for row in scoped(db.query(Job.project_id, Quote.fx_rate_to_base, func.sum(JobCostLine.total_quoted),
+                               func.sum(JobCostLine.total_accrued), func.sum(JobCostLine.total_expected))
+                      .join(JobCostLine, JobCostLine.job_id == Job.id)).group_by(Job.project_id, Quote.fx_rate_to_base):
+        add(*row)
+    for pid, fx, quoted, done, status in scoped(
+            db.query(Job.project_id, Quote.fx_rate_to_base, JobDeliverable.total_quoted,
+                     JobDeliverable.total_accrued, JobDeliverable.billing_status)
+            .join(JobDeliverable, JobDeliverable.job_id == Job.id)).filter(JobDeliverable.deleted_at.is_(None)):
+        lost = getattr(status, "value", status) == "lost"      # persa: resta solo quanto già fatto
+        add(pid, fx, quoted, done, done if lost else max(quoted or 0.0, done or 0.0))
     return out
 
 

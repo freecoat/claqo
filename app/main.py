@@ -1004,7 +1004,8 @@ def _auto_migrate_columns():
             print("[auto-migrate] advance_payments rebuilt: invoice_id NULLABLE")
         # α.172.411 — intestatario degli scaglioni fatturati fuori da Claqo (dopo l'eventuale rebuild)
         have = {c["name"] for c in inspect(engine).get_columns("advance_payments")}
-        for col, ddl in (("client_id", "INTEGER NULL REFERENCES clients(id)"), ("outside_paid", "FLOAT NULL")):
+        for col, ddl in (("client_id", "INTEGER NULL REFERENCES clients(id)"), ("outside_paid", "FLOAT NULL"),
+                         ("outside_date", "DATE NULL")):
             if col not in have:
                 print(f"[auto-migrate] advance_payments.{col} mancante -> ALTER TABLE")
                 with engine.begin() as conn:
@@ -2955,7 +2956,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.412", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.413", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3129,6 +3130,7 @@ _MOBILE_REDIR_EXEMPT = (
     "/m", "/static", "/auth", "/api", "/uploads", "/portal", "/health",
     "/favicon", "/docs", "/openapi", "/redoc", "/public",
     "/prefer-desktop", "/prefer-mobile", "/sw.js", "/manifest",
+    "/expenses",  # α.172.413 — la foto dello scontrino si fa dal telefono
     "/mail", "/acquisitions",  # v.246 — isole desktop-responsive raggiungibili da telefono
     "/oauth", "/.well-known", "/mcp",  # α.172.334 — connettore Claude (consenso OAuth da telefono)
 )
@@ -3179,7 +3181,8 @@ async def prefer_mobile():
 # v3.5.0-alpha.172.210 (F1): /agent-api/ ha auth propria (header X-Agent-Token →
 # AgentNode sha256, 401 se invalido). Bypassa il middleware admin: l'agent
 # facility non è un utente, non ha cookie JWT. Vedi app/routers/agent_api.py.
-PUBLIC_PATHS = ("/auth/", "/static/", "/health", "/docs", "/openapi.json", "/favicon.ico", "/redoc", "/public/", "/agent-api/",
+# α.172.413: la documentazione interna (/docs, /redoc, /openapi.json) chiede il login come il resto.
+PUBLIC_PATHS = ("/auth/", "/static/", "/health", "/favicon.ico", "/public/", "/agent-api/",
                 # α.172.334 — connettore MCP: auth propria (Bearer mcp_…, OAuth)
                 "/mcp", "/oauth/", "/.well-known/oauth-")
 # v3.5.0-alpha.97: portale cliente — auth proprio (cookie portal_token).

@@ -324,10 +324,17 @@
         <li><b>Quando scatta</b> — Inizio: data di inizio riprese o prima lavorazione svolta. Color finita: sessioni di color svolte e nessuna in calendario, oppure una consegna già uscita. Fine: progetto completato.</li>
         <li><b>Correggi</b> — Se il calcolo non corrisponde, nella scheda del progetto (Soldi → Da fatturare) si segna a mano il momento, e si può tornare al calcolo automatico.</li>
         <li><b>Prepara fattura</b> — Crea una bozza. Niente parte finché l'amministrazione non la emette.</li>
-        <li><b>Già fatturato</b> — Per fatture fatte con un altro programma: basta il numero. L'importo si toglie da quanto resta.</li>
-        <li><b>Ultimo scaglione ed extra</b> — Si chiudono dal cost report; gli acconti già fatturati si scalano.</li>
+        <li><b>Già fatturato</b> — Per fatture fatte con un altro programma: numero, data e quanto è stato pagato. L'importo si toglie da quanto resta. Senza data Claqo usa il giorno in cui è scattato lo scaglione e la segna come stimata.</li>
+        <li><b>Ultimo scaglione ed extra</b> — Si chiudono dal cost report; gli acconti già fatturati si tolgono dal saldo.</li>
       </ul>
       <p>In Finanza, la scheda <b>Scaglioni</b> elenca tutti i progetti con quanto si può fatturare adesso.</p>
+      <p>La scheda <b>Quotato e complessivo</b> confronta, progetto per progetto, il preventivo approvato con il valore del lavoro a fine progetto, extra compresi, e mostra quanto è già fatturato e incassato. La scheda <b>Fatture</b> comprende anche quelle fatte fuori da Claqo.</p>
+      <h3>Chi valida un cost report</h3>
+      <p>Il producer lo invia dal cost report. In Finanza → Fatturazione → <b>Da validare e fatturare</b> la colonna <b>Chi valida</b> indica l'account del progetto; con il filtro "Da validare da me" restano solo i propri. Si apre la riga, per ogni voce si sceglie Fattura, Parziale, Perso o Rimanda, poi <b>Valida</b>. Da lì passa all'amministrazione.</p>
+      <h3>Compensi a gettone</h3>
+      <p>Progetto → <b>Compensi a gettone</b> → <b>Imposta compenso</b>: una cifra per tutto il progetto, a giornata o a ore. Sostituisce il costo della scheda della persona, solo in quel progetto.</p>
+      <h3>Nota spese dagli scontrini</h3>
+      <p>Persone → Note spese → apri o crea una nota → <b>Leggi scontrini con l'IA</b>. Si scelgono foto o PDF, si controllano le voci proposte e si confermano; il file resta allegato. Serve un fornitore IA che legge le immagini, per esempio Claude, in Impostazioni → AI: le immagini vengono inviate a quel fornitore. Gli scontrini in altra valuta vanno convertiti a mano.</p>
     </section>
 
     <section id="dam">

@@ -93,7 +93,7 @@
           </td>
           <td>
             <div class="row-tools"><button class="btn btn-secondary btn-sm" onclick="openDetail({{ t.id }})" data-i18n="rd.open">Apri</button>
-            <details class="mf-menu is-row"><summary class="btn btn-ghost btn-sm" data-i18n="crf.more">Altro</summary><div>
+            <div class="row-acts">
               <button type="button" class="js-rename-tpl" data-tid="{{ t.id }}" data-code="{{ t.code }}" data-name="{{ t.name }}" data-i18n="rd.rename">Rinomina</button>
               <button type="button" data-code="{{ t.code }}" onclick="duplicateTemplate({{ t.id }}, this.dataset.code)" data-i18n="rd.duplicate">Duplica</button>
               <button type="button" onclick="exportOneXlsx({{ t.id }})" data-i18n="dt.export_xlsx">Esporta Excel</button>
@@ -101,7 +101,7 @@
               {% if t.source_document_path %}<button type="button" onclick="dtReparse({{ t.id }})" data-i18n="dt.reparse">Ri-analizza</button>{% endif %}
               {% if t.is_active %}<button type="button" data-code="{{ t.code }}" onclick="confirmDelete({{ t.id }}, this.dataset.code)" data-i18n="rd.trash">Sposta nel cestino</button>
               {% else %}<button type="button" data-code="{{ t.code }}" onclick="reactivateTemplate({{ t.id }}, this.dataset.code)" data-i18n="rd.restore">Riattiva</button>{% endif %}
-            </div></details></div>
+            </div></div>
           </td>
         </tr>
         {% endfor %}

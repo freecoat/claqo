@@ -59,7 +59,8 @@ def quote_expected_close(q: Quote) -> date:
 def yearly_forecast(db: Session, year: int, *,
                     project_id: Optional[int] = None,
                     client_id: Optional[int] = None,
-                    tenant_id: int = 1) -> dict:
+                    tenant_id: int = 1,
+                    billed_share: Optional[dict[int, float]] = None) -> dict:
     """Forecast mensile per anno. Ritorna dict con:
       - months: lista 1..12 con stage breakdown + weighted + pipeline
       - totals: aggregati anno
@@ -78,6 +79,7 @@ def yearly_forecast(db: Session, year: int, *,
             "month": m,
             "pipeline_total": 0.0,            # raw Σ total per quote ancora "vive"
             "weighted_forecast": 0.0,          # pipeline pesata
+            "weighted_open": 0.0,              # pesata, tolta la quota già fatturata
             "draft": 0.0,
             "sent": 0.0,
             "approved": 0.0,
@@ -115,6 +117,8 @@ def yearly_forecast(db: Session, year: int, *,
             # Pipeline = quote non rejected/superseded
             series[m]["pipeline_total"] += total
             series[m]["weighted_forecast"] += weighted
+            done = (billed_share or {}).get(qt.project_id, 0.0) if status_key == "approved" else 0.0
+            series[m]["weighted_open"] += weighted * (1 - done)
             tot_pipeline += total
             tot_weighted += weighted
         if status_key == "approved":

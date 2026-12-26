@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.412** — 26 dicembre 2026 — Un progetto con scaglioni fatturati fuori da Claqo non si può segnare perso. Dalla .411: Scaglioni 30/40/30, progetti per fase, menu a due livelli
+**v3.5.0-alpha.172.413** — 26 dicembre 2026 — Tutto in vista (via "Altro"), Finanza con quotato e complessivo, fatture esterne in elenco e in cassa, scontrini letti dall'IA
+
+### α.172.413 (26 dic, ramo `ui-redesign`)
+
+Scelta di Matteo: niente menu "Altro", tutto sempre visibile. `Page.more` tolto; `.mf-more` e `.row-acts` sono righe normali; la barra in alto va a capo (`.topbar.is-tall`, `shell.js` aggiorna `--topbar-h`).
+
+`services/outside_billing.py`: `rows()` = fatturato fuori da Claqo (acconti senza fattura + lotti `billed_outside`), usato da `GET /finance/api/outside-invoices` e dal cashflow. `AdvancePayment.outside_date` (auto-migrate): se NULL la data è stimata dal momento dello scaglione. `GET /finance/api/steps` ha anche `done`, `diff`, `overall`. Finanza: `reloadSection()` ricarica la scheda aperta con `window._finFilters`; una scheda nuova va aggiunta lì e in `FIN_SECTIONS`.
+
+`services/receipt_reader.py` + `POST /expenses/api/{id}/read-receipt`: propone, non salva. Provato con risposte finte, non ancora con un fornitore vero.
 
 ### α.172.411 (26 dic, ramo `ui-redesign`)
 

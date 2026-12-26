@@ -27,15 +27,19 @@
 <!-- ── Tabs ──────────────────────────────────────────────────── -->
 <!-- v3.5.0-alpha.111: rimossi tab Timesheet + Report P&L (obsoleti). -->
 <div class="tabs">
-  <div class="tab active" onclick="showSection('invoices',this)" data-i18n="fin.tab.invoices">Fatture</div>
+  <div class="tab active" onclick="showSection('summary',this)" data-i18n="fin.tab.summary">Quotato e complessivo</div>
+  <div class="tab" onclick="showSection('invoices',this)" data-i18n="fin.tab.invoices">Fatture</div>
   <div class="tab" onclick="showSection('batches',this)"><span data-i18n="fin.tab.batches">Da validare e fatturare</span> <span id="batches-badge" class="badge" style="display:none;background:#fbbf24;color:#000;margin-left:6px;"></span></div>
   <div class="tab" onclick="showSection('steps',this)"><span data-i18n="fin.tab.steps">Scaglioni 30/40/30</span></div>
   <div class="tab" onclick="showSection('anomalies',this)"><span data-i18n="fin.tab.anomalies">Anomalie</span> <span id="anomalies-badge" class="badge" style="display:none;background:#dc2626;color:#fff;margin-left:6px;"></span></div>
   <div class="tab" onclick="showSection('advances-drafts',this)"><span data-i18n="fin.tab.advances_drafts">Bozze acconti</span> <span id="advances-drafts-badge" class="badge" style="display:none;background:#fbbf24;color:#000;margin-left:6px;"></span></div>
 </div>
 
+<!-- α.172.413 — preventivo, lavoro complessivo, fatturato e incassato, progetto per progetto -->
+<div id="section-summary"><div id="summary-host"></div></div>
+
 <!-- ── Sezione fatture ─────────────────────────────────────── -->
-<div id="section-invoices">
+<div id="section-invoices" class="hidden">
   <!-- v3.5.0-alpha.111: focus-bar quando arrivi via "Vai alla fattura" -->
   <div id="inv-focus-bar" style="display:none; margin-bottom:10px; padding:8px 12px; background:color-mix(in srgb, var(--indigo) 10%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 30%, transparent); border-radius:6px; font-size:13px;">
     🔗 Filtro su singola fattura: <b><span class="focus-num">—</span></b>
@@ -45,48 +49,18 @@
   <!-- v3.5.0-alpha.143 — Widget Acconti aperti (visibilità immediata in Fatturazione) -->
   <div class="card mb-3" id="open-advances-card" style="display:none;">
     <div class="card-header" style="display:flex; align-items:center; justify-content:space-between;">
-      <span class="card-title" data-i18n="fin.adv.open">💰 Acconti aperti (da scomputare o ancora attivi)</span>
+      <span class="card-title" data-i18n="fin.adv.open">Acconti già fatturati, da togliere dal saldo finale</span>
       <span class="text-xs text-muted" id="open-advances-summary"></span>
     </div>
     <div id="open-advances-body" style="padding:10px 14px;"></div>
   </div>
 
-  <!-- v3.5.0-alpha.134 (F25) — Riepilogo Quotato vs Fatturato vs Pagato per progetto -->
-  <div class="card mb-3" id="pbs-card">
-    <div class="card-header" style="display:flex; align-items:center; justify-content:space-between;">
-      <span class="card-title" data-i18n="fin.pbs">Preventivo e fatturato, progetto per progetto</span>
-      <button class="btn btn-ghost btn-sm" onclick="pbsToggle()" title="Mostra/nascondi tabella" id="pbs-toggle-btn">▼</button>
-    </div>
-    <div id="pbs-body" style="display:none;">
-      <div class="text-xs text-muted" style="padding:6px 16px 4px;">
-        <span data-i18n="fin.pbs.help">«Fuori cost report» sono le fatture scritte a mano (acconti, SAL, saldi), senza un legame con le voci di lavoro. Il segnale ⚠ indica più del 5% di differenza dal preventivo.</span>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th data-i18n="col.project">Progetto</th>
-              <th class="text-right" data-i18n="cr.col.quoted">Quotato (IVA)</th>
-              <th class="text-right" data-i18n="col.invoiced">Fatturato (IVA)</th>
-              <th class="text-right" data-i18n="col.paid">Pagato</th>
-              <th class="text-right" data-i18n="col.outstanding">Aperto</th>
-              <th class="text-right" data-i18n="fin.pbs.cr">Da cost report</th>
-              <th class="text-right" data-i18n="fin.pbs.manual">Fuori cost report</th>
-              <th class="text-right" data-i18n="fin.pbs.diff">Differenza dal preventivo</th>
-            </tr>
-          </thead>
-          <tbody id="pbs-tbody">
-            <tr><td colspan="8" class="text-muted" style="text-align:center;padding:14px;">Caricamento…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
   <!-- Filtri -->
   <div class="flex gap-3 mb-4 items-center">
     <select class="form-select" style="width:auto;" id="inv-filter" onchange="loadInvoices()">
       <option value="">Tutti gli stati</option>
       <option value="draft">Bozza</option>
+      <option value="open" data-i18n="fin.st.open">Da incassare</option>
       <option value="sent">Inviata</option>
       <option value="paid">Pagata</option>
       <option value="overdue">Scaduta (marcata)</option>
@@ -114,6 +88,7 @@
     <!-- v3.5.0-alpha.112 — ricerca per numero fattura -->
     <input type="text" class="form-input" id="inv-search-number" placeholder="🔍 N. fattura…"
            style="width:200px;" oninput="_debInvSearch()">
+    <span class="text-sm text-muted" id="inv-count"></span>
   </div>
   <div class="card">
     <div class="table-wrap">
@@ -125,13 +100,14 @@
             <th data-i18n="col.project">Progetto</th>
             <th data-i18n="col.date">Data</th>
             <th data-i18n="col.deadline">Scadenza</th>
-            <th data-i18n="col.total">Totale</th>
+            <th class="text-right" data-i18n="col.amount">Importo</th>
+            <th class="text-right" data-i18n="bs.paid">Incassato</th>
             <th data-i18n="col.status">Stato</th>
             <th data-no-sort="true"></th>
           </tr>
         </thead>
         <tbody id="inv-table">
-          <tr><td colspan="8" class="text-muted" style="text-align:center;padding:24px;">Caricamento…</td></tr>
+          <tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px;">Caricamento…</td></tr>
         </tbody>
       </table>
     </div>
@@ -143,6 +119,7 @@
   <div class="flex gap-3 mb-4 items-center">
     <select class="form-select" style="width:auto;" id="batch-status-filter" onchange="loadBatches()" data-i18n="col.status" data-i18n-attr="aria-label" aria-label="Stato">
       <option value="" data-i18n="bb.f.open">Da validare o da fatturare</option>
+      <option value="mine" data-i18n="bb.f.mine">Da validare da me</option>
       <option value="draft" data-i18n="bb.st.draft">Da validare</option>
       <option value="approved" data-i18n="bb.st.approved">Validato</option>
       <option value="invoiced" data-i18n="bb.st.invoiced">Fatturato</option>
@@ -163,6 +140,7 @@
             <th data-i18n="col.client">Cliente</th>
             <th data-i18n="col.period">Periodo</th>
             <th data-i18n="col.status">Stato</th>
+            <th data-i18n="bb.c.who">Chi valida</th>
             <th class="text-right" data-i18n="bb.c.amount">Importo</th>
             <th data-i18n="col.invoice">Fattura</th>
           </tr>
@@ -222,14 +200,14 @@
     <button type="button" class="an-chip" data-an-type="mancato_recupero" onclick="setAnomType('mancato_recupero')" data-i18n="an.t.unsent">Lavoro mai inviato</button>
     <button type="button" class="an-chip" data-an-type="over_budget" onclick="setAnomType('over_budget')" data-i18n="an.t.extra">Extra fuori preventivo</button>
     <button type="button" class="an-chip" data-an-type="cost_estimate_vs_real_drift" onclick="setAnomType('cost_estimate_vs_real_drift')" data-i18n="an.t.cost">Costo diverso dalla stima</button>
-    <details class="mf-more" style="flex-basis:100%; margin:0;"><summary data-i18n="rd.more_filters">Altri filtri</summary><div>
+    <div class="mf-more" style="flex-basis:100%; margin:0;"><div>
       <label class="text-sm"><span class="text-muted" data-i18n="col.dept">Reparto</span>
         <select id="an-dept-filter" class="form-select" style="min-width:200px;" onchange="onAnomDeptChange()"><option value="">— tutti —</option></select></label>
       <label class="text-sm"><span class="text-muted" data-i18n="col.client">Cliente</span>
         <select id="an-client-filter" class="form-select" style="min-width:200px;" onchange="onAnomClientChange()"><option value="">— tutti —</option></select></label>
       <label class="text-sm"><span class="text-muted" data-i18n="col.project">Progetto</span>
         <select id="an-project-filter" class="form-select" style="min-width:200px;" onchange="onAnomProjectChange()"><option value="">— tutti —</option></select></label>
-    </div></details>
+    </div></div>
     <span style="flex:1;"></span>
     <label class="text-xs text-muted" style="display:flex; align-items:center; gap:4px;">
       <input type="checkbox" id="an-auto-detect" onchange="toggleAnomAutoDetect()"> Controlla ogni 10 minuti
@@ -690,9 +668,9 @@
       </div>
       <!-- v3.5.0-alpha.138 — Acconti Step 2: sezione scomputo acconti aperti -->
       <div id="ei-advances-section" style="margin-top:10px; display:none;">
-        <div class="card-title" style="font-size:13px; margin-bottom:6px;">💰 Scomputo acconti aperti del progetto</div>
+        <div class="card-title" style="font-size:13px; margin-bottom:6px;">Acconti già fatturati, da togliere da questa fattura</div>
         <div id="ei-advances-list"></div>
-        <div class="text-xs text-muted" style="margin-top:4px;">Spunta gli acconti da scomputare. Verrà aggiunta una InvoiceLine negativa per ognuno + ledger AdvancePaymentConsumption.</div>
+        <div class="text-xs text-muted" style="margin-top:4px;">Spunta quelli da togliere: in fattura compare una riga con l'importo in meno per ognuno.</div>
       </div>
       <div id="ei-totals" style="background:var(--bg3); border-radius:8px; padding:10px 12px; margin-top:10px;"></div>
     </div>
@@ -846,29 +824,28 @@ async function _initFinFilters() {
         from_date: v.from_date || '',
         to_date: v.to_date || '',
       };
-      // Re-load active tab
-      const name = ['invoices', 'batches', 'anomalies'].find(s => !document.getElementById('section-' + s).classList.contains('hidden'));
-      if (name === 'invoices') loadInvoices();
-      else if (name === 'batches') loadBatches();
-      else if (name === 'anomalies') {
-        ensureAnomDetectOnFirstOpen().then(() => loadAnomalies());
-      }
+      reloadSection();
     },
   });
 }
 
+const FIN_SECTIONS = ['summary', 'invoices', 'batches', 'steps', 'anomalies', 'advances-drafts'];
 function showSection(name, el) {
-  ['invoices','batches','steps','anomalies','advances-drafts'].forEach(s => {
-    const sec = document.getElementById('section-'+s);
-    if (sec) sec.classList.add('hidden');
-  });
-  document.getElementById('section-'+name).classList.remove('hidden');
+  FIN_SECTIONS.forEach(s => document.getElementById('section-' + s).classList.toggle('hidden', s !== name));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   el.classList.add('active');
-  // v3.5.0-alpha.170 — Anomalie: auto-detect alla prima apertura della sessione.
-  if (name === 'anomalies') ensureAnomDetectOnFirstOpen().then(() => loadAnomalies());
+  reloadSection();
+}
+
+// carica la scheda aperta con i filtri in alto
+function reloadSection() {
+  const name = FIN_SECTIONS.find(s => !document.getElementById('section-' + s).classList.contains('hidden'));
+  const f = window._finFilters;
+  if (name === 'summary') MfSteps.summary(document.getElementById('summary-host'), f);
+  if (name === 'invoices') { loadInvoices(); loadOpenAdvances(); }
   if (name === 'batches') loadBatches();
-  if (name === 'steps') MfSteps.list(document.getElementById('steps-host'));
+  if (name === 'steps') MfSteps.list(document.getElementById('steps-host'), f);
+  if (name === 'anomalies') ensureAnomDetectOnFirstOpen().then(() => loadAnomalies());
   if (name === 'advances-drafts') loadAdvancesDrafts();
 }
 
@@ -883,7 +860,8 @@ async function loadAdvancesDrafts() {
   host.textContent = '';
   try {
     const data = await api('GET', '/finance/api/advances/pending-draft');
-    _advDraftsCache = data.rows || [];
+    const f = window._finFilters, ofClient = f.client_id && new Set(_finProjects.filter(p => p.client_id === f.client_id).map(p => p.id));
+    _advDraftsCache = (data.rows || []).filter(r => (!f.project_id || r.project_id === f.project_id) && (!ofClient || ofClient.has(r.project_id)));
   } catch (e) {
     host.textContent = 'Errore caricamento: ' + (e.message || '');
     return;
@@ -1578,7 +1556,7 @@ function recalcEmitTotals() {
     r.style.cssText = 'display:flex; justify-content:space-between; padding:3px 0; color:var(--green);';
     const l = document.createElement('span');
     l.className = 'text-sm';
-    l.textContent = 'Scomputo acconti';
+    l.textContent = 'Acconti già fatturati';
     const v = document.createElement('span');
     v.className = 'mono';
     v.textContent = '−' + fmtCurrency(totalConsumed);
@@ -1613,7 +1591,7 @@ async function submitEmitInvoice() {
     const res = await api('POST', `/finance/api/billing/${_currentBatch.id}/invoice`, fd);
     let toastMsg = '✓ Fattura ' + res.invoice_number + ' emessa: ' + fmtCurrency(res.total) + ' totale (' + fmtCurrency(res.subtotal) + ' + IVA ' + fmtCurrency(res.vat_amount) + ')';
     if (res.advance_consumptions && res.advance_consumptions.total_consumed > 0.005) {
-      toastMsg += ' · Scomputo acconti −' + fmtCurrency(res.advance_consumptions.total_consumed);
+      toastMsg += ' · Acconti tolti −' + fmtCurrency(res.advance_consumptions.total_consumed);
     }
     toast(toastMsg, 'success', 6000);
     closeModal('modal-emit-invoice');
@@ -1644,12 +1622,23 @@ async function loadInvoices() {
   const numberQ = document.getElementById('inv-search-number')?.value.trim();
   const finQs = buildFinQS();
   const parts = [];
-  if (status) parts.push('status=' + status);
+  if (status && status !== 'open') parts.push('status=' + status);
   if (onlyOverdue) parts.push('only_overdue=true');
   if (numberQ) parts.push('number=' + encodeURIComponent(numberQ));
   if (finQs) parts.push(finQs);
   const url = '/finance/api/invoices' + (parts.length ? '?' + parts.join('&') : '');
-  let invs = await api('GET', url);
+  // gli scaglioni e i lotti fatturati fuori da Claqo hanno solo data, importo e incasso
+  const wantsOutside = !onlyOverdue && !window._focusedInvoiceId && ['', 'open', 'paid'].includes(status);
+  const outQs = [finQs, numberQ ? 'number=' + encodeURIComponent(numberQ) : ''].filter(Boolean).join('&');
+  const seq = loadInvoices.seq = (loadInvoices.seq || 0) + 1;
+  let invs, outside;
+  try {
+    [invs, outside] = await Promise.all([api('GET', url),
+      wantsOutside ? api('GET', '/finance/api/outside-invoices' + (outQs ? '?' + outQs : '')) : []]);
+  } catch (e) { toast(e.message, 'error'); return; }
+  if (seq !== loadInvoices.seq) return;      // nel frattempo il filtro è cambiato
+  if (status === 'open') invs = invs.filter(i => !['draft', 'paid', 'cancelled'].includes(i.status) && i.doc_type !== 'TD04');
+  if (status) outside = outside.filter(o => (o.state === 'paid') === (status === 'paid'));
   // v3.5.0-alpha.172.68 — Filtri client-side: nascondi annullate/NC se non spuntato
   if (!showCancelled) invs = invs.filter(i => i.status !== 'cancelled');
   if (!showNC) invs = invs.filter(i => (i.doc_type || 'TD01') !== 'TD04');
@@ -1666,13 +1655,15 @@ async function loadInvoices() {
     focusBox.style.display = 'none';
   }
   const tbody = document.getElementById('inv-table');
-  if (!invs.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="text-muted" style="text-align:center;padding:24px;">Nessuna fattura</td></tr>';
+  invoiceCount(invs, outside);
+  if (!invs.length && !outside.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px;">${escapeHtml(mfT('fin.inv.none'))}</td></tr>`;
     return;
   }
   // v3.5.0-alpha.90: colonna Progetto in lista fatture (richiesta Matteo).
   // v3.5.0-alpha.111: bottoni storno (TD04) + scarica PDF + evidenzia NC.
-  tbody.innerHTML = invs.map(i => {
+  _outsideRows = outside;
+  const rows = invs.map(i => {
     const proj = i.project || (i.job && i.job.project) || null;
     // v3.5.0-alpha.113: mostra codice E titolo progetto (richiesta Matteo).
     const projCell = proj
@@ -1732,7 +1723,8 @@ async function loadInvoices() {
       <td class="text-sm">${projCell}</td>
       <td class="text-sm">${fmtDate(i.issue_date)}</td>
       <td class="text-sm ${isOverdue(i) ? 'color-rose' : ''}">${fmtDate(i.due_date)}</td>
-      <td class="mono font-weight:600;">${fmtCurrency(i.total)}</td>
+      <td class="mono text-right" data-sort-value="${i.total || 0}">${fmtCurrency(i.total)}</td>
+      <td class="mono text-right" data-sort-value="${i.amount_paid || 0}">${i.amount_paid ? fmtCurrency(i.amount_paid) : '—'}</td>
       <td>${i.status === 'approved' ? `<span class="badge badge-active">${mfT('inv.st.issued')}</span>` : statusBadge(i.status)}</td>
       <td onclick="event.stopPropagation();">
         ${pdfBtn}
@@ -1742,7 +1734,39 @@ async function loadInvoices() {
         ${statusSelect}
       </td>
     </tr>`;
-  }).join('');
+  });
+  const dated = [...invs.map((i, n) => [i.issue_date || '', rows[n]]), ...outside.map(o => [o.date || '', outsideRow(o)])];
+  tbody.innerHTML = dated.sort((a, b) => b[0].localeCompare(a[0])).map(x => x[1]).join('');
+}
+
+// ── Fatturato fuori da Claqo (α.172.413) ─────────────────────
+const FIN_CAN_BILL = {{ 'true' if has_permission(request.state.current_user, 'emit_invoices') else 'false' }};
+let _outsideRows = [];
+function invoiceCount(invs, outside) {
+  const live = invs.filter(i => i.status !== 'cancelled'), sign = i => i.doc_type === 'TD04' ? -1 : 1;
+  const net = live.reduce((t, i) => t + sign(i) * (i.subtotal || 0), 0) + outside.reduce((t, o) => t + o.amount, 0);
+  const paid = live.reduce((t, i) => t + sign(i) * (i.amount_paid || 0) * (i.total ? i.subtotal / i.total : 1), 0) + outside.reduce((t, o) => t + (o.paid || 0), 0);
+  document.getElementById('inv-count').textContent = mfT('fin.inv.count')
+    .replace('{n}', invs.length + outside.length).replace('{x}', fmtCurrency(net)).replace('{p}', fmtCurrency(paid));
+}
+function outsideRow(o) {
+  const p = o.project, step = o.id.startsWith('step-');
+  const cls = { paid: 'badge-paid', partial: 'badge-hold', unpaid: 'badge-hold' }[o.state] || '';
+  return `<tr class="is-link" data-href="/projects/${p ? p.id : ''}#steps">
+    <td data-sort-value="${escapeHtml(o.reference || '')}">${escapeHtml(step ? o.reference || o.label : 'Cost report ' + o.reference)}<div class="text-xs text-muted">${escapeHtml(mfT('fin.out.tag'))}</div></td>
+    <td>${escapeHtml(o.client || '—')}</td>
+    <td class="text-sm">${p ? `<a class="mf-link" href="/projects/${p.id}#steps">${escapeHtml(p.title || p.code)}</a>` : '—'}</td>
+    <td class="text-sm" data-sort-value="${escapeHtml(o.date || '')}">${o.date ? fmtDate(o.date) : '—'}${o.estimated ? `<div class="text-xs text-muted">${escapeHtml(mfT('fin.out.estimated'))}</div>` : ''}</td>
+    <td class="text-sm">—</td>
+    <td class="mono text-right" data-sort-value="${o.amount}">${fmtCurrency(o.amount)}<div class="text-xs text-muted">${escapeHtml(mfT('fin.out.novat'))}</div></td>
+    <td class="mono text-right" data-sort-value="${o.paid ?? -1}">${o.paid == null ? '—' : fmtCurrency(o.paid)}</td>
+    <td><span class="badge ${cls}">${escapeHtml(mfT('fin.out.' + o.state))}</span></td>
+    <td>${step && FIN_CAN_BILL ? `<button type="button" class="btn btn-ghost btn-sm" onclick="editOutside('${o.id}')">${escapeHtml(mfT('bs.edit'))}</button>` : ''}</td></tr>`;
+}
+async function editOutside(id) {
+  const o = _outsideRows.find(x => x.id === id);
+  const done = await MfSteps.editOutside(o.project.id, { id: +id.slice(5), amount: o.amount, reference: o.reference, paid: o.paid, date: o.estimated ? null : o.date });
+  if (done) loadInvoices();
 }
 
 function isOverdue(inv) {
@@ -1757,99 +1781,6 @@ async function changeInvStatus(id, status) {
     toast('Stato fattura aggiornato', 'success');
     loadInvoices();
   } catch(e) { toast(e.message, 'error'); }
-}
-
-// v3.5.0-alpha.134 (F25) — Riepilogo Quotato vs Fatturato per progetto.
-// Card collassabile in /finance#invoices. Evidenzia delta + admin_net
-// per individuare progetti con incongruenze (fatturato non linkato a JCL).
-let _pbsLoaded = false;
-function pbsToggle() {
-  const body = document.getElementById('pbs-body');
-  const btn = document.getElementById('pbs-toggle-btn');
-  if (!body) return;
-  const open = body.style.display !== 'none';
-  body.style.display = open ? 'none' : '';
-  if (btn) btn.textContent = open ? '▼' : '▲';
-  if (!open && !_pbsLoaded) {
-    pbsLoad();
-    _pbsLoaded = true;
-  }
-}
-async function pbsLoad() {
-  const tbody = document.getElementById('pbs-tbody');
-  if (!tbody) return;
-  let data;
-  try {
-    data = await api('GET', '/finance/api/project-billing-summary');
-  } catch (e) {
-    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
-    const tr = document.createElement('tr');
-    const td = document.createElement('td');
-    td.colSpan = 8; td.className = 'text-muted';
-    td.style.cssText = 'text-align:center;padding:14px;color:var(--rose);';
-    td.textContent = 'Errore: ' + (e.message || '');
-    tr.appendChild(td); tbody.appendChild(tr);
-    return;
-  }
-  const rows = data.rows || [];
-  while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
-  if (!rows.length) {
-    const tr = document.createElement('tr');
-    const td = document.createElement('td');
-    td.colSpan = 8; td.className = 'text-muted';
-    td.style.cssText = 'text-align:center;padding:14px;';
-    td.textContent = 'Nessuna fattura emessa con progetto collegato.';
-    tr.appendChild(td); tbody.appendChild(tr);
-    return;
-  }
-  rows.forEach(r => {
-    const tr = document.createElement('tr');
-    const tdP = document.createElement('td');
-    const code = document.createElement('span'); code.className = 'mono'; code.style.fontSize = '12px';
-    code.textContent = r.project_code || '—';
-    tdP.appendChild(code);
-    const ttl = document.createElement('div'); ttl.className = 'text-xs text-muted'; ttl.textContent = r.project_title || '';
-    tdP.appendChild(ttl);
-    tr.appendChild(tdP);
-    const mk = (val, cls) => {
-      const td = document.createElement('td');
-      td.className = 'text-right mono' + (cls ? ' ' + cls : '');
-      td.textContent = fmtCurrency(val);
-      return td;
-    };
-    tr.appendChild(mk(r.quoted_vat));
-    tr.appendChild(mk(r.invoiced_vat));
-    tr.appendChild(mk(r.paid_vat, 'color-green'));
-    tr.appendChild(mk(r.outstanding_vat, r.outstanding_vat > 0.01 ? 'color-amber' : ''));
-    tr.appendChild(mk(r.slice_linked_net));
-    // Admin column: evidenzia se > 5% del quotato
-    const adminTd = document.createElement('td');
-    adminTd.className = 'text-right mono';
-    adminTd.textContent = fmtCurrency(r.admin_net);
-    const adminPct = r.quoted_vat > 0 ? Math.abs(r.admin_net / r.quoted_vat) : 0;
-    if (adminPct > 0.05) {
-      adminTd.style.color = '#f59e0b';
-      adminTd.style.fontWeight = '600';
-      adminTd.title = `${(adminPct*100).toFixed(0)}% del quotato non agganciato a JCL slice — possibile incongruenza Cost Report`;
-    }
-    tr.appendChild(adminTd);
-    // Delta vs quote
-    const deltaTd = document.createElement('td');
-    deltaTd.className = 'text-right mono';
-    deltaTd.style.fontWeight = '600';
-    if (r.delta_vat > 0.01) {
-      deltaTd.style.color = 'var(--rose)';
-      deltaTd.textContent = '+' + fmtCurrency(r.delta_vat);
-    } else if (r.delta_vat < -0.01) {
-      deltaTd.style.color = 'var(--text2)';
-      deltaTd.textContent = fmtCurrency(r.delta_vat);
-    } else {
-      deltaTd.style.color = 'var(--green)';
-      deltaTd.textContent = '0';
-    }
-    tr.appendChild(deltaTd);
-    tbody.appendChild(tr);
-  });
 }
 
 // v3.5.0-alpha.127 (F6) — Invia fattura via email cliente (admin_email).
@@ -3015,32 +2946,33 @@ async function init() {
       if (tab) showSection('invoices', tab);
     }
   }
-  loadInvoices();
+  if (!window._focusedInvoiceId) reloadSection();
   refreshAnomaliesBadge();
   // v3.5.0-alpha.49: pre-fetch batch per popolare badge tab + supportare
   // deep-link /finance#batch-12 anche se utente atterra su tab Fatture.
-  loadBatches();
+  if (/^#batch-/.test(location.hash)) showSection('batches', document.querySelector('.tab[onclick*="batches"]'));
+  else loadBatches();
   // v3.5.0-alpha.141 — Carica dipartimenti per filtro anomalie
   _loadDeptsForAnomalies();
   // v3.5.0-alpha.169 — Carica clienti + progetti per filtri anomalie
   _loadClientsForAnomalies();
   _loadProjectsForAnomalies();
-  // v3.5.0-alpha.143 — Widget acconti aperti
-  loadOpenAdvances();
 }
 
-// v3.5.0-alpha.143 — Widget acconti aperti tenant-wide in tab Fatture.
+// Acconti fatturati con Claqo e non ancora tolti dal saldo.
 async function loadOpenAdvances() {
   const card = document.getElementById('open-advances-card');
   if (!card) return;
   try {
-    const data = await api('GET', '/finance/api/advances/open');
+    const f = window._finFilters;
+    const qs = [f.client_id && 'client_id=' + f.client_id, f.project_id && 'project_id=' + f.project_id].filter(Boolean).join('&');
+    const data = await api('GET', '/finance/api/advances/open' + (qs ? '?' + qs : ''));
     const rows = data.rows || [];
     if (!rows.length) { card.style.display = 'none'; return; }
     card.style.display = '';
     const totalBal = rows.reduce((s, r) => s + (r.balance_remaining || 0), 0);
     document.getElementById('open-advances-summary').textContent =
-      rows.length + ' acconto/i aperto/i · residuo totale ' + fmtCurrency(totalBal);
+      rows.length + ' acconti · ancora da togliere ' + fmtCurrency(totalBal);
     const host = document.getElementById('open-advances-body');
     host.textContent = '';
     rows.forEach(r => {
@@ -3057,12 +2989,12 @@ async function loadOpenAdvances() {
       const isPaid = r.invoice_status === 'paid';
       stat.style.background = isPaid ? 'rgba(34,197,94,0.18)' : 'rgba(251,191,36,0.18)';
       stat.style.color = isPaid ? '#22c55e' : '#fbbf24';
-      stat.textContent = (r.invoice_status || '?') + (isPaid ? '' : ' · da scomputare');
+      stat.textContent = isPaid ? 'Pagata' : mfT('fin.st.open');
       const amts = document.createElement('div');
       amts.className = 'mono text-xs';
       amts.style.minWidth = '220px';
       amts.style.textAlign = 'right';
-      amts.title = 'Importo / scomputato / residuo';
+      amts.title = 'Importo · già tolto · ancora da togliere';
       amts.textContent = fmtCurrency(r.amount) + ' · −' + fmtCurrency(r.consumed) + ' · ' + fmtCurrency(r.balance_remaining);
       const btn = document.createElement('button');
       btn.className = 'btn btn-ghost btn-sm';

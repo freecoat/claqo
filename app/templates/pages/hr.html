@@ -197,7 +197,7 @@
 <!-- v3.5.0-alpha.111.23.1 — Export ore SEMPRE visibile (manager+ vede tutto;
      staff con Resource vede solo "mie ore"; staff senza Resource niente). -->
 {% if scoped_resource_id or can_approve_unavailability(_user) %}
-<details class="card mb-4"><summary class="crf-head"><b data-i18n="rd.hr.export">Esporta il foglio ore</b></summary>
+<details class="card mb-4" open><summary class="crf-head"><b data-i18n="rd.hr.export">Esporta il foglio ore</b></summary>
   <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px;">
     <input type="date" id="exp-from" class="form-input" style="width:140px;" title="Dal">
     <input type="date" id="exp-to" class="form-input" style="width:140px;" title="Al">

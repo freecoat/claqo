@@ -137,8 +137,8 @@ function crfRender() {
         <span>${some && s.mine ? `<strong>${crfT('crf.your_turn')}</strong> ` : ''}${what}</span><small>${who}</small></li>`;
     }).join('')}</ol>
     ${over.length ? crfGroup('over', over, true) : ''}
-    ${ready.length ? crfGroup('ready', ready, crf.open.ready ?? !over.length) : ''}
-    ${open.length ? crfGroup('open', open, crf.open.open ?? false) : ''}
+    ${ready.length ? crfGroup('ready', ready, crf.open.ready ?? true) : ''}
+    ${open.length ? crfGroup('open', open, crf.open.open ?? true) : ''}
     ${d.lines.length || d.left_in_open_batch > 0.005 ? '' : `<div class="card mb-4 text-muted">${crfT('crf.empty')}</div>`}
     ${crfBatches(d.batches)}
     <div id="crf-foot" class="crf-foot"></div>`;

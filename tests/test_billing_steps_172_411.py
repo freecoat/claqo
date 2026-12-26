@@ -219,15 +219,11 @@ def test_lost_project_keeps_what_was_billed_outside(prj):
     assert prj["s"].query(AdvancePayment).one().status.value == "open"
 
 
-def test_menu_levels_keep_the_open_page_in_view(env):  # noqa: F811
+def test_every_page_of_the_area_is_in_view(env):  # noqa: F811
     from app.models import User
     from app.services import navigation as nav
     u = env["s"].get(User, env["users"]["admin"])
-    assert [x["id"] for x in nav.nav_for(u, "finance")["tabs"]["more"]] == ["suppliers", "overhead", "finance_reports"]
     for a in nav.AREAS:
-        for p in a.pages:
-            if not p.can(u):
-                continue
-            tabs = nav.nav_for(u, p.id)["tabs"]
-            assert p.id in [x["id"] for x in tabs["main"]], p.id
-            assert len(tabs["more"]) != 1, p.id
+        allowed = [p.id for p in a.pages if p.can(u)]
+        for page in allowed:
+            assert [x["id"] for x in nav.nav_for(u, page)["current"]["pages"]] == allowed, page

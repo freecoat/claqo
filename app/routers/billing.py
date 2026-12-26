@@ -975,7 +975,19 @@ async def list_batches(
         except ValueError:
             raise HTTPException(400, f"Status non valido: {status}")
     batches = q.order_by(BillingBatch.transmitted_at.desc()).all()
-    return [_batch_to_dict(b, with_lines=False) for b in batches]
+    # α.172.413 — da validare: chi lo fa, e se tocca a chi guarda
+    from app.services.account_manager import referent_dict
+    user, who = current_user_optional(request), {}
+    out = []
+    for b in batches:
+        d = _batch_to_dict(b, with_lines=False)
+        if b.status == BillingBatchStatus.draft:
+            if b.project_id not in who:
+                ref = referent_dict(db, b.project)
+                who[b.project_id] = (ref.get("name"), _can(db, user, "cost_report", "validate", b.project))
+            d["validator"], d["mine"] = who[b.project_id]
+        out.append(d)
+    return out
 
 
 @router.get("/composable-batches")

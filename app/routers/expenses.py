@@ -7,6 +7,7 @@ approva la propria, salvo che sia l'unico a poterlo fare.
 """
 from __future__ import annotations
 
+import logging
 import math
 import uuid
 from datetime import date
@@ -28,6 +29,7 @@ from app.services.project_access import accessible_project_ids, sees_all_project
 from app.services.rbac import current_user, has_permission
 
 router = APIRouter(prefix="/expenses", tags=["expenses"])
+logger = logging.getLogger(__name__)
 
 CATEGORIES = ("travel", "transport", "meals", "lodging", "km", "materials", "other")
 EDITABLE = ("draft", "returned")
@@ -306,21 +308,52 @@ async def delete_item(claim_id: int, item_id: int, request: Request, db: Session
     return {"ok": True, "total": c.total}
 
 
-@router.post("/api/{claim_id}/items/{item_id}/receipt")
-async def upload_receipt(claim_id: int, item_id: int, request: Request, file: UploadFile = File(...),
-                         db: Session = Depends(get_db)):
-    c = _editable(db, claim_id, current_user(request))
-    i = _item(c, item_id)
+def _receipt_bytes(file: UploadFile) -> tuple[str, bytes]:
     ext = Path(file.filename or "").suffix.lower()
     if ext not in RECEIPT_TYPES:
         raise HTTPException(400, "Giustificativo in PDF, JPG, PNG o WEBP")
-    data = await file.read(MAX_RECEIPT + 1)
+    data = file.file.read(MAX_RECEIPT + 1)
     if len(data) > MAX_RECEIPT:
         raise HTTPException(413, "File troppo grande (max 10 MB)")
     try:
         _validate_magic_bytes(ext, data)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    return ext, data
+
+
+@router.post("/api/{claim_id}/read-receipt")
+def read_receipt(claim_id: int, request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Propone le voci leggendo una foto o un PDF. Non salva niente: conferma la persona.
+
+    Funzione sincrona apposta: la risposta dell'IA richiede secondi e gira fuori dal ciclo principale."""
+    from app.services import ai_errors, receipt_reader
+    from app.services.ai_provider import get_provider_for_user
+    user = current_user(request)
+    _editable(db, claim_id, user)
+    ext, data = _receipt_bytes(file)
+    provider = get_provider_for_user(user.id, db)
+    if provider is None:
+        raise HTTPException(400, "IA non configurata: scegli un fornitore in Impostazioni → AI, oppure scrivi la spesa a mano")
+    if not provider.supports_vision():
+        raise HTTPException(400, "Il fornitore IA attivo non legge le immagini: scegli per esempio Claude in Impostazioni → AI")
+    try:
+        images = receipt_reader.to_images(ext, data)
+    except receipt_reader.UnreadableFile as e:
+        raise HTTPException(400, str(e))
+    try:
+        return {"items": receipt_reader.read(provider, images)}
+    except Exception as e:
+        logger.warning("Lettura scontrino non riuscita: %s", type(e).__name__)
+        raise HTTPException(502, ai_errors.friendly(e, "Lettura non riuscita: scrivi la spesa a mano"))
+
+
+@router.post("/api/{claim_id}/items/{item_id}/receipt")
+def upload_receipt(claim_id: int, item_id: int, request: Request, file: UploadFile = File(...),
+                   db: Session = Depends(get_db)):
+    c = _editable(db, claim_id, current_user(request))
+    i = _item(c, item_id)
+    ext, data = _receipt_bytes(file)
     old, name = i.receipt_file, f"{uuid.uuid4().hex}{ext}"
     (receipts_dir() / name).write_bytes(data)
     i.receipt_file, i.receipt_name = name, Path(file.filename).name[:255]

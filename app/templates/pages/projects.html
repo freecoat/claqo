@@ -30,7 +30,7 @@
       <option value="account_manager" data-i18n="pj.am">Referente</option>
     </select></label>
 </div>
-<details class="mf-more" id="pj-more"><summary data-i18n="rd.more_filters">Altri filtri</summary><div>
+<div class="mf-more" id="pj-more"><div>
   <select class="form-select" style="width:auto;" id="filter-status" onchange="filterProjects()">
     <option value="">Tutti gli stati</option>
     <option value="prospect">Prospect</option>
@@ -63,7 +63,7 @@
     <option value="corporate">Aziendale</option>
     <option value="internal">Interno (test/manutenzione/R&D)</option>
   </select>
-</div></details>
+</div></div>
 
 <div class="pj-phases" id="pj-phases"></div>
 <div id="pj-groups"><p class="text-muted" data-i18n="misc.loading">Caricamento…</p></div>
@@ -200,7 +200,7 @@ async function loadProjects() {
   if (clientFilter) {
     const sel = document.getElementById('filter-client');
     if (sel) sel.value = clientFilter;
-    pjScope = 'all'; document.getElementById('pj-more').open = true;
+    pjScope = 'all';
     if (sel && sel.value !== clientFilter) {
       // Cliente non in select → option non esiste
       toast(`Cliente #${clientFilter} non trovato (può essere stato cestinato o non accessibile). Mostro tutti i progetti.`, 'warning', 5000);
@@ -238,8 +238,8 @@ function pjRow(p) {
     ${byPhase ? '' : `<td class="bs-phase" data-sort-value="${MfSteps.PHASES.indexOf(p.phase)}">${MfSteps.track(p.phase)} ${escapeHtml(mfT('bs.phase.' + p.phase))}</td>`}
     <td class="text-sm">${p.delivery_deadline ? fmtDate(p.delivery_deadline) : '—'}</td>
     ${PJ_MONEY ? `<td class="text-right">${p.agreed ? fmtCurrency(p.agreed) : '—'}</td><td class="text-right">${p.due ? `<b>${fmtCurrency(p.due)}</b>` : '—'}</td>` : ''}
-    ${PJ_DELETE ? `<td><details class="mf-menu is-row"><summary class="btn btn-ghost btn-sm">${escapeHtml(mfT('crf.more'))}</summary><div>
-      <button type="button" data-pid="${p.id}" data-plabel="${label}" onclick="deleteProject(this)">${escapeHtml(mfT('rd.trash'))}</button></div></details></td>` : ''}</tr>`;
+    ${PJ_DELETE ? `<td><div class="row-acts">
+      <button type="button" data-pid="${p.id}" data-plabel="${label}" onclick="deleteProject(this)">${escapeHtml(mfT('rd.trash'))}</button></div></td>` : ''}</tr>`;
 }
 
 function pjTable(rows) {
@@ -257,14 +257,13 @@ function renderProjects(projects, searching) {
     const k = p[by] || '';
     groups.set(k, [...(groups.get(k) || []), p]);
   });
-  // in corso prima, conclusi in fondo e chiusi; per cliente e referente ordine alfabetico, senza nome in fondo
+  // in corso prima, conclusi in fondo; per cliente e referente ordine alfabetico, senza nome in fondo
   const order = ['work', 'delivery', 'todo', 'done'];
   const keys = [...groups.keys()].sort(by === 'phase' ? (a, b) => order.indexOf(a) - order.indexOf(b) : (a, b) => !a - !b || pjName(a, b));
   host.innerHTML = keys.map(k => {
     const rows = groups.get(k), due = rows.reduce((s, p) => s + (p.due || 0), 0);
-    const open = searching || keys.length === 1 || (by === 'phase' ? k !== 'done' : keys.length <= 6);
     const name = by === 'phase' ? mfT('bs.phase.' + k) : (k || mfT('pj.nobody'));
-    return `<details class="mf-group" ${open ? 'open' : ''}><summary>${escapeHtml(name)} <span>${rows.length}</span>${due ? `<em>${escapeHtml(mfT('bs.due'))} ${fmtCurrency(due)}</em>` : ''}</summary>${pjTable(rows)}</details>`;
+    return `<details class="mf-group" open><summary>${escapeHtml(name)} <span>${rows.length}</span>${due ? `<em>${escapeHtml(mfT('bs.due'))} ${fmtCurrency(due)}</em>` : ''}</summary>${pjTable(rows)}</details>`;
   }).join('');
 }
 

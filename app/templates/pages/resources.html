@@ -77,8 +77,8 @@
             {% if r.phone and not r.internal_phone %}<br>{{ r.phone }}{% endif %}
           </td>
           <td class="text-right" onclick="event.stopPropagation();">
-            <details class="mf-menu is-row"><summary class="btn btn-ghost btn-sm" data-i18n="crf.more">Altro</summary><div>
-              <button type="button" onclick="toggleActive({{ r.id }}, false)" data-i18n="list.deactivate">Disattiva</button></div></details>
+            <div class="row-acts">
+              <button type="button" onclick="toggleActive({{ r.id }}, false)" data-i18n="list.deactivate">Disattiva</button></div>
           </td>
         </tr>
         {% else %}
@@ -184,7 +184,7 @@
       </div>
 
       <!-- ─── Cost-rate interno (v3.5.0-alpha.66.10) ─────────── -->
-      <details style="margin-bottom:14px;">
+      <details style="margin-bottom:14px;" open>
         <summary class="form-label" style="cursor:pointer; user-select:none;">
           💰 Costo interno (per cost report — non visibile al cliente)
         </summary>

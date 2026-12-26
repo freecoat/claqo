@@ -1,5 +1,18 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.413 — Tutto in vista, finanza completa, scontrini letti dall'IA (26 dic 2026)
+
+- **Niente più "Altro"** — Pagine, filtri e azioni di riga sono sempre visibili. Se i pulsanti in alto non entrano, vanno a capo. Nella scheda progetto tutte le voci sono in vista, raccolte per argomento.
+- **Compensi a gettone** — Hanno una voce propria nella scheda del progetto, sotto Soldi, e un riquadro in Panoramica.
+- **Quotato e complessivo** — Prima scheda di Finanza: preventivo, valore a fine progetto, differenza, fatto, fatturato, incassato e da fatturare, in totale e per progetto.
+- **Fatture** — L'elenco comprende quelle fatte fuori da Claqo, con data, importo e incasso. I filtri cliente, progetto e date valgono per tutte le schede (le date non per Quotato e complessivo, Scaglioni e Bozze acconti). Nuovo stato "Da incassare".
+- **Data delle fatture esterne** — Si può indicare; se manca è stimata e segnalata.
+- **Cassa** — Conta anche il fatturato fuori da Claqo; una nota dice quanto e quante date sono stimate.
+- **Chi valida** — Colonna e filtro "Da validare da me" nell'elenco dei cost report da validare.
+- **Nota spese dagli scontrini** — L'IA legge foto e PDF e propone data, categoria, descrizione e importo. Si salva solo dopo la conferma.
+- **Parole semplici** — "Da scomputare" diventa "da togliere dal saldo finale"; l'elenco degli acconti mostra solo quelli con fattura in Claqo.
+- **Corretto** — In Progetti il clic su qualunque punto della riga apre il progetto. Le pagine tecniche `/docs`, `/redoc` e `/openapi.json` chiedono l'accesso.
+
 ## v3.5.0-alpha.172.412 — Scaglioni fatturati fuori protetti (26 dic 2026)
 
 - **Progetto perso** — Se ci sono scaglioni già fatturati fuori da Claqo, il progetto non si può segnare perso: prima venivano annullati senza avviso.

@@ -235,6 +235,7 @@ async def list_invoices(
             "subtotal": inv.subtotal,
             "vat_rate": inv.vat_rate,
             "total": inv.total,
+            "amount_paid": inv.amount_paid or 0.0,
             "status": inv.status.value if hasattr(inv.status, "value") else inv.status,
             "notes": inv.notes,
             "doc_type": getattr(inv, "doc_type", None),
@@ -244,6 +245,19 @@ async def list_invoices(
             "has_drift": has_drift,
         })
     return out
+
+
+@router.get("/api/outside-invoices", dependencies=[RequireViewInvoices])
+async def list_outside_invoices(client_id: Optional[int] = None, project_id: Optional[int] = None,
+                                from_date: Optional[date] = None, to_date: Optional[date] = None,
+                                number: Optional[str] = None, db: Session = Depends(get_db)):
+    """Scaglioni e lotti fatturati con un altro programma, da mostrare insieme alle fatture."""
+    from app.services import outside_billing
+    rows = outside_billing.rows(db, current_tenant_id(), [project_id] if project_id else None,
+                                [client_id] if client_id else None, from_date, to_date)
+    if number and (q := number.strip().casefold()):
+        rows = [r for r in rows if q in f"{r['reference'] or ''} {r['label'] or ''}".casefold()]
+    return [{**r, "date": r["date"].isoformat() if r["date"] else None} for r in rows]
 
 
 @router.post("/api/invoices", dependencies=[RequireEditInvoices])
@@ -834,10 +848,10 @@ async def list_project_advances(project_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/api/advances/open")
-async def list_open_advances(db: Session = Depends(get_db)):
-    """v3.5.0-alpha.143 — Lista acconti aperti (status=open, balance > 0) di
-    tutto il tenant. Usato dal widget /finance#invoices per dare visibilità
-    immediata degli acconti in attesa di emissione/scomputo."""
+async def list_open_advances(client_id: Optional[int] = None, project_id: Optional[int] = None,
+                             db: Session = Depends(get_db)):
+    """Acconti fatturati con Claqo e non ancora tolti dal saldo. Quelli fatturati
+    con un altro programma sono nell'elenco fatture (`/api/outside-invoices`)."""
     rows = (
         db.query(AdvancePayment)
         .options(
@@ -848,11 +862,15 @@ async def list_open_advances(db: Session = Depends(get_db)):
         .filter(
             AdvancePayment.tenant_id == current_tenant_id(),
             AdvancePayment.status == AdvancePaymentStatus.open,
+            AdvancePayment.invoice_id.isnot(None),
             AdvancePayment.balance_remaining > 0.005,
+            *([AdvancePayment.project_id == project_id] if project_id else []),
         )
         .order_by(AdvancePayment.created_at.desc())
         .all()
     )
+    if client_id:
+        rows = [ap for ap in rows if ap.invoice and ap.invoice.client_id == client_id]
     out = []
     for ap in rows:
         inv = ap.invoice
@@ -1747,109 +1765,6 @@ def _refresh_invoice_payment_state(db: Session, invoice: Invoice) -> None:
                         jcl.billing_status = JCLBillingStatus.billed
 
 
-@router.get("/api/project-billing-summary")
-async def project_billing_summary(db: Session = Depends(get_db)):
-    """v3.5.0-alpha.134 (F25) — Riepilogo per progetto: Quotato vs Fatturato
-    vs Pagato vs slice-linked. Visualizza in /finance le incongruenze fra
-    fatturato totale (Σ Invoice.subtotal) e fatturato linkato a JCL (Σ slice).
-
-    Ritorna lista progetti con almeno una fattura non-cancelled, ordinati
-    per quoted_total desc.
-    """
-    from app.models import JCLBilledSlice, JobCostLine as _JCL
-    from sqlalchemy import func as _func, case as _case
-    tid = current_tenant_id()
-
-    # Quote totals per project (somma quote approved/sent del progetto)
-    quote_q = (
-        db.query(
-            Project.id, Project.code, Project.title,
-            _func.coalesce(_func.sum(Quote.total_with_vat), 0.0).label("quoted_vat"),
-        )
-        .select_from(Quote)
-        .join(Project, Project.id == Quote.project_id)
-        .filter(
-            Project.tenant_id == tid,
-            Quote.status.in_([QuoteStatus.approved, QuoteStatus.sent, QuoteStatus.superseded]),
-        )
-        .group_by(Project.id, Project.code, Project.title)
-        .all()
-    )
-    quoted_by_project = {r.id: {"code": r.code, "title": r.title, "quoted": float(r.quoted_vat or 0)} for r in quote_q}
-
-    # Invoiced + paid per project via Job
-    inv_q = (
-        db.query(
-            Project.id,
-            _func.coalesce(_func.sum(
-                _case((Invoice.doc_type == "TD04", -1), else_=1) * Invoice.subtotal
-            ), 0.0).label("invoiced_net"),
-            _func.coalesce(_func.sum(
-                _case((Invoice.doc_type == "TD04", -1), else_=1) * Invoice.total
-            ), 0.0).label("invoiced_vat"),
-            _func.coalesce(_func.sum(
-                _case((Invoice.doc_type == "TD04", -1), else_=1) * Invoice.amount_paid
-            ), 0.0).label("paid_vat"),
-        )
-        .select_from(Invoice)
-        .join(Job, Job.id == Invoice.job_id)
-        .join(Project, Project.id == Job.project_id)
-        .filter(
-            Project.tenant_id == tid,
-            Invoice.status != InvoiceStatus.draft,
-        )
-        .group_by(Project.id)
-        .all()
-    )
-
-    # Slice-linked subtotal per project
-    slice_q = (
-        db.query(
-            Project.id,
-            _func.coalesce(_func.sum(JCLBilledSlice.billed_amount), 0.0).label("slice_total"),
-        )
-        .select_from(JCLBilledSlice)
-        .join(_JCL, _JCL.id == JCLBilledSlice.job_cost_line_id)
-        .join(Job, Job.id == _JCL.job_id)
-        .join(Project, Project.id == Job.project_id)
-        .filter(
-            JCLBilledSlice.tenant_id == tid,
-            JCLBilledSlice.voided_at.is_(None),
-        )
-        .group_by(Project.id)
-        .all()
-    )
-    slice_by_project = {r.id: float(r.slice_total or 0) for r in slice_q}
-
-    rows = []
-    for inv_row in inv_q:
-        pid = inv_row.id
-        meta = quoted_by_project.get(pid, {"code": None, "title": "(progetto)", "quoted": 0.0})
-        invoiced_net = float(inv_row.invoiced_net or 0)
-        invoiced_vat = float(inv_row.invoiced_vat or 0)
-        paid_vat = float(inv_row.paid_vat or 0)
-        slice_total = slice_by_project.get(pid, 0.0)
-        # "amministrativo" = imponibile fatturato non agganciato a slice JCL
-        admin_net = round(invoiced_net - slice_total, 2)
-        outstanding_vat = round(invoiced_vat - paid_vat, 2)
-        rows.append({
-            "project_id": pid,
-            "project_code": meta["code"],
-            "project_title": meta["title"],
-            "quoted_vat": round(meta["quoted"], 2),
-            "invoiced_net": round(invoiced_net, 2),
-            "invoiced_vat": round(invoiced_vat, 2),
-            "paid_vat": round(paid_vat, 2),
-            "outstanding_vat": outstanding_vat,
-            "slice_linked_net": round(slice_total, 2),
-            "admin_net": admin_net,
-            # delta_vat: invoice IVA inclusa vs quote IVA inclusa (positivo = over-billed)
-            "delta_vat": round(invoiced_vat - meta["quoted"], 2),
-        })
-    rows.sort(key=lambda r: -r["quoted_vat"])
-    return {"rows": rows, "count": len(rows)}
-
-
 @router.get("/api/invoices/{invoice_id}", dependencies=[RequireViewInvoices])
 async def get_invoice_detail(invoice_id: int, db: Session = Depends(get_db)):
     """v3.5.0-alpha.121 (F18) — dettaglio fattura per drawer UI lista.
@@ -2276,6 +2191,15 @@ async def cashflow_by_department(
         entry["supplier_total"] = round(float(total or 0), 2)
         entry["supplier_net"] = round(float(net or 0), 2)
 
+    # fatturato con un altro programma: l'importo c'è, il reparto non si sa
+    from app.services import outside_billing
+    outside = round(sum(r["amount"] for r in outside_billing.rows(
+        db, tid, pids, cids, date(year, 1, 1), date(year, 12, 31))), 2)
+    if outside:
+        by_dept["outside"] = {"department_id": None, "department_name": "Fatturato fuori da Claqo (reparto non indicato)",
+                              "outside": True, "revenue_total": outside, "revenue_net": outside,
+                              "supplier_total": 0.0, "supplier_net": 0.0}
+
     # Margin = revenue - supplier (sia total che net)
     out = []
     for k, e in by_dept.items():
@@ -2504,6 +2428,25 @@ def cashflow_year_sync(
             # fallback: assume 22% IVA default
             series[m - 1]["paid_net"] += amt / 1.22
 
+    # α.172.413 — scaglioni e lotti fatturati con un altro programma: importi senza
+    # IVA, quindi uguali nelle due viste. Senza incasso indicato non si sa quanto
+    # resta: contano nel fatturato e vengono dichiarati a parte.
+    from app.services import billing_steps as _bs, outside_billing as _ob
+    outside = {"invoiced": 0.0, "paid_unknown": 0.0, "estimated": 0, "rows": 0}
+    for r in _ob.rows(db, current_tenant_id(), project_ids, client_ids, date(year, 1, 1), date(year, 12, 31)):
+        s = series[r["date"].month - 1]
+        outside["rows"] += 1
+        outside["estimated"] += r["estimated"]
+        outside["invoiced"] += r["amount"]
+        if r["paid"] is None:
+            outside["paid_unknown"] += r["amount"]
+        for sfx in ("", "_net"):
+            s["invoiced" + sfx] += r["amount"]
+            if r["paid"] is not None:
+                s["paid" + sfx] += r["paid"]
+                s["outstanding" + sfx] += max(0.0, r["amount"] - r["paid"])
+    outside = {k: round(v, 2) for k, v in outside.items()}
+
     # v3.5.0-alpha.68.1 — cost-side fatture passive.
     # SupplierInvoice → filter by project_id direct + client_id via job
     sup_billed_q = db.query(SupplierInvoice).filter(
@@ -2582,7 +2525,11 @@ def cashflow_year_sync(
     from app.services.quote_forecast import yearly_forecast
     _first_pid = project_ids[0] if project_ids else None
     _first_cid = client_ids[0] if client_ids else None
-    fc = yearly_forecast(db, year, project_id=_first_pid, client_id=_first_cid)
+    # quota di ogni progetto già fatturata: non va contata di nuovo tra gli incassi futuri
+    agreed, billed = (f(db, current_tenant_id(), None) for f in (_bs._agreed, _bs._billed))
+    share = {pid: min(1.0, max(0.0, sum(billed.get(pid, {}).values()) / total))
+             for pid, by in agreed.items() if (total := sum(by.values())) > 0}
+    fc = yearly_forecast(db, year, project_id=_first_pid, client_id=_first_cid, billed_share=share)
     fc_by_month = {m["month"]: m for m in fc["months"]}
 
     # v3.5.0-alpha.87 (S8.4) — Overhead outflow per mese.
@@ -2642,14 +2589,15 @@ def cashflow_year_sync(
         s["quotes_approved"] = round(fcm.get("approved", 0.0), 2)
         s["quotes_sent"] = round(fcm.get("sent", 0.0), 2)
         s["quotes_rejected"] = round(fcm.get("rejected", 0.0), 2)
-        # Projected cash = paid + forecast_weighted - supplier_paid
+        # incassato + fatturato da incassare + preventivi non ancora fatturati − pagato ai fornitori
         s["projected_cash"] = round(
-            s["paid"] + s["forecast_weighted"] - s["supplier_paid"], 2
+            s["paid"] + s["outstanding"] + fcm.get("weighted_open", 0.0) - s["supplier_paid"], 2
         )
     return {
         "year": year,
         "months": series,
         "forecast_totals": fc["totals"],
+        "outside": outside,
         # v3.5.0-alpha.142 (#3) — Invoice senza issue_date escluse dal cashflow
         # (no fallback gennaio fuorviante). UI mostra warning con link a /finance#invoices.
         "invoices_missing_date": invoices_missing_date,

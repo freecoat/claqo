@@ -492,9 +492,9 @@ function renderItems() {
       <td class="mono text-right">${dp.price != null ? fmtCurrency(dp.price) : '—'}</td>
       <td class="mono text-right text-muted">${i.hardcosts ? fmtCurrency(i.hardcosts) : '—'}</td>
       <td class="text-right" style="white-space:nowrap;" onclick="event.stopPropagation()">
-        <details class="mf-menu is-row"><summary class="btn btn-ghost btn-sm">${escapeHtml(mfT('crf.more'))}</summary><div>
+        <div class="row-acts">
           <button type="button" onclick="duplicateItem(${i.id})">${escapeHtml(mfT('ql.duplicate'))}</button>
-          <button type="button" onclick="deleteItem(${i.id})">${escapeHtml(mfT('list.deactivate'))}</button></div></details>
+          <button type="button" onclick="deleteItem(${i.id})">${escapeHtml(mfT('list.deactivate'))}</button></div>
       </td>
     </tr>`;
   }).join('');

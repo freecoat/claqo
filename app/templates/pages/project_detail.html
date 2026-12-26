@@ -31,15 +31,9 @@
 </header>
 <div id="p-tech-info" class="hidden"></div>
 
-<!-- Quattro argomenti; le voci di dettaglio stanno un livello sotto -->
+<!-- Tutte le voci in vista, raccolte per argomento (α.172.413) -->
 {% set _can_finance = can_view_finance(request.state.current_user) %}
-<div class="tabs" id="pd-topics">
-  <div class="tab active" data-topic="overview" onclick="pdTopic('overview')" data-i18n="pd.overview">Panoramica</div>
-  <div class="tab" data-topic="work" onclick="pdTopic('work')" data-i18n="pd.work">Lavori</div>
-  {% if _can_finance %}<div class="tab" data-topic="money" onclick="pdTopic('money')" data-i18n="pd.money">Soldi</div>{% endif %}
-  <div class="tab" data-topic="sheet" onclick="pdTopic('sheet')" data-i18n="pd.sheet">Scheda</div>
-</div>
-<nav class="pd-sub" id="pd-sub"></nav>
+<nav class="pd-topics" id="pd-topics"></nav>
 
 <div id="section-overview">
   <div id="p-desc-block" class="text-muted" style="display:none;margin-bottom:14px;"></div>
@@ -131,9 +125,8 @@
 </div>
 {% endif %}
 
-<!-- Sezione Risorse (drag&drop) -->
-<div id="section-resources" class="hidden">
-  {% if _can_finance %}
+{% if _can_finance %}
+<div id="section-rates" class="hidden">
   <div class="card" style="margin-bottom:14px;">
     <div class="card-title" data-i18n="prr.title">Tariffe concordate per questo progetto</div>
     <p class="text-sm text-muted" style="margin:4px 0 12px;" data-i18n="prr.help">Collaboratori esterni: la tariffa indicata qui sostituisce il costo automatico, solo per questo progetto. Senza tariffa vale quello della scheda.</p>
@@ -147,7 +140,11 @@
       <tbody id="prr-rows"></tbody>
     </table></div>
   </div>
-  {% endif %}
+</div>
+{% endif %}
+
+<!-- Sezione Risorse (drag&drop) -->
+<div id="section-resources" class="hidden">
   <div class="text-xs text-muted mb-3" style="padding:8px 12px;background:var(--indigo-bg);border:1px solid var(--indigo-border);border-radius:var(--radius);">
     Trascina una risorsa dalla colonna sinistra a un job per assegnarla. Trascina fuori (o clicca ✕) per rimuovere.
   </div>
@@ -945,22 +942,21 @@ function renderDetails(p) {
 const PD_TOPICS = {
   overview: [['overview', 'pd.overview']],
   work: [['jobs', 'pd.jobs'], ['resources', 'pd.people'], ['milestones', 'pd.dates']],
-  money: [['steps', 'pd.steps'], ['quotes', 'pd.quotes']],
+  money: [['steps', 'pd.steps'], ['quotes', 'pd.quotes'], ['rates', 'pd.rates']],
   sheet: [['details', 'pd.details'], ['techsheet', 'pd.tech'], ['documents', 'doc.section'], ['access', 'pd.access']],
 };
 const pdSection = s => document.getElementById(s === 'documents' ? 'doc-section-project' : 'section-' + s);
-function pdTopic(topic) { showTab(PD_TOPICS[topic][0][0]); }
 
 function showTab(name) {
-  const topic = Object.keys(PD_TOPICS).find(t => PD_TOPICS[t].some(([s]) => s === name));
-  if (!topic || !pdSection(name)) return;
+  if (!pdSection(name)) return;
   Object.values(PD_TOPICS).flat().forEach(([s]) => { const el = pdSection(s); if (el) el.classList.toggle('hidden', s !== name); });
-  document.querySelectorAll('#pd-topics .tab').forEach(t => t.classList.toggle('active', t.dataset.topic === topic));
-  const items = PD_TOPICS[topic];
-  document.getElementById('pd-sub').innerHTML = items.length < 2 ? '' : items.map(([s, k]) =>
-    `<button type="button" class="${s === name ? 'active' : ''}" ${s === name ? 'aria-current="true"' : ''} onclick="showTab('${s}')">${escapeHtml(mfT(k))}</button>`).join('');
+  document.getElementById('pd-topics').innerHTML = Object.entries(PD_TOPICS).map(([topic, items]) => [topic, items.filter(([s]) => pdSection(s))])
+    .filter(([, items]) => items.length).map(([topic, items]) => `<div role="group" aria-label="${escapeHtml(mfT('pd.' + topic))}">
+      <small>${topic === 'overview' ? '&nbsp;' : escapeHtml(mfT('pd.' + topic))}</small><div>${items.map(([s, k]) =>
+      `<button type="button" class="${s === name ? 'active' : ''}" ${s === name ? 'aria-current="true"' : ''} onclick="showTab('${s}')">${escapeHtml(mfT(k))}</button>`).join('')}</div></div>`).join('');
   history.replaceState(null, '', name === 'overview' ? location.pathname : '#' + name);
-  if (name === 'resources') { loadAssignments(); prrLoad(); }
+  if (name === 'resources') loadAssignments();
+  if (name === 'rates') prrLoad();
   if (name === 'techsheet') tsLoad();
   if (name === 'milestones') msLoad();
   if (name === 'access') loadAccessGrants();
@@ -976,7 +972,7 @@ function pdSteps() {
 }
 
 /* Panoramica: una scheda per argomento, con la cosa che serve sapere e dove andare */
-let _pdMoney = null, _pdDates = null;
+let _pdMoney = null, _pdDates = null, _pdRates = null;
 async function pdCards(p, money) {
   if (money) _pdMoney = money;
   const card = (topic, icon, title, big, small) => `<button type="button" class="pd-card" onclick="showTab('${topic}')">
@@ -993,6 +989,8 @@ async function pdCards(p, money) {
         m ? escapeHtml(mfT('pd.of_agreed').replace('{x}', fmtCurrency(m.agreed))) : '') : '',
       document.getElementById('section-quotes') ? card('quotes', 'file-spreadsheet', mfT('pd.quotes'), (p.quotes || []).length,
         escapeHtml(mfT('pd.n_approved').replace('{n}', (p.quotes || []).filter(q => q.status === 'approved').length))) : '',
+      document.getElementById('section-rates') ? card('rates', 'hand-coins', mfT('pd.rates'), _pdRates === null ? '…' : _pdRates.length,
+        escapeHtml(_pdRates && _pdRates.length ? _pdRates.map(r => r.name).join(', ') : mfT('pd.rates_none'))) : '',
       card('details', 'info', mfT('pd.phase'), escapeHtml(mfT('bs.phase.' + p.phase)), last && p.moments[last].on ? escapeHtml(mfT('bs.on').replace('{d}', fmtDate(p.moments[last].on))) : ''),
     ].join('');
     window.mfRenderIcons && mfRenderIcons(host);
@@ -1003,6 +1001,9 @@ async function pdCards(p, money) {
     try { _pdDates = await api('GET', `/projects/api/${PROJECT_ID}/milestones`); } catch (e) { /* la scheda resta senza scadenze */ }
     if (!_pdMoney && document.getElementById('section-steps')) {
       try { _pdMoney = await api('GET', `/finance/api/steps/${PROJECT_ID}`); } catch (e) { /* idem */ }
+    }
+    if (_pdRates === null && document.getElementById('section-rates')) {
+      try { _pdRates = (await api('GET', `/projects/api/${PROJECT_ID}/resource-rates`)).rows.filter(r => r.amount !== null); } catch (e) { _pdRates = []; }
     }
     draw();
   }
@@ -1264,6 +1265,7 @@ async function prrSave() {
   fd.append('hours_per_day', v('hpd') || 8); fd.append('note', v('note'));
   try {
     await api('PUT', `/projects/api/${PROJECT_ID}/resource-rates/${v('id')}`, fd);
+    _pdRates = null;
     closeModal('modal-prr'); toast(mfT('prr.saved'), 'success'); prrLoad();
   } catch(e) { toast(e.message, 'error'); }
 }

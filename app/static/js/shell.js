@@ -132,42 +132,23 @@
       ...['auto', 'on', 'off'].map(p => chip(T('mob.pref.' + p), p === mfMobilePref(), () => mfSetMobilePref(p))));
   }
 
-  // ── Barra in alto: le azioni che non entrano vanno nel menu "Altro" ──
-  // I pulsanti vengono spostati, non copiati: id e gestori restano validi.
+  // ── Barra in alto: se le azioni non entrano vanno a capo, sempre tutte in vista ──
   function initTopbarFit() {
     const bar = document.querySelector('.topbar');
     const box = document.getElementById('page-actions');
-    const more = document.getElementById('page-actions-more');
-    if (!bar || !box || !more) return;
-    const btn = more.querySelector('button'), pop = more.querySelector('.mf-pop');
-    popover(btn, pop);
-    pop.addEventListener('click', e => {
-      if (e.target.closest('button, a')) document.dispatchEvent(new CustomEvent('mf:close-popovers'));
-    });
-    const marks = new Map();    // elemento → segnaposto nella barra
-    const overflowing = () => box.scrollWidth > box.clientWidth + 1;
+    if (!bar || !box) return;
+    const root = document.documentElement;
     function fit() {
-      marks.forEach((mark, el) => mark.replaceWith(el));
-      marks.clear();
-      more.hidden = true;
-      if (mfIsMobile() || !overflowing()) return;
-      more.hidden = false;
-      // prima le azioni secondarie, dall'ultima; quella principale resta
-      const list = [...box.children].filter(el => el.matches('.btn') && el.offsetParent !== null);
-      const queue = [...list.filter(el => !el.matches('.btn-primary')).reverse(),
-                     ...list.filter(el => el.matches('.btn-primary')).reverse().slice(0, -1)];
-      for (const el of queue) {
-        if (!overflowing()) break;
-        const mark = document.createComment('azione');
-        el.replaceWith(mark);
-        marks.set(el, mark);
-        pop.prepend(el);
-      }
-      if (!marks.size) more.hidden = true;
+      bar.classList.remove('is-tall');
+      root.style.removeProperty('--topbar-h');
+      if (mfIsMobile() || box.scrollWidth <= box.clientWidth + 1) return;
+      bar.classList.add('is-tall');
+      root.style.setProperty('--topbar-h', bar.offsetHeight + 'px');   // schede e colonne fisse seguono
     }
     let t = null;
     const later = () => { cancelAnimationFrame(t); t = requestAnimationFrame(fit); };
-    new ResizeObserver(later).observe(bar);
+    let width = 0;
+    new ResizeObserver(() => { if (bar.clientWidth !== width) { width = bar.clientWidth; later(); } }).observe(bar);
     // pulsanti mostrati o nascosti dalla pagina dopo il caricamento
     let busy = false;
     new MutationObserver(() => {
@@ -242,18 +223,3 @@ document.addEventListener('toggle', e => {
   if (at.bottom + 4 + h > window.innerHeight) box.style.top = `${Math.max(8, at.top - h - 4)}px`;
 }, true);
 document.addEventListener('scroll', () => document.querySelectorAll('.mf-menu.is-row[open]').forEach(m => { m.open = false; }), true);
-
-/* «Altri filtri» chiuso dice quanti filtri ha attivi */
-function mfMoreCount() {
-  document.querySelectorAll('.mf-more').forEach(d => {
-    const n = [...d.querySelectorAll('input[type=hidden], input[type=date], input[type=time], input[type=text]:not(.fa-input):not(.mf-ac-input), select, input[type=checkbox]')]
-      .filter(i => i.type === 'checkbox' ? i.checked : i.id && i.value).length;
-    const s = d.querySelector('summary');
-    if (n) s.dataset.n = n; else delete s.dataset.n;
-  });
-}
-if (document.querySelector('.mf-more')) {
-  document.addEventListener('change', () => setTimeout(mfMoreCount, 0));
-  document.addEventListener('click', () => setTimeout(mfMoreCount, 0));
-  window.addEventListener('load', () => setTimeout(mfMoreCount, 800));
-}

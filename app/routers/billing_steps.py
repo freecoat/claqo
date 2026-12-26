@@ -45,7 +45,8 @@ def _json(db: Session, o: dict) -> dict:
 def _detail(db: Session, user: User, p: Project) -> dict:
     out = _json(db, _steps.overview(db, current_tenant_id(), [p])[p.id])
     out["outside"] = [{"id": ap.id, "client_id": _icl.advance_client_id(db, ap), "label": ap.label,
-                       "amount": ap.amount, "paid": ap.outside_paid, "reference": ap.notes, "used": ap.status != AdvancePaymentStatus.open
+                       "amount": ap.amount, "paid": ap.outside_paid, "reference": ap.notes,
+                       "date": ap.outside_date.isoformat() if ap.outside_date else None, "used": ap.status != AdvancePaymentStatus.open
                        or (ap.balance_remaining or 0.0) < (ap.amount or 0.0) - 0.01}
                       for ap in _steps.outside_steps(db, current_tenant_id(), [p.id])]
     out["can_edit"] = has_permission(user, "edit_projects")
@@ -55,7 +56,8 @@ def _detail(db: Session, user: User, p: Project) -> dict:
 
 @router.get("")
 async def list_steps(request: Request, db: Session = Depends(get_db)):
-    """Tutti i progetti con un importo concordato: quanto è fatturabile adesso e quanto manca."""
+    """Tutti i progetti con un preventivo o con del lavoro: concordato, complessivo a fine
+    lavori, già fatturato, incassato e quanto è fatturabile adesso."""
     user = current_user(request)
     if not has_permission(user, "view_finance"):
         raise HTTPException(403, "Permesso negato")
@@ -64,10 +66,19 @@ async def list_steps(request: Request, db: Session = Depends(get_db)):
         q = q.filter(Project.id.in_(accessible_project_ids(user, db) or [-1]))
     projects = q.all()
     data = _steps.overview(db, current_tenant_id(), projects)
-    rows = [{"id": p.id, "code": p.code, "title": p.title, **_json(db, data[p.id])}
-            for p in projects if data[p.id]["agreed"] > 0]
+    work = _steps.work(db, current_tenant_id())
+    empty = {"quoted": 0.0, "done": 0.0, "expected": 0.0}
+    rows = []
+    for p in projects:
+        o, w = data[p.id], work.get(p.id, empty)
+        # il preventivo può avere voci non ancora entrate in lavorazione: valgono quanto quotato
+        diff = round(w["expected"] - w["quoted"], 2)
+        if o["agreed"] > 0 or w["expected"] > 0.01 or o["billed"] > 0:
+            rows.append({"id": p.id, "code": p.code, "title": p.title, "client_id": p.client_id,
+                         "client": p.client.name if p.client else "", **_json(db, o),
+                         "done": round(w["done"], 2), "diff": diff, "overall": round(o["agreed"] + diff, 2)})
     rows.sort(key=lambda r: (-r["due"], (r["title"] or "").casefold()))
-    return {"rows": rows, "totals": {k: round(sum(r[k] for r in rows), 2) for k in ("agreed", "billed", "due")}
+    return {"rows": rows, "totals": {k: round(sum(r[k] for r in rows), 2) for k in ("agreed", "billed", "due", "done", "diff", "overall")}
             | {"paid": round(sum(r["paid"] or 0.0 for r in rows), 2)},
             "can_bill": has_permission(user, "emit_invoices")}
 
@@ -112,7 +123,7 @@ async def set_moment(project_id: int, kind: str, request: Request, reached: str 
 @router.post("/{project_id}/{kind}/billed-outside")
 async def billed_outside(project_id: int, kind: str, request: Request, client_id: int = Form(...),
                          reference: str = Form(...), paid: Optional[float] = Form(None),
-                         db: Session = Depends(get_db)):
+                         on: Optional[date] = Form(None), db: Session = Depends(get_db)):
     """Lo scaglione è già in una fattura fatta con un altro programma. Claqo non crea
     fatture: registra un acconto, che si scala dal saldo del progetto."""
     user, p = _open(request, db, project_id, "emit_invoices")
@@ -129,11 +140,17 @@ async def billed_outside(project_id: int, kind: str, request: Request, client_id
     _check_paid(paid, step["rest"])
     db.add(AdvancePayment(
         tenant_id=current_tenant_id(), project_id=p.id, client_id=client_id, invoice_id=None, amount=step["rest"],
-        outside_paid=paid,
+        outside_paid=paid, outside_date=_check_date(on),
         balance_remaining=step["rest"], status=AdvancePaymentStatus.open, label=_steps.LABELS[kind],
         notes=reference, created_by_user_id=user.id))
     db.commit()
     return _detail(db, user, p)
+
+
+def _check_date(on: Optional[date]) -> Optional[date]:
+    if on is not None and not date(2000, 1, 1) <= on <= date.today():
+        raise HTTPException(400, "La data della fattura non può essere nel futuro")
+    return on
 
 
 def _check_paid(paid: Optional[float], amount: float) -> None:
@@ -143,8 +160,9 @@ def _check_paid(paid: Optional[float], amount: float) -> None:
 
 @router.put("/{project_id}/outside/{advance_id}")
 async def edit_outside(project_id: int, advance_id: int, request: Request, reference: str = Form(...),
-                       paid: Optional[float] = Form(None), db: Session = Depends(get_db)):
-    """Numero della fattura e quanto è stato incassato."""
+                       paid: Optional[float] = Form(None), on: Optional[date] = Form(None),
+                       db: Session = Depends(get_db)):
+    """Numero e data della fattura, e quanto è stato incassato."""
     user, p = _open(request, db, project_id, "emit_invoices")
     ap = _outside(db, p, advance_id)
     if ap.status == AdvancePaymentStatus.cancelled:
@@ -152,7 +170,7 @@ async def edit_outside(project_id: int, advance_id: int, request: Request, refer
     if not reference.strip():
         raise HTTPException(400, "Indica il numero della fattura o un riferimento")
     _check_paid(paid, ap.amount or 0.0)
-    ap.notes, ap.outside_paid = reference.strip(), paid
+    ap.notes, ap.outside_paid, ap.outside_date = reference.strip(), paid, _check_date(on)
     db.commit()
     return _detail(db, user, p)
 

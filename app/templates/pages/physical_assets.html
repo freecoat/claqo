@@ -18,14 +18,9 @@
     <button class="ar-btn primary" onclick="openNewPhysicalAsset()"><i data-lucide="plus"></i><span data-i18n="arc.ls.new">Nuovo supporto</span></button>
     <button class="ar-btn" id="ls-csv"><i data-lucide="download"></i>CSV</button>
     <button class="ar-btn" id="ls-pdf"><i data-lucide="file-text"></i>PDF</button>
-    <div class="ar-more">
-      <button class="ar-btn icon" id="ls-more" data-i18n="arc.ls.more" data-i18n-attr="title" title="Altro"><i data-lucide="ellipsis"></i></button>
-      <div class="ar-menu" id="ls-menu" hidden>
-        <button onclick="openBatchImportModal()"><i data-lucide="file-up"></i><span data-i18n="arc.ls.import">Importa da file</span></button>
-        <button onclick="openNumberingSettings()"><i data-lucide="hash"></i><span data-i18n="arc.ls.numbering">Numerazione</span></button>
-        <button id="ls-trash"><i data-lucide="trash-2"></i><span id="ls-trash-t" data-i18n="arc.ls.show_trash">Mostra cestino</span></button>
-      </div>
-    </div>
+        <button class="ar-btn" onclick="openBatchImportModal()"><i data-lucide="file-up"></i><span data-i18n="arc.ls.import">Importa da file</span></button>
+        <button class="ar-btn" onclick="openNumberingSettings()"><i data-lucide="hash"></i><span data-i18n="arc.ls.numbering">Numerazione</span></button>
+        <button class="ar-btn" id="ls-trash"><i data-lucide="trash-2"></i><span id="ls-trash-t" data-i18n="arc.ls.show_trash">Mostra cestino</span></button>
   </div>
 </div>
 
@@ -37,14 +32,14 @@
   <button class="ar-link" id="f-reset" data-i18n="arc.ls.reset">Azzera</button>
 </div>
 
-<details class="mf-more"><summary data-i18n="rd.more_filters">Altri filtri</summary>
+<div class="mf-more">
 <div class="ar-filters is-more">
   <label><span data-i18n="arc.ls.f_prod">Produzione</span><select id="f-prod"></select></label>
   <label><span data-i18n="arc.ls.f_project">Progetto</span><select id="f-project"></select></label>
   <label><span data-i18n="arc.ls.f_library">Libreria</span><select id="f-library" data-no-search="true"></select></label>
   <label><span data-i18n="arc.ls.f_location">Location</span><select id="f-location" data-no-search="true"></select></label>
   <label><span data-i18n="arc.ls.f_shelf">Scaffale</span><select id="f-shelf"></select></label>
-</div></details>
+</div></div>
 
 <details class="mf-menu ar-colmenu"><summary class="btn btn-secondary btn-sm" data-i18n="rd.columns">Colonne</summary>
   <div id="ls-cols"></div></details>
@@ -355,9 +350,6 @@
       toast(T('arc.ls.qr_added').replace('{n}', n), 'success');
       location.href = '/physical-assets/labels';
     });
-    const menu = document.getElementById('ls-menu');
-    document.getElementById('ls-more').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
-    document.addEventListener('click', () => { menu.hidden = true; });
     document.getElementById('ls-trash').addEventListener('click', () => {
       trash = !trash;
       document.getElementById('ls-trash-t').textContent = T(trash ? 'arc.ls.hide_trash' : 'arc.ls.show_trash');
