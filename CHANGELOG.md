@@ -1,5 +1,10 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.416 — Quotazione a consuntivo: chiusi gli altri accessi (26 dic 2026)
+
+- **Chi può approvarla** — Approvare una quotazione a consuntivo, o togliere l'approvazione, spetta a chi valida i cost report di quel progetto. Approvata, non si modifica più: prima si toglie l'approvazione.
+- **Solo extra, da ogni parte** — Accorpare, spostare righe, creare job o aggiungere voci con l'assistente non è possibile su una quotazione a consuntivo.
+
 ## v3.5.0-alpha.172.415 — Quotazione a consuntivo per gli extra, scaglioni che passano da soli (26 dic 2026)
 
 - **Quotazione a consuntivo** — Nuova voce nella scheda del progetto, sotto Soldi. Il commerciale sceglie gli extra già lavorati, anche quelli in un cost report ancora da validare, e ne fa un preventivo da inviare al cliente. Solo extra, mai più del consuntivo; gli sconti sono ammessi.

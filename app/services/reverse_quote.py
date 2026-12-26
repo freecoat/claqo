@@ -164,6 +164,8 @@ def attach_to_pending_quote(
     quote = db.query(Quote).filter(Quote.id == quote_id, Quote.project_id == project_id).first()
     if not quote:
         raise HTTPException(404, "Quote non trovata o non appartiene al progetto")
+    if quote.is_extras:
+        raise HTTPException(409, "Una quotazione a consuntivo contiene solo extra già fatti: non si aggiungono voci")
     if quote.status not in (QuoteStatus.draft, QuoteStatus.sent):
         raise HTTPException(
             400,

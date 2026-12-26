@@ -260,6 +260,8 @@ def _h_propose_merge_phantom(db: Session, data: dict) -> dict:
     ).first()
     if not tgt or tgt.is_phantom:
         raise ValueError("Target non valida (non esiste o è phantom)")
+    if tgt.is_extras:  # α.172.415
+        raise ValueError("Una quotazione a consuntivo contiene solo extra già fatti: non si aggiungono voci.")
     if tgt.project_id != src.project_id:
         raise ValueError("Source e target devono appartenere allo stesso progetto")
 

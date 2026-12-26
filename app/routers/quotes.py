@@ -18,7 +18,44 @@ from app.services.billing_slice_guard import assert_jcl_lock_safe
 from app.services.delivery_bucket import template_bucket_options
 from app.context import current_tenant_id
 
-router = APIRouter(prefix="/quotes", tags=["quotes"])
+# Cosa si può fare a una quotazione a consuntivo, dopo `/api/{id}`. Tutto il resto
+# (righe libere, copie, versioni, accorpamenti, job) è chiuso: anche una rotta nuova.
+_EXTRAS_OPEN = {("PUT", ""), ("DELETE", ""), ("PUT", "category-discount"), ("PUT", "category-order"),
+                ("PUT", "lines-reorder"), ("PUT", "lines/#"), ("DELETE", "lines/#"), ("POST", "lines-batch-delete")}
+_EXTRAS_ALWAYS = {("PUT", "status"), ("POST", "restore")}
+
+
+def _extras_gate(request: Request, db: Session = Depends(get_db)) -> None:
+    """α.172.415 — Controllo unico sulle quotazioni a consuntivo. Approvata, ha già
+    un lotto da fatturare: per toccarla si toglie prima l'approvazione."""
+    ids = request.path_params
+    if request.method in ("GET", "HEAD") or not (ids.get("quote_id") or ids.get("line_id")):
+        return
+    try:
+        quotes = [int(ids[k]) for k in ("quote_id", "target_id") if k in ids]
+        line = int(ids["line_id"]) if "line_id" in ids else None
+    except ValueError:
+        return                                   # id non numerico: risponde la rotta
+    # la riga può essere di un preventivo diverso da quello scritto nell'indirizzo
+    wanted = Quote.id.in_(quotes)
+    if line is not None:
+        wanted = wanted | Quote.id.in_(db.query(QuoteLine.quote_id).filter(QuoteLine.id == line))
+    found = [s for (s,) in db.query(Quote.status).execution_options(include_deleted=True).filter(
+        wanted, Quote.is_extras.is_(True))]
+    if not found:
+        return
+    tail = request.url.path.rstrip("/").split("/api/", 1)[-1].partition("/")[2]
+    action = (request.method, "lines/#" if tail.startswith("lines/") else tail)
+    if action in _EXTRAS_ALWAYS:
+        return
+    if action not in _EXTRAS_OPEN:
+        raise HTTPException(409, "Una quotazione a consuntivo contiene solo extra già fatti: operazione non disponibile")
+    if QuoteStatus.approved in found:
+        raise HTTPException(409, "Quotazione a consuntivo approvata, già passata all'amministrazione: "
+                                 "per modificarla togli prima l'approvazione")
+
+
+router = APIRouter(prefix="/quotes", tags=["quotes"], dependencies=[Depends(_extras_gate)])
 
 
 def _resolve_item_unit_price(item, price_level) -> float:
@@ -1235,7 +1272,7 @@ async def update_quote_status(
     q = (
         db.query(Quote)
         .options(joinedload(Quote.lines), joinedload(Quote.project), joinedload(Quote.job))
-        .filter(Quote.id == quote_id)
+        .filter(Quote.id == quote_id, Quote.tenant_id == current_tenant_id())
         .first()
     )
     if not q:
@@ -2964,6 +3001,8 @@ async def lines_transfer(
         ).first()
         if not dest:
             raise HTTPException(404, "Quote di destinazione non trovata")
+        if dest.is_extras:
+            raise HTTPException(409, "Una quotazione a consuntivo contiene solo extra già fatti: non si aggiungono voci")
         if not (dest.status == QuoteStatus.draft and not dest.is_phantom):
             raise HTTPException(
                 409,

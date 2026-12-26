@@ -33,6 +33,7 @@ from app.models import (
     BillingBatch, BillingBatchLine, BillingBatchStatus, DeliverableBillingStatus, JCLBillingStatus, Job,
     JobCostLine, JobDeliverable, JobStatus, LossEntry, LossReason, Project, Quote, QuoteLine, QuoteStatus, User,
 )
+from app.services import processes
 from app.services.clock import now_utc
 from app.services.quote_pricing import effective_line_total, effective_unit_price
 
@@ -294,6 +295,9 @@ def change_status(db: Session, q: Quote, new: QuoteStatus, user: User) -> Option
     """Cambia stato alla quotazione. Approvata: lotto pronto per l'amministrazione."""
     if new == q.status:
         return None
+    if QuoteStatus.approved in (new, q.status):
+        # crea o annulla un lotto validato: serve chi valida i cost report di questo progetto
+        processes.require(db, user, "cost_report", "validate", q.project)
     if new == QuoteStatus.superseded:
         raise HTTPException(400, "Una quotazione a consuntivo non ha versioni: rifiutala e creane un'altra")
     if q.status == QuoteStatus.approved:

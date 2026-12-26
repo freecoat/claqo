@@ -200,18 +200,24 @@ def _resolve_project(db: Session, data: dict) -> Project:
                      f"Usa il PK numerico o il code esatto.")
 
 
+def _open_to_lines(q: Quote) -> Quote:
+    if q.is_extras:  # α.172.415
+        raise ValueError("Una quotazione a consuntivo contiene solo extra già fatti: non si aggiungono voci.")
+    return q
+
+
 def _resolve_quote(db: Session, data: dict) -> Quote:
     """Risolve una quote da `quote_id` (PK) o `quote_number` (stringa)."""
     qid = data.get("quote_id")
     if isinstance(qid, int) or (isinstance(qid, str) and qid.isdigit()):
         q = db.query(Quote).filter(Quote.id == int(qid)).first()
         if q:
-            return q
+            return _open_to_lines(q)
     number = data.get("quote_number") or (qid if isinstance(qid, str) else None)
     if number:
         q = db.query(Quote).filter(Quote.number == number).first()
         if q:
-            return q
+            return _open_to_lines(q)
     raise ValueError(f"Quote non trovata (quote_id={qid!r}, quote_number={number!r}).")
 
 
@@ -472,6 +478,9 @@ def _h_update_quote(db: Session, data: dict) -> dict:
     status_v = q.status.value if hasattr(q.status, "value") else str(q.status)
     if status_v == "superseded":
         raise ValueError(f"Quote {q.number} è 'superseded' (sostituita) — non modificabile.")
+
+    if q.is_extras and status_v == "approved":
+        raise ValueError(f"Quote {q.number} è già passata all'amministrazione: togli prima l'approvazione.")
 
     changed = []
     if data.get("title") and data["title"].strip():

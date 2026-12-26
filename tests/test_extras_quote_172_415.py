@@ -244,6 +244,79 @@ def test_actuals_that_shrink_stop_the_approval(x):
     assert status(x, q, "approved").status_code == 409
 
 
+def phantom(c):
+    """Il consuntivo di un lavoro senza preventivo, da accorpare altrove."""
+    from datetime import date
+    from app.models import PhantomStatus, Quote, QuoteStatus
+    ph = Quote(tenant_id=1, number="Q-PH", project_id=c["project"], client_id=c["job"].client_id, title="C",
+               issue_date=date(2026, 12, 1), status=QuoteStatus.approved, is_phantom=True,
+               phantom_status=PhantomStatus.standby)
+    c["s"].add(ph)
+    c["s"].commit()
+    return ph.id
+
+
+def test_approved_quote_cannot_be_changed_from_any_door(x):
+    from app.models import Quote, QuoteLine, QuoteStatus
+    s, adm, q = x["s"], x["adm"], create(x)
+    other = s.query(Quote).filter_by(number="Q-OV").one().id
+    ph = phantom(x)
+    line = adm.get(f"/quotes/api/{q}").json()["lines"][0]["id"]
+    # accorpare, spostare righe, creare job: mai, nemmeno in bozza
+    assert adm.post(f"/quotes/api/{ph}/merge-into/{q}").status_code == 409
+    for path in ("lines-duplicate", "lines-transfer", "convert-to-job", "migrate-job", "promote-phantom",
+                 "load-from-template", "advance-schedules", "promote-line-to-cost-line"):
+        assert adm.post(f"/quotes/api/{q}/{path}", data={"line_ids": str(line)}).status_code == 409, path
+    assert status(x, q, "approved").status_code == 200
+    for r in (adm.delete(f"/quotes/api/{q}/lines/{line}"),
+              adm.delete(f"/quotes/api/{other}/lines/{line}"),       # riga giusta, preventivo sbagliato
+              adm.post(f"/quotes/api/{q}/lines-batch-delete", data={"line_ids": str(line)}),
+              adm.put(f"/quotes/api/{q}/lines/{line}", data={"unit_price": "1"}),
+              adm.put(f"/quotes/api/{q}", data={"package_discount": "-0.50"}),
+              adm.put(f"/quotes/api/{q}/category-discount", data={"category": "A", "discount": "-0.5"}),
+              adm.delete(f"/quotes/api/{q}?force=true")):
+        assert r.status_code == 409, r.text
+    s.expire_all()
+    assert s.get(QuoteLine, line).quote_id == q and s.get(Quote, q).status == QuoteStatus.approved
+    assert new_batch(x).total_approved == 500
+
+
+def test_lines_cannot_enter_from_elsewhere(x):
+    from fastapi import HTTPException
+    from app.models import Quote
+    from app.services import reverse_quote
+    from app.services.ai_caps import billing, commercial
+    s, q = x["s"], create(x)
+    other = s.query(Quote).filter_by(number="Q-OV").one()
+    line = x["adm"].get(f"/quotes/api/{other.id}").json()["lines"][0]["id"]
+    r = x["adm"].post(f"/quotes/api/{other.id}/lines-transfer",
+                      data={"line_ids": str(line), "mode": "copy", "target": "existing", "target_quote_id": str(q)})
+    assert r.status_code == 409
+    with pytest.raises(HTTPException) as e:
+        reverse_quote.attach_to_pending_quote(s, q, x["project"], 1, quantity=1)
+    assert e.value.status_code == 409
+    with pytest.raises(ValueError, match="solo extra"):
+        commercial._resolve_quote(s, {"quote_id": q})
+    assert commercial._resolve_quote(s, {"quote_id": other.id}).id == other.id
+    with pytest.raises(ValueError, match="solo extra"):
+        billing._h_propose_merge_phantom(s, {"source_quote_id": phantom(x), "target_quote_id": q})
+
+
+def test_only_who_validates_the_cost_report_can_approve(x, monkeypatch):
+    from app.services import processes
+    q, real = create(x), processes.can_execute
+    monkeypatch.setattr(processes, "can_execute",
+                        lambda db, u, p, st, prj=None: p != "cost_report" and real(db, u, p, st, prj))
+    assert status(x, q, "sent").status_code == 200
+    assert status(x, q, "approved").status_code == 403
+    monkeypatch.setattr(processes, "can_execute", real)
+    assert status(x, q, "approved").status_code == 200
+    monkeypatch.setattr(processes, "can_execute",
+                        lambda db, u, p, st, prj=None: p != "cost_report" and real(db, u, p, st, prj))
+    assert status(x, q, "draft").status_code == 403
+    assert new_batch(x).status.value == "approved"
+
+
 def test_removed_line_goes_back_to_the_project(x):
     q = create(x)
     line = next(ln for ln in x["adm"].get(f"/quotes/api/{q}").json()["lines"] if ln["description"] == "Extra")
