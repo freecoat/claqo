@@ -276,9 +276,29 @@ def test_approved_quote_cannot_be_changed_from_any_door(x):
               adm.put(f"/quotes/api/{q}/category-discount", data={"category": "A", "discount": "-0.5"}),
               adm.delete(f"/quotes/api/{q}?force=true")):
         assert r.status_code == 409, r.text
+    # lo stesso numero scritto in un altro modo
+    for odd in (f"{q}.0", f"%20{q}", f"+{q}", f"0_{q}"):
+        assert adm.delete(f"/quotes/api/{odd}/lines/{line}").status_code == 422, odd
+        assert adm.put(f"/quotes/api/{odd}", data={"package_discount": "-0.50"}).status_code == 422, odd
+    assert adm.delete(f"/quotes/api/{q}/lines/{line}.0").status_code == 422
     s.expire_all()
     assert s.get(QuoteLine, line).quote_id == q and s.get(Quote, q).status == QuoteStatus.approved
     assert new_batch(x).total_approved == 500
+
+
+def test_line_is_deleted_only_through_its_own_quote(x):
+    from datetime import date
+    from app.models import Quote, QuoteLine
+    s, adm = x["s"], x["adm"]
+    approved = s.query(Quote).filter_by(number="Q-OV").one()
+    line = adm.get(f"/quotes/api/{approved.id}").json()["lines"][0]["id"]
+    draft = Quote(tenant_id=1, number="Q-DR", project_id=x["project"], client_id=approved.client_id, title="D",
+                  issue_date=date(2026, 12, 1))
+    s.add(draft)
+    s.commit()
+    assert adm.delete(f"/quotes/api/{draft.id}/lines/{line}").status_code == 404
+    s.expire_all()
+    assert s.get(QuoteLine, line) is not None
 
 
 def test_lines_cannot_enter_from_elsewhere(x):

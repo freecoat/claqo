@@ -1,5 +1,10 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.417 — Preventivi: una riga si cancella solo dal suo preventivo (26 dic 2026)
+
+- **Corretto** — Indicando un altro preventivo si poteva cancellare una riga di uno già approvato.
+- **Corretto** — Un numero di preventivo scritto in modo insolito (per esempio con decimali) viene rifiutato.
+
 ## v3.5.0-alpha.172.416 — Quotazione a consuntivo: chiusi gli altri accessi (26 dic 2026)
 
 - **Chi può approvarla** — Approvare una quotazione a consuntivo, o togliere l'approvazione, spetta a chi valida i cost report di quel progetto. Approvata, non si modifica più: prima si toglie l'approvazione.

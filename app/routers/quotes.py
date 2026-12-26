@@ -1,4 +1,5 @@
 """Router quotazioni — ora ancorate al Progetto."""
+import re
 from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 from app.services.clock import now_utc
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, Response
@@ -31,11 +32,11 @@ def _extras_gate(request: Request, db: Session = Depends(get_db)) -> None:
     ids = request.path_params
     if request.method in ("GET", "HEAD") or not (ids.get("quote_id") or ids.get("line_id")):
         return
-    try:
-        quotes = [int(ids[k]) for k in ("quote_id", "target_id") if k in ids]
-        line = int(ids["line_id"]) if "line_id" in ids else None
-    except ValueError:
-        return                                   # id non numerico: risponde la rotta
+    # solo cifre: le rotte leggerebbero «5.0» come 5, e il controllo guarderebbe altro
+    if not all(re.fullmatch(r"[0-9]{1,18}", str(ids[k])) for k in ("quote_id", "target_id", "line_id") if k in ids):
+        raise HTTPException(422, "Identificativo non valido")
+    quotes = [int(ids[k]) for k in ("quote_id", "target_id") if k in ids]
+    line = int(ids["line_id"]) if "line_id" in ids else None
     # la riga può essere di un preventivo diverso da quello scritto nell'indirizzo
     wanted = Quote.id.in_(quotes)
     if line is not None:
@@ -2529,7 +2530,9 @@ async def delete_quote_line(quote_id: int, line_id: int, db: Session = Depends(g
     Per togliere la riga: cancella prima i booking (o marcali cancelled),
     oppure modifica la riga (descrizione, qty, prezzo) senza eliminarla.
     """
-    line = db.query(QuoteLine).filter(QuoteLine.id == line_id).first()
+    # la riga deve stare nel preventivo indicato: è il suo stato a decidere cosa succede
+    line = db.query(QuoteLine).join(Quote, Quote.id == QuoteLine.quote_id).filter(
+        QuoteLine.id == line_id, QuoteLine.quote_id == quote_id, Quote.tenant_id == current_tenant_id()).first()
     if not line:
         raise HTTPException(404)
 

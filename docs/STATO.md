@@ -8,7 +8,7 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.416** — 26 dicembre 2026 — Quotazione a consuntivo chiusa a ogni modifica dopo l'approvazione (`_extras_gate`). Dalla .415: quotazione a consuntivo dagli extra; scaglioni che passano da soli ad amministrazione e commerciale. Dalla .414: cassa e report solo a chi vede tutta l'azienda (`RequireCompanyFigures`)
+**v3.5.0-alpha.172.417** — 26 dicembre 2026 — Righe cancellabili solo dal loro preventivo. Dalla .416: quotazione a consuntivo chiusa a ogni modifica dopo l'approvazione (`_extras_gate`). Dalla .415: quotazione a consuntivo dagli extra; scaglioni che passano da soli ad amministrazione e commerciale. Dalla .414: cassa e report solo a chi vede tutta l'azienda (`RequireCompanyFigures`)
 
 ### α.172.415 (26 dic, ramo `ui-redesign`)
 
