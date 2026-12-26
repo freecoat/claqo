@@ -1048,8 +1048,10 @@ async def get_batch(batch_id: int, request: Request, db: Session = Depends(get_d
         "drop_extras": batch.status == BillingBatchStatus.draft and (
             can_validate or _can(db, user, "cost_report", "submit", batch.project)),
         "billed_outside": _can_bill_outside(db, user, batch, can_validate),
-        "cancel": (batch.status in (BillingBatchStatus.draft, BillingBatchStatus.approved,
-                                    BillingBatchStatus.billed_outside) and can_validate)
+        "cancel": (can_validate and (
+                       batch.status in (BillingBatchStatus.draft, BillingBatchStatus.approved)
+                       or (batch.status == BillingBatchStatus.billed_outside
+                           and _can(db, user, "invoice", "emit", batch.project))))
                   or (batch.status == BillingBatchStatus.draft and user is not None
                       and batch.transmitted_by_user_id == user.id),
         "emit": _can(db, user, "invoice", "emit", batch.project) and (
@@ -2483,6 +2485,10 @@ async def cancel_batch(batch_id: int, request: Request, db: Session = Depends(ge
     # Rilascia JCL (v3.5.0-alpha.51.1 fix M1: include `lost` per coprire JCL
     # ridotte a 0 dal manager prima del cancel — ritornano disponibili)
     if batch.status == BillingBatchStatus.billed_outside:
+        # riapre voci già fatturate: serve anche chi emette le fatture
+        _require_emit(request)
+        if not _can(db, user, "invoice", "emit", batch.project):
+            raise HTTPException(403, "Permesso richiesto: emette fatture")
         _undo_billed_outside(db, batch)
     _release_batch_lines(db, batch)
     batch.status = BillingBatchStatus.cancelled

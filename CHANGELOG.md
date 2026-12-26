@@ -1,5 +1,12 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.409 — Compenso a gettone in evidenza (26 dic 2026)
+
+- **Compensi concordati** in cima alla scheda Risorse del progetto. A gettone (una cifra per tutto il progetto), a giornata e a ore sono tre pulsanti; a gettone è la scelta proposta.
+- **Permessi più stretti** — Un lotto già fatturato fuori da Claqo si riapre solo con il permesso di emettere fatture. Il lavoro segnato perso da un'altra persona lo ripristina solo chi valida il cost report, e serve il permesso sui dati finanziari.
+- **Nota spese** — Si approva la versione che si sta leggendo: se è stata cambiata e rinviata nel frattempo, Claqo chiede di ricaricarla.
+- **Più leggero** — Elenco progetti con molte meno letture dal database, nessun controllo notifiche dalle schede in secondo piano, finestre senza sfocatura dello sfondo.
+
 ## v3.5.0-alpha.172.408 — Tariffe per progetto, extra persi, note spese (26 dic 2026)
 
 - **Tariffe per progetto**: nella scheda Risorse di un progetto si indica quanto prende un collaboratore esterno, a ore o a giornata, solo per quel progetto. Sostituisce il costo automatico su tutte le ore, passate comprese; togliendola torna il costo della scheda. Zero è ammesso. Per i dipendenti il costo resta quello della scheda.

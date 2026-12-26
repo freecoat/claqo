@@ -51,7 +51,19 @@ def _tpl():
 def _log(c: ExpenseClaim, kind: str, user, note: Optional[str] = None) -> None:
     c.history = (c.history or []) + [{
         "kind": kind, "user_id": user.id, "user": user.full_name or user.email,
-        "at": now_utc().isoformat(), "note": note}]
+        "at": now_utc().isoformat(), "note": note, "total": c.total}]
+
+
+def _move(db: Session, c: ExpenseClaim, new: str) -> None:
+    """Cambia stato solo se la nota è ancora quella inviata che abbiamo letto."""
+    n = db.query(ExpenseClaim).filter(
+        ExpenseClaim.id == c.id, ExpenseClaim.status == "submitted",
+        ExpenseClaim.submitted_at == c.submitted_at,
+    ).update({"status": new}, synchronize_session=False)
+    if n != 1:
+        db.rollback()
+        raise HTTPException(409, "La nota spese è cambiata nel frattempo: ricaricala")
+    c.status = new
 
 
 def _is_admin_side(user) -> bool:
@@ -352,20 +364,26 @@ async def withdraw_claim(claim_id: int, request: Request, db: Session = Depends(
     c = _claim(db, claim_id, user, own=True)
     if c.status != "submitted":
         raise HTTPException(400, "Si ritira solo una nota spese in attesa di approvazione")
-    c.status = "draft"
+    _move(db, c, "draft")
     _log(c, "withdrawn", user)
     db.commit()
     return _dict(db, c, user, full=True)
 
 
 @router.post("/api/{claim_id}/approve")
-async def approve_claim(claim_id: int, request: Request, db: Session = Depends(get_db)):
+async def approve_claim(claim_id: int, request: Request, revision: str = Form(""),
+                        db: Session = Depends(get_db)):
+    """`revision` è il submitted_at della nota che si è letta: se nel frattempo
+    è stata ritirata, cambiata e rinviata, non si approva alla cieca."""
     user = current_user(request)
     c = _claim(db, claim_id, user)
     _require_step(db, user, "approve", c)
     if c.status != "submitted":
         raise HTTPException(400, "La nota spese non è in attesa di approvazione")
-    c.status, c.approved_at, c.approved_by_user_id = "approved", now_utc(), user.id
+    if revision != c.submitted_at.isoformat():
+        raise HTTPException(409, "La nota spese è cambiata nel frattempo: ricaricala")
+    _move(db, c, "approved")
+    c.approved_at, c.approved_by_user_id = now_utc(), user.id
     _log(c, "approved", user)
     _notify_owner(db, c, user, "expense_approved", f"Nota spese {c.code} approvata", f"{c.total:.2f} €")
     _proc.notify_step(db, "expenses", "reimburse", None, kind="expense_to_reimburse", actor_user_id=user.id,
@@ -385,7 +403,8 @@ async def return_claim(claim_id: int, request: Request, note: str = Form(...), d
         raise HTTPException(400, "Scrivi cosa va corretto")
     if c.status != "submitted":
         raise HTTPException(400, "La nota spese non è in attesa di approvazione")
-    c.status, c.returned_note = "returned", note
+    _move(db, c, "returned")
+    c.returned_note = note
     _log(c, "returned", user, note)
     _notify_owner(db, c, user, "expense_returned", f"Nota spese {c.code} da correggere", note[:500])
     db.commit()

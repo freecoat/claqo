@@ -257,6 +257,8 @@ async function exStep(act) {
     const note = (prompt(mfT('exp.prompt_return')) || '').trim();
     if (!note) return;
     fd.append('note', note);
+  } else if (act === 'approve') {
+    fd.append('revision', c.submitted_at);  // si approva la versione che si sta leggendo
   } else if (act === 'reimburse') {
     const ref = prompt(mfT('exp.prompt_ref'));
     if (ref === null) return;

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Form
 from fastapi.responses import HTMLResponse
 from typing import Optional
 from datetime import date
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 from app.database import get_db
 from datetime import datetime as _dt
 from app.models import Project, Client, Quote, Job, ProjectStatus, Resource, ProjectMilestone
@@ -52,7 +52,9 @@ async def list_projects(
     db: Session = Depends(get_db),
 ):
     # v3.5.0-alpha.103 R-MT4: tenant scope (era leak)
-    q = db.query(Project).options(joinedload(Project.client)).filter(
+    q = db.query(Project).options(
+        joinedload(Project.client), selectinload(Project.quotes), selectinload(Project.jobs),
+    ).filter(
         Project.tenant_id == current_tenant_id(),
     )
     if client_id:

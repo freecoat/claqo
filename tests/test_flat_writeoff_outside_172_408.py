@@ -137,6 +137,38 @@ def test_validated_batch_is_locked_and_roles(lost):
             lost["url"], data={"items": key, "note": "x"}).status_code == 403, role
 
 
+def test_revert_only_own_or_validator(lost):
+    adm, prod = as_role(lost, "admin"), as_role(lost, "producer")
+    keys = _keys(prod.get(lost["url"]).json(), lost["job2"])
+    wid = adm.post(lost["url"], data={"items": keys[0], "note": "deciso da chi valida"}).json()["id"]
+    assert prod.get(lost["url"]).json()["history"][0]["can_revert"] is False
+    assert prod.post(f"{lost['url']}/{wid}/revert").status_code == 403
+    own = prod.post(lost["url"], data={"items": keys[1], "note": "x"}).json()["id"]
+    assert adm.get(lost["url"]).json()["history"][0]["can_revert"] is True
+    assert prod.post(f"{lost['url']}/{own}/revert").status_code == 200
+    assert adm.post(f"{lost['url']}/{wid}/revert").status_code == 200
+
+
+def test_write_offs_need_finance_permission(lost, monkeypatch):
+    from app.routers import write_offs
+    real = write_offs.has_permission
+    monkeypatch.setattr(write_offs, "has_permission", lambda u, p: p != "view_finance" and real(u, p))
+    assert as_role(lost, "producer").get(lost["url"]).status_code == 403
+
+
+def test_undo_billed_outside_needs_invoice_permission(lost, monkeypatch):
+    from app.models import BillingBatch
+    from app.routers import billing
+    adm, url = as_role(lost, "admin"), f"{BASE}/{lost['batch']}"
+    adm.post(f"{url}/billed-outside", data={"reference": "FT 1"})
+    real = billing._can
+    monkeypatch.setattr(billing, "_can", lambda db, u, p, s, pr: (p, s) != ("invoice", "emit") and real(db, u, p, s, pr))
+    assert adm.get(url).json()["actions"]["cancel"] is False
+    assert adm.post(f"{url}/cancel").status_code == 403
+    lost["s"].expire_all()
+    assert lost["s"].get(BillingBatch, lost["batch"]).status.value == "billed_outside"
+
+
 def test_whole_batch_line_lost(lost):
     prod = as_role(lost, "producer")
     line = prod.get(f"{BASE}/{lost['batch']}").json()["lines"][0]["id"]

@@ -117,14 +117,15 @@
       <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-prr')">✕</button></div>
     <div class="modal-body">
       <input type="hidden" id="prr-id">
+      <input type="hidden" id="prr-basis" value="flat">
+      <div class="seg" id="prr-seg" style="margin-bottom:14px;">
+        <button type="button" data-basis="flat" onclick="prrBasis('flat')" data-i18n="prr.flat">A gettone</button>
+        <button type="button" data-basis="day" onclick="prrBasis('day')" data-i18n="prr.per_day">A giornata</button>
+        <button type="button" data-basis="hour" onclick="prrBasis('hour')" data-i18n="prr.per_hour">A ore</button>
+      </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label" for="prr-amount" data-i18n="prr.amount">Tariffa (€)</label>
+        <div class="form-group"><label class="form-label" for="prr-amount" id="prr-amount-lbl"></label>
           <input class="form-input" type="number" min="0" step="0.01" id="prr-amount"></div>
-        <div class="form-group"><label class="form-label" for="prr-basis" data-i18n="prr.basis">Si paga</label>
-          <select class="form-select" id="prr-basis" onchange="prrBasis()">
-            <option value="hour" data-i18n="prr.per_hour">a ore</option>
-            <option value="day" data-i18n="prr.per_day">a giornata</option>
-            <option value="flat" data-i18n="prr.flat">a corpo, per tutto il progetto</option></select></div>
         <div class="form-group hidden" id="prr-hpd-g"><label class="form-label" for="prr-hpd" data-i18n="prr.hpd">Ore per giornata</label>
           <input class="form-input" type="number" min="1" max="24" step="0.5" id="prr-hpd"></div>
       </div>
@@ -139,6 +140,21 @@
 
 <!-- Sezione Risorse (drag&drop) -->
 <div id="section-resources" class="hidden">
+  {% if _can_finance %}
+  <div class="card" style="margin-bottom:14px;">
+    <div class="card-title" data-i18n="prr.title">Tariffe concordate per questo progetto</div>
+    <p class="text-sm text-muted" style="margin:4px 0 12px;" data-i18n="prr.help">Collaboratori esterni: la tariffa indicata qui sostituisce il costo automatico, solo per questo progetto. Senza tariffa vale quello della scheda.</p>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th data-i18n="prr.person">Collaboratore</th>
+        <th class="text-right" data-i18n="prr.standard">Costo della scheda</th>
+        <th class="text-right" data-i18n="prr.here">In questo progetto</th>
+        <th data-i18n="prr.note">Nota</th><th></th>
+      </tr></thead>
+      <tbody id="prr-rows"></tbody>
+    </table></div>
+  </div>
+  {% endif %}
   <div class="text-xs text-muted mb-3" style="padding:8px 12px;background:var(--indigo-bg);border:1px solid var(--indigo-border);border-radius:var(--radius);">
     Trascina una risorsa dalla colonna sinistra a un job per assegnarla. Trascina fuori (o clicca ✕) per rimuovere.
   </div>
@@ -155,21 +171,6 @@
     <!-- Job + drop targets -->
     <div id="rs-jobs-wrap"></div>
   </div>
-  {% if _can_finance %}
-  <div class="card" style="margin-top:14px;">
-    <div class="card-title" data-i18n="prr.title">Tariffe concordate per questo progetto</div>
-    <p class="text-sm text-muted" style="margin:4px 0 12px;" data-i18n="prr.help">Collaboratori esterni: la tariffa indicata qui sostituisce il costo automatico, solo per questo progetto. Senza tariffa vale quello della scheda.</p>
-    <div class="table-wrap"><table>
-      <thead><tr>
-        <th data-i18n="prr.person">Collaboratore</th>
-        <th class="text-right" data-i18n="prr.standard">Costo della scheda</th>
-        <th class="text-right" data-i18n="prr.here">In questo progetto</th>
-        <th data-i18n="prr.note">Nota</th><th></th>
-      </tr></thead>
-      <tbody id="prr-rows"></tbody>
-    </table></div>
-  </div>
-  {% endif %}
 </div>
 
 <!-- ── Sezione Milestone (v3.5.0-alpha.21) ──────────────────────
@@ -1196,16 +1197,17 @@ function prrOpen(id) {
   document.getElementById('prr-id').value = id;
   document.getElementById('prr-name').textContent = r.name;
   document.getElementById('prr-amount').value = r.amount ?? '';
-  document.getElementById('prr-basis').value = r.basis || 'hour';
   document.getElementById('prr-hpd').value = r.hours_per_day || 8;
   document.getElementById('prr-note').value = r.note || '';
-  prrBasis();
+  prrBasis(r.basis || 'flat');
   openModal('modal-prr');
 }
-function prrBasis() {
-  document.getElementById('prr-hpd-g').classList.toggle('hidden', document.getElementById('prr-basis').value !== 'day');
-  document.getElementById('prr-flat-help').classList.toggle('hidden', document.getElementById('prr-basis').value !== 'flat');
-  mfApplySearchable(document.getElementById('modal-prr'));  // riallinea il menu grafico
+function prrBasis(b) {
+  document.getElementById('prr-basis').value = b;
+  document.querySelectorAll('#prr-seg button').forEach(x => x.classList.toggle('active', x.dataset.basis === b));
+  document.getElementById('prr-amount-lbl').textContent = mfT('prr.amount_' + b);
+  document.getElementById('prr-hpd-g').classList.toggle('hidden', b !== 'day');
+  document.getElementById('prr-flat-help').classList.toggle('hidden', b !== 'flat');
 }
 async function prrSave() {
   const v = k => document.getElementById('prr-' + k).value;

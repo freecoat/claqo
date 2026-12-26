@@ -8,7 +8,7 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.408** — 26 dicembre 2026 — Tariffe per progetto, extra persi, note spese (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.409** — 26 dicembre 2026 — Tariffe per progetto, extra persi, note spese (ramo `ui-redesign`, non ancora in main)
 
 ### α.172.408 (26 dic, ramo `ui-redesign`)
 

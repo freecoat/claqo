@@ -26,7 +26,7 @@ from app.services import batch_overruns as _bov
 from app.services.billing_slice_guard import billed_locked_bulk, closed_bulk
 from app.services.clock import now_utc
 from app.services.project_access import user_can_access_project
-from app.services.rbac import current_user
+from app.services.rbac import current_user, has_permission
 
 router = APIRouter(prefix="/projects/api", tags=["write-offs"])
 
@@ -35,6 +35,8 @@ def _guard(request: Request, db: Session, project_id: int) -> tuple[User, Projec
     """Chi invia o chi valida il cost report del progetto."""
     _billing._perm_first(request, "validate_cost_report", "submit_cost_report")
     user = current_user(request)
+    if not has_permission(user, "view_finance"):
+        raise HTTPException(403, "Permesso richiesto: dati finanziari")
     p = db.query(Project).filter(Project.id == project_id, Project.tenant_id == current_tenant_id()).first()
     if p is None or not user_can_access_project(user, project_id, db):
         raise HTTPException(404, "Progetto non trovato")
@@ -92,7 +94,8 @@ def open_items(db: Session, project_id: int) -> list[dict]:
 
 @router.get("/{project_id}/write-offs")
 async def list_write_offs(project_id: int, request: Request, db: Session = Depends(get_db)):
-    _guard(request, db, project_id)
+    user, project = _guard(request, db, project_id)
+    validates = _billing._can(db, user, "cost_report", "validate", project)
     jobs = {j.id: j for j in db.query(Job).filter(Job.project_id == project_id)}
     groups: dict[int, dict] = {}
     for it in open_items(db, project_id):
@@ -111,6 +114,7 @@ async def list_write_offs(project_id: int, request: Request, db: Session = Depen
         "items": [{"description": i["description"], "job": i["job"], "amount": i["amount"]} for i in w.items],
         "reverted_at": w.reverted_at.isoformat() if w.reverted_at else None,
         "reverted_by": names.get(w.reverted_by_user_id),
+        "can_revert": not w.reverted_at and (validates or w.created_by_user_id == user.id),
     } for w in db.query(WriteOff).filter(WriteOff.project_id == project_id).order_by(WriteOff.id.desc())]
     return {"groups": sorted(groups.values(), key=lambda g: (g["code"] or "").casefold()), "history": history}
 
@@ -177,10 +181,13 @@ async def create_write_off(project_id: int, request: Request, items: str = Form(
 async def revert_write_off(project_id: int, write_off_id: int, request: Request,
                            db: Session = Depends(get_db)):
     """Annulla: le voci tornano da fatturare (o all'importo che avevano nel lotto)."""
-    user, _ = _guard(request, db, project_id)
+    user, project = _guard(request, db, project_id)
     w = db.query(WriteOff).filter(WriteOff.id == write_off_id, WriteOff.project_id == project_id).first()
     if w is None:
         raise HTTPException(404, "Operazione non trovata")
+    # chi invia annulla solo le proprie: quelle altrui sono decisioni di chi valida
+    if w.created_by_user_id != user.id and not _billing._can(db, user, "cost_report", "validate", project):
+        raise HTTPException(403, "La annulla chi l'ha registrata o chi valida il cost report")
     if w.reverted_at:
         raise HTTPException(400, "Già annullata")
     batches = {}

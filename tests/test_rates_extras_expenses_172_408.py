@@ -137,6 +137,25 @@ E = "/expenses/api"
 ITEM = {"item_date": "2026-01-10", "category": "meals", "description": "Pranzo", "amount": "25.50"}
 
 
+def _approve(c, cid):
+    return c.post(f"{E}/{cid}/approve", data={"revision": c.get(f"{E}/{cid}").json()["submitted_at"]})
+
+
+def test_approve_only_the_version_read(env):  # noqa: F811
+    op, acc = as_role(env, "operator"), as_role(env, "accounting")
+    cid, (item,) = _new(op)
+    op.post(f"{E}/{cid}/submit")
+    seen = acc.get(f"{E}/{cid}").json()["submitted_at"]
+    op.post(f"{E}/{cid}/withdraw")
+    assert op.put(f"{E}/{cid}/items/{item}", data={**ITEM, "amount": "900"}).status_code == 200
+    op.post(f"{E}/{cid}/submit")
+    assert acc.post(f"{E}/{cid}/approve", data={"revision": seen}).status_code == 409
+    assert acc.post(f"{E}/{cid}/approve").status_code == 409
+    assert acc.get(f"{E}/{cid}").json()["status"] == "submitted"
+    d = _approve(acc, cid).json()
+    assert (d["status"], d["history"][-1]["total"]) == ("approved", 900)
+
+
 def _new(c, items=1):
     cid = c.post(E, data={"title": "Trasferta"}).json()["id"]
     ids = [c.post(f"{E}/{cid}/items", data=ITEM).json()["id"] for _ in range(items)]
@@ -163,7 +182,7 @@ def test_expense_claim_full_flow(env):  # noqa: F811
     assert op.get(f"{E}/{cid}").json()["returned_note"] == "manca la data"
     op.post(f"{E}/{cid}/submit")
     assert acc.post(f"{E}/{cid}/reimburse", data={"paid_on": "2026-01-31"}).status_code == 400
-    assert acc.post(f"{E}/{cid}/approve").json()["status"] == "approved"
+    assert _approve(acc, cid).json()["status"] == "approved"
     assert op.post(f"{E}/{cid}/withdraw").status_code == 400
     d = acc.post(f"{E}/{cid}/reimburse", data={"paid_on": "2026-01-31", "payment_ref": "CRO 1"}).json()
     assert (d["status"], d["reimbursed_on"], d["payment_ref"]) == ("reimbursed", "2026-01-31", "CRO 1")
@@ -198,7 +217,7 @@ def test_nobody_approves_their_own_unless_alone(env, monkeypatch):  # noqa: F811
     for code in ("admin", "manager"):
         env["s"].get(User, env["users"][code]).is_active = False
     env["s"].commit()
-    assert acc.post(f"{E}/{cid}/approve").status_code == 200
+    assert _approve(acc, cid).status_code == 200
 
 
 def test_expense_input_checks(env, tmp_path):  # noqa: F811
@@ -237,7 +256,7 @@ def test_translations_complete():
     used = set()
     for f in ("expenses", "project_detail", "finance", "cost_report"):
         t = (root / f"templates/pages/{f}.html").read_text(encoding="utf-8")
-        used |= set(re.findall(r"['\"]((?:exp|prr|bb|wo)\.[a-z_.]*[a-z_])['\"]", t))
+        used |= set(re.findall(r"['\"]((?:exp|prr|bb|wo)\.[a-z_.]*[a-z])['\"]", t))
     used |= {f"exp.cat.{c}" for c in __import__("app.routers.expenses", fromlist=["x"]).CATEGORIES}
     missing = [k for k in sorted(used) if len(re.findall(rf"^\s*'{re.escape(k)}':", js, re.M)) != 1]
     assert not missing

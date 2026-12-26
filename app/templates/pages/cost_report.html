@@ -2256,7 +2256,7 @@ function woRender(d) {
       <span style="flex:1;">${escapeHtml(new Date(w.at + 'Z').toLocaleString())} · ${escapeHtml(w.user || '—')} — “${escapeHtml(w.note)}”
         <span class="text-muted" style="display:block;">${w.items.map(i => escapeHtml(`${i.job || ''} ${i.description}`)).join(', ')}</span></span>
       <span class="mono" style="color:var(--rose);">−${fmtCurrency(w.total)}</span>
-      ${w.reverted_at ? `<span class="text-muted">${woT('wo.reverted')}</span>` : `<button class="btn btn-ghost btn-sm" onclick="woRevert(${w.id})">${woT('wo.revert')}</button>`}</div>`).join('')}</details>` : '';
+      ${w.reverted_at ? `<span class="text-muted">${woT('wo.reverted')}</span>` : w.can_revert ? `<button class="btn btn-ghost btn-sm" onclick="woRevert(${w.id})">${woT('wo.revert')}</button>` : ''}</div>`).join('')}</details>` : '';
   woSum();
 }
 function woToggle(sel, on) {
