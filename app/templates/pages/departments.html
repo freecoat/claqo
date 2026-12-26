@@ -46,7 +46,7 @@
           <td class="text-right" onclick="event.stopPropagation()">
             {% if d._resources_count == 0 and d._price_items_count == 0 %}
             <button class="btn btn-ghost btn-icon btn-sm" title="Elimina"
-                    onclick="deleteDept({{ d.id }}, '{{ d.name }}')">🗑️</button>
+                    data-name="{{ d.name }}" onclick="deleteDept({{ d.id }}, this.dataset.name)">🗑️</button>
             {% else %}
             <span class="text-xs text-muted">→</span>
             {% endif %}

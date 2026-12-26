@@ -9,6 +9,7 @@
 - **Più veloce** — Il cost report di un job si apre in meno della metà del tempo; il ricalcolo completo si fa al massimo ogni 12 ore e non blocca gli altri utenti. Il SAL calcola le ore una volta sola.
 - **Date corrette** — "Mese corrente" ed esportazione ore partivano dall'ultimo giorno del mese prima.
 - Planning sul telefono: filtri chiusi e sopra l'elenco.
+- **Sicurezza** — Cost report: per inviare serve l'accesso al progetto. Capitolati e reparti: un apostrofo nel codice o nel nome non può più alterare i pulsanti della pagina.
 
 ## v3.5.0-alpha.172.409 — Compenso a gettone in evidenza (26 dic 2026)
 
