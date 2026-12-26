@@ -1,5 +1,15 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.408 — Tariffe per progetto, extra persi, note spese (26 dic 2026)
+
+- **Tariffe per progetto**: nella scheda Risorse di un progetto si indica quanto prende un collaboratore esterno, a ore o a giornata, solo per quel progetto. Sostituisce il costo automatico su tutte le ore, passate comprese; togliendola torna il costo della scheda. Zero è ammesso. Per i dipendenti il costo resta quello della scheda.
+- **Tariffa a corpo**: importo unico per tutto il progetto. Si ripartisce sulle ore svolte e resta quello pattuito con più o meno ore.
+- **Extra persi**: nel lotto da validare, "Extra perso" toglie da una riga la parte oltre il preventivo. Può farlo chi invia il cost report (producer) o chi lo valida (account manager). Restano importo perso, costo interno della voce, autore, data e motivo; l'account manager viene avvisato.
+- **Progetto o attività persi**: nel cost report, "Segna perso…" elenca il lavoro fatto e non fatturato e permette di segnare persi tutto il progetto, un'attività o singole voci, anche se già in un lotto da validare. Restano importi, costi, autore e motivo; si può annullare. Nel lotto, "Tutto perso" vale per una riga intera.
+- **Già fatturato fuori da Claqo**: un lotto le cui fatture sono state emesse con un altro programma si chiude indicando il riferimento, senza creare fatture. Annullando il lotto le voci tornano da fatturare.
+- Un lotto in cui tutto è perso si chiude senza fattura e non passa alla contabilità.
+- **Note spese** (Persone → Note spese): ogni utente compila le proprie, con foto o PDF del giustificativo, chilometri e progetto facoltativo, e le invia. L'amministrazione approva o rimanda con un commento, poi registra il rimborso. Nessuno approva la propria, salvo che sia l'unico a poterlo fare. Nuovo permesso "Approva e rimborsa le note spese" (admin, manager, contabilità); passaggi configurabili in Impostazioni → Processi.
+
 ## v3.5.0-alpha.172.407 — Extra dei cost report: approvati nel pacchetto, altrimenti vale il quotato (25 dic 2026)
 
 - Chi valida un lotto con sforamenti o extra sceglie: "Valida e approva gli extra" oppure "Valida solo il quotato". Nel secondo caso ogni riga scende all'importo del preventivo e la differenza resta tracciata come persa.

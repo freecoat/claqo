@@ -145,6 +145,7 @@
   <div class="card mb-4" id="billing-widget" style="display:none;">
     <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
       <div class="card-title" style="margin:0;">Fatturazione</div>
+      <button class="btn btn-ghost btn-sm" style="margin-left:auto; margin-right:8px; color:var(--rose);" onclick="woOpen()" data-i18n="wo.btn">Segna perso…</button>
       <button class="btn btn-primary btn-sm" onclick="openTransmitModal()" title="Trasmetti il maturato non ancora fatturato a /finance per approvazione e fattura">
         📤 Trasmetti a fatturazione
       </button>
@@ -449,6 +450,25 @@
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('modal-assign-resource')">Annulla</button>
       <button class="btn btn-primary" onclick="assignResource()">Assegna</button>
+    </div>
+  </div>
+</div>
+
+<!-- α.172.408: progetto, attività o voci segnati persi -->
+<div class="modal-overlay" id="modal-writeoff">
+  <div class="modal" style="max-width:820px;">
+    <div class="modal-header"><span class="modal-title" data-i18n="wo.title">Segna lavoro come perso</span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-writeoff')">✕</button></div>
+    <div class="modal-body">
+      <p class="text-sm text-muted" style="margin-top:0;" data-i18n="wo.help">Il lavoro fatto e non ancora fatturato che scegli qui non passa all'amministrazione. Importi, costi, autore e motivo restano registrati e si può tornare indietro.</p>
+      <div id="wo-items"></div>
+      <div class="form-group" id="wo-note-g" style="margin-top:12px;"><label class="form-label" for="wo-note" data-i18n="wo.reason">Motivo</label>
+        <input class="form-input" id="wo-note"></div>
+      <div id="wo-history"></div>
+    </div>
+    <div class="modal-footer">
+      <span class="text-sm" id="wo-total" style="margin-right:auto;"></span>
+      <button class="btn btn-primary" id="wo-save" onclick="woSave()" data-i18n="wo.save">Segna perso</button>
     </div>
   </div>
 </div>
@@ -2145,6 +2165,8 @@ const BATCH_STATUS_BADGE = {
   invoiced:  { lbl: 'Fatturato',  color: '#22c55e', bg: 'rgba(34,197,94,.18)' },
   cancelled: { lbl: 'Annullato',  color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' },
   returned:  { lbl: 'Rimandato',  color: '#f97316', bg: 'rgba(249,115,22,.15)' },  // α.172.384
+  get closed() { return { lbl: escapeHtml(mfT('bb.st.closed')), color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' }; },
+  get billed_outside() { return { lbl: escapeHtml(mfT('bb.st.billed_outside')), color: '#22c55e', bg: 'rgba(34,197,94,.18)' }; },
 };
 function renderBillingWidget() {
   const widget = document.getElementById('billing-widget');
@@ -2206,6 +2228,69 @@ function renderBillingWidget() {
     html += `<div class="text-xs text-muted" style="margin-top:6px;">${cancelledN} batch annullat${cancelledN === 1 ? 'o' : 'i'} (nascosti)</div>`;
   }
   batchesEl.innerHTML = html;
+}
+
+// ── α.172.408: segna perso (progetto, attività, singole voci) ──
+const woT = k => escapeHtml(mfT(k));
+const woUrl = () => `/projects/api/${currentReport.job.project_id}/write-offs`;
+async function woOpen() {
+  if (!currentReport || !currentReport.job || !currentReport.job.project_id) return;
+  try { woRender(await api('GET', woUrl())); openModal('modal-writeoff'); }
+  catch (e) { toast(e.message, 'error'); }
+}
+function woRender(d) {
+  document.getElementById('wo-note').value = '';
+  const any = d.groups.length > 0;
+  document.getElementById('wo-note-g').style.display = any ? '' : 'none';
+  document.getElementById('wo-save').style.display = any ? '' : 'none';
+  document.getElementById('wo-items').innerHTML = !any ? `<p class="text-muted">${woT('wo.empty')}</p>` :
+    `<label style="display:flex;gap:8px;padding:8px 0;font-weight:600;"><input type="checkbox" id="wo-all" onchange="woToggle('.wo-cb', this.checked)"> ${woT('wo.whole_project')}</label>`
+    + d.groups.map(g => `<div style="border-top:1px solid var(--border);padding:8px 0;">
+      <label style="display:flex;gap:8px;font-weight:600;"><input type="checkbox" class="wo-job" data-job="${g.job_id}" onchange="woToggle('.wo-cb[data-job=&quot;${g.job_id}&quot;]', this.checked)"> <span class="mono">${escapeHtml(g.code)}</span> ${escapeHtml(g.title || '')}</label>
+      ${g.items.map(i => `<label class="text-sm" style="display:flex;gap:8px;padding:3px 0 3px 24px;">
+        <input type="checkbox" class="wo-cb" data-job="${g.job_id}" data-amount="${i.amount}" data-cost="${i.internal_cost}" value="${i.key}" ${i.locked ? 'disabled' : ''} onchange="woSum()">
+        <span style="flex:1;">${escapeHtml(i.description)}${i.batch_code ? ` <span class="text-muted">· ${escapeHtml(i.batch_code)}${i.locked ? ' ' + woT('wo.locked') : ''}</span>` : ''}</span>
+        <span class="mono">${fmtCurrency(i.amount)}</span></label>`).join('')}</div>`).join('');
+  document.getElementById('wo-history').innerHTML = d.history.length ? `<details style="margin-top:12px;" ${any ? '' : 'open'}><summary class="text-sm" style="cursor:pointer;">${woT('wo.history')} (${d.history.length})</summary>
+    ${d.history.map(w => `<div class="text-sm" style="display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border);padding:6px 0;${w.reverted_at ? 'opacity:.6;' : ''}">
+      <span style="flex:1;">${escapeHtml(new Date(w.at + 'Z').toLocaleString())} · ${escapeHtml(w.user || '—')} — “${escapeHtml(w.note)}”
+        <span class="text-muted" style="display:block;">${w.items.map(i => escapeHtml(`${i.job || ''} ${i.description}`)).join(', ')}</span></span>
+      <span class="mono" style="color:var(--rose);">−${fmtCurrency(w.total)}</span>
+      ${w.reverted_at ? `<span class="text-muted">${woT('wo.reverted')}</span>` : `<button class="btn btn-ghost btn-sm" onclick="woRevert(${w.id})">${woT('wo.revert')}</button>`}</div>`).join('')}</details>` : '';
+  woSum();
+}
+function woToggle(sel, on) {
+  document.querySelectorAll('#wo-items ' + sel).forEach(c => { if (!c.disabled) c.checked = on; });
+  woSum();
+}
+function woSum() {
+  const boxes = [...document.querySelectorAll('.wo-cb')], sel = boxes.filter(c => c.checked);
+  const full = l => l.some(c => !c.disabled) && l.every(c => c.checked || c.disabled);
+  document.querySelectorAll('.wo-job').forEach(j => { j.checked = full(boxes.filter(c => c.dataset.job === j.dataset.job)); });
+  const all = document.getElementById('wo-all');
+  if (all) all.checked = full(boxes);
+  const sum = k => sel.reduce((t, c) => t + Number(c.dataset[k]), 0);
+  document.getElementById('wo-total').textContent = sel.length ? `${mfT('wo.lost')}: ${fmtCurrency(sum('amount'))} · ${mfT('bb.internal_cost')}: ${fmtCurrency(sum('cost'))}` : '';
+  document.getElementById('wo-save').disabled = !sel.length;
+}
+async function woSave() {
+  const note = document.getElementById('wo-note').value.trim();
+  if (!note) { toast(mfT('wo.need_reason'), 'error'); return; }
+  const fd = new FormData();
+  fd.append('items', [...document.querySelectorAll('.wo-cb:checked')].map(c => c.value).join(','));
+  fd.append('note', note);
+  try {
+    const r = await api('POST', woUrl(), fd);
+    toast(`${mfT('wo.done')} −${fmtCurrency(r.total)}`, 'success');
+    if (r.batches_to_close.length) toast(`${mfT('wo.close_batches')} ${r.batches_to_close.join(', ')}`, 'warning', 8000);
+    closeModal('modal-writeoff');
+    loadReport(currentReport.job.id);
+  } catch (e) { toast(e.message, 'error'); }
+}
+async function woRevert(id) {
+  if (!confirm(mfT('wo.confirm_revert'))) return;
+  try { await api('POST', `${woUrl()}/${id}/revert`); woRender(await api('GET', woUrl())); loadReport(currentReport.job.id); }
+  catch (e) { toast(e.message, 'error'); }
 }
 
 // v3.5.0-alpha.48.2: modal Trasmetti con periodo auto da work_date booking.

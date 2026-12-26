@@ -66,6 +66,11 @@ PROCESSES: tuple[Process, ...] = (
         Step("send", "Invio al cliente", "edit_invoices"),
         Step("payment", "Registrazione degli incassi", "edit_invoices"),
     )),
+    # α.172.408
+    Process("expenses", "Nota spese", (
+        Step("approve", "Approvazione della nota spese (o rimando a chi l'ha inviata)", "manage_expenses"),
+        Step("reimburse", "Registrazione del rimborso", "manage_expenses"),
+    )),
 )
 
 _STEPS: dict[tuple[str, str], Step] = {(p.key, s.key): s for p in PROCESSES for s in p.steps}

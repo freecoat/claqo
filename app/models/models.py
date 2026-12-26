@@ -459,6 +459,8 @@ class BillingBatchStatus(str, enum.Enum):
     invoiced = "invoiced"       # fattura emessa, batch chiuso (collegato a Invoice)
     cancelled = "cancelled"     # batch annullato senza emissione (no impatto JCL)
     returned = "returned"       # α.172.384 (3d) rimandato al producer con commento
+    closed = "closed"           # α.172.408 validato con tutto perso: niente fattura
+    billed_outside = "billed_outside"  # α.172.408 già fatturato fuori da Claqo
 
 
 class LossReason(str, enum.Enum):
@@ -467,6 +469,7 @@ class LossReason(str, enum.Enum):
     written_off = "written_off"             # cancellato a fine progetto (non più recuperabile)
     client_complaint = "client_complaint"   # rimborsato per disservizio/contestazione cliente
     rounding = "rounding"                   # arrotondamento per allineare con accordo cliente
+    extra_lost = "extra_lost"               # α.172.408 extra che non si chiede al cliente
     other = "other"
 
 

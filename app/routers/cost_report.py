@@ -54,6 +54,21 @@ async def cost_report_page(request: Request, db: Session = Depends(get_db)):
     return _tpl().TemplateResponse("pages/cost_report.html", {"request": request, "jobs": jobs})
 
 
+def _billed_outside_by_job(db: Session, job_ids) -> dict[int, float]:
+    """α.172.408 — fatturato con un altro programma: nessuna Invoice in Claqo."""
+    from app.models import BillingBatch, BillingBatchLine, BillingBatchStatus
+    out: dict[int, float] = {}
+    for fk, model in ((BillingBatchLine.job_cost_line_id, JobCostLine),
+                      (BillingBatchLine.job_deliverable_id, JobDeliverable)):
+        for jid, amount in (db.query(model.job_id, func.sum(BillingBatchLine.total_approved))
+                            .join(BillingBatchLine, fk == model.id)
+                            .join(BillingBatch, BillingBatch.id == BillingBatchLine.batch_id)
+                            .filter(BillingBatch.status == BillingBatchStatus.billed_outside,
+                                    model.job_id.in_(list(job_ids))).group_by(model.job_id)):
+            out[jid] = out.get(jid, 0.0) + float(amount or 0.0)
+    return out
+
+
 def _deliverable_totals(rows) -> tuple[float, float, float, float, float]:
     """Σ consegne: quotato, maturato, stimato a finire, fatturato, costo interno.
 
@@ -128,6 +143,8 @@ async def list_cost_reports(
             .all()
         )
         invoiced_net_map = {r.job_id: float(r.net or 0) for r in inv_rows}
+        for jid, amount in _billed_outside_by_job(db, job_ids).items():
+            invoiced_net_map[jid] = invoiced_net_map.get(jid, 0.0) + amount
     # v3.5.0-alpha.138 — pre-fetch Σ AdvancePayment.amount e .balance_remaining per project.
     # Σ AdvancePaymentConsumption.amount_consumed = "coperto da acconto" = quota
     # del lavoro maturato già pre-pagata via scomputo in batch successivi.
@@ -537,7 +554,7 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
         Invoice.status != InvoiceStatus.draft,
         Invoice.status != InvoiceStatus.cancelled,
     ).scalar() or 0
-    invoiced_net = float(invoiced_net)
+    invoiced_net = float(invoiced_net) + _billed_outside_by_job(db, [job_id]).get(job_id, 0.0)
     # v3.5.0-alpha.138 (Acconti Step 2): aggregati per PROJECT del job.
     # v3.5.0-alpha.146 (Step 4/4 fill mode): aggregati per JCL via AdvancePaymentAllocation.
     from app.models import (
@@ -643,6 +660,8 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
     deliverable_count_by_jcl: dict[int, int] = {}
     total_deliverable_hardcost = 0.0
     total_deliverable_hours = 0.0
+    from app.services.project_rates import job_rates
+    project_rates = job_rates(db, job_id)  # α.172.408
     for d in deliverables:
         # Conta i deliverable per JCL (anche se ore=0)
         if d.job_cost_line_id:
@@ -663,7 +682,8 @@ async def job_cost_report(job_id: int, db: Session = Depends(get_db)):
                 if not (a.start_datetime and a.end_datetime):
                     continue
                 hours = (a.end_datetime - a.start_datetime).total_seconds() / 3600.0
-                cost_h = a.resource.internal_cost_hourly if a.resource else None
+                cost_h = project_rates.get(
+                    a.resource_id, a.resource.internal_cost_hourly if a.resource else None)
                 eur = hours * (cost_h or 0.0)
                 total_deliverable_hours += hours
                 total_deliverable_hardcost += eur
@@ -1554,13 +1574,16 @@ async def resource_job_drill(
     rate_h = resource.hourly_rate or (
         resource.daily_rate / 8 if resource.daily_rate else 0
     )
-    cost_h = resource.internal_cost_hourly or 0
+    from app.services.project_rates import resource_job_rates
+    std_cost_h = resource.internal_cost_hourly or 0
+    project_rates = resource_job_rates(db, resource.id)  # α.172.408
     out = []
     for e in by_job.values():
         bd = e["breakdown"].as_dict()
         weighted = bd.get("weighted_factor", 0) or 0
         est_cost = round(weighted * rate_h, 2)
-        real_cost = round(weighted * cost_h, 2) if cost_h else None
+        cost_h = project_rates.get(e["job_id"], std_cost_h)
+        real_cost = round(weighted * cost_h, 2) if cost_h or e["job_id"] in project_rates else None
         out.append({
             "job_id": e["job_id"],
             "job_code": e["job_code"],
@@ -1686,13 +1709,16 @@ async def resource_cost_line_drill(
     rate_h = resource.hourly_rate or (
         resource.daily_rate / 8 if resource.daily_rate else 0
     )
-    cost_h = resource.internal_cost_hourly or 0
+    from app.services.project_rates import resource_job_rates
+    std_cost_h = resource.internal_cost_hourly or 0
+    project_rates = resource_job_rates(db, resource.id)  # α.172.408
     out = []
     for e in by_line.values():
         bd = e["breakdown"].as_dict()
         weighted = bd.get("weighted_factor", 0) or 0
         est_cost = round(weighted * rate_h, 2)
-        real_cost = round(weighted * cost_h, 2) if cost_h else None
+        cost_h = project_rates.get(e["job_id"], std_cost_h)
+        real_cost = round(weighted * cost_h, 2) if cost_h or e["job_id"] in project_rates else None
         out.append({
             **{k: e[k] for k in (
                 "cost_line_id", "cost_line_desc", "cost_line_unit",

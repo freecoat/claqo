@@ -8,7 +8,16 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.407** — 25 dicembre 2026 — Nuova interfaccia, categorie e palette, cost report con riporto iniziale (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.408** — 26 dicembre 2026 — Tariffe per progetto, extra persi, note spese (ramo `ui-redesign`, non ancora in main)
+
+### α.172.408 (26 dic, ramo `ui-redesign`)
+
+`models/costs.py`: `ProjectResourceRate`, `ExpenseClaim`, `ExpenseItem` (tabelle nuove, create all'avvio). `services/project_rates.py`: `assignment_rate(a, rates)` è l'unico punto che decide il costo orario (tariffa progetto → snapshot → scheda); un nuovo calcolo di costi deve passare da lì. `agreed_hourly_rate` sulle assegnazioni NON è un costo: si riempie da sola con la tariffa di vendita. `POST /finance/api/billing/{lotto}/lines/{riga}/drop-extras`, `LossReason.extra_lost`, stato lotto `closed`. `basis="flat"`: `sync_flat` ricalcola le altre voci quando cambiano le ore svolte (`flat_hours`). `routers/write_offs.py` + `WriteOff`: progetto/attività/voci persi, con annullo. Stato lotto `billed_outside`: quote fatturate senza `invoice_id`. `routers/expenses.py`: giustificativi in `uploads/expenses`, esclusi dal mount `/uploads` (`_UploadsFiles`).
+
+**In piano, da definire con Matteo:**
+
+1. Note spese: se le spese legate a un progetto entrano nei costi del cost report e se si possono riaddebitare al cliente; rimborso al km fisso; tetti di spesa; export per il consulente del lavoro.
+2. RDA (richieste d'acquisto) e spese: chi chiede, chi approva e sopra quale importo, collegamento a fornitore, fattura passiva e progetto. Schema proposto: bozza → inviata → approvata → ordinata → ricevuta → fattura collegata, con gli stessi passaggi configurabili delle note spese.
 
 ### α.172.407 (25 dic, ramo `ui-redesign`)
 

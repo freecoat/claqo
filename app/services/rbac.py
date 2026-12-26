@@ -94,6 +94,8 @@ PERMISSIONS: Dict[str, Dict[str, List[str]]] = {
         # Costi non fatturabili al cliente che vivono nel quadro finanziario tenant.
         "view_overhead":    ["Visualizza spese aziendali (pozzo costi)"],
         "edit_overhead":    ["Crea/modifica spese aziendali"],
+        # α.172.408 — le proprie note spese le compila chiunque, senza permesso
+        "manage_expenses":  ["Approva e rimborsa le note spese"],
         # v3.5.0-alpha.89 — Workflow anomalie fatturazione (sprint S4).
         # view_anomalies = vede la lista; handle_anomalies = può applicare
         # azioni (rimanda commerciale / rivaluta producer / write-off / overhead).
@@ -180,7 +182,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "approve_overtime", "approve_overtime_self", "emit_invoices",
         "access_internal_queue", "submit_cost_report", "validate_cost_report",
         "view_punches_own", "view_punches_all", "edit_punches_own", "edit_punches_all",
-        "approve_unavailability",
+        "approve_unavailability", "manage_expenses",
         "view_finance", "view_quotes", "edit_quotes", "delete_quotes", "approve_quotes",
         "view_pricelist", "edit_pricelist",
         "view_cost_report", "edit_cost_lines",
@@ -237,6 +239,7 @@ PRESET_PERMISSIONS: Dict[str, List[str]] = {
         "view_pricelist",
         "view_cost_report", "edit_cost_lines",
         "view_invoices", "edit_invoices", "emit_invoices",
+        "manage_expenses",  # α.172.408
         # v3.5.0-alpha.87 — accounting cura pozzo costi
         "view_overhead", "edit_overhead",
         "view_settings_global",
@@ -300,6 +303,8 @@ PERMISSIONS_ADDED_381: Set[str] = {
     "approve_overtime_self", "approve_billing", "emit_invoices", "access_internal_queue",
     # α.172.382
     "submit_cost_report", "validate_cost_report",
+    # α.172.408
+    "manage_expenses",
 }
 
 

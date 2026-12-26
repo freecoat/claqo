@@ -107,6 +107,8 @@ AREAS: tuple[Area, ...] = (
     Area("people", "nav.area.people", "Persone", "users", (
         Page("hr", "/hr", "nav.hours", "Ore lavoro", "clock", words="timbrature ferie straordinari hr",
              staff_key="nav.my_hours", staff_label="Le mie ore"),
+        Page("expenses", "/expenses", "nav.expenses", "Note spese", "receipt",
+             words="rimborso scontrino trasferta chilometri giustificativo"),
         Page("team", "/team", "nav.team", "Team", "users", rbac.can_assign_resources, "reparto"),
         Page("resources", "/resources", "nav.resources", "Risorse", "contact-round", rbac.can_assign_resources,
              "sale macchine freelance"),

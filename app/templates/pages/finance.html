@@ -149,6 +149,8 @@
       <option value="invoiced">💶 Fatturato</option>
       <option value="cancelled">↩ Annullato</option>
       <option value="returned" data-i18n="bb.st.returned">Rimandato al producer</option>
+      <option value="closed" data-i18n="bb.st.closed">Chiuso senza fattura</option>
+      <option value="billed_outside" data-i18n="bb.st.billed_outside">Fatturato fuori da Claqo</option>
     </select>
     <label class="text-sm" style="display:flex; align-items:center; gap:6px; cursor:pointer;"
            title="Includi anche batch già fatturati (nascosti di default per ridurre rumore).">
@@ -1335,6 +1337,8 @@ const BB_STATUS = {
   invoiced:  { key: 'bb.st.invoiced',  color: '#22c55e', bg: 'rgba(34,197,94,.18)' },
   cancelled: { key: 'bb.st.cancelled', color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' },
   returned:  { key: 'bb.st.returned',  color: '#f97316', bg: 'rgba(249,115,22,.15)' },
+  billed_outside: { key: 'bb.st.billed_outside', color: '#22c55e', bg: 'rgba(34,197,94,.18)' },
+  closed:    { key: 'bb.st.closed',    color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' },
 };
 function bbStatusBadge(st) {
   const m = BB_STATUS[st] || BB_STATUS.draft;
@@ -1345,6 +1349,8 @@ const BB_EVENT_KEYS = {
   submitted: 'bb.ev.submitted', line_edited: 'bb.ev.line_edited', line_deferred: 'bb.ev.line_deferred',
   line_referred: 'bb.ev.line_referred', validated: 'bb.ev.validated', returned: 'bb.ev.returned',
   cancelled: 'bb.ev.cancelled', invoiced: 'bb.ev.invoiced',
+  line_lost: 'bb.ev.line_lost', billed_outside: 'bb.ev.billed_outside',
+  extra_lost: 'bb.ev.extra_lost', closed: 'bb.ev.closed',
 };
 function renderBatchHistory(b) {
   const evs = b.events || [];
@@ -1356,6 +1362,9 @@ function renderBatchHistory(b) {
       const neg = (d.new_approved ?? 0) < (d.proposed ?? 0) - 0.001;
       what += ` — ${escapeHtml(d.description || '')}: ${fmtCurrency(d.old_approved)} → <b style="color:${neg ? '#ef4444' : 'inherit'};">${fmtCurrency(d.new_approved)}</b>`;
       if (d.reason) what += ` <span class="text-muted">(${escapeHtml(mfT('bb.reason.' + d.reason))})</span>`;
+    } else if (e.kind === 'extra_lost' || e.kind === 'line_lost') {
+      what += ` — ${escapeHtml(d.description || '')}: <b style="color:var(--rose);">−${fmtCurrency(d.lost)}</b>`;
+      if (d.internal_cost > 0) what += ` <span class="text-muted">(${escapeHtml(mfT('bb.internal_cost'))} ${fmtCurrency(d.internal_cost)})</span>`;
     } else if (e.kind === 'line_deferred' || e.kind === 'line_referred') {
       what += ` — ${escapeHtml(d.description || '')} (${fmtCurrency(d.proposed)})`;
     } else if (e.kind === 'validated' && d.lost > 0.001) {
@@ -1392,9 +1401,9 @@ async function loadBatches() {
   }
   // v3.5.0-alpha.111: hide invoiced default. Se utente filtra explicit
   // `status=invoiced` o spunta "Mostra fatturati", non filtrare client-side.
-  const hideInvoiced = !showInvoiced && status !== 'invoiced';
+  const hideInvoiced = !showInvoiced && status !== 'invoiced' && status !== 'billed_outside';
   if (hideInvoiced) {
-    _batchesCache = _batchesCache.filter(b => b.status !== 'invoiced');
+    _batchesCache = _batchesCache.filter(b => b.status !== 'invoiced' && b.status !== 'billed_outside');
   }
   document.getElementById('batches-count').textContent =
     _batchesCache.length ? `${_batchesCache.length} batch` : '';
@@ -1566,6 +1575,13 @@ function renderBatchLines(b) {
     const referBtn = showReferBtn
       ? `<button class="btn btn-ghost btn-sm" onclick="openReferBatchLineToSales(${l.id})" title="Rimanda al commerciale: rimuove la riga dal batch + crea/estende quote con [EXTRA]" style="color:#c084fc;">↪ AM</button>`
       : '';
+    // α.172.408: extra persi — chi invia o chi valida il cost report
+    const dropBtn = (b.actions && b.actions.drop_extras && (l.beyond || 0) > 0.01)
+      ? `<button class="btn btn-ghost btn-sm" onclick="dropBatchLineExtras(${l.id})" title="${escapeHtml(mfT('bb.drop_hint'))}" style="color:var(--rose);">${escapeHtml(mfT('bb.btn.drop'))}</button>`
+      : '';
+    const dropAllBtn = (b.actions && b.actions.drop_extras && (l.total_approved || 0) > 0.01)
+      ? `<button class="btn btn-ghost btn-sm" onclick="dropBatchLineExtras(${l.id}, true)" title="${escapeHtml(mfT('bb.drop_all_hint'))}" style="color:var(--rose);">${escapeHtml(mfT('bb.btn.drop_all'))}</button>`
+      : '';
     return `<tr>
       <td>
         <div style="font-size:13px;">${escapeHtml(l.description)}${l.is_extra ? ' <span class="text-xs" style="color:var(--amber);">[extra]</span>' : ''}</div>
@@ -1578,9 +1594,26 @@ function renderBatchLines(b) {
       <td class="mono text-right">${fmtCurrency(l.total_proposed)}</td>
       <td class="text-right">${approvedCell}</td>
       <td class="mono text-right">${lostHtml}</td>
-      <td class="text-right" style="white-space:nowrap;">${referBtn} ${deferBtn}</td>
+      <td class="text-right" style="white-space:nowrap;">${dropBtn} ${dropAllBtn} ${referBtn} ${deferBtn}</td>
     </tr>`;
   }).join('');
+}
+
+// α.172.408: la parte oltre il preventivo è persa, non passa all'amministrazione.
+async function dropBatchLineExtras(lineId, whole) {
+  const l = _currentBatch && _currentBatch.lines.find(x => x.id === lineId);
+  if (!l) return;
+  const note = prompt(`${l.description}: ${fmtCurrency(whole ? l.total_approved : l.beyond)}\n${mfT(whole ? 'bb.prompt_drop_all' : 'bb.prompt_drop')}`, '');
+  if (note === null) return;
+  const fd = new FormData();
+  fd.append('notes', note);
+  if (whole) fd.append('whole', 'true');
+  try {
+    const r = await api('POST', `/finance/api/billing/${_currentBatch.id}/lines/${lineId}/drop-extras`, fd);
+    toast(`${mfT(whole ? 'bb.drop_all_ok' : 'bb.drop_ok')} −${fmtCurrency(r.lost)}`, 'success');
+    await openBatchDetail(_currentBatch.id);
+    await loadBatches();
+  } catch(e) { toast(e.message || 'Errore', 'error'); }
 }
 
 // v3.5.0-alpha.64: refer-to-sales DA batch detail. Apre dialog inline con
@@ -1698,6 +1731,9 @@ function renderBatchFooter(b) {
   const f = document.getElementById('bd-footer');
   let buttons = `<button class="btn btn-secondary" onclick="closeModal('modal-batch-detail')">Chiudi</button>`;
   const act = b.actions || {};
+  // α.172.408: fatture emesse con un altro programma
+  if (act.billed_outside) buttons += `<button class="btn btn-ghost" onclick="markBilledOutside(${b.id})">${escapeHtml(mfT('bb.btn.billed_outside'))}</button>`;
+  if (b.status === 'billed_outside' && act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, ${jsArg(b.code)}, 'billed_outside')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
   if (b.status === 'draft') {
     // α.172.384 (3d) — l'account manager valida (anche dopo rettifiche) o rimanda al producer
     if (act.cancel) buttons += `<button class="btn btn-ghost" onclick="cancelBatch(${b.id}, ${jsArg(b.code)}, 'draft')" style="color:var(--rose);">↩ ${escapeHtml(mfT('bb.btn.cancel'))}</button>`;
@@ -1752,6 +1788,7 @@ async function renderLossPanel(projectId) {
       client_complaint: 'Reclamo cliente',
       rounding: 'Arrotondamento',
       other: 'Altro',
+      extra_lost: mfT('bb.reason.extra_lost'),
     };
     const byReason = Object.entries(loss.by_reason || {}).map(([r, v]) =>
       `<span style="display:inline-block; padding:2px 8px; background:rgba(239,68,68,.10); color:var(--rose); border-radius:6px; font-size:11px; margin-right:6px;">${escapeHtml(reasonLbl[r] || r)}: ${fmtCurrency(v.total)} (${v.count})</span>`
@@ -1806,14 +1843,16 @@ async function editBatchLine(lineId, newValue, inputEl) {
 
 async function approveBatch(batchId, onlyQuoted) {
   const beyond = (_currentBatch && _currentBatch.id === batchId && _currentBatch.beyond_quote) || 0;
-  let msg = mfT('bb.confirm_validate');
+  // α.172.408: tutto perso = si chiude senza fattura
+  const nothing = _currentBatch && _currentBatch.id === batchId && !((_currentBatch.total_approved || 0) > 0.005);
+  let msg = mfT(nothing ? 'bb.confirm_close' : 'bb.confirm_validate');
   if (beyond > 0.01) msg = mfT(onlyQuoted ? 'bb.confirm_quoted' : 'bb.confirm_extras') + ' ' + fmtCurrency(beyond) + '\n\n' + msg;
   if (!confirm(msg)) return;
   const fd = new FormData();
   fd.append('only_quoted', onlyQuoted ? 'true' : 'false');
   try {
     await api('POST', `/finance/api/billing/${batchId}/approve`, fd);
-    toast(mfT('bb.validated_ok'), 'success');
+    toast(mfT(nothing ? 'bb.closed_ok' : 'bb.validated_ok'), 'success');
     await openBatchDetail(batchId);
     await loadBatches();
   } catch(e) {
@@ -1837,8 +1876,21 @@ async function returnBatch(batchId) {
   }
 }
 
+async function markBilledOutside(batchId) {
+  const ref = (prompt(mfT('bb.prompt_outside')) || '').trim();
+  if (!ref) return;
+  const fd = new FormData();
+  fd.append('reference', ref);
+  try {
+    await api('POST', `/finance/api/billing/${batchId}/billed-outside`, fd);
+    toast(mfT('bb.outside_ok'), 'success');
+    closeModal('modal-batch-detail');
+    await loadBatches();
+  } catch(e) { toast(e.message || 'Errore', 'error'); }
+}
+
 async function cancelBatch(batchId, code, status) {
-  const stLbl = status === 'draft' ? 'in BOZZA' : 'APPROVATO';
+  const stLbl = status === 'billed_outside' ? mfT('bb.st.billed_outside') : status === 'draft' ? 'in BOZZA' : 'APPROVATO';
   if (!confirm(
     `Annullare il batch ${code} (${stLbl})?\n\n` +
     `• Le righe coinvolte tornano "Da fatturare" nel cost report\n` +

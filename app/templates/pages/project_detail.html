@@ -110,6 +110,33 @@
   </div>
 </div>
 
+{% if _can_finance %}
+<div class="modal-overlay" id="modal-prr">
+  <div class="modal" style="max-width:460px;">
+    <div class="modal-header"><span class="modal-title" id="prr-name"></span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-prr')">✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="prr-id">
+      <div class="form-row">
+        <div class="form-group"><label class="form-label" for="prr-amount" data-i18n="prr.amount">Tariffa (€)</label>
+          <input class="form-input" type="number" min="0" step="0.01" id="prr-amount"></div>
+        <div class="form-group"><label class="form-label" for="prr-basis" data-i18n="prr.basis">Si paga</label>
+          <select class="form-select" id="prr-basis" onchange="prrBasis()">
+            <option value="hour" data-i18n="prr.per_hour">a ore</option>
+            <option value="day" data-i18n="prr.per_day">a giornata</option>
+            <option value="flat" data-i18n="prr.flat">a corpo, per tutto il progetto</option></select></div>
+        <div class="form-group hidden" id="prr-hpd-g"><label class="form-label" for="prr-hpd" data-i18n="prr.hpd">Ore per giornata</label>
+          <input class="form-input" type="number" min="1" max="24" step="0.5" id="prr-hpd"></div>
+      </div>
+      <div class="form-group"><label class="form-label" for="prr-note" data-i18n="prr.note">Nota</label>
+        <input class="form-input" id="prr-note"></div>
+      <p class="text-sm text-muted hidden" id="prr-flat-help" data-i18n="prr.flat_help">Il costo resta questo anche se le ore sono di più o di meno.</p>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary" onclick="prrSave()" data-i18n="proc.save">Salva</button></div>
+  </div>
+</div>
+{% endif %}
+
 <!-- Sezione Risorse (drag&drop) -->
 <div id="section-resources" class="hidden">
   <div class="text-xs text-muted mb-3" style="padding:8px 12px;background:var(--indigo-bg);border:1px solid var(--indigo-border);border-radius:var(--radius);">
@@ -128,6 +155,21 @@
     <!-- Job + drop targets -->
     <div id="rs-jobs-wrap"></div>
   </div>
+  {% if _can_finance %}
+  <div class="card" style="margin-top:14px;">
+    <div class="card-title" data-i18n="prr.title">Tariffe concordate per questo progetto</div>
+    <p class="text-sm text-muted" style="margin:4px 0 12px;" data-i18n="prr.help">Collaboratori esterni: la tariffa indicata qui sostituisce il costo automatico, solo per questo progetto. Senza tariffa vale quello della scheda.</p>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th data-i18n="prr.person">Collaboratore</th>
+        <th class="text-right" data-i18n="prr.standard">Costo della scheda</th>
+        <th class="text-right" data-i18n="prr.here">In questo progetto</th>
+        <th data-i18n="prr.note">Nota</th><th></th>
+      </tr></thead>
+      <tbody id="prr-rows"></tbody>
+    </table></div>
+  </div>
+  {% endif %}
 </div>
 
 <!-- ── Sezione Milestone (v3.5.0-alpha.21) ──────────────────────
@@ -914,7 +956,7 @@ function showTab(name, el) {
   });
   const target = document.getElementById('section-' + name);
   if (target) target.classList.remove('hidden');
-  if (name === 'resources') loadAssignments();
+  if (name === 'resources') { loadAssignments(); prrLoad(); }
   if (name === 'techsheet') tsLoad();
   if (name === 'milestones') msLoad();
   if (name === 'access') loadAccessGrants();
@@ -1128,6 +1170,58 @@ async function msDelete(id) {
     toast('Milestone eliminata', 'success');
     msLoad();
   } catch(e) { toast(e.message || 'Errore', 'error'); }
+}
+
+// ── Tariffe per progetto dei collaboratori esterni (α.172.408) ──
+let prrRows = [];
+async function prrLoad() {
+  const body = document.getElementById('prr-rows');
+  if (!body) return;
+  try {
+    const d = await api('GET', `/projects/api/${PROJECT_ID}/resource-rates`);
+    // prima chi lavora al progetto o ha già una tariffa
+    prrRows = d.rows.sort((a, b) => (b.on_project || b.amount !== null) - (a.on_project || a.amount !== null));
+    const perH = v => v === null ? '—' : `${fmtCurrency(v)}/h`;
+    body.innerHTML = prrRows.length ? prrRows.map(r => `<tr>
+      <td><b>${escapeHtml(r.name)}</b><div class="text-xs text-muted">${escapeHtml(r.role || '')}${r.on_project ? '' : ` · ${escapeHtml(mfT('prr.not_here'))}`}</div></td>
+      <td class="text-right mono">${perH(r.standard_hourly)}</td>
+      <td class="text-right mono">${r.amount === null ? '—' : r.basis === 'flat' ? `<b>${fmtCurrency(r.amount)}</b><div class="text-xs text-muted">${escapeHtml(mfT('prr.flat_short'))}${r.flat_hours ? ` · ${r.flat_hours} h = ${perH(r.hourly)}` : ''}</div>` : `<b>${fmtCurrency(r.amount)}/${r.basis === 'day' ? escapeHtml(mfT('prr.day')) : 'h'}</b>${r.basis === 'day' ? `<div class="text-xs text-muted">${r.hours_per_day} h = ${perH(r.hourly)}</div>` : ''}`}</td>
+      <td class="text-sm">${escapeHtml(r.note || '')}</td>
+      <td class="text-right" style="white-space:nowrap;">${d.can_edit ? `<button class="btn btn-secondary btn-sm" onclick="prrOpen(${r.resource_id})">${escapeHtml(mfT(r.amount === null ? 'prr.set' : 'prr.edit'))}</button>${r.amount === null ? '' : ` <button class="btn btn-ghost btn-sm" onclick="prrRemove(${r.resource_id})">${escapeHtml(mfT('prr.remove'))}</button>`}` : ''}</td>
+    </tr>`).join('') : `<tr><td colspan="5" class="text-muted" style="text-align:center;padding:16px;">${escapeHtml(mfT('prr.empty'))}</td></tr>`;
+  } catch(e) { toast(e.message, 'error'); }
+}
+function prrOpen(id) {
+  const r = prrRows.find(x => x.resource_id === id);
+  document.getElementById('prr-id').value = id;
+  document.getElementById('prr-name').textContent = r.name;
+  document.getElementById('prr-amount').value = r.amount ?? '';
+  document.getElementById('prr-basis').value = r.basis || 'hour';
+  document.getElementById('prr-hpd').value = r.hours_per_day || 8;
+  document.getElementById('prr-note').value = r.note || '';
+  prrBasis();
+  openModal('modal-prr');
+}
+function prrBasis() {
+  document.getElementById('prr-hpd-g').classList.toggle('hidden', document.getElementById('prr-basis').value !== 'day');
+  document.getElementById('prr-flat-help').classList.toggle('hidden', document.getElementById('prr-basis').value !== 'flat');
+  mfApplySearchable(document.getElementById('modal-prr'));  // riallinea il menu grafico
+}
+async function prrSave() {
+  const v = k => document.getElementById('prr-' + k).value;
+  if (v('amount') === '') { toast(mfT('prr.need_amount'), 'error'); return; }
+  const fd = new FormData();
+  fd.append('amount', v('amount')); fd.append('basis', v('basis'));
+  fd.append('hours_per_day', v('hpd') || 8); fd.append('note', v('note'));
+  try {
+    await api('PUT', `/projects/api/${PROJECT_ID}/resource-rates/${v('id')}`, fd);
+    closeModal('modal-prr'); toast(mfT('prr.saved'), 'success'); prrLoad();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function prrRemove(id) {
+  if (!confirm(mfT('prr.confirm_remove'))) return;
+  try { await api('DELETE', `/projects/api/${PROJECT_ID}/resource-rates/${id}`); toast(mfT('prr.saved'), 'success'); prrLoad(); }
+  catch(e) { toast(e.message, 'error'); }
 }
 
 // ── Risorse: drag&drop ───────────────────────────────────────

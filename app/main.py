@@ -2948,7 +2948,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.407", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.408", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3021,7 +3021,19 @@ async def favicon():
 _uploads_dir = Path("uploads")
 _uploads_dir.mkdir(exist_ok=True)
 (_uploads_dir / "copilot").mkdir(exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=_uploads_dir), name="uploads")
+
+
+class _UploadsFiles(StaticFiles):
+    """α.172.408 — i giustificativi delle note spese si aprono solo dalla loro
+    rotta, che controlla chi li chiede."""
+    def lookup_path(self, path):
+        import os
+        if os.path.normpath(path).replace("\\", "/").lower().split("/")[0].rstrip(". ") == "expenses":
+            return "", None
+        return super().lookup_path(path)
+
+
+app.mount("/uploads", _UploadsFiles(directory=_uploads_dir), name="uploads")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 # α.172.130 — in dev abilita auto_reload: i template inline-JS modificati vengono
 # riletti a ogni request senza restart server (OneDrive rompe il watcher uvicorn,
@@ -3646,6 +3658,10 @@ app.include_router(branding_public_router.router)
 app.include_router(help_router.router)
 app.include_router(suppliers_router.router)
 app.include_router(overhead.router)  # v3.5.0-alpha.87 — Pozzo costi / Spese aziendali
+from app.routers import expenses as expenses_router, project_rates as project_rates_router, write_offs as write_offs_router  # α.172.408
+app.include_router(write_offs_router.router)
+app.include_router(expenses_router.router)
+app.include_router(project_rates_router.router)
 app.include_router(anomalies.router)  # v3.5.0-alpha.89 — Workflow anomalie (sprint S4)
 from app.routers import oauth as oauth_router  # v3.5.0-alpha.152 — OAuth Gmail/Outlook
 app.include_router(oauth_router.router)

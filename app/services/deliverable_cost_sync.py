@@ -38,22 +38,19 @@ from sqlalchemy.orm import Session
 log = logging.getLogger(__name__)
 
 
-def _booking_cost(booking) -> float:
+def _booking_cost(booking, rates: Optional[dict] = None) -> float:
     """Costo del booking = Σ (assignment_hours × cost_rate_snap).
     Fallback a Resource.internal_cost_hourly se snap NULL (pre-α.167 booking).
+    `rates` = tariffe concordate sul progetto, che vincono su entrambi (α.172.408).
     """
+    from app.services.project_rates import assignment_rate
     total = 0.0
     for a in (booking.assignments or []):
         if not a.start_datetime or not a.end_datetime:
             continue
-        rate = getattr(a, "cost_rate_snap", None)
-        if rate is None or rate <= 0:
-            res = getattr(a, "resource", None)
-            if res is None:
-                continue
-            rate = res.internal_cost_hourly
-            if rate is None or rate <= 0:
-                continue
+        rate = assignment_rate(a, rates or {})
+        if rate is None:
+            continue
         hours = max(0.0, (a.end_datetime - a.start_datetime).total_seconds() / 3600.0)
         total += hours * rate
     return round(total, 2)
@@ -76,9 +73,11 @@ def recompute_deliverable_cost(db: Session, deliverable) -> dict:
         Booking, BookingDeliverable, BookingState, BookingStatus,
     )
     from sqlalchemy import func
+    from app.services.project_rates import job_rates, sync_flat
 
     if deliverable is None:
         return {"updated": False, "reason": "no_deliverable"}
+    sync_flat(db, deliverable.job_id)
 
     # Trova tutti i booking linkati a questo deliverable
     link_rows = (
@@ -103,7 +102,7 @@ def recompute_deliverable_cost(db: Session, deliverable) -> dict:
         n_links = db.query(func.count(BookingDeliverable.id)).filter(
             BookingDeliverable.booking_id == b.id
         ).scalar() or 1
-        booking_cost = _booking_cost(b)
+        booking_cost = _booking_cost(b, job_rates(db, b.job_id))
         new_cost += booking_cost / n_links
 
     new_cost = round(new_cost, 2)

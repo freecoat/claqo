@@ -48,7 +48,8 @@ def _closed_before(db: Session, line) -> float:
         LossEntry.job_cost_line_id == jid,
         or_(LossEntry.billing_batch_line_id.is_(None), LossEntry.billing_batch_line_id != line.id))
     waiting = 0.0
-    if line.batch is not None and line.batch.status == BillingBatchStatus.invoiced:
+    if line.batch is not None and line.batch.status in (
+            BillingBatchStatus.invoiced, BillingBatchStatus.billed_outside):
         # lotto già fatturato, solo per mostrarlo: conta quello che c'era prima
         own = db.query(func.min(JCLBilledSlice.id)).filter(
             JCLBilledSlice.billing_batch_line_id == line.id).scalar()

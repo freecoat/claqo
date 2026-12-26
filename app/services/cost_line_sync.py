@@ -651,19 +651,18 @@ def recompute_cost_line_actual(db: Session, jcl) -> dict:
     # Garantisce stabilità storica: cambio rate Resource futuro NON impatta JCL già
     # consuntivate. Fallback Resource.internal_cost_hourly per assignment pre-α.167
     # (cost_rate_snap=NULL) — back-compat con DB esistenti.
+    # α.172.408 — la tariffa concordata per il progetto vince su entrambi.
+    from app.services.project_rates import assignment_rate, job_rates, sync_flat
+    sync_flat(db, jcl.job_id)
+    project_rates = job_rates(db, jcl.job_id) if done_bookings else {}
     new_cost_accrued = 0.0
     for b in done_bookings:
         for a in (b.assignments or []):
             if not a.start_datetime or not a.end_datetime:
                 continue
-            rate = getattr(a, "cost_rate_snap", None)
-            if rate is None or rate <= 0:
-                res = getattr(a, "resource", None)
-                if res is None:
-                    continue
-                rate = res.internal_cost_hourly
-                if rate is None or rate <= 0:
-                    continue
+            rate = assignment_rate(a, project_rates)
+            if rate is None:
+                continue
             hours_a = max(0.0, (a.end_datetime - a.start_datetime).total_seconds() / 3600.0)
             new_cost_accrued += hours_a * rate
     new_cost_accrued = round(new_cost_accrued, 2)

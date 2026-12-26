@@ -661,15 +661,17 @@ def _compute_internal_hardcost(db: Session, deliverable_id: int) -> dict:
         )
         .all()
     )
+    from app.services.project_rates import job_rates
     breakdown: dict[int, dict] = {}
     total_eur = 0.0
+    rates = {jid: job_rates(db, jid) for jid in {b.job_id for b in bks}}
     for b in bks:
         for a in (b.assignments or []):
             if not (a.start_datetime and a.end_datetime):
                 continue
             hours = (a.end_datetime - a.start_datetime).total_seconds() / 3600.0
             res = a.resource
-            cost_h = res.internal_cost_hourly if res else None
+            cost_h = rates[b.job_id].get(a.resource_id, res.internal_cost_hourly if res else None)
             cost = round(hours * (cost_h or 0.0), 2)
             total_eur += cost
             slot = breakdown.setdefault(a.resource_id, {

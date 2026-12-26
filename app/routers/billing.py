@@ -369,6 +369,9 @@ def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
                 # v3.5.0-alpha.56
                 "total_quoted": round(tq, 2),
                 "over": round(over, 2),
+                # α.172.408 — ancora approvato oltre il preventivo: si può segnare perso
+                "beyond": round(max(0.0, (l.total_approved or 0.0) - _bov.quoted_part(sess, l)), 2)
+                          if sess is not None else 0.0,
             })
         # α.172.407 — approvato oltre il preventivo (sforamenti + extra)
         out["beyond_quote"] = _bov.approved_beyond_quote(sess, b) if sess is not None else 0.0
@@ -1042,7 +1045,11 @@ async def get_batch(batch_id: int, request: Request, db: Session = Depends(get_d
     can_validate = _can(db, user, "cost_report", "validate", batch.project)
     out["actions"] = {
         "validate": can_validate and batch.status == BillingBatchStatus.draft,
-        "cancel": (batch.status in (BillingBatchStatus.draft, BillingBatchStatus.approved) and can_validate)
+        "drop_extras": batch.status == BillingBatchStatus.draft and (
+            can_validate or _can(db, user, "cost_report", "submit", batch.project)),
+        "billed_outside": _can_bill_outside(db, user, batch, can_validate),
+        "cancel": (batch.status in (BillingBatchStatus.draft, BillingBatchStatus.approved,
+                                    BillingBatchStatus.billed_outside) and can_validate)
                   or (batch.status == BillingBatchStatus.draft and user is not None
                       and batch.transmitted_by_user_id == user.id),
         "emit": _can(db, user, "invoice", "emit", batch.project) and (
@@ -1142,6 +1149,156 @@ async def edit_batch_line(
         "batch_total_approved": batch.total_approved,
         "batch_total_lost": batch.total_lost,
     }
+
+
+def _set_extras_lost(db: Session, batch: BillingBatch, line: BillingBatchLine, target: float, user,
+                     reason: LossReason, note: Optional[str], event: str, **detail) -> None:
+    """Porta la riga a `target` e registra la differenza come persa (chi, quando, quanto)."""
+    old = line.total_approved or 0.0
+    line.total_approved = target
+    db.query(LossEntry).filter(LossEntry.billing_batch_line_id == line.id).delete(
+        synchronize_session=False)
+    db.add(LossEntry(
+        tenant_id=current_tenant_id(), project_id=batch.project_id,
+        job_cost_line_id=line.job_cost_line_id, billing_batch_line_id=line.id,
+        amount=round(line.total_proposed - target, 2), reason=reason, notes=note,
+        created_by_user_id=user.id if user else None))
+    _bev.log(db, batch, event, user, note=note, line_id=line.id,
+             description=(line.description or "")[:200], proposed=line.total_proposed,
+             old_approved=old, new_approved=target, reason=reason.value, **detail)
+
+
+@router.post("/{batch_id}/lines/{line_id}/drop-extras")
+async def drop_line_extras(batch_id: int, line_id: int, request: Request,
+                           notes: Optional[str] = Form(None), whole: bool = Form(False),
+                           db: Session = Depends(get_db)):
+    """α.172.408 — segna persa la parte della riga oltre il preventivo, o tutta
+    la riga con `whole`: non
+    arriva all'amministrazione. Lo fa chi valida il cost report oppure chi lo
+    invia (producer). Restano la voce persa, il costo interno e lo storico."""
+    _perm_first(request, "validate_cost_report", "submit_cost_report")
+    batch = db.query(BillingBatch).filter(
+        BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
+    ).first()
+    user = current_user_optional(request)
+    project = db.query(Project).filter(Project.id == batch.project_id).first() if batch else None
+    from app.services.project_access import user_can_access_project
+    if not batch or not user_can_access_project(user, batch.project_id, db):
+        raise HTTPException(404, "Batch non trovato")
+    if not (_can(db, user, "cost_report", "validate", project)
+            or _can(db, user, "cost_report", "submit", project)):
+        raise HTTPException(403, "Lo può fare chi invia o chi valida il cost report")
+    if batch.status != BillingBatchStatus.draft:
+        raise HTTPException(400, f"Batch non modificabile in stato {batch.status.value}")
+    line = next((ln for ln in batch.lines if ln.id == line_id), None)
+    if line is None:
+        raise HTTPException(404, "Riga non trovata")
+    target = 0.0 if whole else min(line.total_approved or 0.0, _bov.quoted_part(db, line))
+    lost = round((line.total_approved or 0.0) - target, 2)
+    if lost <= 0.01:
+        raise HTTPException(400, "La riga è già persa" if whole
+                            else "Questa riga non ha importi oltre il preventivo")
+    note = (notes or "").strip() or None
+    jcl = db.get(JobCostLine, line.job_cost_line_id) if line.job_cost_line_id else None
+    _set_extras_lost(db, batch, line, target, user,
+                     LossReason.written_off if whole else LossReason.extra_lost, note,
+                     _bev.LINE_LOST if whole else _bev.EXTRA_LOST,
+                     lost=lost, internal_cost=round((jcl.total_cost_accrued or 0.0)
+                                                    + (jcl.total_cost_external or 0.0), 2) if jcl else None)
+    _recompute_batch_totals(batch)
+    _notify_batch(db, batch, "cost_report", "validate", kind="cost_report_extras_lost",
+                  title=f"{'Voce segnata persa' if whole else 'Extra segnati persi'}: {_who(project)}",
+                  body=f"{batch.code} · {line.description} · −{lost:.2f} €", actor=user)
+    db.commit()
+    return {"ok": True, "lost": lost, "total_approved": line.total_approved,
+            "batch_total_approved": batch.total_approved, "batch_total_lost": batch.total_lost}
+
+
+def _can_bill_outside(db: Session, user, batch: BillingBatch, can_validate: bool) -> bool:
+    """Chi emette le fatture; su un lotto non ancora validato serve anche la validazione."""
+    return (_can(db, user, "invoice", "emit", batch.project)
+            and (batch.status == BillingBatchStatus.approved
+                 or (batch.status == BillingBatchStatus.draft and can_validate)))
+
+
+@router.post("/{batch_id}/billed-outside")
+async def mark_billed_outside(batch_id: int, request: Request, reference: str = Form(...),
+                              db: Session = Depends(get_db)):
+    """α.172.408 — le fatture di questo lotto sono state emesse con un altro
+    programma. Le voci risultano fatturate e non si propongono più; Claqo non
+    crea nessuna fattura. Si torna indietro annullando il lotto."""
+    _require_emit(request)
+    batch = db.query(BillingBatch).options(joinedload(BillingBatch.lines)).filter(
+        BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
+    ).first()
+    if not batch:
+        raise HTTPException(404, "Batch non trovato")
+    user = current_user_optional(request)
+    if batch.status not in (BillingBatchStatus.draft, BillingBatchStatus.approved):
+        raise HTTPException(400, f"Non possibile su un lotto in stato {batch.status.value}")
+    if not _can_bill_outside(db, user, batch, _can(db, user, "cost_report", "validate", batch.project)):
+        raise HTTPException(403, "Serve chi emette le fatture (e chi valida, se il lotto è da validare)")
+    reference = reference.strip()
+    if not reference:
+        raise HTTPException(400, "Indica i numeri delle fatture o un riferimento")
+    if not batch.lines or (batch.total_approved or 0.0) <= 0.005:
+        raise HTTPException(400, "Batch vuoto o tutto perso, niente da fatturare")
+    if batch.status == BillingBatchStatus.draft:
+        batch.approved_by_user_id, batch.approved_at = user.id, now_utc()
+    for bl in batch.lines:
+        amount = bl.total_approved or 0.0
+        jcl = db.get(JobCostLine, bl.job_cost_line_id) if bl.job_cost_line_id else None
+        if amount <= 0.001:
+            _blb.deliverable_lost(db, bl)
+            if jcl:
+                jcl.billing_status = JCLBillingStatus.lost
+        elif _blb.is_deliverable_line(bl):
+            _blb.deliverable_billed(db, bl)
+        elif jcl:
+            jcl.billing_status = JCLBillingStatus.billed
+            jcl.billed_amount = amount
+            db.add(JCLBilledSlice(
+                tenant_id=current_tenant_id(), job_cost_line_id=jcl.id, billing_batch_line_id=bl.id,
+                period_start=batch.period_start, period_end=batch.period_end,
+                billed_quantity=bl.quantity or 0.0, billed_amount=amount, unit_price_snap=bl.unit_price or 0.0))
+    batch.status = BillingBatchStatus.billed_outside
+    _bev.log(db, batch, _bev.BILLED_OUTSIDE, user, note=reference, total=batch.total_approved)
+    db.commit()
+    return {"ok": True, "status": batch.status.value, "total": batch.total_approved}
+
+
+def _undo_billed_outside(db: Session, batch: BillingBatch) -> None:
+    """Le quote fatturate si annullano; il rilascio delle righe lo fa _release_batch_lines."""
+    from app.services.billing_slice_guard import billed_locked_bulk
+    ids = [bl.id for bl in batch.lines]
+    db.query(JCLBilledSlice).filter(
+        JCLBilledSlice.billing_batch_line_id.in_(ids), JCLBilledSlice.voided_at.is_(None),
+    ).update({JCLBilledSlice.voided_at: now_utc()}, synchronize_session=False)
+    left = billed_locked_bulk(db, [bl.job_cost_line_id for bl in batch.lines if bl.job_cost_line_id])
+    for bl in batch.lines:
+        if _blb.is_deliverable_line(bl):
+            if (bl.total_approved or 0.0) > 0.001:
+                _blb.deliverable_storno(db, bl)
+            continue
+        jcl = db.get(JobCostLine, bl.job_cost_line_id)
+        if jcl and jcl.billing_status == JCLBillingStatus.billed:
+            jcl.billed_amount = left.get(jcl.id) or None
+            if not jcl.billed_amount:
+                jcl.billing_status = JCLBillingStatus.in_batch
+
+
+def _close_without_invoice(db: Session, batch: BillingBatch, user) -> None:
+    """α.172.408 — validato ma tutto perso: niente da mandare in contabilità."""
+    from app.services.billing_slice_guard import billed_locked_bulk
+    billed = billed_locked_bulk(db, [ln.job_cost_line_id for ln in batch.lines if ln.job_cost_line_id])
+    for ln in batch.lines:
+        _blb.deliverable_lost(db, ln)
+        jcl = db.get(JobCostLine, ln.job_cost_line_id) if ln.job_cost_line_id else None
+        if jcl:
+            jcl.billing_status = (JCLBillingStatus.billed if billed.get(jcl.id, 0) > 0.005
+                                  else JCLBillingStatus.lost)
+    batch.status = BillingBatchStatus.closed
+    _bev.log(db, batch, _bev.CLOSED, user, proposed=batch.total_proposed, lost=batch.total_lost)
 
 
 @router.post("/{batch_id}/lines/{line_id}/defer")
@@ -1312,23 +1469,13 @@ def _keep_quoted_only(db: Session, batch: BillingBatch, user) -> None:
     if sum(t for _, t in targets) <= 0.005:
         raise HTTPException(
             400, "Il lotto contiene solo extra: nessun importo in quotazione. "
-                 "Rimandalo al producer o annullalo.")
+                 "Segna persi gli extra, rimandalo al producer o annullalo.")
     note = "Oltre il preventivo, non approvato"
     for ln, target in targets:
         old = ln.total_approved or 0.0
         if old - target <= 0.001:
             continue
-        ln.total_approved = target
-        db.query(LossEntry).filter(LossEntry.billing_batch_line_id == ln.id).delete(
-            synchronize_session=False)
-        db.add(LossEntry(
-            tenant_id=current_tenant_id(), project_id=batch.project_id,
-            job_cost_line_id=ln.job_cost_line_id, billing_batch_line_id=ln.id,
-            amount=round(ln.total_proposed - target, 2), reason=LossReason.other, notes=note,
-            created_by_user_id=user.id if user else None))
-        _bev.log(db, batch, _bev.LINE_EDITED, user, note=note, line_id=ln.id,
-                 description=(ln.description or "")[:200], proposed=ln.total_proposed,
-                 old_approved=old, new_approved=target, reason=LossReason.other.value)
+        _set_extras_lost(db, batch, ln, target, user, LossReason.other, note, _bev.LINE_EDITED)
     _recompute_batch_totals(batch)
 
 
@@ -1355,9 +1502,14 @@ async def approve_batch(batch_id: int, request: Request, only_quoted: bool = For
         raise HTTPException(400, "Batch senza linee, niente da approvare")
     if only_quoted:
         _keep_quoted_only(db, batch, user)
-    batch.status = BillingBatchStatus.approved
     batch.approved_by_user_id = user.id if user else None
     batch.approved_at = now_utc()
+    if (batch.total_approved or 0.0) <= 0.005:
+        _close_without_invoice(db, batch, user)
+        db.commit()
+        db.refresh(batch)
+        return _batch_to_dict(batch, with_lines=True)
+    batch.status = BillingBatchStatus.approved
     _bev.log(db, batch, _bev.VALIDATED, user, proposed=batch.total_proposed,
              approved=batch.total_approved, lost=batch.total_lost)
     _project = db.query(Project).filter(Project.id == batch.project_id).first()
@@ -1473,8 +1625,8 @@ async def emit_invoice(
             400,
             f"Batch deve essere approved per emettere fattura (attuale: {batch.status.value})"
         )
-    if not batch.lines:
-        raise HTTPException(400, "Batch vuoto, niente da fatturare")
+    if not batch.lines or (batch.total_approved or 0.0) <= 0.005:
+        raise HTTPException(400, "Batch vuoto o tutto perso, niente da fatturare")
     # v3.5.0-alpha.168 — Auto numero se non fornito (Bug 3).
     from app.routers.finance import _next_invoice_number
     num = (invoice_number or "").strip()
@@ -2330,6 +2482,8 @@ async def cancel_batch(batch_id: int, request: Request, db: Session = Depends(ge
 
     # Rilascia JCL (v3.5.0-alpha.51.1 fix M1: include `lost` per coprire JCL
     # ridotte a 0 dal manager prima del cancel — ritornano disponibili)
+    if batch.status == BillingBatchStatus.billed_outside:
+        _undo_billed_outside(db, batch)
     _release_batch_lines(db, batch)
     batch.status = BillingBatchStatus.cancelled
     _bev.log(db, batch, _bev.CANCELLED, user)

@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% set active_page = "expenses" %}
+{% block title %}Note spese — Claqo{% endblock %}
+{% block topbar_title %}Note spese{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-primary btn-sm" onclick="exNew()" data-i18n="exp.new">+ Nuova nota spese</button>
+{% endblock %}
+
+{% block content %}
+<div class="flex items-center gap-3 mb-4" style="flex-wrap:wrap;">
+  {% if manages %}
+  <div class="seg" id="ex-scope">
+    <button class="active" data-scope="mine" onclick="exScope('mine')" data-i18n="exp.mine">Le mie</button>
+    <button data-scope="all" onclick="exScope('all')" data-i18n="exp.all">Da gestire</button>
+  </div>
+  {% endif %}
+  <select class="form-select" id="ex-status" style="width:auto;" onchange="exLoad()">
+    <option value="" data-i18n="exp.st.any">Tutti gli stati</option>
+    {% for st, lbl in [("draft","Bozza"),("submitted","Da approvare"),("returned","Da correggere"),("approved","Da rimborsare"),("reimbursed","Rimborsata")] %}
+    <option value="{{ st }}" data-i18n="exp.st.{{ st }}">{{ lbl }}</option>
+    {% endfor %}
+  </select>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th data-i18n="exp.col.code">Numero</th>
+        <th data-i18n="exp.col.title">Titolo</th>
+        <th data-i18n="exp.col.person">Persona</th>
+        <th data-i18n="exp.col.status">Stato</th>
+        <th class="text-right" data-i18n="exp.col.total">Totale</th>
+      </tr></thead>
+      <tbody id="ex-rows"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-expense">
+  <div class="modal" style="max-width:900px;">
+    <div class="modal-header">
+      <span class="modal-title" id="ex-title"></span>
+      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-expense')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="ex-meta"></div>
+      <div class="table-wrap"><table>
+        <thead><tr>
+          <th data-i18n="exp.col.date">Data</th>
+          <th data-i18n="exp.col.what">Spesa</th>
+          <th data-i18n="exp.col.project">Progetto</th>
+          <th data-i18n="exp.col.receipt">Giustificativo</th>
+          <th class="text-right" data-i18n="exp.col.amount">Importo</th>
+          <th></th>
+        </tr></thead>
+        <tbody id="ex-items"></tbody>
+      </table></div>
+
+      <form id="ex-form" class="hidden" style="margin-top:16px;" onsubmit="exSaveItem(event)">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label" for="ex-f-date" data-i18n="exp.col.date">Data</label>
+            <input class="form-input" type="date" id="ex-f-date" required></div>
+          <div class="form-group"><label class="form-label" for="ex-f-cat" data-i18n="exp.category">Categoria</label>
+            <select class="form-select" id="ex-f-cat" onchange="exCat()">
+              {% for c in categories %}<option value="{{ c }}" data-i18n="exp.cat.{{ c }}">{{ c }}</option>{% endfor %}
+            </select></div>
+          <div class="form-group" id="ex-g-amount"><label class="form-label" for="ex-f-amount" data-i18n="exp.amount">Importo pagato (€)</label>
+            <input class="form-input" type="number" id="ex-f-amount" min="0.01" step="0.01"></div>
+          <div class="form-group hidden" id="ex-g-km"><label class="form-label" for="ex-f-km" data-i18n="exp.km">Chilometri</label>
+            <input class="form-input" type="number" id="ex-f-km" min="0.1" step="0.1"></div>
+          <div class="form-group hidden" id="ex-g-rate"><label class="form-label" for="ex-f-rate" data-i18n="exp.km_rate">Rimborso al km (€)</label>
+            <input class="form-input" type="number" id="ex-f-rate" min="0.01" step="0.0001"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label" for="ex-f-desc" data-i18n="exp.description">Descrizione</label>
+            <input class="form-input" id="ex-f-desc" maxlength="255" required></div>
+          <div class="form-group"><label class="form-label" for="ex-f-project" data-i18n="exp.project_opt">Progetto (facoltativo)</label>
+            <select class="form-select" id="ex-f-project"><option value="">—</option></select></div>
+          <div class="form-group"><label class="form-label" for="ex-f-file" data-i18n="exp.receipt_file">Giustificativo (foto o PDF)</label>
+            <input class="form-input" type="file" id="ex-f-file" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+        </div>
+        <div style="text-align:right;">
+          <button type="button" class="btn btn-ghost btn-sm" style="display:none;" id="ex-f-cancel" onclick="exResetForm()" data-i18n="exp.cancel_edit">Annulla modifica</button>
+          <button class="btn btn-secondary btn-sm" id="ex-f-save" data-i18n="exp.add_item">Aggiungi spesa</button>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer" id="ex-footer"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const EX_BADGE = {draft: '', submitted: 'badge-hold', returned: 'badge-cancelled', approved: 'badge-done', reimbursed: 'badge-paid'};
+let exState = {scope: 'mine', claim: null, editId: null, projects: null};
+const exT = k => escapeHtml(mfT(k));
+const exBadge = st => `<span class="badge ${EX_BADGE[st] || ''}">${exT('exp.st.' + st)}</span>`;
+// data senza ora: niente fuso, altrimenti può scalare di un giorno
+const exDate = s => s ? s.slice(0, 10).split('-').reverse().join('/') : '—';
+
+function exToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function exScope(s) {
+  exState.scope = s;
+  document.querySelectorAll('#ex-scope button').forEach(b => b.classList.toggle('active', b.dataset.scope === s));
+  exLoad();
+}
+
+async function exLoad() {
+  const st = document.getElementById('ex-status').value;
+  const body = document.getElementById('ex-rows');
+  try {
+    const rows = await api('GET', `/expenses/api?scope=${exState.scope}${st ? '&status=' + st : ''}`);
+    body.innerHTML = rows.length ? rows.map(r => `
+      <tr style="cursor:pointer;" onclick="exOpen(${r.id})">
+        <td class="mono">${escapeHtml(r.code)}</td>
+        <td><b>${escapeHtml(r.title)}</b>
+          <div class="text-xs text-muted">${r.items_count} ${exT('exp.items')}${r.missing_receipts ? ` · <span style="color:var(--amber);">${r.missing_receipts} ${exT('exp.no_receipt')}</span>` : ''}</div></td>
+        <td>${escapeHtml(r.user_name)}</td>
+        <td>${exBadge(r.status)}</td>
+        <td class="text-right mono">${fmtCurrency(r.total)}</td>
+      </tr>`).join('')
+      : `<tr><td colspan="5" class="text-muted" style="text-align:center;padding:24px;">${exT(exState.scope === 'all' ? 'exp.empty_all' : 'exp.empty')}</td></tr>`;
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function exNew() {
+  const title = (prompt(mfT('exp.prompt_title')) || '').trim();
+  if (!title) return;
+  const fd = new FormData(); fd.append('title', title);
+  try { exShow(await api('POST', '/expenses/api', fd)); exLoad(); } catch (e) { toast(e.message, 'error'); }
+}
+
+async function exOpen(id) {
+  try { exShow(await api('GET', `/expenses/api/${id}`)); } catch (e) { toast(e.message, 'error'); }
+}
+
+function exShow(c) {
+  exState.claim = c;
+  const a = c.actions;
+  document.getElementById('ex-title').innerHTML = `<span class="mono">${escapeHtml(c.code)}</span> · ${escapeHtml(c.title)} ${exBadge(c.status)}`;
+  const hist = (c.history || []).map(h => `<div class="text-sm" style="padding:3px 0;">
+      <span class="text-muted">${escapeHtml(new Date(h.at + 'Z').toLocaleString())}</span> · ${escapeHtml(h.user)} · ${exT('exp.ev.' + h.kind)}${h.note ? ` — “${escapeHtml(h.note)}”` : ''}</div>`).join('');
+  document.getElementById('ex-meta').innerHTML = `
+    <div class="text-sm mb-3">${escapeHtml(c.user_name)} · ${exT('exp.col.total')}: <b class="mono">${fmtCurrency(c.total)}</b>
+      ${c.reimbursed_on ? ` · ${exT('exp.paid_on')} ${exDate(c.reimbursed_on)}${c.payment_ref ? ' (' + escapeHtml(c.payment_ref) + ')' : ''}` : ''}</div>
+    ${c.status === 'returned' && c.returned_note ? `<div class="mb-3" style="padding:8px 12px;border-left:3px solid var(--amber);background:color-mix(in srgb, var(--amber) 8%, transparent);">↩ ${escapeHtml(c.returned_note)}</div>` : ''}
+    ${hist ? `<details class="mb-3"><summary class="text-sm" style="cursor:pointer;">${exT('exp.history')}</summary>${hist}</details>` : ''}`;
+  document.getElementById('ex-items').innerHTML = c.items.length ? c.items.map(i => `
+    <tr>
+      <td>${exDate(i.date)}</td>
+      <td>${escapeHtml(i.description)}<div class="text-xs text-muted">${exT('exp.cat.' + i.category)}${i.km ? ` · ${i.km} km × ${i.km_rate} €` : ''}</div></td>
+      <td class="text-sm">${i.project ? escapeHtml(i.project) : '—'}</td>
+      <td class="text-sm">${i.receipt ? `<a href="/expenses/api/${c.id}/items/${i.id}/receipt" target="_blank" rel="noopener">${escapeHtml(i.receipt)}</a>`
+        : `<span class="text-muted">${exT(i.category === 'km' ? 'exp.not_needed' : 'exp.missing')}</span>`}</td>
+      <td class="text-right mono">${fmtCurrency(i.amount)}</td>
+      <td class="text-right" style="white-space:nowrap;">${a.edit ? `
+        <button class="btn btn-ghost btn-sm" onclick="exEditItem(${i.id})">${exT('exp.edit')}</button>
+        <button class="btn btn-ghost btn-sm" onclick="exDelItem(${i.id})">${exT('exp.delete')}</button>` : ''}</td>
+    </tr>`).join('') : `<tr><td colspan="6" class="text-muted" style="text-align:center;padding:16px;">${exT('exp.no_items')}</td></tr>`;
+  document.getElementById('ex-form').classList.toggle('hidden', !a.edit);
+  if (a.edit) { exLoadProjects(); exResetForm(); }
+  const btn = (act, cls, key) => `<button class="btn ${cls}" onclick="exStep('${act}')">${exT(key)}</button>`;
+  document.getElementById('ex-footer').innerHTML =
+    (c.status === 'draft' && a.edit && !c.submitted_at ? `<button class="btn btn-ghost" style="color:var(--rose);margin-right:auto;" onclick="exDelete()">${exT('exp.delete_claim')}</button>` : '')
+    + (a.withdraw ? btn('withdraw', 'btn-secondary', 'exp.btn.withdraw') : '')
+    + (a.approve ? btn('return', 'btn-secondary', 'exp.btn.return') + btn('approve', 'btn-primary', 'exp.btn.approve') : '')
+    + (a.reimburse ? btn('reimburse', 'btn-primary', 'exp.btn.reimburse') : '')
+    + (a.submit ? btn('submit', 'btn-primary', 'exp.btn.submit') : '');
+  openModal('modal-expense');
+}
+
+async function exLoadProjects() {
+  if (exState.projects) return;
+  try {
+    exState.projects = await api('GET', '/expenses/api/projects');
+    const sel = document.getElementById('ex-f-project'), cur = sel.value;
+    sel.innerHTML = '<option value="">—</option>' + exState.projects.map(p => `<option value="${p.id}">${escapeHtml(p.label)}</option>`).join('');
+    sel.value = cur;
+    mfApplySearchable(document.getElementById('ex-form'));
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function exCat() {
+  const km = document.getElementById('ex-f-cat').value === 'km';
+  document.getElementById('ex-g-amount').classList.toggle('hidden', km);
+  document.getElementById('ex-g-km').classList.toggle('hidden', !km);
+  document.getElementById('ex-g-rate').classList.toggle('hidden', !km);
+  mfApplySearchable(document.getElementById('ex-form'));  // riallinea i menu grafici
+}
+
+function exResetForm() {
+  exState.editId = null;
+  document.getElementById('ex-form').reset();
+  document.getElementById('ex-f-date').value = exToday();
+  document.getElementById('ex-f-cancel').style.display = 'none';
+  document.getElementById('ex-f-save').textContent = mfT('exp.add_item');
+  exCat();
+}
+
+function exEditItem(id) {
+  const i = exState.claim.items.find(x => x.id === id);
+  exResetForm();
+  exState.editId = id;
+  const set = (k, v) => { document.getElementById('ex-f-' + k).value = v ?? ''; };
+  set('date', i.date); set('cat', i.category); set('desc', i.description); set('project', i.project_id);
+  if (i.category === 'km') { set('km', i.km); set('rate', i.km_rate); } else set('amount', i.amount);
+  exCat();
+  document.getElementById('ex-f-cancel').style.display = '';
+  document.getElementById('ex-f-save').textContent = mfT('exp.save_item');
+}
+
+async function exSaveItem(ev) {
+  ev.preventDefault();
+  const v = k => document.getElementById('ex-f-' + k).value;
+  const base = `/expenses/api/${exState.claim.id}`;
+  const fd = new FormData();
+  fd.append('item_date', v('date')); fd.append('category', v('cat')); fd.append('description', v('desc'));
+  if (v('cat') === 'km') { if (v('km')) fd.append('km', v('km')); if (v('rate')) fd.append('km_rate', v('rate')); }
+  else if (v('amount')) fd.append('amount', v('amount'));
+  if (v('project')) fd.append('project_id', v('project'));
+  const file = document.getElementById('ex-f-file').files[0];
+  const save = document.getElementById('ex-f-save');
+  save.disabled = true;
+  try {
+    const r = exState.editId ? await api('PUT', `${base}/items/${exState.editId}`, fd) : await api('POST', `${base}/items`, fd);
+    if (file) {
+      const up = new FormData(); up.append('file', file);
+      // la spesa è già salvata: se il file non va bene si dice, senza perderla
+      try { await api('POST', `${base}/items/${r.id}/receipt`, up); } catch (e) { toast(e.message, 'error', 6000); }
+    }
+    await exOpen(exState.claim.id); exLoad();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { save.disabled = false; }
+}
+
+async function exDelItem(id) {
+  if (!confirm(mfT('exp.confirm_del_item'))) return;
+  try { await api('DELETE', `/expenses/api/${exState.claim.id}/items/${id}`); await exOpen(exState.claim.id); exLoad(); }
+  catch (e) { toast(e.message, 'error'); }
+}
+
+async function exDelete() {
+  if (!confirm(mfT('exp.confirm_del'))) return;
+  try { await api('DELETE', `/expenses/api/${exState.claim.id}`); closeModal('modal-expense'); exLoad(); }
+  catch (e) { toast(e.message, 'error'); }
+}
+
+async function exStep(act) {
+  const c = exState.claim, fd = new FormData();
+  if (act === 'return') {
+    const note = (prompt(mfT('exp.prompt_return')) || '').trim();
+    if (!note) return;
+    fd.append('note', note);
+  } else if (act === 'reimburse') {
+    const ref = prompt(mfT('exp.prompt_ref'));
+    if (ref === null) return;
+    fd.append('paid_on', exToday()); fd.append('payment_ref', ref);
+  } else if (act === 'submit' && c.missing_receipts && !confirm(`${c.missing_receipts} ${mfT('exp.no_receipt')}. ${mfT('exp.confirm_submit')}`)) return;
+  try { exShow(await api('POST', `/expenses/api/${c.id}/${act}`, fd)); toast(mfT('exp.saved'), 'success'); exLoad(); }
+  catch (e) { toast(e.message, 'error'); }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const id = parseInt(location.hash.slice(1), 10);
+  exLoad();
+  if (id) exOpen(id);
+});
+window.addEventListener('hashchange', () => { const id = parseInt(location.hash.slice(1), 10); if (id) exOpen(id); });
+</script>
+{% endblock %}

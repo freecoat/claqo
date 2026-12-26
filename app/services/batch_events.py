@@ -17,6 +17,10 @@ SUBMITTED = "submitted"       # il producer invia il cost report
 LINE_EDITED = "line_edited"   # rettifica di importo (con motivo)
 LINE_DEFERRED = "line_deferred"
 LINE_REFERRED = "line_referred"
+EXTRA_LOST = "extra_lost"     # extra segnati persi: non vanno in fattura
+LINE_LOST = "line_lost"       # riga intera segnata persa
+BILLED_OUTSIDE = "billed_outside"  # già fatturato fuori da Claqo
+CLOSED = "closed"             # validato con importo zero: chiuso senza fattura
 VALIDATED = "validated"       # l'account manager valida = lotto approvato
 RETURNED = "returned"         # rimandato al producer con commento
 CANCELLED = "cancelled"

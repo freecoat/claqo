@@ -23,6 +23,7 @@ __pycache__/
 venv/
 uploads/assets/
 uploads/thumbnails/
+uploads/expenses/
 data/capitolato_uploads/
 .DS_Store
 Thumbs.db
