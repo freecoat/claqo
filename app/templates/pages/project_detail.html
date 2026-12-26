@@ -21,27 +21,34 @@
 
 {% block content %}
 
-<!-- Header progetto -->
-<div class="card mb-4" style="background:var(--indigo-bg);border-color:var(--indigo-border);">
-  <div class="flex items-center justify-between" style="flex-wrap:wrap;gap:14px;">
-    <div style="flex:1;min-width:260px;">
-      <div class="flex items-center gap-3 mb-1">
-        <span class="mono" style="font-size:13px;color:var(--indigo2);">[<span id="p-code">—</span>]</span>
-        <span id="p-status-badge"></span>
-      </div>
-      <h2 id="p-title" style="font-size:20px;font-weight:600;margin-bottom:6px;">—</h2>
-      <div class="text-sm text-muted">
-        <span id="p-client-link">—</span>
-        <span id="p-type-info"></span>
-      </div>
-    </div>
-    <div id="p-tech-info" class="text-sm" style="display:grid;grid-template-columns:auto auto;gap:4px 14px;"></div>
+<!-- Testata: di chi è, chi lo segue, a che punto è -->
+<header class="pd-head">
+  <div>
+    <h2 id="p-title">—</h2>
+    <p><span id="p-client-link">—</span> <span class="pd-dot" id="p-code">—</span> <span class="pd-dot" id="p-am"></span></p>
   </div>
-  <div id="p-desc-block" class="text-sm text-muted mt-3" style="display:none;border-top:1px solid var(--border);padding-top:10px;"></div>
+  <div class="bs-phase" id="p-phase"></div>
+</header>
+<div id="p-tech-info" class="hidden"></div>
+
+<!-- Quattro argomenti; le voci di dettaglio stanno un livello sotto -->
+{% set _can_finance = can_view_finance(request.state.current_user) %}
+<div class="tabs" id="pd-topics">
+  <div class="tab active" data-topic="overview" onclick="pdTopic('overview')" data-i18n="pd.overview">Panoramica</div>
+  <div class="tab" data-topic="work" onclick="pdTopic('work')" data-i18n="pd.work">Lavori</div>
+  {% if _can_finance %}<div class="tab" data-topic="money" onclick="pdTopic('money')" data-i18n="pd.money">Soldi</div>{% endif %}
+  <div class="tab" data-topic="sheet" onclick="pdTopic('sheet')" data-i18n="pd.sheet">Scheda</div>
 </div>
+<nav class="pd-sub" id="pd-sub"></nav>
+
+<div id="section-overview">
+  <div id="p-desc-block" class="text-muted" style="display:none;margin-bottom:14px;"></div>
+  <div class="pd-cards" id="pd-cards"></div>
+</div>
+{% if _can_finance %}<div id="section-steps" class="hidden"><div class="card" id="bs-host"></div></div>{% endif %}
 
 <!-- 📎 Documenti collegati (Fase D) -->
-<section class="card mb-4" id="doc-section-project">
+<section class="card mb-4 hidden" id="doc-section-project">
   <div class="card-title mb-3">📎 <span data-i18n="doc.section">Documenti</span></div>
   <div id="doc-list-project" class="doc-list mb-3"></div>
   <div class="doc-add" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -51,23 +58,9 @@
   </div>
 </section>
 
-<!-- Tabs -->
-{% set _can_finance = can_view_finance(request.state.current_user) %}
-<div class="tabs">
-  {% if _can_finance %}
-  <div class="tab active" onclick="showTab('quotes', this)">Quotazioni <span id="tab-count-quotes" class="text-xs text-muted"></span></div>
-  {% endif %}
-  <div class="tab {% if not _can_finance %}active{% endif %}" onclick="showTab('jobs', this)">Job / lavorazioni <span id="tab-count-jobs" class="text-xs text-muted"></span></div>
-  <div class="tab" onclick="showTab('resources', this)">Risorse <span id="tab-count-resources" class="text-xs text-muted"></span></div>
-  <div class="tab" onclick="showTab('milestones', this)">📍 Milestone <span id="tab-count-milestones" class="text-xs text-muted"></span></div>
-  <div class="tab" onclick="showTab('details', this)">Dettagli progetto</div>
-  <div class="tab" onclick="showTab('techsheet', this)">🛠 Scheda tecnica</div>
-  <div class="tab" onclick="showTab('access', this)">🔒 Accessi TPN <span id="tab-count-access" class="text-xs text-muted"></span></div>
-</div>
-
 <!-- Sezione Quotazioni (admin/manager/producer only) -->
 {% if _can_finance %}
-<div id="section-quotes">
+<div id="section-quotes" class="hidden">
   <div class="card">
     <div class="table-wrap">
       <table>
@@ -91,7 +84,7 @@
 {% endif %}
 
 <!-- Sezione Job -->
-<div id="section-jobs" class="{% if _can_finance %}hidden{% endif %}">
+<div id="section-jobs" class="hidden">
   <div class="card">
     <div class="table-wrap">
       <table>
@@ -338,7 +331,7 @@
 
     <!-- Pane Generale -->
     <div class="card ts-pane" id="ts-pane-general">
-      <p class="text-xs text-muted mb-3">Le info principali (Regia, DoP, riprese, durata, FPS) sono già su <a href="#" onclick="showTab('details', document.querySelector('[onclick*=details]'));return false;" style="color:var(--indigo2);">Dettagli progetto</a>. Qui completi solo i dati che non ci sono.</p>
+      <p class="text-xs text-muted mb-3">Le info principali (Regia, DoP, riprese, durata, FPS) sono già su <a href="#" onclick="showTab('details');return false;" style="color:var(--indigo2);">Dettagli progetto</a>. Qui completi solo i dati che non ci sono.</p>
       <div class="form-row">
         <div class="form-group">
           <label class="form-label">Casa di produzione</label>
@@ -765,6 +758,7 @@
   .rs-no-jobs { text-align:center; padding:30px 16px; color:var(--text2); font-size:13px; background:var(--bg2); border:1px dashed var(--border); border-radius:var(--radius); }
 </style>
 <script src="/static/js/documents.js?v={{ app_version }}"></script>
+<script src="/static/js/billing_steps.js?v={{ app_version }}"></script>
 <script>
 const PROJECT_ID = {{ project_id }};
 // v3.5.0-alpha.172.317 — "☆ Segui" il progetto (notifiche archivio)
@@ -795,10 +789,11 @@ function renderProject() {
   document.title = (p.code ? p.code + ' · ' : '') + (p.title || 'Progetto') + ' — Claqo';
   document.getElementById('p-code').textContent = p.code;
   document.getElementById('p-title').textContent = p.title;
-  document.getElementById('p-status-badge').innerHTML = statusBadge(p.status);
+  document.getElementById('p-am').textContent = (p.account_manager_effective || {}).name || '';
+  document.getElementById('p-phase').innerHTML = `${MfSteps.track(p.phase)} ${escapeHtml(mfT('bs.phase.' + p.phase))}`;
 
   const clientHtml = p.client
-    ? `<a href="/clients/${p.client.id}" style="color:var(--indigo2);">${p.client.name}</a>`
+    ? `<a href="/clients/${p.client.id}">${escapeHtml(p.client.name)}</a>`
     : '—';
   let info = clientHtml;
   if (p.project_type) {
@@ -825,9 +820,7 @@ function renderProject() {
   renderJobs(p.jobs || []);
   renderDetails(p);
 
-  const qCount = document.getElementById('tab-count-quotes');
-  if (qCount) qCount.textContent = `(${(p.quotes || []).length})`;
-  document.getElementById('tab-count-jobs').textContent = `(${(p.jobs || []).length})`;
+  pdCards(p);
   const nqEl = document.getElementById('nq-project-name');
   if (nqEl) nqEl.textContent = `${p.code} — ${p.title}`;
 
@@ -904,7 +897,7 @@ function renderJobs(jobs) {
   }
   tbody.closest('.table-wrap').style.display = '';
   noJ.classList.add('hidden');
-  const canFinance = {{ 'true' if _can_finance else 'false' }};
+  const canFinance = {{ 'true' if can_view_finance(request.state.current_user) else 'false' }};
   // v3.5.0-alpha.172.71 — Riga cliccabile (apre cost report o job detail),
   // colonne aggiunte: Quotazione riferimento + Voci (count JCL).
   tbody.innerHTML = jobs.map(j => {
@@ -948,27 +941,82 @@ function renderDetails(p) {
     : '<tr><td class="text-muted text-sm" style="padding:6px 0;">Nessuna informazione</td></tr>';
 }
 
-function showTab(name, el) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  if (el) el.classList.add('active');
-  ['quotes', 'jobs', 'resources', 'milestones', 'details', 'techsheet', 'access'].forEach(s => {
-    const sec = document.getElementById('section-' + s);
-    if (sec) sec.classList.add('hidden');
-  });
-  const target = document.getElementById('section-' + name);
-  if (target) target.classList.remove('hidden');
+/* Argomenti della scheda: [sezione, chiave dell'etichetta]. Con una voce sola la seconda riga non serve. */
+const PD_TOPICS = {
+  overview: [['overview', 'pd.overview']],
+  work: [['jobs', 'pd.jobs'], ['resources', 'pd.people'], ['milestones', 'pd.dates']],
+  money: [['steps', 'pd.steps'], ['quotes', 'pd.quotes']],
+  sheet: [['details', 'pd.details'], ['techsheet', 'pd.tech'], ['documents', 'doc.section'], ['access', 'pd.access']],
+};
+const pdSection = s => document.getElementById(s === 'documents' ? 'doc-section-project' : 'section-' + s);
+function pdTopic(topic) { showTab(PD_TOPICS[topic][0][0]); }
+
+function showTab(name) {
+  const topic = Object.keys(PD_TOPICS).find(t => PD_TOPICS[t].some(([s]) => s === name));
+  if (!topic || !pdSection(name)) return;
+  Object.values(PD_TOPICS).flat().forEach(([s]) => { const el = pdSection(s); if (el) el.classList.toggle('hidden', s !== name); });
+  document.querySelectorAll('#pd-topics .tab').forEach(t => t.classList.toggle('active', t.dataset.topic === topic));
+  const items = PD_TOPICS[topic];
+  document.getElementById('pd-sub').innerHTML = items.length < 2 ? '' : items.map(([s, k]) =>
+    `<button type="button" class="${s === name ? 'active' : ''}" ${s === name ? 'aria-current="true"' : ''} onclick="showTab('${s}')">${escapeHtml(mfT(k))}</button>`).join('');
+  history.replaceState(null, '', name === 'overview' ? location.pathname : '#' + name);
   if (name === 'resources') { loadAssignments(); prrLoad(); }
   if (name === 'techsheet') tsLoad();
   if (name === 'milestones') msLoad();
   if (name === 'access') loadAccessGrants();
+  if (name === 'steps') pdSteps();
 }
+
+function pdSteps() {
+  return MfSteps.mount(document.getElementById('bs-host'), PROJECT_ID, d => {
+    document.getElementById('p-phase').innerHTML = `${MfSteps.track(d.phase)} ${escapeHtml(mfT('bs.phase.' + d.phase))}`;
+    Object.assign(currentProject || {}, { phase: d.phase, moments: d.moments });
+    if (currentProject) pdCards(currentProject, d);
+  });
+}
+
+/* Panoramica: una scheda per argomento, con la cosa che serve sapere e dove andare */
+let _pdMoney = null, _pdDates = null;
+async function pdCards(p, money) {
+  if (money) _pdMoney = money;
+  const card = (topic, icon, title, big, small) => `<button type="button" class="pd-card" onclick="showTab('${topic}')">
+    <span><i data-lucide="${icon}"></i>${escapeHtml(title)}</span><b>${big}</b><small>${small}</small></button>`;
+  const draw = () => {
+    const jobs = p.jobs || [], active = jobs.filter(j => j.status === 'active').length;
+    const next = (_pdDates || []).find(m => !m.is_completed);
+    const m = _pdMoney, last = ['end', 'color', 'start'].find(k => p.moments && p.moments[k].reached);
+    const host = document.getElementById('pd-cards');
+    host.innerHTML = [
+      card('jobs', 'clapperboard', mfT('pd.jobs'), jobs.length, escapeHtml(mfT('pd.n_active').replace('{n}', active))),
+      card('milestones', 'calendar', mfT('pd.dates'), next ? fmtDate(next.target_date) : '—', next ? escapeHtml(next.title) : escapeHtml(mfT('pd.no_dates'))),
+      document.getElementById('section-steps') ? card('steps', 'receipt-text', mfT('pd.steps'), m ? fmtCurrency(m.due) : '…',
+        m ? escapeHtml(mfT('pd.of_agreed').replace('{x}', fmtCurrency(m.agreed))) : '') : '',
+      document.getElementById('section-quotes') ? card('quotes', 'file-spreadsheet', mfT('pd.quotes'), (p.quotes || []).length,
+        escapeHtml(mfT('pd.n_approved').replace('{n}', (p.quotes || []).filter(q => q.status === 'approved').length))) : '',
+      card('details', 'info', mfT('pd.phase'), escapeHtml(mfT('bs.phase.' + p.phase)), last && p.moments[last].on ? escapeHtml(mfT('bs.on').replace('{d}', fmtDate(p.moments[last].on))) : ''),
+    ].join('');
+    window.mfRenderIcons && mfRenderIcons(host);
+  };
+  draw();
+  if (_pdDates === null) {
+    _pdDates = [];
+    try { _pdDates = await api('GET', `/projects/api/${PROJECT_ID}/milestones`); } catch (e) { /* la scheda resta senza scadenze */ }
+    if (!_pdMoney && document.getElementById('section-steps')) {
+      try { _pdMoney = await api('GET', `/finance/api/steps/${PROJECT_ID}`); } catch (e) { /* idem */ }
+    }
+    draw();
+  }
+}
+
+// un collegamento può aprire una voce precisa: /projects/12#steps
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+document.addEventListener('DOMContentLoaded', () => showTab(location.hash.slice(1) || 'overview'));
 
 // v3.5.0-alpha.70.1 — TPN Access management
 let _allUsers = [];
 async function loadAccessGrants() {
   try {
     const d = await api('GET', `/projects/api/${PROJECT_ID}/access`);
-    document.getElementById('tab-count-access').textContent = `(${d.grants.length}+${d.auto_grants.length})`;
     renderGrants(d.grants);
     renderAutoGrants(d.auto_grants);
   } catch(e) {
@@ -1104,7 +1152,6 @@ async function msLoad() {
   try {
     const list = await api('GET', `/projects/api/${PROJECT_ID}/milestones`);
     const tbody = document.getElementById('ms-table');
-    document.getElementById('tab-count-milestones').textContent = `(${list.length})`;
     if (!list.length) {
       tbody.innerHTML = '<tr><td colspan="4" class="text-muted" style="text-align:center; padding:20px;">Nessuna milestone configurata.</td></tr>';
       return;
@@ -1267,8 +1314,6 @@ function renderAssignments() {
 
   const wrap = document.getElementById('rs-jobs-wrap');
   const jobs = assignmentsState.jobs || [];
-  document.getElementById('tab-count-resources').textContent = jobs.length
-    ? `(${jobs.reduce((s, j) => s + j.assignments.length, 0)})` : '';
   if (!jobs.length) {
     wrap.innerHTML = `<div class="rs-no-jobs">
       Nessun job attivo per questo progetto.<br>

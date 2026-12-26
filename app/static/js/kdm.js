@@ -156,7 +156,7 @@ function kdmRenderRequests() {
     var matchCell = r.dcp_cpl_id
       ? '<span style="color:var(--green);">✓ ' + escapeHtml(String(r.matched_confidence || '')) + '%</span>'
       : '<span style="color:var(--amber);">⚠</span>';
-    var win = escapeHtml((r.valid_from || '') + (r.valid_to ? ' → ' + r.valid_to : ''));
+    var win = escapeHtml([r.valid_from, r.valid_to].filter(Boolean).map(function(d) { return fmtDate(d.slice(0, 10)); }).join(' → '));
     var title = escapeHtml(r.requested_title || r.requested_cpl_uuid || '—');
     var checked = _kdmSelected[r.id] ? ' checked' : '';
     return '<tr style="cursor:pointer;" onclick="kdmOpenDetail(' + r.id + ')">' +
@@ -188,6 +188,8 @@ function kdmToggleSelectAll(cb) {
   var rows = kdmFilteredRequests();
   _kdmSelected = {};
   if (cb.checked) rows.forEach(function(r) { _kdmSelected[r.id] = true; });
+  // si agisce solo su righe che si vedono
+  if (cb.checked && window.mfShowAllRows) mfShowAllRows(document.getElementById('kdm-requests-table'));
   document.querySelectorAll('.kdm-row-cb').forEach(function(c) { c.checked = cb.checked; });
   kdmUpdateBulkToolbar();
 }
@@ -237,7 +239,7 @@ async function kdmLoadArchive() {
   }
   body.innerHTML = rows.map(function(r) {  // eslint-disable-line
     var matchCell = r.dcp_cpl_id ? '<span style="color:var(--green);">✓</span>' : '—';
-    var win = escapeHtml((r.valid_from || '') + (r.valid_to ? ' → ' + r.valid_to : ''));
+    var win = escapeHtml([r.valid_from, r.valid_to].filter(Boolean).map(function(d) { return fmtDate(d.slice(0, 10)); }).join(' → '));
     var title = escapeHtml(r.requested_title || r.requested_cpl_uuid || '—');
     return '<tr style="cursor:pointer;" onclick="kdmOpenDetail(' + r.id + ')">' +
       '<td>' + kdmRenderStatus(r.status) + '</td>' +

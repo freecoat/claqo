@@ -8,7 +8,13 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.410** — 26 dicembre 2026 — Cost report e pannelli più leggibili
+**v3.5.0-alpha.172.411** — 26 dicembre 2026 — Scaglioni 30/40/30, progetti per fase, menu a due livelli
+
+### α.172.411 (26 dic, ramo `ui-redesign`)
+
+`services/billing_steps.py`: `overview(db, tenant, progetti)` calcola fase, momenti e scaglioni; niente è salvato tranne le correzioni a mano (`project_billing_steps`). Color finita = sessioni di color passate, nessuna futura, almeno metà delle ore quotate, oppure una consegna uscita. Il fatturato (fatture, lotti `billed_outside`, acconti senza fattura) copre gli scaglioni in ordine, per cliente del preventivo. API `/finance/api/steps`; "già fatturato fuori" = `AdvancePayment` senza fattura con `client_id` (colonna nuova, auto-migrate). `GET /projects/api?steps=1` aggiunge fase e, a chi vede la finanza, importi.
+
+Interfaccia: `static/js/billing_steps.js` (traccia, scheda, elenco); `static/js/lists.js` per tutte le tabelle con `data-tidy`, `data-limit`, `data-group`. Menu: `Page.more=True` in `navigation.py` = sotto "Altro".
 
 ### α.172.410 (26 dic)
 

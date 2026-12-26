@@ -580,6 +580,9 @@ async def create_advance_payment(
     due_date: Optional[date] = Form(None),
     invoice_number: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
+    # α.172.411 — intestatario, se diverso dal cliente del progetto: solo un cliente
+    # che ha un preventivo approvato su questo progetto.
+    client_id: Optional[int] = Form(None),
     db: Session = Depends(get_db),
 ):
     """v3.5.0-alpha.136 — Crea acconto su progetto.
@@ -597,7 +600,13 @@ async def create_advance_payment(
     ).first()
     if not proj:
         raise HTTPException(404, "Progetto non trovato")
-    if not proj.client_id:
+    from app.models import Quote as _QC, QuoteStatus as _QCS
+    if client_id and client_id != proj.client_id and not db.query(_QC.id).filter(
+            _QC.project_id == project_id, _QC.client_id == client_id, _QC.status == _QCS.approved,
+            _QC.deleted_at.is_(None)).first():
+        raise HTTPException(400, "Questo cliente non ha preventivi approvati sul progetto")
+    bill_to = client_id or proj.client_id
+    if not bill_to:
         raise HTTPException(400, "Progetto senza cliente: assegna cliente prima di creare acconto")
 
     # v3.5.0-alpha.172.46 — HARD-BLOCK Σ acconti > budget progetto.
@@ -648,7 +657,9 @@ async def create_advance_payment(
                     "attempted_total_pct": pct_attempt,
                 },
             )
-    client_obj = db.query(Client).filter(Client.id == proj.client_id).first()
+    client_obj = db.query(Client).filter(Client.id == bill_to, Client.tenant_id == current_tenant_id()).first()
+    if client_obj is None:
+        raise HTTPException(404, "Cliente non trovato")
     tenant_obj = db.query(Tenant).filter(Tenant.id == current_tenant_id()).first()
 
     # Numero: auto se non fornito (formato {year}-{NNNNN} come emit_invoice manuale)
@@ -682,7 +693,7 @@ async def create_advance_payment(
     inv = Invoice(
         tenant_id=current_tenant_id(),  # v3.5.0-alpha.172.37 Sprint 3.E
         number=num,
-        client_id=proj.client_id,
+        client_id=bill_to,
         project_id=project_id,
         kind=InvoiceKind.advance,
         status=InvoiceStatus.draft,

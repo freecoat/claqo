@@ -208,7 +208,7 @@ def _apply_advance_consumptions(
                 f"Acconto #{a_id} residuo €{ap.balance_remaining:.2f} insufficiente per scomputo €{amt:.2f}"
             )
         # InvoiceLine negativa (total = -amt)
-        adv_inv_num = ap.invoice.number if ap.invoice else f"#{a_id}"
+        adv_inv_num = ap.invoice.number if ap.invoice else (ap.notes or f"#{a_id}")
         il = InvoiceLine(
             invoice_id=invoice.id,
             description=f"Scomputo acconto {adv_inv_num}",

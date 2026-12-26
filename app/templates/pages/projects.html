@@ -12,12 +12,25 @@
 
 {% block content %}
 
-<!-- Filtri -->
-<div class="flex items-center gap-3 mb-4" style="flex-wrap:wrap;">
-  <div class="search-bar" style="flex:1;max-width:320px;">
-    <span>🔍</span>
-    <input type="text" id="search-input" placeholder="Cerca progetto…" oninput="filterProjects()" data-i18n="projects.search" data-i18n-attr="placeholder">
+<!-- Elenco per argomento: prima la fase, poi il resto (α.172.411) -->
+<div class="pj-bar">
+  <div class="search-bar pj-search">
+    <i data-lucide="search"></i>
+    <input type="search" id="search-input" placeholder="Cerca progetto…" oninput="filterProjects()" data-i18n="pj.search" data-i18n-attr="placeholder">
   </div>
+  <div class="seg" id="pj-scope" role="group" aria-label="Quali progetti">
+    <button type="button" data-scope="quoted"><span data-i18n="pj.quoted">Con preventivo</span> <small></small></button>
+    <button type="button" data-scope="other"><span data-i18n="pj.unquoted">Senza preventivo</span> <small></small></button>
+    <button type="button" data-scope="all"><span data-i18n="pj.all">Tutti</span> <small></small></button>
+  </div>
+  <label class="pj-by"><span data-i18n="pj.group_by">Raggruppa per</span>
+    <select class="form-select" id="pj-group" data-no-search="true" onchange="filterProjects()">
+      <option value="phase" data-i18n="pj.by_phase">Fase</option>
+      <option value="client_name" data-i18n="col.client">Cliente</option>
+      <option value="account_manager" data-i18n="pj.am">Referente</option>
+    </select></label>
+</div>
+<details class="mf-more" id="pj-more"><summary data-i18n="rd.more_filters">Altri filtri</summary><div>
   <select class="form-select" style="width:auto;" id="filter-status" onchange="filterProjects()">
     <option value="">Tutti gli stati</option>
     <option value="prospect">Prospect</option>
@@ -50,31 +63,10 @@
     <option value="corporate">Aziendale</option>
     <option value="internal">Interno (test/manutenzione/R&D)</option>
   </select>
-</div>
+</div></details>
 
-<!-- Tabella progetti -->
-<div class="card">
-  <div class="table-wrap">
-    <table class="mf-sortable">
-      <thead>
-        <tr>
-          <th data-i18n="col.code">Codice</th>
-          <th data-i18n="col.title">Titolo</th>
-          <th data-i18n="col.client">Cliente</th>
-          <th data-i18n="col.type">Tipo</th>
-          <th class="text-right" data-i18n="col.duration">Durata</th>
-          <th data-i18n="col.delivery">Consegna</th>
-          <th data-i18n="col.quote_job">Quote / Job</th>
-          <th data-i18n="col.status">Stato</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody id="projects-table">
-        <tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px;" data-i18n="misc.loading">Caricamento…</td></tr>
-      </tbody>
-    </table>
-  </div>
-</div>
+<div class="pj-phases" id="pj-phases"></div>
+<div id="pj-groups"><p class="text-muted" data-i18n="misc.loading">Caricamento…</p></div>
 
 <!-- Modal nuovo progetto -->
 <div class="modal-overlay" id="modal-new-project">
@@ -181,6 +173,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/billing_steps.js?v={{ app_version }}"></script>
 <script>
 let allProjects = [];
 
@@ -197,7 +190,7 @@ const STATUS_LABELS = {
 };
 
 async function loadProjects() {
-  allProjects = await api('GET', '/projects/api');
+  allProjects = await api('GET', '/projects/api?steps=1');
   // v3.5.0-alpha.113 — applica filtro cliente da querystring (?client_id=N)
   // arrivando da scheda cliente → "Vedi progetti".
   // v3.5.0-alpha.114 A12: se client_id non esiste nella select (cliente
@@ -207,6 +200,7 @@ async function loadProjects() {
   if (clientFilter) {
     const sel = document.getElementById('filter-client');
     if (sel) sel.value = clientFilter;
+    pjScope = 'all'; document.getElementById('pj-more').open = true;
     if (sel && sel.value !== clientFilter) {
       // Cliente non in select → option non esiste
       toast(`Cliente #${clientFilter} non trovato (può essere stato cestinato o non accessibile). Mostro tutti i progetti.`, 'warning', 5000);
@@ -224,38 +218,54 @@ async function loadProjects() {
     filterProjects();
     return;
   }
-  renderProjects(allProjects);
+  filterProjects();
 }
 
-function renderProjects(projects) {
-  const tbody = document.getElementById('projects-table');
-  if (!projects.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px;">Nessun progetto</td></tr>';
-    return;
-  }
-  // v3.5.0-alpha.172.39 Sprint 4.E — escapeHtml (XSS audit BLOCCO 5)
-  tbody.innerHTML = projects.map(p => `
-    <tr style="cursor:pointer;" onclick="window.location.href='/projects/${p.id}'">
-      <td class="mono" style="font-size:12px;color:var(--text2);">${escapeHtml(p.code || '')}</td>
-      <td style="font-weight:500;">${escapeHtml(p.title || '')}</td>
-      <td style="color:var(--text2);">${escapeHtml(p.client_name || '—')}</td>
-      <td class="text-sm text-muted">${TYPE_LABELS[p.project_type] || '—'}</td>
-      <td class="mono text-sm text-right">${p.length_minutes ? p.length_minutes + "'" : '—'}</td>
-      <td class="text-sm text-muted">${fmtDate(p.delivery_deadline)}</td>
-      <td class="text-sm">
-        <span class="text-xs">${p.quotes_count} quote</span>
-        <span class="text-xs text-muted"> · ${p.jobs_count} job</span>
-      </td>
-      <td>${statusBadge(p.status)}</td>
-      <td style="white-space:nowrap;">
-        <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); window.location.href='/projects/${p.id}'">Apri →</button>
-        {% if has_permission(request.state.current_user, 'delete_projects') %}
-        <!-- v3.5.0-alpha.8: tasto sempre attivo, il backend (409+can_force)
-             gestisce quote attive bloccanti e pulizia totale admin. -->
-        <button class="btn btn-ghost btn-sm row-del" data-pid="${p.id}" data-plabel="${escapeHtml(p.title || p.code)}" onclick="event.stopPropagation(); deleteProject(this);" title="Sposta nel cestino">🗑</button>
-        {% endif %}
-      </td>
-    </tr>`).join('');
+const PJ_MONEY = {{ 'true' if can_view_finance(request.state.current_user) else 'false' }};
+const PJ_DELETE = {{ 'true' if has_permission(request.state.current_user, 'delete_projects') else 'false' }};
+let pjScope = localStorage.getItem('pj-scope') || 'quoted', pjPhase = '';
+const pjQuoted = p => (p.agreed != null ? p.agreed > 0 : p.quotes_count > 0);
+const pjName = (a, b) => (a || '').localeCompare(b || '', undefined, { sensitivity: 'base', numeric: true });
+
+const pjByPhase = () => document.getElementById('pj-group').value === 'phase';
+
+function pjRow(p) {
+  const label = escapeHtml(p.title || p.code || ''), byPhase = pjByPhase();
+  return `<tr class="is-link" data-href="/projects/${p.id}">
+    <td><a href="/projects/${p.id}">${label}</a><div class="text-sm text-muted">${escapeHtml(p.code || '')}</div></td>
+    <td>${escapeHtml(p.client_name || '—')}</td>
+    <td>${escapeHtml(p.account_manager || '—')}</td>
+    ${byPhase ? '' : `<td class="bs-phase" data-sort-value="${MfSteps.PHASES.indexOf(p.phase)}">${MfSteps.track(p.phase)} ${escapeHtml(mfT('bs.phase.' + p.phase))}</td>`}
+    <td class="text-sm">${p.delivery_deadline ? fmtDate(p.delivery_deadline) : '—'}</td>
+    ${PJ_MONEY ? `<td class="text-right">${p.agreed ? fmtCurrency(p.agreed) : '—'}</td><td class="text-right">${p.due ? `<b>${fmtCurrency(p.due)}</b>` : '—'}</td>` : ''}
+    ${PJ_DELETE ? `<td><details class="mf-menu is-row"><summary class="btn btn-ghost btn-sm">${escapeHtml(mfT('crf.more'))}</summary><div>
+      <button type="button" data-pid="${p.id}" data-plabel="${label}" onclick="deleteProject(this)">${escapeHtml(mfT('rd.trash'))}</button></div></details></td>` : ''}</tr>`;
+}
+
+function pjTable(rows) {
+  const head = ['col.title', 'col.client', 'pj.am', ...(pjByPhase() ? [] : ['pj.phase']), 'col.delivery'].map(k => `<th>${escapeHtml(mfT(k))}</th>`).join('');
+  return `<div class="table-wrap"><table class="mf-sortable" data-tidy><thead><tr>${head}
+    ${PJ_MONEY ? `<th class="text-right">${escapeHtml(mfT('bs.agreed'))}</th><th class="text-right">${escapeHtml(mfT('bs.due'))}</th>` : ''}
+    ${PJ_DELETE ? '<th data-no-sort="true"></th>' : ''}</tr></thead><tbody>${rows.map(pjRow).join('')}</tbody></table></div>`;
+}
+
+function renderProjects(projects, searching) {
+  const host = document.getElementById('pj-groups');
+  if (!projects.length) { host.innerHTML = `<p class="text-muted pj-none">${escapeHtml(mfT('pj.none'))}</p>`; return; }
+  const by = document.getElementById('pj-group').value, groups = new Map();
+  projects.slice().sort((a, b) => pjName(a.title, b.title)).forEach(p => {
+    const k = p[by] || '';
+    groups.set(k, [...(groups.get(k) || []), p]);
+  });
+  // in corso prima, conclusi in fondo e chiusi; per cliente e referente ordine alfabetico, senza nome in fondo
+  const order = ['work', 'delivery', 'todo', 'done'];
+  const keys = [...groups.keys()].sort(by === 'phase' ? (a, b) => order.indexOf(a) - order.indexOf(b) : (a, b) => !a - !b || pjName(a, b));
+  host.innerHTML = keys.map(k => {
+    const rows = groups.get(k), due = rows.reduce((s, p) => s + (p.due || 0), 0);
+    const open = searching || keys.length === 1 || (by === 'phase' ? k !== 'done' : keys.length <= 6);
+    const name = by === 'phase' ? mfT('bs.phase.' + k) : (k || mfT('pj.nobody'));
+    return `<details class="mf-group" ${open ? 'open' : ''}><summary>${escapeHtml(name)} <span>${rows.length}</span>${due ? `<em>${escapeHtml(mfT('bs.due'))} ${fmtCurrency(due)}</em>` : ''}</summary>${pjTable(rows)}</details>`;
+  }).join('');
 }
 
 async function deleteProject(btn) {
@@ -311,19 +321,33 @@ async function deleteProject(btn) {
 }
 
 function filterProjects() {
-  const q = document.getElementById('search-input').value.toLowerCase();
-  const status = document.getElementById('filter-status').value;
-  const client = document.getElementById('filter-client').value;
-  const type = document.getElementById('filter-type').value;
-  const filtered = allProjects.filter(p => {
-    const matchQ = !q || p.title.toLowerCase().includes(q) || p.code.toLowerCase().includes(q);
-    const matchS = !status || p.status === status;
-    const matchC = !client || String(p.client_id) === client;
-    const matchT = !type || p.project_type === type;
-    return matchQ && matchS && matchC && matchT;
+  const v = id => document.getElementById(id).value;
+  const q = v('search-input').trim().toLowerCase(), status = v('filter-status'), client = v('filter-client'), type = v('filter-type');
+  const base = allProjects.filter(p =>
+    (!q || [p.title, p.code, p.client_name].some(x => (x || '').toLowerCase().includes(q)))
+    && (!status || p.status === status) && (!client || String(p.client_id) === client) && (!type || p.project_type === type));
+  const inScope = { quoted: base.filter(pjQuoted), other: base.filter(p => !pjQuoted(p)), all: base };
+  document.querySelectorAll('#pj-scope button').forEach(b => {
+    b.querySelector('small').textContent = inScope[b.dataset.scope].length;
+    b.classList.toggle('active', b.dataset.scope === pjScope);
+    b.setAttribute('aria-pressed', b.dataset.scope === pjScope);
   });
-  renderProjects(filtered);
+  const rows = inScope[pjScope];
+  document.getElementById('pj-phases').innerHTML = MfSteps.PHASES.map(ph => {
+    const mine = rows.filter(p => p.phase === ph);
+    return `<button type="button" data-phase="${ph}" class="${pjPhase === ph ? 'active' : ''}" aria-pressed="${pjPhase === ph}">
+      <b>${mine.length}</b><span>${escapeHtml(mfT('bs.phase.' + ph))}</span>${MfSteps.track(ph)}</button>`;
+  }).join('');
+  renderProjects(pjPhase ? rows.filter(p => p.phase === pjPhase) : rows, !!(q || pjPhase));
 }
+document.getElementById('pj-scope').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  pjScope = b.dataset.scope; localStorage.setItem('pj-scope', pjScope); filterProjects();
+});
+document.getElementById('pj-phases').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  pjPhase = pjPhase === b.dataset.phase ? '' : b.dataset.phase; filterProjects();
+});
 
 // α.172.383 (3d) — account manager obbligatorio: proposto chi crea, se può esserlo
 async function openNewProject() {
@@ -372,6 +396,7 @@ async function createProject() {
   } catch(e) { toast(e.message, 'error'); }
 }
 
+if (window.mfApplySearchable) mfApplySearchable(document.getElementById('pj-more'));
 loadProjects();
 </script>
 {% endblock %}

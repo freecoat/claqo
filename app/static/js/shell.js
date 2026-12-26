@@ -71,7 +71,7 @@
     input.addEventListener('input', () => {
       const words = norm(input.value).split(/\s+/).filter(Boolean);
       links.forEach(a => { a.hidden = !words.every(w => norm(a.textContent + ' ' + a.dataset.words).includes(w)); });
-      box.querySelectorAll('.set-group').forEach(g => { g.hidden = !g.querySelector('.set-link:not([hidden])'); });
+      box.querySelectorAll('.set-group').forEach(g => { g.hidden = !g.querySelector('.set-link:not([hidden])'); if (words.length) g.open = true; });
       box.querySelector('.set-none').hidden = links.some(a => !a.hidden);
     });
     input.addEventListener('keydown', e => {
@@ -237,6 +237,7 @@ document.addEventListener('toggle', e => {
   if (!m.matches || !m.matches('.mf-menu.is-row[open]')) return;
   const box = m.querySelector(':scope > div'), at = m.getBoundingClientRect();
   Object.assign(box.style, { position: 'fixed', left: 'auto', bottom: 'auto', right: `${document.documentElement.clientWidth - at.right}px`, top: `${at.bottom + 4}px` });
+  if (box.getBoundingClientRect().left < 8) Object.assign(box.style, { left: '8px', right: 'auto' });
   const h = box.getBoundingClientRect().height;
   if (at.bottom + 4 + h > window.innerHeight) box.style.top = `${Math.max(8, at.top - h - 4)}px`;
 }, true);

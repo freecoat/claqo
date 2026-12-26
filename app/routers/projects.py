@@ -12,8 +12,9 @@ from datetime import datetime as _dt
 from app.models import Project, Client, Quote, Job, ProjectStatus, Resource, ProjectMilestone
 from app.models.models import JobResourceAssignment
 from app.models import ProjectAccessGrant, User, AssetAccessAction
-from app.services.rbac import can_view_finance, current_user_optional, hide_money, is_admin
-from app.services.project_access import log_asset_access
+from app.services.rbac import can_view_finance, current_user_optional, has_permission, hide_money, is_admin
+from app.services.project_access import accessible_project_ids, log_asset_access, sees_all_projects
+from app.services import billing_steps as _steps
 from app.context import current_tenant_id
 
 # α.172.376 — modifica progetto, team e milestone: prima senza controllo.
@@ -47,8 +48,10 @@ async def projects_page(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/api")
 async def list_projects(
+    request: Request,
     client_id: Optional[int] = None,
     status: Optional[ProjectStatus] = None,
+    steps: bool = False,
     db: Session = Depends(get_db),
 ):
     # v3.5.0-alpha.103 R-MT4: tenant scope (era leak)
@@ -62,6 +65,19 @@ async def list_projects(
     if status:
         q = q.filter(Project.status == status)
     projects = q.order_by(Project.created_at.desc()).all()
+    # α.172.411 — ?steps=1: fase per tutti; quanto si può fatturare solo a chi vede la finanza
+    user = current_user_optional(request)
+    money = can_view_finance(user)
+    phases = _steps.overview(db, current_tenant_id(), projects, money=money) if steps else {}
+    # importi solo dei progetti che l'utente può aprire, come in /finance/api/steps
+    if not money:
+        priced = set()
+    elif sees_all_projects(user) or has_permission(user, "view_invoices"):
+        priced = {p.id for p in projects}
+    else:
+        priced = accessible_project_ids(user, db)
+    people = dict(db.query(User.id, User.full_name).filter(
+        User.id.in_({p.account_manager_user_id for p in projects if p.account_manager_user_id})))
     return [
         {
             "id": p.id, "code": p.code, "title": p.title,
@@ -73,6 +89,10 @@ async def list_projects(
             "length_minutes": p.length_minutes,
             "quotes_count": len(p.quotes),
             "jobs_count": len(p.jobs),
+            "account_manager": people.get(p.account_manager_user_id),
+            **({"phase": phases[p.id]["phase"],
+                "agreed": phases[p.id]["agreed"] if p.id in priced else None,
+                "due": phases[p.id]["due"] if p.id in priced else None} if steps else {}),
         }
         for p in projects
     ]
@@ -197,6 +217,13 @@ def _account_manager_candidates(db: Session) -> list[dict]:
     return [{"id": u.id, "name": u.full_name or u.email} for u in candidates(db)]
 
 
+def _phase_json(db: Session, p: Project) -> dict:
+    """Fase del progetto e momenti raggiunti (α.172.411): non sono dati economici."""
+    o = _steps.overview(db, current_tenant_id(), [p], money=False)[p.id]
+    return {"phase": o["phase"], "moments": {
+        k: {**m, "on": m["on"].isoformat() if m["on"] else None} for k, m in o["moments"].items()}}
+
+
 @router.get("/api/{project_id}")
 async def get_project(project_id: int, request: Request, db: Session = Depends(get_db)):
     # v3.5.0-alpha.103 R-MT4: tenant scope filter (era leak cross-tenant).
@@ -227,6 +254,7 @@ async def get_project(project_id: int, request: Request, db: Session = Depends(g
         "post_start": str(p.post_start) if p.post_start else None,
         "delivery_deadline": str(p.delivery_deadline) if p.delivery_deadline else None,
         "status": p.status,
+        **_phase_json(db, p),
         "description": p.description, "notes": p.notes,
         "billing_frequency": getattr(p, "billing_frequency", "monthly"),
         "shipping_markup_pct": getattr(p, "shipping_markup_pct", 15.0),

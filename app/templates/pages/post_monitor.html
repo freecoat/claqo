@@ -274,6 +274,23 @@
     <div class="pb-bar-group">
       <input type="search" id="pb-q" class="form-input pb-input" data-i18n="pb.search" data-i18n-attr="placeholder" placeholder="Cerca progetto, codice, cliente…">
       <select id="pb-client" class="form-select pb-input" data-no-search="true"></select>
+    </div>
+    <div class="pb-bar-group">
+      <label class="pb-lbl" data-i18n="pb.from">Dal</label><input type="date" id="pb-from" class="form-input pb-input pb-date">
+      <label class="pb-lbl" data-i18n="pb.to">al</label><input type="date" id="pb-to" class="form-input pb-input pb-date">
+      <button class="btn btn-ghost btn-sm" id="pb-today" data-i18n="pb.today">Oggi</button>
+      <details class="mf-menu"><summary class="btn btn-ghost btn-sm" data-i18n="crf.more">Altro</summary><div>
+      <button type="button" id="pb-flip" data-i18n="pb.flip" title="">Inverti</button>
+      <button type="button" id="pb-legend-btn" data-i18n="pb.legend">Legenda</button>
+      {% if pm_can_settings %}<button type="button" id="pb-settings-btn" data-i18n="pb.settings">Impostazioni</button>{% endif %}
+      <button type="button" id="pb-xlsx" data-i18n="px.xlsx">Excel</button>
+      <button type="button" id="pb-pdf" data-i18n="px.pdf">PDF</button>
+      {% if pm_can_edit %}<button type="button" id="pb-share-btn" data-i18n="px.share">Condividi</button>{% endif %}
+      </div></details>
+    </div>
+  </div>
+  <details class="mf-more"><summary data-i18n="rd.more_filters">Altri filtri</summary>
+    <div class="pb-bar-group">
       <select id="pb-status" class="form-select pb-input" data-no-search="true">
         <option value="" data-i18n="pb.status.all">Tutti gli stati</option>
         <option value="active" data-i18n="pb.status.active">Attivi</option>
@@ -286,19 +303,7 @@
       <select id="pb-wtype" class="form-select pb-input" data-no-search="true"></select>
       <select id="pb-producer" class="form-select pb-input" data-no-search="true"></select>
       <label class="pb-check"><input type="checkbox" id="pb-idle"> <span data-i18n="pb.idle">Anche progetti attivi senza fasi</span></label>
-    </div>
-    <div class="pb-bar-group">
-      <label class="pb-lbl" data-i18n="pb.from">Dal</label><input type="date" id="pb-from" class="form-input pb-input pb-date">
-      <label class="pb-lbl" data-i18n="pb.to">al</label><input type="date" id="pb-to" class="form-input pb-input pb-date">
-      <button class="btn btn-ghost btn-sm" id="pb-today" data-i18n="pb.today">Oggi</button>
-      <button class="btn btn-ghost btn-sm" id="pb-flip" data-i18n="pb.flip" title="">⇄ Inverti</button>
-      <button class="btn btn-ghost btn-sm" id="pb-legend-btn" data-i18n="pb.legend">Legenda</button>
-      {% if pm_can_settings %}<button class="btn btn-ghost btn-sm" id="pb-settings-btn" data-i18n="pb.settings">Impostazioni</button>{% endif %}
-      <button class="btn btn-ghost btn-sm" id="pb-xlsx" data-i18n="px.xlsx">⬇ Excel</button>
-      <button class="btn btn-ghost btn-sm" id="pb-pdf" data-i18n="px.pdf">⬇ PDF</button>
-      {% if pm_can_edit %}<button class="btn btn-ghost btn-sm" id="pb-share-btn" data-i18n="px.share">🔗 Condividi</button>{% endif %}
-    </div>
-  </div>
+    </div></details>
   <div id="pb-legend" class="pb-legend" hidden></div>
   <div id="pb-unmapped" class="pb-unmapped" hidden></div>
   <div class="card pb-card"><div class="pb-scroll" id="pb-scroll"><table class="pb-table" id="pb-table"></table></div></div>

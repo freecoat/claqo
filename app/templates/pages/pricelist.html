@@ -45,7 +45,7 @@
   <div style="min-width:0;">
     <div class="card">
       <div class="table-wrap">
-        <table class="mf-sortable">
+        <table data-tidy data-group="0" class="mf-sortable">
           <thead>
             <tr>
               <th data-i18n="col.category">Categoria</th>
@@ -487,17 +487,14 @@ function renderItems() {
       <td>
         <div style="font-weight:500;font-size:13px;">${escapeHtml(i.name || '')}</div>
         ${i.description ? `<div class="text-xs text-muted mt-1" style="font-size:11px;">${escapeHtml(i.description)}</div>` : ''}
-        ${(i.keywords && i.keywords.length) ? `<div style="margin-top:4px;display:flex;gap:3px;flex-wrap:wrap;">
-          ${i.keywords.slice(0,5).map(k => `<span style="background:color-mix(in srgb, var(--indigo) 12%, transparent);color:var(--indigo2);padding:1px 6px;border-radius:4px;font-size:11px;font-family:var(--font-mono);">${k}</span>`).join('')}
-          ${i.keywords.length > 5 ? `<span class="text-xs text-muted">+${i.keywords.length - 5}</span>` : ''}
-        </div>` : ''}
       </td>
       <td class="text-sm text-muted">${dp.unitLabel}${_natureBadgeHtml(i)}</td>
       <td class="mono text-right">${dp.price != null ? fmtCurrency(dp.price) : '—'}</td>
       <td class="mono text-right text-muted">${i.hardcosts ? fmtCurrency(i.hardcosts) : '—'}</td>
       <td class="text-right" style="white-space:nowrap;" onclick="event.stopPropagation()">
-        <button class="btn btn-ghost btn-icon btn-sm" onclick="duplicateItem(${i.id})" title="Duplica voce">📋</button>
-        <button class="btn btn-ghost btn-icon btn-sm" onclick="deleteItem(${i.id})" title="Disattiva">🗑️</button>
+        <details class="mf-menu is-row"><summary class="btn btn-ghost btn-sm">${escapeHtml(mfT('crf.more'))}</summary><div>
+          <button type="button" onclick="duplicateItem(${i.id})">${escapeHtml(mfT('ql.duplicate'))}</button>
+          <button type="button" onclick="deleteItem(${i.id})">${escapeHtml(mfT('list.deactivate'))}</button></div></details>
       </td>
     </tr>`;
   }).join('');

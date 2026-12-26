@@ -1002,6 +1002,13 @@ def _auto_migrate_columns():
                 conn.execute(text("CREATE INDEX ix_advance_payments_status ON advance_payments(status)"))
                 conn.execute(text("CREATE INDEX ix_advance_payments_quote_advance_schedule_id ON advance_payments(quote_advance_schedule_id)"))
             print("[auto-migrate] advance_payments rebuilt: invoice_id NULLABLE")
+        # α.172.411 — intestatario degli scaglioni fatturati fuori da Claqo (dopo l'eventuale rebuild)
+        have = {c["name"] for c in inspect(engine).get_columns("advance_payments")}
+        for col, ddl in (("client_id", "INTEGER NULL REFERENCES clients(id)"), ("outside_paid", "FLOAT NULL")):
+            if col not in have:
+                print(f"[auto-migrate] advance_payments.{col} mancante -> ALTER TABLE")
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE advance_payments ADD COLUMN {col} {ddl}"))
 
     # v3.5.0-alpha.111 — Project: billing_terms_days (scadenza gg dal cliente)
     if "projects" in insp.get_table_names():
@@ -2948,7 +2955,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.410", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.411", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3662,6 +3669,8 @@ from app.routers import expenses as expenses_router, project_rates as project_ra
 app.include_router(write_offs_router.router)
 from app.routers import cost_report_flow as cost_report_flow_router  # α.172.410
 app.include_router(cost_report_flow_router.router)
+from app.routers import billing_steps as billing_steps_router  # α.172.411
+app.include_router(billing_steps_router.router)
 app.include_router(expenses_router.router)
 app.include_router(project_rates_router.router)
 app.include_router(anomalies.router)  # v3.5.0-alpha.89 — Workflow anomalie (sprint S4)

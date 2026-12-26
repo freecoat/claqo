@@ -4,11 +4,28 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.models import Base, Project, Resource, User
 from app.services.clock import now_utc
+
+
+class ProjectBillingStep(Base):
+    """Correzioni a mano agli scaglioni di un progetto (services/billing_steps.py).
+
+    Senza riga valgono il calcolo automatico e le percentuali standard."""
+    __tablename__ = "project_billing_steps"
+    __table_args__ = (UniqueConstraint("project_id", "kind", name="uq_project_billing_step"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))                                  # start | color | end
+    pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)            # None = standard
+    reached: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)       # None = automatico
+    reached_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    updated_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
 
 
 class ProjectResourceRate(Base):

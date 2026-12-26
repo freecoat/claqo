@@ -16,7 +16,7 @@ async function mfContactsLoad() {
       box.innerHTML = '<div class="muted" style="padding:20px;">' + mfT('contact.empty') + '</div>';
       return;
     }
-    box.innerHTML = '<table class="table"><thead><tr>' +
+    box.innerHTML = '<table class="table" data-tidy data-limit="60"><thead><tr>' +
       '<th>' + mfT('contact.name') + '</th><th>' + mfT('contact.companyText') + '</th>' +
       '<th>' + mfT('contact.email') + '</th><th>' + mfT('contact.phone') + '</th>' +
       '<th>' + mfT('contact.links') + '</th></tr></thead><tbody>' +
@@ -29,7 +29,8 @@ async function mfContactsLoad() {
           '<td>' + escapeHtml(company) + '</td>' +
           '<td>' + escapeHtml(it.email || '') + '</td>' +
           '<td>' + escapeHtml(it.phone || '') + '</td>' +
-          '<td>' + it.links.acquisitions + ' 🎯 · ' + it.links.projects + ' 🎬</td></tr>';
+          '<td>' + [[it.links.projects, 'contact.n_projects'], [it.links.acquisitions, 'contact.n_deals']].filter(function (x) { return x[0]; })
+            .map(function (x) { return mfT(x[1]).replace('{n}', x[0]); }).join(' · ') + '</td></tr>';
       }).join('') + '</tbody></table>';
   } catch (e) { box.innerHTML = '<div class="muted">' + mfT('contact.error') + '</div>'; }
 }

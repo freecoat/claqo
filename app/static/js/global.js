@@ -1358,7 +1358,7 @@ if (!window.__mfSortDelegated) {
 function mfSortTableBy(table, idx, th) {
   const tbody = table.querySelector('tbody');
   if (!tbody) return;
-  const rows = Array.from(tbody.rows);
+  const rows = Array.from(tbody.rows).filter(r => !r.dataset.mfGroup);
   if (!rows.length) return;
   const isAsc = th.dataset.sortDir !== 'asc';
   table.querySelectorAll('thead th').forEach(t => {
@@ -1401,6 +1401,7 @@ function mfSortTableBy(table, idx, th) {
   const frag = document.createDocumentFragment();
   rows.forEach(r => frag.appendChild(r));
   tbody.appendChild(frag);
+  if (window.mfTidyLists) mfTidyLists();
 }
 
 window.mfEnableSortableTables = mfEnableSortableTables;

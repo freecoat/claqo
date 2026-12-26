@@ -1,5 +1,16 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.411 — Scaglioni 30/40/30, progetti per fase, menu a due livelli (26 dic 2026)
+
+- **Scaglioni di fatturazione** — Ogni progetto si fattura in tre momenti: 30% a inizio riprese, 40% a color finita, 30% a fine progetto. Vale per tutti i progetti, anche quelli esistenti. Claqo riconosce i momenti da calendario, consegne e stato del progetto; si possono correggere a mano, e le percentuali si cambiano per il singolo progetto. In Finanza la scheda "Scaglioni" elenca cosa si può fatturare adesso.
+- **Prepara fattura / Già fatturato** — Dallo scaglione si crea una fattura in bozza, intestata al cliente del preventivo, oppure si registra che è già stata fatta con un altro programma. L'importo si toglie da solo: nella fattura di chiusura gli acconti già fatturati sono spuntati in partenza.
+- **Progetti per fase** — Da iniziare, In lavorazione, Color finita, Concluso. Si raggruppa anche per cliente o per account. I progetti senza preventivo stanno a parte.
+- **Scheda progetto per argomenti** — Panoramica, Lavori, Soldi, Scheda. Il dettaglio sta un livello sotto.
+- **Menu a due livelli** — In vista le pagine di tutti i giorni; quelle rare o tecniche sotto "Altro". In Impostazioni i gruppi tecnici partono chiusi. La ricerca Ctrl+K trova comunque tutto.
+- **Elenchi più corti** — Ore lavoro per persona, listino per categoria, risorse per tipo, utenti per stato. Le colonne vuote spariscono, gli elenchi lunghi mostrano le prime righe, le azioni di riga stanno in un menu. Vale anche per quotazioni, clienti, planning, KDM, rubrica e movimenti.
+- **Corretto** — Nella scheda progetto il budget delle lavorazioni non compariva e il clic non apriva il cost report.
+- **Incassato** — Per gli scaglioni fatturati fuori da Claqo si indica anche quanto è stato pagato. Compare nella scheda del progetto e in Finanza.
+
 ## v3.5.0-alpha.172.410 — Cost report e pannelli più leggibili (26 dic 2026)
 
 - **Cost report rifatto** — Tre passaggi in evidenza: il producer invia, il commerciale valida, l'amministrazione fattura. Per ogni voce quattro scelte: Fattura, Parziale, Perso, Rimanda. In fondo, sempre visibile, il totale di ciò che si invia. Le consegne uguali stanno su una riga sola.

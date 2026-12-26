@@ -2840,6 +2840,10 @@ class AdvancePayment(Base):
     # converti quote→job (senza invoice). Invoice creata in α.141+ workflow
     # quando admin emette fattura acconto. Per AP pre-α.144 (α.136) resta univocità.
     invoice_id: Mapped[Optional[int]] = mapped_column(ForeignKey("invoices.id"), nullable=True, index=True)
+    # α.172.411 — intestatario, quando non c'è una fattura di Claqo da cui leggerlo.
+    client_id: Mapped[Optional[int]] = mapped_column(ForeignKey("clients.id"), nullable=True)
+    # Quanto è stato incassato, IVA esclusa, se la fattura è fuori da Claqo. NULL = non indicato.
+    outside_paid: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     # Importo imponibile dell'acconto (= Invoice.subtotal della invoice advance).
     # Snapshot al momento creazione: cambi successivi a Invoice NON propagano qui.
     amount: Mapped[float] = mapped_column(Float, default=0.0)

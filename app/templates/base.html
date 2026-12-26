@@ -165,9 +165,15 @@
     </header>
     {% if nav.current and not nav.settings_index and nav.current.pages|length > 1 %}
     <nav class="area-tabs" aria-label="{{ nav.current.label }}">
-      {% for p in nav.current.pages %}
+      {% for p in nav.tabs.main %}
       <a href="{{ p.href }}" data-nav-id="{{ p.id }}" class="area-tab{% if p.active %} active{% endif %}"{% if p.active %} aria-current="page"{% endif %} data-i18n="{{ p.key }}">{{ p.label }}</a>
       {% endfor %}
+      {% if nav.tabs.more %}
+      <details class="mf-menu is-row area-more"><summary class="area-tab" data-i18n="crf.more">Altro</summary><div>
+        {% for p in nav.tabs.more %}<a href="{{ p.href }}" data-nav-id="{{ p.id }}"><i data-lucide="{{ p.icon }}"></i><span data-i18n="{{ p.key }}">{{ p.label }}</span></a>
+        {% endfor %}
+      </div></details>
+      {% endif %}
     </nav>
     {% endif %}
     {% endif %}
@@ -179,11 +185,11 @@
         <label class="search-bar set-find"><i data-lucide="search"></i><input type="search" id="set-find" data-i18n="set.find" data-i18n-attr="placeholder" placeholder="Trova un'impostazione"></label>
         <nav aria-label="Impostazioni">
           {% for g in nav.settings_index %}
-          <div class="set-group">
-            <div class="set-group-title" data-i18n="{{ g.key }}">{{ g.label }}</div>
+          <details class="set-group" {% if g.open %}open{% endif %}>
+            <summary class="set-group-title" data-i18n="{{ g.key }}">{{ g.label }}</summary>
             {% for p in g.pages %}<a href="{{ p.href }}" data-nav-id="{{ p.id }}" {% if p.pane %}data-pane="{{ p.pane }}" {% endif %}data-words="{{ p.words }}" class="set-link{% if p.active %} active{% endif %}"{% if p.active %} aria-current="page"{% endif %}><i data-lucide="{{ p.icon }}"></i><span data-i18n="{{ p.key }}">{{ p.label }}</span></a>
             {% endfor %}
-          </div>
+          </details>
           {% endfor %}
         </nav>
         <p class="set-none" hidden data-i18n="set.none">Nessuna impostazione trovata</p>
@@ -305,6 +311,7 @@ async function showAboutModal() {
 <script src="/static/js/action_log.js?v={{ app_version }}"></script>
 <script src="/static/js/global.js?v={{ app_version }}"></script>
 <script src="/static/js/i18n.js?v={{ app_version }}"></script>
+<script src="/static/js/lists.js?v={{ app_version }}"></script>
 {% if not full_screen %}<script>window.MF_NAV = {{ nav.areas|tojson }};</script>
 <script src="/static/js/shell.js?v={{ app_version }}"></script>{% endif %}
 {% if request.state.current_user %}<script src="/static/js/qr_scanner.js?v={{ app_version }}"></script>

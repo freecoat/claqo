@@ -36,6 +36,7 @@ class Page:
     staff_key: str = ""     # etichetta diversa per gli operatori
     staff_label: str = ""
     group: str = ""         # solo Impostazioni: gruppo nell'indice
+    more: bool = False      # uso raro o tecnico: sotto "Altro" (Ctrl+K la trova comunque)
 
 
 @dataclass(frozen=True)
@@ -97,12 +98,12 @@ AREAS: tuple[Area, ...] = (
         Page("cost_report", "/cost-report", "nav.cost_report", "Cost report", "chart-column", _finance,
              "margine maturato consuntivo"),
         Page("sal", "/finance/sal", "nav.sal", "Avanzamento (SAL)", "trending-up", _finance, "stato lavori"),
-        Page("suppliers", "/suppliers", "nav.suppliers", "Fornitori", "truck", _finance, "fatture passive"),
-        Page("overhead", "/overhead/", "nav.overhead", "Spese aziendali", "piggy-bank", _finance, "costi fissi pozzo"),
+        Page("suppliers", "/suppliers", "nav.suppliers", "Fornitori", "truck", _finance, "fatture passive", more=True),
+        Page("overhead", "/overhead/", "nav.overhead", "Spese aziendali", "piggy-bank", _finance, "costi fissi pozzo", more=True),
         Page("cashflow", "/finance/cashflow", "nav.cashflow", "Cassa e previsioni", "chart-line", _finance,
              "cashflow forecast incassi"),
         Page("finance_reports", "/finance/reports", "nav.finance_reports", "Report annuali", "file-chart-column",
-             _finance, "yoy export confronto"),
+             _finance, "yoy export confronto", more=True),
     ), group="business"),
     Area("people", "nav.area.people", "Persone", "users", (
         Page("hr", "/hr", "nav.hours", "Ore lavoro", "clock", words="timbrature ferie straordinari hr",
@@ -111,9 +112,9 @@ AREAS: tuple[Area, ...] = (
              words="rimborso scontrino trasferta chilometri giustificativo"),
         Page("team", "/team", "nav.team", "Team", "users", rbac.can_assign_resources, "reparto"),
         Page("resources", "/resources", "nav.resources", "Risorse", "contact-round", rbac.can_assign_resources,
-             "sale macchine freelance"),
+             "sale macchine freelance", more=True),
         Page("holidays", "/hr/holidays", "nav.holidays", "Festività", "calendar-off", rbac.can_assign_resources,
-             "calendario chiusure"),
+             "calendario chiusure", more=True),
     ), group="business"),
     Area("deliveries", "nav.section.media", "Consegne", "package-check", (
         Page("delivery_templates", "/delivery-templates", "nav.delivery_templates", "Capitolati", "file-output",
@@ -122,11 +123,11 @@ AREAS: tuple[Area, ...] = (
     ), group="work"),
     Area("media", "media.title", "Media", "film", (
         Page("media", "/media", "nav.media_files", "File", "film", words="asset libreria dam digitali"),
-        Page("storage", "/storage", "nav.storage", "Storage", "database", words="volumi agent ticket transfer"),
+        Page("storage", "/storage", "nav.storage", "Storage", "database", words="volumi agent ticket transfer", more=True),
         Page("watchfolders", "/storage/watch", "wf.nav", "Cartelle osservate", "folder-sync",
-             _perm("edit_planning_all"), "watchfolder"),
+             _perm("edit_planning_all"), "watchfolder", more=True),
         Page("fs_scan", "/dam/fs-scan", "nav.fs_scan", "Scansione cartelle", "folder-search",
-             words="filesystem import"),
+             words="filesystem import", more=True),
     ), group="library"),
     Area("archive", "nav.section.archive", "Archivio", "archive", (
         Page("archive_home", "/physical-assets/home", "arc.nav.home", "Panoramica", "house", words="home archivio"),
@@ -135,9 +136,9 @@ AREAS: tuple[Area, ...] = (
              words="ingresso uscita spedizioni"),
         Page("delivery_notes", "/physical-assets/delivery-notes/", "arc.nav.notes", "Bolle", "file-text", words="ddt firma"),
         Page("archive_locations", "/physical-assets/board", "arc.nav.locations", "Posizioni", "map-pin",
-             words="location scaffali"),
-        Page("archive_copies", "/physical-assets/copies/", "arc.nav.copies", "Copie", "copy", words="backup lto"),
-        Page("archive_labels", "/physical-assets/labels", "arc.nav.labels", "Etichette QR", "qr-code"),
+             words="location scaffali", more=True),
+        Page("archive_copies", "/physical-assets/copies/", "arc.nav.copies", "Copie", "copy", words="backup lto", more=True),
+        Page("archive_labels", "/physical-assets/labels", "arc.nav.labels", "Etichette QR", "qr-code", more=True),
     ), group="library"),
     Area("inbox", "nav.area.inbox", "Posta e agenda", "mail", (
         Page("mail", "/mail", "nav.mail", "Email", "mail", words="posta gmail"),
@@ -199,7 +200,7 @@ AREAS: tuple[Area, ...] = (
 
 def _page_dict(p: Page, user) -> dict:
     staff = bool(p.staff_key) and rbac.is_staff(user)
-    return {"id": p.id, "href": p.href, "icon": p.icon, "words": p.words, "group": p.group,
+    return {"id": p.id, "href": p.href, "icon": p.icon, "words": p.words, "group": p.group, "more": p.more,
             "pane": p.href.split("#")[1] if "#" in p.href else "",
             "key": p.staff_key if staff else p.key,
             "label": p.staff_label if staff else p.label}
@@ -231,7 +232,19 @@ def nav_for(user, active_page: Optional[str] = None, path: str = "") -> dict:
               if (found := [a for a in areas if a["group"] == gid and not a["footer"]])]
     settings_index = []
     if current and current["id"] == "settings":
-        settings_index = [{"key": key, "label": label, "pages": found} for gid, key, label in SETTINGS_GROUPS
+        settings_index = [{"key": key, "label": label, "pages": found,
+                           "open": gid not in ("access", "system") or any(p["active"] for p in found)} for gid, key, label in SETTINGS_GROUPS
                           if (found := [p for p in current["pages"] if p["group"] == gid])]
     return {"areas": areas, "groups": groups, "current": current, "is_index": is_index,
-            "settings_index": settings_index}
+            "settings_index": settings_index, "tabs": _levels(current)}
+
+
+def _levels(area: Optional[dict]) -> dict:
+    """Schede dell'area: quelle di tutti i giorni in vista, le altre sotto "Altro".
+
+    La pagina aperta resta sempre in vista; una voce sola non merita un menu."""
+    pages = area["pages"] if area else []
+    more = [p for p in pages if p["more"] and not p["active"]]
+    if len(more) < 2:
+        more = []
+    return {"main": [p for p in pages if p not in more], "more": more}

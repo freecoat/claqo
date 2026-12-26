@@ -29,6 +29,7 @@
 <div class="tabs">
   <div class="tab active" onclick="showSection('invoices',this)" data-i18n="fin.tab.invoices">Fatture</div>
   <div class="tab" onclick="showSection('batches',this)"><span data-i18n="fin.tab.batches">Da validare e fatturare</span> <span id="batches-badge" class="badge" style="display:none;background:#fbbf24;color:#000;margin-left:6px;"></span></div>
+  <div class="tab" onclick="showSection('steps',this)"><span data-i18n="fin.tab.steps">Scaglioni 30/40/30</span></div>
   <div class="tab" onclick="showSection('anomalies',this)"><span data-i18n="fin.tab.anomalies">Anomalie</span> <span id="anomalies-badge" class="badge" style="display:none;background:#dc2626;color:#fff;margin-left:6px;"></span></div>
   <div class="tab" onclick="showSection('advances-drafts',this)"><span data-i18n="fin.tab.advances_drafts">Bozze acconti</span> <span id="advances-drafts-badge" class="badge" style="display:none;background:#fbbf24;color:#000;margin-left:6px;"></span></div>
 </div>
@@ -296,6 +297,12 @@
 
 </div>
 
+<!-- α.172.411 — scaglioni: 30% inizio riprese, 40% color finita, 30% fine progetto -->
+<div id="section-steps" class="hidden">
+  <p class="text-sm text-muted" style="margin:0 0 14px;" data-i18n="bs.help">Ogni progetto si fattura in tre momenti. Un momento raggiunto rende fatturabile il suo scaglione; quanto è già fatturato si toglie da solo.</p>
+  <div id="steps-host"></div>
+</div>
+
 <!-- v3.5.0-alpha.145 — Bozze acconti: AP pending/draft/confirmed da emettere -->
 <div id="section-advances-drafts" class="hidden">
   <div class="card">
@@ -305,8 +312,7 @@
     </div>
     <div style="padding:10px 14px;">
       <div class="text-xs text-muted" style="margin-bottom:8px;">
-        Acconti generati automaticamente al converti quote→job (status <b>pending</b>), oppure in carico amministrazione (<b>draft/confirmed</b>).
-        Workflow: <b>pending</b> → presa in carico (<i>conferma</i>) → <b>confirmed</b> → emit fattura → <b>invoiced</b>.
+        Acconti previsti dai preventivi approvati. Si controlla l'importo, si conferma, poi si emette la fattura.
       </div>
       <div id="advances-drafts-host"></div>
     </div>
@@ -782,6 +788,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/billing_steps.js?v={{ app_version }}"></script>
 <script src="/static/js/cost_report_flow.js?v={{ app_version }}"></script>
 <script src="/static/js/billing_review.js?v={{ app_version }}"></script>
 <script>
@@ -851,7 +858,7 @@ async function _initFinFilters() {
 }
 
 function showSection(name, el) {
-  ['invoices','batches','anomalies','advances-drafts'].forEach(s => {
+  ['invoices','batches','steps','anomalies','advances-drafts'].forEach(s => {
     const sec = document.getElementById('section-'+s);
     if (sec) sec.classList.add('hidden');
   });
@@ -861,6 +868,7 @@ function showSection(name, el) {
   // v3.5.0-alpha.170 — Anomalie: auto-detect alla prima apertura della sessione.
   if (name === 'anomalies') ensureAnomDetectOnFirstOpen().then(() => loadAnomalies());
   if (name === 'batches') loadBatches();
+  if (name === 'steps') MfSteps.list(document.getElementById('steps-host'));
   if (name === 'advances-drafts') loadAdvancesDrafts();
 }
 
@@ -891,11 +899,11 @@ async function loadAdvancesDrafts() {
     const d = document.createElement('div');
     d.className = 'text-muted text-sm';
     d.style.padding = '14px 0';
-    d.textContent = 'Nessun acconto in bozza. Le bozze appaiono automaticamente quando una quote con termini di acconto viene approvata (converti quote→job).';
+    d.textContent = 'Nessun acconto da preparare. Compaiono qui quando si approva un preventivo che prevede acconti.';
     host.appendChild(d);
     return;
   }
-  const STATUS_LBL = { pending: 'Pending (no carico)', draft: 'Bozza', confirmed: 'Confermato' };
+  const STATUS_LBL = { pending: 'Da controllare', draft: 'Bozza', confirmed: 'Pronto da fatturare' };
   const STATUS_COLOR = { pending: '#ef4444', draft: '#fbbf24', confirmed: '#22c55e' };
   _advDraftsCache.forEach(r => {
     const row = document.createElement('div');
@@ -1439,7 +1447,7 @@ async function _loadAdvancesForEmit(projectId) {
       cb.dataset.balance = ap.balance_remaining;
       // Auto-suggest: min(balance, remainingSuggest)
       const suggested = Math.min(ap.balance_remaining, Math.max(0, remainingSuggest));
-      const num = (ap.invoice && ap.invoice.number) ? ap.invoice.number : ('#' + ap.id);
+      const num = (ap.invoice && ap.invoice.number) ? ap.invoice.number : (ap.notes || '#' + ap.id);
       const lbl = document.createElement('label');
       lbl.style.cssText = 'flex:1; cursor:pointer; font-size:13px;';
       lbl.appendChild(cb);
@@ -1455,7 +1463,9 @@ async function _loadAdvancesForEmit(projectId) {
       inp.value = suggested.toFixed(2);
       inp.dataset.amount = '1';
       inp.style.cssText = 'width:120px; padding:3px 6px; background:var(--bg2); border:1px solid var(--border); color:var(--text); border-radius:4px; font-family:DM Mono,monospace; font-size:12px;';
-      inp.disabled = true;
+      // già fatturato: si toglie, salvo che chi fattura decida diversamente
+      cb.checked = suggested > 0;
+      inp.disabled = !cb.checked;
       cb.onchange = () => { inp.disabled = !cb.checked; recalcEmitTotals(); };
       inp.oninput = () => recalcEmitTotals();
       row.appendChild(lbl);
@@ -1463,6 +1473,7 @@ async function _loadAdvancesForEmit(projectId) {
       list.appendChild(row);
       remainingSuggest = Math.max(0, remainingSuggest - suggested);
     });
+    recalcEmitTotals();
   } catch (e) {
     // silenzioso, scomputo è opzionale
   }

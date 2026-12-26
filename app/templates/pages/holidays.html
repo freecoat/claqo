@@ -32,13 +32,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="help-card">
-  <strong>Come funziona (α.172.33):</strong> Le festività nazionali (italiane) sono incluse automaticamente.
-  Qui aggiungi festività <em>locali</em> (es. patrono cittadino), <em>aziendali</em> (ponti / chiusure),
-  oppure <em>sostituisci</em> il nome di una nazionale o <em>escludi</em> una nazionale dal calendario.
-  Lo <strong>scope</strong> è ora basato sui <strong>preset CCNL</strong>: scegli la policy (es. "CCNL Milano")
-  e la festività varrà solo per risorse con quella policy effettiva. Vuoto = vale per tutto il tenant.
-</div>
+<p class="text-sm text-muted" style="margin:0 0 14px;" data-i18n="hol.help">Le festività nazionali ci sono già. Aggiungi qui patrono, ponti e chiusure aziendali, oppure togli una festività nazionale. Se scegli un contratto vale solo per chi lo ha; altrimenti per tutti.</p>
 
 <div class="h-filters">
   <div class="form-group">
@@ -52,7 +46,7 @@
   <div class="form-group">
     <label class="form-label">Risorsa</label>
     <select class="form-select" id="f-resource" onchange="reloadHolidays()">
-      <option value="">— scope globale (tutte le risorse) —</option>
+      <option value="">— tutte —</option>
       {% for r in resources %}
       <option value="{{ r.id }}">{{ r.name }}{% if r.location_tag %} · {{ r.location_tag }}{% endif %}</option>
       {% endfor %}
@@ -191,7 +185,7 @@ function _buildHolidayTable(rows) {
   table.className = 'h-table';
   const thead = document.createElement('thead');
   const trh = document.createElement('tr');
-  for (const lbl of ['Data', 'Giorno', 'Nome', 'Tipo', 'Scope', 'Origine', '']) {
+  for (const lbl of [mfT('col.date'), mfT('hol.day'), mfT('col.name'), mfT('col.type'), mfT('hol.for'), '']) {
     const th = document.createElement('th');
     th.textContent = lbl;
     trh.appendChild(th);
@@ -206,7 +200,7 @@ function _buildHolidayTable(rows) {
     const tr = document.createElement('tr');
     // Data
     const tdDate = document.createElement('td');
-    const strong = document.createElement('strong'); strong.textContent = h.date;
+    const strong = document.createElement('strong'); strong.textContent = fmtDate(h.date);
     tdDate.appendChild(strong);
     tr.appendChild(tdDate);
     // Giorno
@@ -221,14 +215,7 @@ function _buildHolidayTable(rows) {
     tdKind.appendChild(pill);
     tr.appendChild(tdKind);
     // Scope
-    tr.appendChild(_td(isNat ? 'Globale (nazionale)' : _scopeText(h)));
-    // Origine
-    const tdOrigin = document.createElement('td');
-    const span = document.createElement('span');
-    span.className = 'h-source';
-    span.textContent = isNat ? 'holidays.IT' : 'CUSTOM';
-    tdOrigin.appendChild(span);
-    tr.appendChild(tdOrigin);
+    tr.appendChild(_td(isNat ? mfT('hol.all') : _scopeText(h)));
     // Edit
     const tdAct = document.createElement('td');
     tdAct.style.textAlign = 'right';

@@ -87,6 +87,8 @@ def advance_client_id(db: Session, ap) -> Optional[int]:
     allocazioni sono di clienti diversi."""
     if ap.invoice is not None:
         return ap.invoice.client_id
+    if ap.client_id:
+        return ap.client_id
     clients = clients_of_jobs(db, [a.job_cost_line.job_id for a in ap.allocations
                                    if a.job_cost_line])
     if len(clients) > 1:
