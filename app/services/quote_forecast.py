@@ -57,9 +57,9 @@ def quote_expected_close(q: Quote) -> date:
 
 
 def yearly_forecast(db: Session, year: int, *,
+                    tenant_id: int,
                     project_id: Optional[int] = None,
                     client_id: Optional[int] = None,
-                    tenant_id: int = 1,
                     billed_share: Optional[dict[int, float]] = None) -> dict:
     """Forecast mensile per anno. Ritorna dict con:
       - months: lista 1..12 con stage breakdown + weighted + pipeline

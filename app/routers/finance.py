@@ -13,7 +13,7 @@ from app.models import (
     SupplierInvoice, SupplierInvoiceStatus, SupplierInvoicePayment,
 )
 from app.services.finance import job_financial_summary, company_pl_summary, departments_pl_summary
-from app.services.rbac import requires_permission, can_view_finance, current_user_optional
+from app.services.rbac import requires_any_permission, requires_permission, can_view_finance, current_user_optional
 from app.services import extra_billing
 from app.services.tenant_guard import scoped, fetch_or_404, fetch_invoice_or_404
 from app.context import current_tenant_id
@@ -26,6 +26,9 @@ RequireEditInvoices = Depends(requires_permission("edit_invoices"))
 # α.172.376 — elenco, dettaglio, incassi e PDF delle fatture: prima bastava
 # vedere la finanza (il producer leggeva tutte le fatture).
 RequireViewInvoices = Depends(requires_permission("view_invoices"))
+# α.172.413 — cassa, previsioni e report sommano tutti i progetti: chi vede solo
+# i propri (view_finance dato a parte) non deve ricavarne gli importi degli altri.
+RequireCompanyFigures = Depends(requires_any_permission("view_invoices", "access_all_projects"))
 RequireEditPlanningOwn = Depends(requires_permission("edit_planning_own"))
 
 
@@ -847,7 +850,7 @@ async def list_project_advances(project_id: int, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/api/advances/open")
+@router.get("/api/advances/open", dependencies=[RequireViewInvoices])
 async def list_open_advances(client_id: Optional[int] = None, project_id: Optional[int] = None,
                              db: Session = Depends(get_db)):
     """Acconti fatturati con Claqo e non ancora tolti dal saldo. Quelli fatturati
@@ -1977,7 +1980,7 @@ async def reports_page(request: Request, db: Session = Depends(get_db)):
     return _tpl().TemplateResponse("pages/finance_reports.html", {"request": request})
 
 
-@router.get("/api/reports/comparison")
+@router.get("/api/reports/comparison", dependencies=[RequireCompanyFigures])
 async def reports_yoy(
     year_a: int, year_b: int,
     granularity: str = "quarter",
@@ -1990,7 +1993,7 @@ async def reports_yoy(
     return year_over_year(db, year_a, year_b, granularity, project_id=project_id, client_id=client_id)
 
 
-@router.get("/api/reports/projection/{year}")
+@router.get("/api/reports/projection/{year}", dependencies=[RequireCompanyFigures])
 async def reports_projection(
     year: int,
     project_id: Optional[int] = None,
@@ -2002,7 +2005,7 @@ async def reports_projection(
     return ytd_projection(db, year, project_id=project_id, client_id=client_id)
 
 
-@router.get("/api/reports/export.csv")
+@router.get("/api/reports/export.csv", dependencies=[RequireCompanyFigures])
 async def reports_export_csv(
     year: int,
     granularity: str = "month",
@@ -2019,7 +2022,7 @@ async def reports_export_csv(
     )
 
 
-@router.get("/api/reports/export.xlsx")
+@router.get("/api/reports/export.xlsx", dependencies=[RequireCompanyFigures])
 async def reports_export_xlsx(
     year: int,
     granularity: str = "month",
@@ -2037,7 +2040,7 @@ async def reports_export_xlsx(
     )
 
 
-@router.get("/api/forecast/{year}")
+@router.get("/api/forecast/{year}", dependencies=[RequireCompanyFigures])
 async def quote_forecast_year(
     year: int,
     project_id: Optional[int] = None,
@@ -2046,10 +2049,10 @@ async def quote_forecast_year(
 ):
     """Forecast pipeline da quote (sales funnel)."""
     from app.services.quote_forecast import yearly_forecast
-    return yearly_forecast(db, year, project_id=project_id, client_id=client_id)
+    return yearly_forecast(db, year, tenant_id=current_tenant_id(), project_id=project_id, client_id=client_id)
 
 
-@router.get("/api/cashflow/{year}")
+@router.get("/api/cashflow/{year}", dependencies=[RequireCompanyFigures])
 async def cashflow_year(
     year: int,
     project_id: Optional[str] = None,
@@ -2072,7 +2075,7 @@ async def cashflow_year(
     return cashflow_year_sync(year, pids, cids, db)
 
 
-@router.get("/api/cashflow/{year}/by-department")
+@router.get("/api/cashflow/{year}/by-department", dependencies=[RequireCompanyFigures])
 async def cashflow_by_department(
     year: int,
     project_id: Optional[str] = None,
@@ -2529,7 +2532,7 @@ def cashflow_year_sync(
     agreed, billed = (f(db, current_tenant_id(), None) for f in (_bs._agreed, _bs._billed))
     share = {pid: min(1.0, max(0.0, sum(billed.get(pid, {}).values()) / total))
              for pid, by in agreed.items() if (total := sum(by.values())) > 0}
-    fc = yearly_forecast(db, year, project_id=_first_pid, client_id=_first_cid, billed_share=share)
+    fc = yearly_forecast(db, year, tenant_id=current_tenant_id(), project_id=_first_pid, client_id=_first_cid, billed_share=share)
     fc_by_month = {m["month"]: m for m in fc["months"]}
 
     # v3.5.0-alpha.87 (S8.4) — Overhead outflow per mese.

@@ -7,7 +7,7 @@ import pytest
 
 from tests.test_batch_overruns_172_407 import _batch, ctx  # noqa: F401  (fixture)
 from tests.test_billing_steps_172_411 import API, prj  # noqa: F401  (fixture)
-from tests.test_role_access_matrix import as_role, env  # noqa: F401  (fixture)
+from tests.test_role_access_matrix import as_role, env, holders, matrix  # noqa: F401  (fixture)
 
 OUT = "/finance/api/outside-invoices"
 E = "/expenses/api"
@@ -62,6 +62,32 @@ def test_cash_page_counts_what_was_billed_outside(billed):
     assert (march["invoiced"], march["paid"], march["outstanding"]) == (300, 150, 150)
     assert d["outside"]["rows"] == 1 and d["outside"]["invoiced"] == 300
     assert sum(m["invoiced"] for m in adm.get("/finance/api/cashflow/2025").json()["months"]) == 0
+
+
+@pytest.mark.parametrize("url", [
+    "/finance/api/cashflow/2026", "/finance/api/cashflow/2026/by-department", "/finance/api/forecast/2026",
+    "/finance/api/reports/comparison?year_a=2025&year_b=2026", "/finance/api/reports/projection/2026",
+    "/finance/api/reports/export.csv?year=2026", "/finance/api/reports/export.xlsx?year=2026"])
+def test_company_figures_need_a_company_wide_view(env, url):  # noqa: F811
+    from app.models import User
+    matrix(env, lambda c: c.get(url), holders("view_finance") & (holders("view_invoices") | holders("access_all_projects")))
+    # finanza data a parte a chi vede solo i propri progetti
+    env["s"].get(User, env["users"]["operator"]).extra_permissions = ["view_finance"]
+    env["s"].commit()
+    assert as_role(env, "operator").get(url).status_code == 403
+
+
+def test_open_advances_need_the_invoice_permission(env):  # noqa: F811
+    matrix(env, lambda c: c.get("/finance/api/advances/open"), holders("view_invoices"))
+
+
+def test_forecast_uses_the_tenant_of_the_request(env, monkeypatch):  # noqa: F811
+    from app.services import quote_forecast
+    seen, real = [], quote_forecast.yearly_forecast
+    monkeypatch.setattr(quote_forecast, "yearly_forecast", lambda *a, **k: seen.append(k["tenant_id"]) or real(*a, **k))
+    adm = as_role(env, "admin")
+    assert adm.get("/finance/api/forecast/2026").status_code == adm.get("/finance/api/cashflow/2026").status_code == 200
+    assert seen == [1, 1]
 
 
 # ── quotato e complessivo ────────────────────────────────────

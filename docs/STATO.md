@@ -8,7 +8,7 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.413** — 26 dicembre 2026 — Tutto in vista (via "Altro"), Finanza con quotato e complessivo, fatture esterne in elenco e in cassa, scontrini letti dall'IA
+**v3.5.0-alpha.172.414** — 26 dicembre 2026 — Cassa e report solo a chi vede tutta l'azienda (`RequireCompanyFigures`). Dalla .413: Tutto in vista (via "Altro"), Finanza con quotato e complessivo, fatture esterne in elenco e in cassa, scontrini letti dall'IA
 
 ### α.172.413 (26 dic, ramo `ui-redesign`)
 

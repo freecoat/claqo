@@ -1,5 +1,9 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.414 — Cassa e report solo a chi vede tutta l'azienda (26 dic 2026)
+
+- **Sicurezza** — Cassa, previsioni e report annuali chiedono il permesso sulle fatture o su tutti i progetti; gli acconti aperti chiedono quello sulle fatture. Per i ruoli standard cassa e report non cambiano; il producer non riceve più l'elenco degli acconti aperti.
+
 ## v3.5.0-alpha.172.413 — Tutto in vista, finanza completa, scontrini letti dall'IA (26 dic 2026)
 
 - **Niente più "Altro"** — Pagine, filtri e azioni di riga sono sempre visibili. Se i pulsanti in alto non entrano, vanno a capo. Nella scheda progetto tutte le voci sono in vista, raccolte per argomento.
