@@ -8,7 +8,7 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.411** — 26 dicembre 2026 — Scaglioni 30/40/30, progetti per fase, menu a due livelli
+**v3.5.0-alpha.172.412** — 26 dicembre 2026 — Un progetto con scaglioni fatturati fuori da Claqo non si può segnare perso. Dalla .411: Scaglioni 30/40/30, progetti per fase, menu a due livelli
 
 ### α.172.411 (26 dic, ramo `ui-redesign`)
 

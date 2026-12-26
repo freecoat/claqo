@@ -1329,7 +1329,8 @@ async def update_quote_status(
             inv_billed = db.query(AdvancePayment).filter(
                 AdvancePayment.project_id == q.project_id,
                 (AdvancePayment.invoice_id.isnot(None)) |
-                (AdvancePayment.status.in_(["invoiced", "paid", "consumed"])),
+                # "open" senza fattura = scaglione fatturato fuori da Claqo (α.172.411)
+                (AdvancePayment.status.in_(["open", "invoiced", "paid", "consumed"])),
             ).first()
             if inv_billed:
                 blockers.append("acconti già fatturati/pagati")
@@ -1357,7 +1358,7 @@ async def update_quote_status(
             # Pulito: annulla acconti pending + cancella job.
             for adv in db.query(AdvancePayment).filter(
                 AdvancePayment.project_id == q.project_id,
-                AdvancePayment.status.in_(["pending", "draft", "confirmed", "open"]),
+                AdvancePayment.status.in_(["pending", "draft", "confirmed"]),
             ).all():
                 adv.status = "cancelled"
             cancelled_job_id = q.job.id

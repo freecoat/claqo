@@ -205,6 +205,20 @@ def test_list_hides_amounts_of_projects_the_user_cannot_open(prj, monkeypatch):
     assert as_role(prj, "admin").get("/projects/api?steps=1").json()[0]["agreed"] == 1000
 
 
+def test_lost_project_keeps_what_was_billed_outside(prj):
+    from app.models import AdvancePayment, Quote, QuoteStatus
+    adm, url = as_role(prj, "admin"), f"{API}/{prj['project']}"
+    adm.put(f"{url}/start", data={"reached": "yes"})
+    assert adm.post(f"{url}/start/billed-outside", data={"client_id": prj["client"], "reference": "FT 1"}).status_code == 200
+    q = prj["s"].query(Quote).filter_by(number="Q-OV").one()
+    q.status, prj["job"].quote_id = QuoteStatus.approved, q.id
+    prj["s"].commit()
+    r = adm.put(f"/quotes/api/{q.id}/status", data={"status": "rejected", "mode": "lost"})
+    assert r.status_code == 409 and "acconti già fatturati" in r.json()["detail"], r.text
+    prj["s"].expire_all()
+    assert prj["s"].query(AdvancePayment).one().status.value == "open"
+
+
 def test_menu_levels_keep_the_open_page_in_view(env):  # noqa: F811
     from app.models import User
     from app.services import navigation as nav

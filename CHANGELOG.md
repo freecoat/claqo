@@ -1,5 +1,9 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.412 — Scaglioni fatturati fuori protetti (26 dic 2026)
+
+- **Progetto perso** — Se ci sono scaglioni già fatturati fuori da Claqo, il progetto non si può segnare perso: prima venivano annullati senza avviso.
+
 ## v3.5.0-alpha.172.411 — Scaglioni 30/40/30, progetti per fase, menu a due livelli (26 dic 2026)
 
 - **Scaglioni di fatturazione** — Ogni progetto si fattura in tre momenti: 30% a inizio riprese, 40% a color finita, 30% a fine progetto. Vale per tutti i progetti, anche quelli esistenti. Claqo riconosce i momenti da calendario, consegne e stato del progetto; si possono correggere a mano, e le percentuali si cambiano per il singolo progetto. In Finanza la scheda "Scaglioni" elenca cosa si può fatturare adesso.
