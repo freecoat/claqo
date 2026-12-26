@@ -15,7 +15,8 @@ correzioni fatte a mano (momento raggiunto o no, percentuale diversa).
 Importi: preventivi approvati, al netto degli sconti e senza IVA, separati per
 cliente perché la fattura va al cliente del preventivo. Quanto è già fatturato
 (fatture di Claqo, lotti e scaglioni fatturati con un altro programma) copre gli
-scaglioni nell'ordine. Gli extra restano al cost report.
+scaglioni nell'ordine. Gli extra restano al cost report; quelli in una quotazione a
+consuntivo (α.172.415) si fatturano per intero e si contano a parte.
 """
 from __future__ import annotations
 
@@ -132,10 +133,11 @@ def _phase(moments: dict[str, dict]) -> str:
     return "todo"
 
 
-def _agreed(db: Session, tenant_id: int, ids: Optional[list[int]]) -> dict[int, dict[int, float]]:
-    """Preventivi approvati, in valuta base: {progetto: {cliente: importo}}."""
+def _agreed(db: Session, tenant_id: int, ids: Optional[list[int]], extras: bool = False) -> dict[int, dict[int, float]]:
+    """Preventivi approvati, in valuta base: {progetto: {cliente: importo}}. Con `extras`
+    solo le quotazioni a consuntivo di extra, che non entrano negli scaglioni."""
     q = db.query(Quote.project_id, Quote.client_id, Quote.total_after_discount, Quote.fx_rate_to_base).filter(
-        Quote.tenant_id == tenant_id, Quote.status == QuoteStatus.approved,
+        Quote.tenant_id == tenant_id, Quote.status == QuoteStatus.approved, Quote.is_extras.is_(extras),
         or_(Quote.is_phantom.is_(None), Quote.is_phantom.is_(False)))
     if ids is not None:
         q = q.filter(Quote.project_id.in_(ids))
@@ -147,8 +149,18 @@ def _agreed(db: Session, tenant_id: int, ids: Optional[list[int]]) -> dict[int, 
     return out
 
 
-def _billed(db: Session, tenant_id: int, ids: Optional[list[int]]) -> dict[int, dict[int, float]]:
-    """Già fatturato, IVA esclusa: {progetto: {cliente: importo}}."""
+def _extras_batches(db: Session, tenant_id: int) -> list[BillingBatch]:
+    """Lotti nati da una quotazione a consuntivo, già fatturati in Claqo o fuori."""
+    return db.query(BillingBatch).filter(
+        BillingBatch.tenant_id == tenant_id, BillingBatch.extras_quote_id.isnot(None),
+        or_(BillingBatch.invoice_id.isnot(None), BillingBatch.status == BillingBatchStatus.billed_outside)).all()
+
+
+def _billed(db: Session, tenant_id: int, ids: Optional[list[int]], extras: list[BillingBatch]) -> dict[int, dict[int, float]]:
+    """Già fatturato, IVA e quotazioni a consuntivo escluse: {progetto: {cliente: importo}}."""
+    apart: dict[int, float] = {}
+    for b in extras:
+        apart[b.invoice_id] = apart.get(b.invoice_id, 0.0) + (b.total_approved or 0.0)
     out: dict[int, dict[int, float]] = {}
 
     def add(pid, cid, amount):
@@ -159,14 +171,17 @@ def _billed(db: Session, tenant_id: int, ids: Optional[list[int]]) -> dict[int, 
     wanted = set(ids or ())
     by_batch = dict(db.query(BillingBatch.invoice_id, BillingBatch.project_id).filter(
         BillingBatch.tenant_id == tenant_id, BillingBatch.invoice_id.isnot(None)))
-    for inv in db.query(Invoice).filter(Invoice.tenant_id == tenant_id, Invoice.status != InvoiceStatus.cancelled):
+    for inv in db.query(Invoice).filter(Invoice.tenant_id == tenant_id, Invoice.status != InvoiceStatus.cancelled,
+                                        # la nota di credito annulla la sua fattura, che qui già non si conta
+                                        or_(Invoice.doc_type.is_(None), Invoice.doc_type != "TD04")):
         pid = inv.project_id or by_batch.get(inv.id)
         if not pid and (inv.job_id or inv.quote_id):
             pid = (db.query(Job.project_id).filter(Job.id == inv.job_id).scalar() if inv.job_id
                    else db.query(Quote.project_id).filter(Quote.id == inv.quote_id).scalar())
-        add(pid, inv.client_id, abs(inv.subtotal or 0.0) * (-1 if inv.doc_type == "TD04" else 1))
+        add(pid, inv.client_id, max(0.0, abs(inv.subtotal or 0.0) - apart.get(inv.id, 0.0)))
     outside = db.query(BillingBatch).filter(BillingBatch.tenant_id == tenant_id,
-                                            BillingBatch.status == BillingBatchStatus.billed_outside)
+                                            BillingBatch.status == BillingBatchStatus.billed_outside,
+                                            BillingBatch.extras_quote_id.is_(None))
     if ids is not None:
         outside = outside.filter(BillingBatch.project_id.in_(ids))
     for b in outside:
@@ -254,8 +269,13 @@ def overview(db: Session, tenant_id: int, projects: list[Project], today: Option
     for r in q.filter(ProjectBillingStep.project_id.in_(ids)) if ids is not None else q:
         rows.setdefault(r.project_id, {})[r.kind] = r
     agreed = _agreed(db, tenant_id, ids) if money else {}
-    billed = _billed(db, tenant_id, ids) if money else {}
+    extras = _extras_batches(db, tenant_id) if money else []
+    billed = _billed(db, tenant_id, ids, extras) if money else {}
     paid = _paid(db, tenant_id, ids) if money else {}
+    extra_agreed = _agreed(db, tenant_id, ids, extras=True) if money else {}
+    extra_billed: dict[int, float] = {}
+    for b in extras:
+        extra_billed[b.project_id] = extra_billed.get(b.project_id, 0.0) + (b.total_approved or 0.0)
     out = {}
     for p in projects:
         mine = rows.get(p.id, {})
@@ -266,6 +286,8 @@ def overview(db: Session, tenant_id: int, projects: list[Project], today: Option
             clients.append(_client_steps(cid, total, billed.get(p.id, {}).get(cid, 0.0), pct, moments))
         out[p.id] = {"phase": _phase(moments), "moments": moments, "pct": pct, "clients": clients,
                      "paid": round(paid[p.id], 2) if p.id in paid else None,
+                     "extras": {"agreed": round(sum(extra_agreed.get(p.id, {}).values()), 2),
+                                "billed": round(extra_billed.get(p.id, 0.0), 2)},
                      **{k: round(sum(c[k] for c in clients), 2) for k in ("agreed", "billed", "due")}}
     return out
 

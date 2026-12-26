@@ -113,7 +113,7 @@ function crfRender() {
   const over = d.lines.filter(r => r.kind === 'over'), ready = d.lines.filter(r => r.kind === 'ready');
   const open = d.lines.filter(r => r.kind === 'open');
   const segs = [['billed', m.billed, 'green'], ['advance', m.advance, 'teal'], ['to_invoice', m.to_invoice, 'purple'],
-                ['to_validate', m.to_validate, 'indigo'], ['to_send', m.to_send, 'amber'], ['lost', m.lost, 'rose']]
+                ['to_validate', m.to_validate, 'indigo'], ['in_quote', m.in_quote, 'text3'], ['to_send', m.to_send, 'amber'], ['lost', m.lost, 'rose']]
     .filter(s => s[1] > 0.005);
   const sum = segs.reduce((t, s) => t + s[1], 0) || 1;
   const root = document.getElementById('crf-root');
@@ -153,7 +153,7 @@ function crfGroup(kind, rows, isOpen) {
     <th class="text-right">${crfT('crf.col.done')}</th><th class="text-right">${crfT('crf.col.left')}</th><th>${crfT('crf.col.choice')}</th></tr></thead>
     <tbody>${rows.map(crfRow).join('')}</tbody></table></div>`;
   return kind === 'over'
-    ? `<section class="card mb-4 crf-group is-over"><div class="crf-head">${head}</div>${table}</section>`
+    ? `<section class="card mb-4 crf-group is-over"><div class="crf-head bd-head"><span>${head}</span><a class="btn btn-ghost btn-sm" href="/projects/${crf.project}#extras">${crfT('xq.link')}</a></div>${table}</section>`
     : `<details class="card mb-4 crf-group" ${isOpen ? 'open' : ''} ontoggle="crf.open.${kind}=this.open"><summary class="crf-head">${head}</summary>${table}</details>`;
 }
 

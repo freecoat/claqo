@@ -218,14 +218,17 @@ def billed_locked_bulk(db: Session, jcl_ids) -> dict:
     return {row[0]: round(row[1] or 0.0, 2) for row in rows}
 
 
-def closed_bulk(db: Session, jcl_ids) -> dict:
+def closed_bulk(db: Session, jcl_ids, with_reserved: bool = True) -> dict:
     """α.172.388 — Importo già chiuso per riga di costo: fatturato (quote non
     annullate) + perdite definitive (sconti e stralci validati, LossEntry).
 
     Una perdita resta solo se la rettifica è definitiva: rinvio, rimando al
     producer e annullamento del lotto la cancellano. Senza questo conteggio
     lo sconto concesso dall'account manager tornava "da fatturare" al giro
-    successivo e il cliente lo avrebbe pagato."""
+    successivo e il cliente lo avrebbe pagato.
+
+    α.172.415 — comprende gli extra impegnati in una quotazione a consuntivo in
+    corso: finché il cliente non risponde il cost report non li propone."""
     jcl_ids = list(set(jcl_ids or []))
     if not jcl_ids:
         return {}
@@ -240,6 +243,10 @@ def closed_bulk(db: Session, jcl_ids) -> dict:
     )
     for jid, amt in rows:
         out[jid] = round((out.get(jid, 0.0) or 0.0) + (amt or 0.0), 2)
+    if with_reserved:
+        from app.services.extras_quote import reserved
+        for jid, amt in reserved(db, jcl_ids).items():
+            out[jid] = round((out.get(jid, 0.0) or 0.0) + amt, 2)
     return out
 
 

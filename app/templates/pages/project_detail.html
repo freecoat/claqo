@@ -126,6 +126,7 @@
 {% endif %}
 
 {% if _can_finance %}
+<div id="section-extras" class="hidden"><div class="card" id="xq-host"></div></div>
 <div id="section-rates" class="hidden">
   <div class="card" style="margin-bottom:14px;">
     <div class="card-title" data-i18n="prr.title">Tariffe concordate per questo progetto</div>
@@ -756,6 +757,7 @@
 </style>
 <script src="/static/js/documents.js?v={{ app_version }}"></script>
 <script src="/static/js/billing_steps.js?v={{ app_version }}"></script>
+<script src="/static/js/extras_quote.js?v={{ app_version }}"></script>
 <script>
 const PROJECT_ID = {{ project_id }};
 // v3.5.0-alpha.172.317 — "☆ Segui" il progetto (notifiche archivio)
@@ -942,7 +944,7 @@ function renderDetails(p) {
 const PD_TOPICS = {
   overview: [['overview', 'pd.overview']],
   work: [['jobs', 'pd.jobs'], ['resources', 'pd.people'], ['milestones', 'pd.dates']],
-  money: [['steps', 'pd.steps'], ['quotes', 'pd.quotes'], ['rates', 'pd.rates']],
+  money: [['steps', 'pd.steps'], ['quotes', 'pd.quotes'], ['extras', 'pd.extras'], ['rates', 'pd.rates']],
   sheet: [['details', 'pd.details'], ['techsheet', 'pd.tech'], ['documents', 'doc.section'], ['access', 'pd.access']],
 };
 const pdSection = s => document.getElementById(s === 'documents' ? 'doc-section-project' : 'section-' + s);
@@ -961,6 +963,7 @@ function showTab(name) {
   if (name === 'milestones') msLoad();
   if (name === 'access') loadAccessGrants();
   if (name === 'steps') pdSteps();
+  if (name === 'extras') MfExtras.mount(document.getElementById('xq-host'), PROJECT_ID);
 }
 
 function pdSteps() {
@@ -972,7 +975,7 @@ function pdSteps() {
 }
 
 /* Panoramica: una scheda per argomento, con la cosa che serve sapere e dove andare */
-let _pdMoney = null, _pdDates = null, _pdRates = null;
+let _pdMoney = null, _pdDates = null, _pdRates = null, _pdExtras = null;
 async function pdCards(p, money) {
   if (money) _pdMoney = money;
   const card = (topic, icon, title, big, small) => `<button type="button" class="pd-card" onclick="showTab('${topic}')">
@@ -989,6 +992,8 @@ async function pdCards(p, money) {
         m ? escapeHtml(mfT('pd.of_agreed').replace('{x}', fmtCurrency(m.agreed))) : '') : '',
       document.getElementById('section-quotes') ? card('quotes', 'file-spreadsheet', mfT('pd.quotes'), (p.quotes || []).length,
         escapeHtml(mfT('pd.n_approved').replace('{n}', (p.quotes || []).filter(q => q.status === 'approved').length))) : '',
+      document.getElementById('section-extras') ? card('extras', 'file-plus-2', mfT('pd.extras'), _pdExtras === null ? '…' : fmtCurrency(_pdExtras.items.reduce((t, i) => t + i.amount, 0)),
+        escapeHtml(_pdExtras && _pdExtras.quotes.length ? mfT('pd.extras_n').replace('{n}', _pdExtras.quotes.length) : mfT('pd.extras_sub'))) : '',
       document.getElementById('section-rates') ? card('rates', 'hand-coins', mfT('pd.rates'), _pdRates === null ? '…' : _pdRates.length,
         escapeHtml(_pdRates && _pdRates.length ? _pdRates.map(r => r.name).join(', ') : mfT('pd.rates_none'))) : '',
       card('details', 'info', mfT('pd.phase'), escapeHtml(mfT('bs.phase.' + p.phase)), last && p.moments[last].on ? escapeHtml(mfT('bs.on').replace('{d}', fmtDate(p.moments[last].on))) : ''),
@@ -1001,6 +1006,9 @@ async function pdCards(p, money) {
     try { _pdDates = await api('GET', `/projects/api/${PROJECT_ID}/milestones`); } catch (e) { /* la scheda resta senza scadenze */ }
     if (!_pdMoney && document.getElementById('section-steps')) {
       try { _pdMoney = await api('GET', `/finance/api/steps/${PROJECT_ID}`); } catch (e) { /* idem */ }
+    }
+    if (_pdExtras === null && document.getElementById('section-extras')) {
+      try { _pdExtras = await api('GET', `/projects/api/${PROJECT_ID}/extras`); } catch (e) { _pdExtras = { items: [], quotes: [] }; }
     }
     if (_pdRates === null && document.getElementById('section-rates')) {
       try { _pdRates = (await api('GET', `/projects/api/${PROJECT_ID}/resource-rates`)).rows.filter(r => r.amount !== null); } catch (e) { _pdRates = []; }

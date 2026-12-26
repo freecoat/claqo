@@ -221,6 +221,8 @@ def _auto_migrate_columns():
             ("superseded_by_id", "INTEGER NULL REFERENCES quotes(id)"),
             # v3.4.52 — phantom quote (reverse-flow)
             ("is_phantom", "BOOLEAN NOT NULL DEFAULT 0"),
+            # α.172.415 — quotazione a consuntivo di soli extra
+            ("is_extras", "BOOLEAN NOT NULL DEFAULT 0"),
             # v3.5.0-alpha.66.15.0 — tenant scope (R1)
             ("tenant_id", "INTEGER NOT NULL DEFAULT 1"),
             # v3.5.0-alpha.106 — Clausola ricarico spedizioni in quote
@@ -271,6 +273,9 @@ def _auto_migrate_columns():
             ("is_optional", "BOOLEAN NOT NULL DEFAULT 0"),
             ("section_label", "VARCHAR(120) NULL"),
             ("referred_from_jcl_id", "INTEGER NULL REFERENCES job_cost_lines(id)"),
+            ("extra_jcl_id", "INTEGER NULL REFERENCES job_cost_lines(id)"),
+            ("extra_deliverable_id", "INTEGER NULL REFERENCES job_deliverables(id)"),
+            ("extra_amount", "FLOAT NULL"),
             ("delivery_item_id", "INTEGER NULL REFERENCES delivery_items(id)"),
         ]
         with engine.begin() as conn:
@@ -1421,6 +1426,7 @@ def _auto_migrate_columns():
         # v3.5.0-alpha.172.404 — riporto dal vecchio cost report
         ("job_cost_lines", "opening_quantity", "FLOAT NULL"),
         ("job_cost_lines", "opening_date", "DATE NULL"),
+        ("billing_batches", "extras_quote_id", "INTEGER NULL REFERENCES quotes(id)"),  # α.172.415
         # v3.5.0-alpha.172.405 — prezzo oltre il quotato
         ("job_cost_lines", "overrun_unit_price", "FLOAT NULL"),
     ):
@@ -2933,12 +2939,39 @@ async def lifespan(app: FastAPI):
 
     _backup_task = _asyncio.create_task(_backup_loop()) if settings.session_enforcement else None
 
+    # α.172.415 — gli scaglioni raggiunti passano da soli ad amministrazione e commerciale
+    def _steps_run():
+        from app.database import SessionLocal
+        from app.services import step_passages
+        _db = SessionLocal()
+        try:
+            n = step_passages.run(_db)
+            _db.commit()
+            return n
+        finally:
+            _db.close()
+
+    async def _steps_loop():
+        await _asyncio.sleep(60)
+        while True:
+            try:
+                n = await _asyncio.to_thread(_steps_run)
+                if n:
+                    print(f"[scaglioni] passati {n}")
+            except Exception as e:
+                print(f"[scaglioni] passaggio non riuscito: {e}")
+            await _asyncio.sleep(10 * 60)
+
+    _steps_task = _asyncio.create_task(_steps_loop()) if settings.session_enforcement else None
+
     yield
 
     if _retention_task:
         _retention_task.cancel()
     if _backup_task:
         _backup_task.cancel()
+    if _steps_task:
+        _steps_task.cancel()
     if _watch_task:
         _watch_task.cancel()
     if _mail_triage_task:
@@ -2956,7 +2989,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.414", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.415", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3674,6 +3707,8 @@ from app.routers import cost_report_flow as cost_report_flow_router  # α.172.41
 app.include_router(cost_report_flow_router.router)
 from app.routers import billing_steps as billing_steps_router  # α.172.411
 app.include_router(billing_steps_router.router)
+from app.routers import extras_quotes as extras_quotes_router  # α.172.415
+app.include_router(extras_quotes_router.router)
 app.include_router(expenses_router.router)
 app.include_router(project_rates_router.router)
 app.include_router(anomalies.router)  # v3.5.0-alpha.89 — Workflow anomalie (sprint S4)

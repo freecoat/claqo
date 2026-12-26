@@ -129,8 +129,9 @@ function bbGroup(kind, rows, isOpen) {
     <th class="text-right">${bbT('bb.d.sent_col')}</th>${can ? `<th>${bbT('crf.col.choice')}</th>` : `<th class="text-right">${bbT('bb.d.approved_col')}</th>`}</tr></thead>
     <tbody>${rows.map(bbRow).join('')}</tbody></table></div>`;
   if (kind === 'ready') return `<details class="crf-group" ${isOpen ? 'open' : ''}><summary class="crf-head">${head}</summary>${table}</details>`;
-  const all = can ? `<button type="button" class="btn btn-ghost btn-sm" onclick="bbQuotedOnly()">${bbT('bb.d.quoted_all')}</button>` : '';
-  return `<section class="crf-group mb-4"><div class="crf-head bd-head"><span>${head}</span>${all}</div>${table}</section>`;
+  const all = can ? `<button type="button" class="btn btn-ghost btn-sm" onclick="bbQuotedOnly()">${bbT('bb.d.quoted_all')}</button>
+    <a class="btn btn-ghost btn-sm" href="/projects/${_currentBatch.project_id}#extras">${bbT('xq.link')}</a>` : '';
+  return `<section class="crf-group mb-4"><div class="crf-head bd-head"><span>${head}</span><span>${all}</span></div>${table}</section>`;
 }
 
 function bbRow(r) {
@@ -153,8 +154,7 @@ function bbRow(r) {
 function bbChoice(r) {
   const ch = bbr.choice[r.key];
   const say = mfChoiceSentence(r, ch).replace(mfT('crf.w.bill'), mfT('bb.w.bill'));
-  return `${mfChoiceControl(r.key, r, ch, 'bbSet')}${say ? `<small>${escapeHtml(say)}</small>` : ''}
-    ${r.beyond > 0.02 && !r.keys ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openReferBatchLineToSales(${r.line.id})">${bbT('bb.d.to_sales')}</button>` : ''}`;
+  return `${mfChoiceControl(r.key, r, ch, 'bbSet')}${say ? `<small>${escapeHtml(say)}</small>` : ''}`;
 }
 
 function bbSet(key, field, value) {

@@ -8,7 +8,15 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.414** — 26 dicembre 2026 — Cassa e report solo a chi vede tutta l'azienda (`RequireCompanyFigures`). Dalla .413: Tutto in vista (via "Altro"), Finanza con quotato e complessivo, fatture esterne in elenco e in cassa, scontrini letti dall'IA
+**v3.5.0-alpha.172.415** — 26 dicembre 2026 — Quotazione a consuntivo dagli extra; scaglioni che passano da soli ad amministrazione e commerciale. Dalla .414: cassa e report solo a chi vede tutta l'azienda (`RequireCompanyFigures`)
+
+### α.172.415 (26 dic, ramo `ui-redesign`)
+
+Decisione di Matteo: nessuna approvazione degli scaglioni; i consuntivi si calcolano sempre; il commerciale può chiedere gli extra con una "quotazione a consuntivo".
+
+`services/extras_quote.py`: `Quote.is_extras` + `QuoteLine.extra_jcl_id | extra_deliverable_id | extra_amount`. Bozza/inviata = extra impegnati (`reserved`, già dentro `closed_bulk`); approvata = extra coperti (`covered`, letti da `batch_overruns.quoted_part`) e lotto `approved` con `BillingBatch.extras_quote_id`. Nessun job: `_create_job_from_quote` risponde 409. Non è `is_phantom`, che resta il consuntivo di un lavoro prenotato senza preventivo. Una nuova query sui preventivi approvati deve decidere se contare `is_extras`. API `GET /projects/api/{id}/extras`, `POST …/extras-quote`.
+
+`services/step_passages.py`: `run()` ogni 10 minuti e a ogni correzione dei momenti; tabella `billing_step_passages` = già passato (un avviso solo). In `billing_steps.overview` gli extra sono in `extras`, fuori da `agreed`/`billed`.
 
 ### α.172.413 (26 dic, ramo `ui-redesign`)
 

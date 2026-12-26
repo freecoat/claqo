@@ -1982,6 +1982,8 @@ class Quote(SyncIdentityMixin, UpdatedAtMixin, Base):
     
     title: Mapped[str] = mapped_column(String(255))
     status: Mapped[QuoteStatus] = mapped_column(SAEnum(QuoteStatus), default=QuoteStatus.draft)
+    # α.172.415 — quotazione a consuntivo fatta solo di extra già nel cost report
+    is_extras: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     issue_date: Mapped[date] = mapped_column(Date)
     valid_until: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     
@@ -2134,6 +2136,14 @@ class QuoteLine(SyncIdentityMixin, UpdatedAtMixin, Base):
     # Se NULL, usa price_item.category. Permette di spostare voci tra categorie
     # senza cambiare la voce listino, e di organizzare voci libere (senza price_item).
     category_override: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    # α.172.415 — extra del cost report coperto dalla riga (solo se Quote.is_extras)
+    # e quanto valeva quando è entrato nella quotazione. Vedi services/extras_quote.py.
+    extra_jcl_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("job_cost_lines.id", use_alter=True, name="fk_quote_line_extra_jcl"), nullable=True, index=True)
+    extra_deliverable_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("job_deliverables.id", use_alter=True, name="fk_quote_line_extra_deliverable"),
+        nullable=True, index=True)
+    extra_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     # Per tracking AI matching (quale voce del capitolato ha generato questa riga)
     source_hint: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # v3.5.0-alpha.172.161 — Link strutturato all'item di capitolato scelto nel
@@ -3111,6 +3121,8 @@ class BillingBatch(Base):
     returned_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     returned_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     returned_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # α.172.415 — lotto nato dall'approvazione di una quotazione a consuntivo di soli extra
+    extras_quote_id: Mapped[Optional[int]] = mapped_column(ForeignKey("quotes.id"), nullable=True, index=True)
     project: Mapped["Project"] = relationship()
     invoice: Mapped[Optional["Invoice"]] = relationship(foreign_keys=[invoice_id])
     lines: Mapped[List["BillingBatchLine"]] = relationship(

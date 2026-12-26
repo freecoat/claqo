@@ -20,6 +20,7 @@ from app.models import (
 )
 from app.services import batch_line_billing as _blb
 from app.services import batch_overruns as _bov
+from app.services import extras_quote as _xq
 from app.services import processes as _proc
 from app.services.billing_slice_guard import billed_locked_bulk, closed_bulk
 from app.services.clock import now_utc
@@ -128,6 +129,8 @@ def overview(db: Session, project: Project, user, job_id: Optional[int] = None) 
     beyond = sum(max(0.0, (r.total_accrued or 0.0) - (0.0 if getattr(r, "is_extra", False) else (r.total_quoted or 0.0)))
                  for r in (*lines, *dlvs))
     advances = _advance_paid(db, line_ids) if line_ids else {}
+    held = round(sum(_xq.reserved(db, line_ids).values()) + sum(
+        d.total_accrued or 0.0 for d in dlvs if d.id in {i for (i,) in _xq.reserved_deliverables(db)}), 2)
 
     submitted = [b for b in batches if b.status == BillingBatchStatus.draft and b.transmitted_at]
     days = (now_utc() - min(b.transmitted_at for b in submitted)).days if submitted else None
@@ -154,7 +157,7 @@ def overview(db: Session, project: Project, user, job_id: Optional[int] = None) 
             "billed": round(sum(billed_locked_bulk(db, line_ids).values()) + sum(d.billed_amount or 0.0 for d in dlvs), 2),
             "advance": round(sum(advances.values()), 2),
             "to_invoice": steps[2]["amount"], "to_validate": steps[1]["amount"],
-            "to_send": round(to_send + left, 2), "lost": _lost(db, line_ids, dlvs),
+            "in_quote": held, "to_send": round(to_send + left, 2), "lost": _lost(db, line_ids, dlvs),
         },
         "left_in_open_batch": left,
         "steps": steps, "can_send": can["submit"], "lines": rows, "batches": shown,

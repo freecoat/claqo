@@ -28,6 +28,19 @@ class ProjectBillingStep(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc, onupdate=now_utc)
 
 
+class BillingStepPassage(Base):
+    """Scaglione raggiunto e passato ad amministrazione e commerciale (services/step_passages.py)."""
+    __tablename__ = "billing_step_passages"
+    __table_args__ = (UniqueConstraint("project_id", "kind", name="uq_billing_step_passage"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), default=1, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))                                  # start | color | end
+    amount: Mapped[float] = mapped_column(Float, default=0.0)                     # fatturabile quando è passato
+    passed_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc)
+    referent_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
 class ProjectResourceRate(Base):
     """Costo concordato con un collaboratore esterno per UN progetto.
 

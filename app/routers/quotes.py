@@ -232,6 +232,9 @@ def _create_job_from_quote(db: Session, q: Quote, user_id: Optional[int] = None)
     + AdvancePaymentAllocation (mappa QuoteLine→JCL) + Notification admin/manager.
     Idempotente: skip schedule già materializzati.
     """
+    if q.is_extras:
+        # α.172.415 — gli extra sono già nel cost report: un job li raddoppierebbe
+        raise HTTPException(409, "Una quotazione a consuntivo non crea lavorazioni: gli extra sono già nel cost report")
     if q.job:
         # Job già collegato: se cancelled lo ri-attivo (riapprovazione della stessa quote
         # dopo un rollback). Se in qualunque altro stato lo ritorno così com'è.
@@ -722,6 +725,7 @@ async def list_quotes(
             "total_after_discount": qq.total_after_discount,
             "total_with_vat": qq.total_with_vat,
             "has_job": qq.job is not None,
+            "is_extras": qq.is_extras,
             "from_deliverables": qq.generated_from_deliverables,
             # v3.5.0-alpha.172.12 — Catena versioni collassata
             "versions_count": chain_size.get(_root(qq.id), 1),
@@ -1105,6 +1109,7 @@ async def transfer_targets(exclude: Optional[int] = None, db: Session = Depends(
         Quote.tenant_id == tid,
         Quote.status == QuoteStatus.draft,
         Quote.is_phantom == False,  # noqa: E712
+        Quote.is_extras.is_(False),
     )
     if exclude:
         qry = qry.filter(Quote.id != exclude)
@@ -1168,6 +1173,7 @@ async def get_quote(quote_id: int, db: Session = Depends(get_db)):
         # has_job (3-vie su reject), is_phantom (Consuntivi editabili), parent.
         "has_job": q.job is not None,
         "is_phantom": getattr(q, "is_phantom", False),
+        "is_extras": q.is_extras,
         "parent_quote_id": q.parent_quote_id,
         # v3.5.0-alpha.139 — Termini di acconto definiti in quote
         "advance_schedules": _get_schedules_serialized(db, q.id),
@@ -1194,6 +1200,7 @@ async def get_quote(quote_id: int, db: Session = Depends(get_db)):
                 # v3.5.0-alpha.64: link a JCL d'origine se la riga è nata da
                 # refer-to-sales (badge "↪ Da JCL #X" cliccabile).
                 "referred_from_jcl_id": l.referred_from_jcl_id,
+                "extra_amount": l.extra_amount,
                 # v3.5.0-alpha.172.4 (Sprint 4 T1) — nature derivata dall'unit
                 # per filtro tab Lavorazioni (time_based) / Consegne (resto).
                 # α.172.302 — decide il flag deliverable: lavorazione (anche a
@@ -1250,6 +1257,13 @@ async def update_quote_status(
         from app.services import processes as _proc  # α.172.382 (3p)
         _proc.require(db, current_user(request), "quote", "approve",
                       db.query(Project).filter(Project.id == q.project_id).first())
+
+    if q.is_extras:  # α.172.415 — extra già nel cost report: nessun job, un lotto da fatturare
+        from app.services import extras_quote as _xq
+        batch = _xq.change_status(db, q, new, current_user(request))
+        db.commit()
+        return {"id": q.id, "status": q.status,
+                "batch": {"code": batch.code, "total": batch.total_approved} if batch else None}
 
     if new == QuoteStatus.approved and prev != QuoteStatus.approved:
         # v3.5.0-alpha.172.97.1 — HARD-BLOCK: se la quote ha un parent gia'
@@ -1964,6 +1978,8 @@ async def add_quote_line(
     ).filter(Quote.id == quote_id).first()
     if not q: raise HTTPException(404)
     _assert_quote_mutable(q, action="aggiunta voce")
+    if q.is_extras:
+        raise HTTPException(409, "In una quotazione a consuntivo ci sono solo extra del cost report")
     from app.services.cost_line_sync import (
         price_item_is_deliverable, is_time_based_unit, is_lump_sum_unit,
     )
@@ -3540,6 +3556,8 @@ async def duplicate_quote(
     )
     if not src:
         raise HTTPException(404, "Quotazione sorgente non trovata")
+    if src.is_extras:
+        raise HTTPException(409, "Una quotazione a consuntivo non si duplica: gli stessi extra finirebbero in due quotazioni")
 
     # v3.4.43 — Risolvi project + client target
     target_project_id = project_id if project_id else src.project_id
@@ -3618,6 +3636,8 @@ async def move_quote_to_project(
     q = db.query(Quote).options(joinedload(Quote.job)).filter(Quote.id == quote_id).first()
     if not q:
         raise HTTPException(404, "Quotazione non trovata")
+    if q.is_extras:
+        raise HTTPException(409, "Gli extra appartengono al loro progetto: la quotazione a consuntivo non si sposta")
     if q.status != QuoteStatus.draft:
         raise HTTPException(
             400,
@@ -3671,6 +3691,8 @@ async def new_version_quote(
     )
     if not src:
         raise HTTPException(404, "Quotazione sorgente non trovata")
+    if src.is_extras:
+        raise HTTPException(409, "Una quotazione a consuntivo non ha versioni: rifiutala, gli extra tornano liberi, e creane un'altra")
 
     root = _quote_root(db, src)
     chain = _quote_chain(db, root)

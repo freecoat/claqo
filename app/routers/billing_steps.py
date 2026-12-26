@@ -12,6 +12,7 @@ from app.database import get_db
 from app.models import AdvancePayment, AdvancePaymentStatus, Project, ProjectBillingStep, User
 from app.services import billing_steps as _steps
 from app.services import invoice_client as _icl
+from app.services import step_passages as _passages
 from app.services.project_access import accessible_project_ids, sees_all_projects, user_can_access_project
 from app.services.rbac import current_user, has_permission
 
@@ -27,6 +28,13 @@ def _open(request: Request, db: Session, project_id: int, need: str) -> tuple[Us
     if p is None or not (user_can_access_project(user, project_id, db) or has_permission(user, "view_invoices")):
         raise HTTPException(404, "Progetto non trovato")
     return user, p
+
+
+def _pass_on(db: Session, p: Project) -> None:
+    """Salva e, se la correzione rende fatturabile uno scaglione, lo passa subito."""
+    db.flush()
+    _passages.run(db, [p])
+    db.commit()
 
 
 def _kind(value: str) -> str:
@@ -49,6 +57,7 @@ def _detail(db: Session, user: User, p: Project) -> dict:
                        "date": ap.outside_date.isoformat() if ap.outside_date else None, "used": ap.status != AdvancePaymentStatus.open
                        or (ap.balance_remaining or 0.0) < (ap.amount or 0.0) - 0.01}
                       for ap in _steps.outside_steps(db, current_tenant_id(), [p.id])]
+    out["passed"] = _passages.for_project(db, p.id)
     out["can_edit"] = has_permission(user, "edit_projects")
     out["can_bill"] = has_permission(user, "emit_invoices")
     return out
@@ -67,15 +76,17 @@ async def list_steps(request: Request, db: Session = Depends(get_db)):
     projects = q.all()
     data = _steps.overview(db, current_tenant_id(), projects)
     work = _steps.work(db, current_tenant_id())
+    names = dict(db.query(User.id, User.full_name).filter(User.tenant_id == current_tenant_id()))
     empty = {"quoted": 0.0, "done": 0.0, "expected": 0.0}
     rows = []
     for p in projects:
         o, w = data[p.id], work.get(p.id, empty)
         # il preventivo può avere voci non ancora entrate in lavorazione: valgono quanto quotato
         diff = round(w["expected"] - w["quoted"], 2)
-        if o["agreed"] > 0 or w["expected"] > 0.01 or o["billed"] > 0:
+        if o["agreed"] > 0 or w["expected"] > 0.01 or o["billed"] > 0 or o["extras"]["agreed"] > 0:
             rows.append({"id": p.id, "code": p.code, "title": p.title, "client_id": p.client_id,
                          "client": p.client.name if p.client else "", **_json(db, o),
+                         "account": names.get(p.account_manager_user_id) or "",
                          "done": round(w["done"], 2), "diff": diff, "overall": round(o["agreed"] + diff, 2)})
     rows.sort(key=lambda r: (-r["due"], (r["title"] or "").casefold()))
     return {"rows": rows, "totals": {k: round(sum(r[k] for r in rows), 2) for k in ("agreed", "billed", "due", "done", "diff", "overall")}
@@ -101,7 +112,7 @@ async def set_plan(project_id: int, request: Request, start: float = Form(...), 
         row = _row(db, p, kind)
         row.pct = None if value == _steps.DEFAULT_PCT[kind] else value
         row.updated_by_user_id = user.id
-    db.commit()
+    _pass_on(db, p)
     return _detail(db, user, p)
 
 
@@ -116,7 +127,7 @@ async def set_moment(project_id: int, kind: str, request: Request, reached: str 
     row.reached = {"yes": True, "no": False, "auto": None}[reached]
     row.reached_on = on if reached == "yes" else None
     row.updated_by_user_id = user.id
-    db.commit()
+    _pass_on(db, p)
     return _detail(db, user, p)
 
 

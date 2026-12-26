@@ -47,6 +47,7 @@ def deliverable_candidates(db: Session, project_id: int, *,
                            ids: Optional[Iterable[int]] = None) -> list[JobDeliverable]:
     """Consegne del progetto con maturato ancora da fatturare (non in un
     lotto, non fatturate, non perse). `ids` restringe a una selezione."""
+    from app.services.extras_quote import reserved_deliverables
     q = (
         db.query(JobDeliverable).join(Job, Job.id == JobDeliverable.job_id)
         .filter(
@@ -56,6 +57,8 @@ def deliverable_candidates(db: Session, project_id: int, *,
             JobDeliverable.deleted_at.is_(None),
             JobDeliverable.billing_status == DeliverableBillingStatus.not_billed,
             JobDeliverable.total_accrued > 0,
+            # α.172.415 — già in una quotazione a consuntivo in attesa di risposta
+            JobDeliverable.id.notin_(reserved_deliverables(db)),
         )
     )
     if ids is not None:

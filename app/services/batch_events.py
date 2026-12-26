@@ -18,6 +18,7 @@ LINE_EDITED = "line_edited"   # rettifica di importo (con motivo)
 LINE_DEFERRED = "line_deferred"
 LINE_REFERRED = "line_referred"
 EXTRA_LOST = "extra_lost"     # extra segnati persi: non vanno in fattura
+EXTRA_QUOTED = "extra_quoted"  # extra portato in una quotazione a consuntivo
 LINE_LOST = "line_lost"       # riga intera segnata persa
 BILLED_OUTSIDE = "billed_outside"  # già fatturato fuori da Claqo
 CLOSED = "closed"             # validato con importo zero: chiuso senza fattura

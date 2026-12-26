@@ -18,12 +18,14 @@ window.MfSteps = (() => {
   function moment(d, k) {
     const m = d.moments[k];
     const when = m.reached ? (m.on ? T('bs.on', { d: fmtDate(m.on) }) : T('bs.reached')) : T('bs.not_yet');
+    const p = (d.passed || {})[k];
+    const passed = p ? `<span class="bs-passed">${E(T(p.referent ? 'bs.passed' : 'bs.passed_admin', { d: fmtDate(p.on), n: p.referent }))}</span>` : '';
     const menu = d.can_edit ? `<details class="mf-menu"><summary aria-label="${E(T('bs.fix'))}">${E(T('bs.fix'))}</summary><div>
         <button type="button" data-set="yes">${E(T('bs.set_yes'))}</button>
         <button type="button" data-set="no">${E(T('bs.set_no'))}</button>
         ${m.manual ? `<button type="button" data-set="auto">${E(T('bs.set_auto'))}</button>` : ''}</div></details>` : '';
     return `<li class="${m.reached ? 'on' : ''}" data-kind="${k}">
-      <b>${E(T('bs.k.' + k))}</b><span>${E(when)}${m.manual ? ' · ' + E(T('bs.by_hand')) : ''}</span>${menu}</li>`;
+      <b>${E(T('bs.k.' + k))}</b><span>${E(when)}${m.manual ? ' · ' + E(T('bs.by_hand')) : ''}</span>${passed}${menu}</li>`;
   }
 
   function clientTable(d, c, several) {
@@ -98,6 +100,7 @@ window.MfSteps = (() => {
       host.innerHTML = `<ol class="bs-line">${KINDS.map(k => moment(d, k)).join('')}</ol>
         ${d.clients.length ? figures(d) + d.clients.map(c => clientTable(d, c, several)).join('')
           : `<p class="text-muted">${E(T('bs.no_quote'))}</p>`}
+        ${d.extras.agreed > 0 ? `<p class="text-sm bs-note">${E(T('xq.steps', { a: money(d.extras.agreed), b: money(d.extras.billed) }))}</p>` : ''}
         ${d.outside.length ? `<h4 class="bs-client">${E(T('bs.outside_list'))}</h4><div class="bs-out">${d.outside.map(o =>
           `<div><span>${E(o.reference)}${o.date ? ' · ' + fmtDate(o.date) : ''} · ${money(o.amount)}${o.paid == null ? '' : ' · ' + E(T('bs.paid_of', { x: money(o.paid) }))}</span>${d.can_bill ? `<span class="row-tools"><button type="button" class="btn btn-ghost btn-sm" data-edit="${o.id}">${E(T('bs.edit'))}</button>${o.used ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-undo="${o.id}">${E(T('bs.undo'))}</button>`}</span>` : ''}</div>`).join('')}</div>` : ''}
         ${d.clients.length ? `<p class="text-sm text-muted bs-note">${E(T('bs.note'))} ${d.can_edit ? `<button type="button" class="bs-link" data-plan>${E(T('bs.change_pct'))}</button>` : ''}</p>` : ''}`;
@@ -154,6 +157,8 @@ window.MfSteps = (() => {
   async function summary(host, f) {
     const d = await rowsFor(host, f);
     if (!d) return;
+    // qui il fatturato è tutto: scaglioni ed extra con quotazione a consuntivo
+    d.rows.forEach(r => { r.billed += r.extras.billed; d.totals.billed += r.extras.billed; });
     const cols = ['agreed', 'overall', 'diff', 'done', 'billed', 'paid', 'due'];
     const show = (k, v) => k === 'diff' ? signed(v) : v ? money(v) : '—';
     host.innerHTML = `${d.period}<dl class="bs-sum">${cols.map(k => `<div class="${k === 'due' && d.totals.due > 0 ? 'is-due' : ''}">
@@ -173,10 +178,10 @@ window.MfSteps = (() => {
     const all = d.rows.filter(r => r.agreed > 0);
     const groups = [['due', r => r.due > 0], ['later', r => r.due <= 0 && r.billed < r.agreed - 0.01], ['billed', r => r.due <= 0 && r.billed >= r.agreed - 0.01]];
     const table = rows => `<div class="table-wrap"><table class="mf-sortable"><thead><tr>
-      ${['project', 'client', 'phase'].map(k => `<th>${E(T('bs.col.' + k))}</th>`).join('')}
+      ${['project', 'client', 'account', 'phase'].map(k => `<th>${E(T('bs.col.' + k))}</th>`).join('')}
       ${['agreed', 'billed', 'paid', 'due'].map(k => `<th class="text-right">${E(T('bs.' + k))}</th>`).join('')}</tr></thead><tbody>
       ${rows.map(r => `<tr class="is-link" data-href="/projects/${r.id}#steps"><td><a href="/projects/${r.id}#steps">${E(r.title)}</a></td>
-        <td>${E(r.clients.map(c => c.client).join(', '))}</td><td class="bs-phase">${track(r.phase)} ${E(T('bs.phase.' + r.phase))}</td>
+        <td>${E(r.clients.map(c => c.client).join(', '))}</td><td>${E(r.account) || '—'}</td><td class="bs-phase">${track(r.phase)} ${E(T('bs.phase.' + r.phase))}</td>
         <td class="text-right">${money(r.agreed)}</td><td class="text-right">${r.billed ? money(r.billed) : '—'}</td>
         <td class="text-right">${r.paid == null ? '—' : money(r.paid)}</td>
         <td class="text-right"><b>${r.due ? money(r.due) : '—'}</b></td></tr>`).join('')}</tbody></table></div>`;

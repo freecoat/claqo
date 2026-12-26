@@ -60,6 +60,7 @@ from app.services import batch_line_billing as _blb  # α.172.380 (3c)
 from app.services import invoice_client as _icl  # α.172.406
 from app.services import batch_overruns as _bov  # α.172.407
 from app.services import batch_events as _bev  # α.172.384 (3d)
+from app.services import extras_quote as _xq  # α.172.415
 
 
 def _require_finance(request: Request):
@@ -1110,7 +1111,8 @@ def _set_line_amount(db: Session, batch: BillingBatch, line: BillingBatchLine, t
     if line.job_cost_line_id and total_approved > line.total_proposed:
         # importo prima rimandato: finché il lavoro è libero può rientrare nel lotto
         jcl = db.get(JobCostLine, line.job_cost_line_id)
-        available = round((jcl.total_accrued or 0.0) - _bov._closed_before(db, line), 2) if jcl else 0.0
+        available = round((jcl.total_accrued or 0.0) - _bov._closed_before(db, line)
+                          - _xq.reserved(db, [jcl.id]).get(jcl.id, 0.0), 2) if jcl else 0.0
         line.total_proposed = max(line.total_proposed, min(total_approved, available))
     if total_approved > line.total_proposed * 1.5:
         raise HTTPException(
@@ -2580,6 +2582,9 @@ async def cancel_batch(batch_id: int, request: Request, db: Session = Depends(ge
         raise HTTPException(400, "Batch già fatturato, impossibile annullare. Usa l'annullamento fattura.")
     if batch.status in (BillingBatchStatus.cancelled, BillingBatchStatus.returned):
         raise HTTPException(400, "Batch già annullato")
+    if batch.extras_quote_id:  # α.172.415
+        raise HTTPException(409, "Questi extra vengono da una quotazione a consuntivo approvata: "
+                                 "togli l'approvazione dalla quotazione")
 
     # Rilascia JCL (v3.5.0-alpha.51.1 fix M1: include `lost` per coprire JCL
     # ridotte a 0 dal manager prima del cancel — ritornano disponibili)

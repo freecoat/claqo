@@ -1,5 +1,15 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.415 — Quotazione a consuntivo per gli extra, scaglioni che passano da soli (26 dic 2026)
+
+- **Quotazione a consuntivo** — Nuova voce nella scheda del progetto, sotto Soldi. Il commerciale sceglie gli extra già lavorati, anche quelli in un cost report ancora da validare, e ne fa un preventivo da inviare al cliente. Solo extra, mai più del consuntivo; gli sconti sono ammessi.
+- **Dopo la risposta del cliente** — Approvata: gli extra vanno all'amministrazione da fatturare per intero, senza un nuovo job. Rifiutata o eliminata: tornano da decidere. Finché è aperta, il cost report non li propone.
+- **Scaglioni** — Quando uno scaglione è raggiunto passa da solo all'amministrazione e al commerciale del progetto, con un avviso nella campanella; nella scheda si legge quando e a chi. Nessuna approvazione. L'elenco in Finanza mostra il commerciale.
+- **Un solo modo di chiedere gli extra** — Tolto "Chiedi un preventivo per l'extra" dal cost report: metteva nel preventivo tutto il lavoro della riga, non solo l'extra, e all'approvazione creava un secondo job. Al suo posto c'è il collegamento alla quotazione a consuntivo.
+- **Extra fuori dagli scaglioni** — Gli extra approvati con una quotazione a consuntivo non entrano nel 30/40/30 e si contano a parte.
+- **Elenco quotazioni** — I pulsanti di riga non escono più dalla tabella.
+- **Corretto** — Dopo una nota di credito lo scaglione tornava da fatturare con un importo sbagliato: la fattura annullata veniva sottratta due volte.
+
 ## v3.5.0-alpha.172.414 — Cassa e report solo a chi vede tutta l'azienda (26 dic 2026)
 
 - **Sicurezza** — Cassa, previsioni e report annuali chiedono il permesso sulle fatture o su tutti i progetti; gli acconti aperti chiedono quello sulle fatture. Per i ruoli standard cassa e report non cambiano; il producer non riceve più l'elenco degli acconti aperti.

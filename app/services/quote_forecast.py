@@ -60,7 +60,8 @@ def yearly_forecast(db: Session, year: int, *,
                     tenant_id: int,
                     project_id: Optional[int] = None,
                     client_id: Optional[int] = None,
-                    billed_share: Optional[dict[int, float]] = None) -> dict:
+                    billed_share: Optional[dict[int, float]] = None,
+                    billed_extras: Optional[set[int]] = None) -> dict:
     """Forecast mensile per anno. Ritorna dict con:
       - months: lista 1..12 con stage breakdown + weighted + pipeline
       - totals: aggregati anno
@@ -118,6 +119,8 @@ def yearly_forecast(db: Session, year: int, *,
             series[m]["pipeline_total"] += total
             series[m]["weighted_forecast"] += weighted
             done = (billed_share or {}).get(qt.project_id, 0.0) if status_key == "approved" else 0.0
+            if qt.is_extras:                                      # si fattura per intero, fuori dagli scaglioni
+                done = 1.0 if qt.id in (billed_extras or ()) else 0.0
             series[m]["weighted_open"] += weighted * (1 - done)
             tot_pipeline += total
             tot_weighted += weighted

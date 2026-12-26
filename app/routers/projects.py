@@ -446,8 +446,9 @@ async def get_project_job_context(project_id: int, request: Request, db: Session
     if not p:
         raise HTTPException(404, "Progetto non trovato")
 
-    approved_quotes = [q for q in p.quotes if q.status == "approved" and not getattr(q, "is_phantom", False)]
-    pending_quotes = [q for q in p.quotes if q.status in ("draft", "sent")]
+    approved_quotes = [q for q in p.quotes if q.status == "approved" and not getattr(q, "is_phantom", False)
+                       and not q.is_extras]
+    pending_quotes = [q for q in p.quotes if q.status in ("draft", "sent") and not q.is_extras]
     phantom_quotes = [q for q in p.quotes if getattr(q, "is_phantom", False)]
     jobs_without_quote = [j for j in p.jobs if j.quote_id is None]
     jobs_with_quote = [j for j in p.jobs if j.quote_id is not None]

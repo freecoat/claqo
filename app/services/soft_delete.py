@@ -41,7 +41,7 @@ from sqlalchemy import event, text
 from sqlalchemy.orm import Session, with_loader_criteria
 
 from app.models.models import (
-    Quote, QuoteLine, Job, JobCostLine, Booking, BookingAssignment,
+    Quote, QuoteLine, QuoteStatus, Job, JobCostLine, Booking, BookingAssignment,
     BookingStatus, JobResourceAssignment, Project, User,
     PricelistSnapshot, PhysicalAsset, JobDeliverable, BookingDeliverable,
 )
@@ -337,6 +337,10 @@ def soft_delete_quote(db: Session, quote: Quote, *, user: User,
     """
     if quote.deleted_at is not None and not force:
         return {"ok": True, "already_deleted": True, "quote_id": quote.id}
+
+    if quote.is_extras and quote.status == QuoteStatus.approved:
+        raise DeleteBlocked("Quotazione a consuntivo approvata: gli extra sono passati all'amministrazione. "
+                            "Togli prima l'approvazione.", bookings=[])
 
     blocking = _collect_blocking_bookings(db, quote)
 

@@ -399,7 +399,7 @@ def create_phantom_quote_with_line(
     # Pre-check 1: no Consuntivo se quote attiva (sent/approved non-phantom).
     active_quote = next(
         (q for q in (project.quotes or [])
-         if q.status in (QuoteStatus.sent, QuoteStatus.approved)
+         if q.status in (QuoteStatus.sent, QuoteStatus.approved) and not q.is_extras
          and not getattr(q, "is_phantom", False)),
         None,
     )

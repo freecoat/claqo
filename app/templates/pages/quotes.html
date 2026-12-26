@@ -248,8 +248,8 @@
         <button class="btn btn-secondary btn-sm" id="btn-quote-undo" onclick="quoteUndo()" disabled title="Niente da annullare">↺ Annulla</button>
         <button class="btn btn-secondary btn-sm" onclick="quoteSaveConfirm()" title="Conferma salvataggio (auto-save attivo)">💾 Salva</button>
         <!-- v3.4.39: duplicazione + versioning -->
-        <button class="btn btn-secondary btn-sm" onclick="duplicateQuote()" title="Crea una copia indipendente (scenario / template)">📋 Duplica</button>
-        <button class="btn btn-secondary btn-sm" onclick="newVersionQuote()" title="Crea una nuova versione legata (-v2, -v3...)">📐 Versione</button>
+        <button class="btn btn-secondary btn-sm" data-not-extras onclick="duplicateQuote()" title="Crea una copia indipendente (scenario / template)">📋 Duplica</button>
+        <button class="btn btn-secondary btn-sm" data-not-extras onclick="newVersionQuote()" title="Crea una nuova versione legata (-v2, -v3...)">📐 Versione</button>
         <!-- v3.4.43: sposta a un altro progetto, solo draft -->
         <button class="btn btn-secondary btn-sm" id="btn-move-quote" onclick="moveQuote()" style="display:none;" title="Sposta questa quote a un altro progetto (solo bozza)">🚚 Sposta</button>
         <!-- v3.5.0-alpha.7: cestino -->
@@ -262,7 +262,7 @@
             <a id="btn-xlsx" class="dropdown-item" href="#" style="padding:8px 12px;font-size:13px;text-decoration:none;color:var(--text);">📈 Excel (.xlsx)</a>
           </div>
         </div>
-        <button class="btn btn-secondary btn-sm" id="btn-toggle-side-pricelist" onclick="toggleSidePricelist()">📋 Listino</button>
+        <button class="btn btn-secondary btn-sm" id="btn-toggle-side-pricelist" data-not-extras onclick="toggleSidePricelist()">📋 Listino</button>
         <!-- α.172.338 — azioni AI sul preventivo aperto (Copilot: propone, l'utente conferma) -->
         <div class="dropdown" style="position:relative;display:inline-block;">
           <button class="btn btn-secondary btn-sm" onclick="this.nextElementSibling.classList.toggle('open')"><span data-i18n="ai.btn.ai_menu">✨ AI</span> ▾</button>
@@ -273,6 +273,7 @@
         </div>
       </div>
     </div>
+    <p class="text-sm hidden" id="editor-extras" style="margin:10px 0 0;" data-i18n="xq.editor">Quotazione a consuntivo: contiene solo extra già fatti. Puoi scontarli o togliere righe, non aumentarli. All'approvazione passa all'amministrazione, senza creare un nuovo job.</p>
     <!-- v3.4.34: Critical Assumptions compatto inline tra titolo e body -->
     <div class="quote-editor-assumptions" id="assumptions-card">
       <span class="qa-label">Critical Assumptions</span>
@@ -1541,11 +1542,12 @@ function renderQuotesList() {
       <td class="text-sm ${v.valid_until && new Date(v.valid_until) < new Date() ? 'color-rose' : ''}" onclick="openEditor(${v.id})">${fmtDate(v.valid_until)}</td>
       <td class="mono text-right" onclick="openEditor(${v.id})">${fmtCurrency(v.total_with_vat)}</td>
       <td onclick="openEditor(${v.id})">${quoteStatusChip(v.status)}</td>
-      <td class="text-xs text-muted" style="text-align:right;white-space:nowrap;">
+      <td class="text-xs text-muted" style="text-align:right;min-width:232px;">
         ${v.has_job ? '<span class="badge badge-active" style="font-size:11px;">Job ✓</span>' : ''}
+        ${v.is_extras ? `<span class="badge" style="font-size:11px;">${escapeHtml(mfT('xq.badge'))}</span>` : ''}
         <div class="row-acts" onclick="event.stopPropagation()">
-          <button type="button" onclick="newVersionQuoteFromList(${v.id})">${escapeHtml(mfT('ql.new_version'))}</button>
-          <button type="button" onclick="duplicateQuoteFromList(${v.id})">${escapeHtml(mfT('ql.duplicate'))}</button>
+          <button type="button" ${v.is_extras ? 'hidden' : ''} onclick="newVersionQuoteFromList(${v.id})">${escapeHtml(mfT('ql.new_version'))}</button>
+          <button type="button" ${v.is_extras ? 'hidden' : ''} onclick="duplicateQuoteFromList(${v.id})">${escapeHtml(mfT('ql.duplicate'))}</button>
           <button type="button" onclick="deleteQuoteFromList(${v.id})">${escapeHtml(mfT('rd.trash'))}</button></div>
       </td>
     </tr>`);
@@ -1576,7 +1578,7 @@ function renderQuotesList() {
       <td class="text-sm ${latest.valid_until && new Date(latest.valid_until) < new Date() ? 'color-rose' : ''}">${fmtDate(latest.valid_until)}</td>
       <td class="mono text-right" style="font-weight:600;">${fmtCurrency(latest.total_with_vat)}</td>
       <td>${stackedHtml}</td>
-      <td class="text-xs text-muted" style="text-align:right;white-space:nowrap;">
+      <td class="text-xs text-muted" style="text-align:right;min-width:232px;">
         ${versionsCountBadge}
         ${hasAnyJob ? '<span class="badge badge-active" style="font-size:11px;" title="Almeno una versione ha Job collegato">Job ✓</span>' : ''}
         <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();newVersionQuoteFromList(${latest.id});" title="${escapeHtml(mfT('ql.new_version'))}">${escapeHtml(mfT('ql.new_version'))}</button>
@@ -1603,11 +1605,12 @@ function renderQuotesList() {
       <td class="text-sm ${v.valid_until && new Date(v.valid_until) < new Date() ? 'color-rose' : ''}" onclick="openEditor(${v.id})">${fmtDate(v.valid_until)}</td>
       <td class="mono text-right" onclick="openEditor(${v.id})">${fmtCurrency(v.total_with_vat)}</td>
       <td onclick="openEditor(${v.id})">${quoteStatusChip(v.status)}</td>
-      <td class="text-xs text-muted" style="text-align:right;white-space:nowrap;">
+      <td class="text-xs text-muted" style="text-align:right;min-width:232px;">
         ${v.has_job ? '<span class="badge badge-active" style="font-size:11px;">Job ✓</span>' : ''}
+        ${v.is_extras ? `<span class="badge" style="font-size:11px;">${escapeHtml(mfT('xq.badge'))}</span>` : ''}
         <div class="row-acts" onclick="event.stopPropagation()">
-          <button type="button" onclick="newVersionQuoteFromList(${v.id})">${escapeHtml(mfT('ql.new_version'))}</button>
-          <button type="button" onclick="duplicateQuoteFromList(${v.id})">${escapeHtml(mfT('ql.duplicate'))}</button>
+          <button type="button" ${v.is_extras ? 'hidden' : ''} onclick="newVersionQuoteFromList(${v.id})">${escapeHtml(mfT('ql.new_version'))}</button>
+          <button type="button" ${v.is_extras ? 'hidden' : ''} onclick="duplicateQuoteFromList(${v.id})">${escapeHtml(mfT('ql.duplicate'))}</button>
           <button type="button" onclick="deleteQuoteFromList(${v.id})">${escapeHtml(mfT('rd.trash'))}</button></div>
       </td>
     </tr>`);
@@ -1676,7 +1679,7 @@ async function openEditor(id) {
   // può chiuderlo con la ✕ (memorizzato in localStorage). Default aperto:
   // `'0'` = chiuso (chiusura esplicita utente), qualsiasi altro valore = aperto.
   const saved = localStorage.getItem('mf_side_pricelist_open');
-  if (saved !== '0') {
+  if (saved !== '0' && !currentQuote.is_extras) {
     openSideAddLine(false);
   }
 }
@@ -1698,6 +1701,11 @@ async function reloadQuote() {
     numEl.style.opacity = '0.7';
     numEl.title = `Number bloccato in stato '${currentQuote.status}'`;
   }
+  // α.172.415 — quotazione a consuntivo: solo extra, quindi niente listino, copie e versioni
+  document.getElementById('editor-extras').classList.toggle('hidden', !currentQuote.is_extras);
+  document.querySelectorAll('[data-not-extras]').forEach(b => b.style.display = currentQuote.is_extras ? 'none' : '');
+  document.getElementById('btn-approve-create-job').textContent = currentQuote.is_extras ? mfT('xq.approve') : '✓ Approva quote → Job';
+  if (currentQuote.is_extras) document.getElementById('side-add-line').style.display = 'none';
   // v3.5.0-alpha.172.81 (Bundle F4) — badge stato con classe colorata
   const _stEl = document.getElementById('editor-status');
   _stEl.textContent = SL[currentQuote.status] || currentQuote.status;
@@ -1727,7 +1735,7 @@ async function reloadQuote() {
   // v3.4.43: visibilità "Sposta progetto" — solo draft. La verifica
   // "no job" viene fatta server-side al click, qui basta il flag draft.
   const btnMove = document.getElementById('btn-move-quote');
-  if (btnMove) btnMove.style.display = (currentQuote.status === 'draft') ? '' : 'none';
+  if (btnMove) btnMove.style.display = (currentQuote.status === 'draft' && !currentQuote.is_extras) ? '' : 'none';
 }
 
 // ── v3.4.39: Versioni / Duplicazione / Migrazione ─────────────
@@ -3943,9 +3951,12 @@ async function setQuoteStatus(status) {
       && currentQuote.has_job && !currentQuote.is_phantom) {
     return _rejectApprovedWithJob();
   }
+  const extras = currentQuote && currentQuote.is_extras;
+  if (extras && status === 'approved' && !confirm(mfT('xq.confirm'))) return;
   try {
     const fd = new FormData(); fd.append('status', status);
-    await api('PUT', `/quotes/api/${currentQuoteId}/status`, fd);
+    const res = await api('PUT', `/quotes/api/${currentQuoteId}/status`, fd);
+    if (extras && res.batch) toast(mfT('xq.passed').replace('{x}', fmtCurrency(res.batch.total)), 'success', 5000);
     document.getElementById('editor-status').textContent = SL[status] || status;
     toast('Stato aggiornato', 'success');
     if (typeof reloadQuote === 'function') reloadQuote();
@@ -3985,6 +3996,7 @@ async function _rejectApprovedWithJob() {
 
 async function approveAndCreateJob() {
   if (!currentQuoteId) return;
+  if (currentQuote && currentQuote.is_extras) return setQuoteStatus('approved');
   if (!confirm('Approvare la quotazione e creare il Job collegato?\n\nTitolo e codice del job saranno generati automaticamente dal progetto.')) return;
   try {
     const fd = new FormData(); fd.append('status', 'approved');

@@ -620,6 +620,7 @@ async def create_advance_payment(
     from app.models import Quote as _QC, QuoteStatus as _QCS
     if client_id and client_id != proj.client_id and not db.query(_QC.id).filter(
             _QC.project_id == project_id, _QC.client_id == client_id, _QC.status == _QCS.approved,
+            _QC.is_extras.is_(False),
             _QC.deleted_at.is_(None)).first():
         raise HTTPException(400, "Questo cliente non ha preventivi approvati sul progetto")
     bill_to = client_id or proj.client_id
@@ -637,6 +638,7 @@ async def create_advance_payment(
         .filter(
             _Q.project_id == project_id,
             _Q.status == _QS.approved,
+            _Q.is_extras.is_(False),  # α.172.415 — gli extra si fatturano per intero, senza acconti
             _Q.deleted_at.is_(None),
         )
         .scalar() or 0.0
@@ -2529,10 +2531,12 @@ def cashflow_year_sync(
     _first_pid = project_ids[0] if project_ids else None
     _first_cid = client_ids[0] if client_ids else None
     # quota di ogni progetto già fatturata: non va contata di nuovo tra gli incassi futuri
-    agreed, billed = (f(db, current_tenant_id(), None) for f in (_bs._agreed, _bs._billed))
+    extras = _bs._extras_batches(db, current_tenant_id())
+    agreed, billed = _bs._agreed(db, current_tenant_id(), None), _bs._billed(db, current_tenant_id(), None, extras)
     share = {pid: min(1.0, max(0.0, sum(billed.get(pid, {}).values()) / total))
              for pid, by in agreed.items() if (total := sum(by.values())) > 0}
-    fc = yearly_forecast(db, year, tenant_id=current_tenant_id(), project_id=_first_pid, client_id=_first_cid, billed_share=share)
+    fc = yearly_forecast(db, year, tenant_id=current_tenant_id(), project_id=_first_pid, client_id=_first_cid, billed_share=share,
+                         billed_extras={b.extras_quote_id for b in extras})
     fc_by_month = {m["month"]: m for m in fc["months"]}
 
     # v3.5.0-alpha.87 (S8.4) — Overhead outflow per mese.

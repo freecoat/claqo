@@ -244,7 +244,8 @@ async def _planning_render(
             ),
             Quote,
         ).filter(
-            Quote.status.in_((QuoteStatus.draft, QuoteStatus.sent, QuoteStatus.approved))
+            Quote.status.in_((QuoteStatus.draft, QuoteStatus.sent, QuoteStatus.approved)),
+            Quote.is_extras.is_(False),  # α.172.415 — solo extra già lavorati: non si prenota lì
         ).order_by(Quote.created_at.desc()).all()
     )
     cur_user = _resolve_current_user(db, access_token)

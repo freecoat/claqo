@@ -74,9 +74,12 @@ def _closed_before(db: Session, line) -> float:
 
 
 def quoted_part(db: Session, line) -> float:
-    """Parte di `total_proposed` coperta dal preventivo."""
+    """Parte di `total_proposed` coperta dal preventivo, o da una quotazione a
+    consuntivo approvata (α.172.415)."""
+    from app.services.extras_quote import covered
     proposed = line.total_proposed or 0.0
-    if line.is_extra:
+    more = covered(db, jcl_id=line.job_cost_line_id, deliverable_id=line.job_deliverable_id)
+    if line.is_extra and not more:
         return 0.0
     if line.job_deliverable_id:
         jd = db.query(JobDeliverable).filter(JobDeliverable.id == line.job_deliverable_id).execution_options(
@@ -87,10 +90,12 @@ def quoted_part(db: Session, line) -> float:
         same = db.query(func.count(JobDeliverable.id)).filter(
             JobDeliverable.quote_line_id == jd.quote_line_id,
             JobDeliverable.deleted_at.is_(None)).scalar() if jd.quote_line_id else 0
-        free = min(jd.total_quoted or 0.0, _quote_total(db, jd.quote_line_id) / max(1, same or 1))
+        free = min(jd.total_quoted or 0.0, _quote_total(db, jd.quote_line_id) / max(1, same or 1)) + more
+    elif line.is_extra:
+        free = more - _closed_before(db, line)
     else:
         jcl = db.get(JobCostLine, line.job_cost_line_id)
-        free = _quote_total(db, jcl.quote_line_id if jcl else None) - _closed_before(db, line)
+        free = _quote_total(db, jcl.quote_line_id if jcl else None) + more - _closed_before(db, line)
     # scarti di un centesimo da arrotondamento: non sono sforamenti
     if proposed <= free + 0.02:
         return round(proposed, 2)

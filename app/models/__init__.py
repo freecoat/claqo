@@ -71,4 +71,4 @@ from app.models.models import (
     # Integrazione PAWS — fasi A+B (docs/INTEGRAZIONE_PAWS.md)
     ApiKey, ApiRequestLog, ExternalLink, IntegrationEvent,
 )
-from app.models.costs import ProjectBillingStep, ProjectResourceRate, WriteOff, ExpenseClaim, ExpenseItem
+from app.models.costs import BillingStepPassage, ProjectBillingStep, ProjectResourceRate, WriteOff, ExpenseClaim, ExpenseItem

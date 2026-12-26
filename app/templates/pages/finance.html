@@ -277,7 +277,7 @@
 
 <!-- α.172.411 — scaglioni: 30% inizio riprese, 40% color finita, 30% fine progetto -->
 <div id="section-steps" class="hidden">
-  <p class="text-sm text-muted" style="margin:0 0 14px;" data-i18n="bs.help">Ogni progetto si fattura in tre momenti. Un momento raggiunto rende fatturabile il suo scaglione; quanto è già fatturato si toglie da solo.</p>
+  <p class="text-sm text-muted" style="margin:0 0 14px;" data-i18n="bs.help">Ogni progetto si fattura in tre momenti. Uno scaglione raggiunto passa da solo all'amministrazione e al commerciale del progetto, senza approvazioni; quanto è già fatturato si toglie da solo.</p>
   <div id="steps-host"></div>
 </div>
 
@@ -1266,7 +1266,7 @@ const BB_EVENT_KEYS = {
   line_referred: 'bb.ev.line_referred', validated: 'bb.ev.validated', returned: 'bb.ev.returned',
   cancelled: 'bb.ev.cancelled', invoiced: 'bb.ev.invoiced',
   line_lost: 'bb.ev.line_lost', billed_outside: 'bb.ev.billed_outside',
-  extra_lost: 'bb.ev.extra_lost', closed: 'bb.ev.closed',
+  extra_lost: 'bb.ev.extra_lost', extra_quoted: 'bb.ev.extra_quoted', closed: 'bb.ev.closed',
 };
 function renderBatchHistory(b) {
   const evs = b.events || [];
@@ -1282,6 +1282,8 @@ function renderBatchHistory(b) {
     } else if (e.kind === 'extra_lost' || e.kind === 'line_lost') {
       what += ` — ${escapeHtml(d.description || '')}: <b style="color:var(--rose);">−${fmtCurrency(d.lost)}</b>`;
       if (d.internal_cost > 0) what += ` <span class="text-muted">(${escapeHtml(mfT('bb.internal_cost'))} ${fmtCurrency(d.internal_cost)})</span>`;
+    } else if (e.kind === 'extra_quoted') {
+      what += ` — ${escapeHtml(d.description || '')} (${fmtCurrency(d.amount)})`;
     } else if (e.kind === 'line_deferred' || e.kind === 'line_referred') {
       what += ` — ${escapeHtml(d.description || '')} (${fmtCurrency(d.proposed)})`;
     } else if (e.kind === 'validated' && d.lost > 0.001) {
@@ -1297,85 +1299,6 @@ function renderBatchHistory(b) {
     </div>`;
   }).join('');
   return `<details style="margin-top:10px;"><summary class="text-sm" style="cursor:pointer;">${escapeHtml(mfT('bb.history'))} (${evs.length})</summary>${rows}</details>`;
-}
-
-// v3.5.0-alpha.64: refer-to-sales DA batch detail. Apre dialog inline con
-// scelta mode (extend/new) + notes; chiama l'endpoint che combina defer +
-// refer (vedi billing.py refer_batch_line_to_sales).
-function openReferBatchLineToSales(lineId, descSnippet) {
-  if (!_currentBatch) return;
-  // v3.5.0-alpha.172.39 (Sprint 4.B) — descSnippet ora opzionale (legacy);
-  // se omessa, look-up da _currentBatch.lines.
-  if (descSnippet === undefined) {
-    const found = (_currentBatch.lines || []).find(x => x.id === lineId);
-    descSnippet = found ? (found.description || '') : '';
-  }
-  const overlay = document.createElement('div');
-  overlay.className = 'modal-overlay';
-  overlay.style.display = 'flex';
-  overlay.style.zIndex = '350';
-  overlay.innerHTML = `
-    <div class="modal" style="max-width:560px;">
-      <div class="modal-header">
-        <span class="modal-title">↪ Rimanda al commerciale</span>
-        <button class="btn btn-ghost btn-icon" onclick="this.closest('.modal-overlay').remove()">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="text-sm text-muted" style="margin:0 0 14px 0;">
-          La riga <b>${escapeHtml(descSnippet)}</b> verrà <b>tolta da questo cost report</b> e <b>girata al commerciale</b>:
-          torna da inviare, e l'extra finisce in un preventivo da far approvare al cliente.
-        </p>
-        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
-          <label style="display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--border); border-radius:8px; cursor:pointer;">
-            <input type="radio" name="rbm-mode" value="extend_existing" checked style="margin-top:3px;">
-            <div>
-              <div style="font-weight:600;">Nuova versione del preventivo</div>
-              <div class="text-xs text-muted">Stesso preventivo, con in più la riga dell'extra.</div>
-            </div>
-          </label>
-          <label style="display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--border); border-radius:8px; cursor:pointer;">
-            <input type="radio" name="rbm-mode" value="new_linked" style="margin-top:3px;">
-            <div>
-              <div style="font-weight:600;">Preventivo separato</div>
-              <div class="text-xs text-muted">Un preventivo a parte sullo stesso progetto, per extra trattati a sé.</div>
-            </div>
-          </label>
-        </div>
-        <label class="form-label" style="display:block; margin-bottom:4px;">Note (opzionali)</label>
-        <textarea id="rbm-notes" rows="3" style="width:100%; box-sizing:border-box; padding:8px; border:1px solid var(--border); border-radius:6px; resize:vertical; background:var(--bg2); color:var(--text);" placeholder="es. cliente ha chiesto upres extra non a budget"></textarea>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Annulla</button>
-        <button class="btn btn-primary" id="rbm-submit">↪ Rimanda al commerciale</button>
-      </div>
-    </div>`;
-  document.body.appendChild(overlay);
-  overlay.querySelector('#rbm-submit').addEventListener('click', async () => {
-    const mode = overlay.querySelector('input[name="rbm-mode"]:checked').value;
-    const notes = overlay.querySelector('#rbm-notes').value.trim();
-    const fd = new FormData();
-    fd.append('mode', mode);
-    if (notes) fd.append('notes', notes);
-    try {
-      const res = await api('POST', `/finance/api/billing/${_currentBatch.id}/lines/${lineId}/refer-to-sales`, fd);
-      overlay.remove();
-      toast(
-        `✓ Riga rimandata. Quote ${res.quote_number} ${res.mode === 'extend_existing' ? '(nuova versione)' : '(nuova quote)'}. Voci rimaste nel cost report: ${res.remaining_batch_lines}.`,
-        'success', 5000
-      );
-      window.open(res.quote_url, '_blank');
-      // Refresh
-      if (res.remaining_batch_lines === 0) {
-        closeModal('modal-batch-detail');
-        await loadBatches();
-      } else {
-        await openBatchDetail(_currentBatch.id);
-        await loadBatches();
-      }
-    } catch(e) {
-      toast(e.message || 'Errore rimando al commerciale', 'error', 6000);
-    }
-  });
 }
 
 function openEmitInvoice() {
