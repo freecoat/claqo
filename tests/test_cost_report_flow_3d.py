@@ -153,4 +153,4 @@ def test_invoice_send_follows_process(env):  # noqa: F811
 
 def test_finance_page_renders(env):  # noqa: F811
     r = as_role(env, "admin").get("/finance/", follow_redirects=True)
-    assert r.status_code == 200 and "function returnBatch" in r.text and "renderBatchHistory" in r.text
+    assert r.status_code == 200 and "billing_review.js" in r.text and "renderBatchHistory" in r.text

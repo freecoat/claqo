@@ -4160,7 +4160,7 @@ async function onLinesDrop(ev) {
 }
 
 // Init
-document.getElementById('nq-date').value = new Date().toISOString().slice(0,10);
+document.getElementById('nq-date').value = mfIsoDate();
 
 (async () => {
   await loadQuotes();
@@ -4436,7 +4436,7 @@ async function openWizardCapitolato() {
   document.getElementById('wc-file').value = '';
   document.getElementById('wc-text').value = '';
   document.getElementById('wc-hint').value = '';
-  document.getElementById('wc-issue-date').value = new Date().toISOString().slice(0,10);
+  document.getElementById('wc-issue-date').value = mfIsoDate();
   document.getElementById('wc-step-1').style.display = '';
   document.getElementById('wc-step-2').style.display = 'none';
   document.getElementById('wc-step1-progress').style.display = 'none';

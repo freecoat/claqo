@@ -1,5 +1,15 @@
 # Claqo — Changelog
 
+## v3.5.0-alpha.172.410 — Cost report e pannelli più leggibili (26 dic 2026)
+
+- **Cost report rifatto** — Tre passaggi in evidenza: il producer invia, il commerciale valida, l'amministrazione fattura. Per ogni voce quattro scelte: Fattura, Parziale, Perso, Rimanda. In fondo, sempre visibile, il totale di ciò che si invia. Le consegne uguali stanno su una riga sola.
+- **Validazione in Finanza** — Stesse scelte, applicate tutte insieme alla validazione. Se nel frattempo gli importi sono cambiati, non si applica niente e Claqo lo segnala. Le azioni rare sono nel menu "Altro".
+- **Parziale** — Si scrive quanto fatturare; il resto è perso, con un motivo, oppure rimandato al cost report successivo.
+- **Parole semplici** in Report annuali, Cassa e previsioni, Spese aziendali, Fornitori, SAL, Planning, Ore lavoro, Supporti, Capitolati e Anomalie: via sigle e termini inglesi, filtri usati di rado sotto "Altri filtri", esportazioni e colonne in un menu, grafici vuoti sostituiti da una frase.
+- **Più veloce** — Il cost report di un job si apre in meno della metà del tempo; il ricalcolo completo si fa al massimo ogni 12 ore e non blocca gli altri utenti. Il SAL calcola le ore una volta sola.
+- **Date corrette** — "Mese corrente" ed esportazione ore partivano dall'ultimo giorno del mese prima.
+- Planning sul telefono: filtri chiusi e sopra l'elenco.
+
 ## v3.5.0-alpha.172.409 — Compenso a gettone in evidenza (26 dic 2026)
 
 - **Compensi concordati** in cima alla scheda Risorse del progetto. A gettone (una cifra per tutto il progetto), a giornata e a ore sono tre pulsanti; a gettone è la scelta proposta.

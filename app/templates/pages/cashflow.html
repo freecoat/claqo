@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% set active_page = "cashflow" %}
 
-{% block title %}Cashflow & Forecast — Claqo{% endblock %}
-{% block topbar_title %}Cashflow & Forecast{% endblock %}
+{% block title %}Cassa e previsioni — Claqo{% endblock %}
+{% block topbar_title %}Cassa e previsioni{% endblock %}
 
 {% block content %}
 
@@ -13,14 +13,14 @@
 <div class="card mb-3" style="padding:10px 14px;">
   <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
     <div>
-      <label class="form-label" style="font-size:11px; margin-bottom:4px; display:block;">Granularità</label>
+      <label class="form-label" style="font-size:11px; margin-bottom:4px; display:block;" data-i18n="rd.show_by">Mostra per</label>
       <!-- v3.5.0-alpha.170 — height fissa 32px ritagliava il bottom del testo
            (descender g/q invisibili). Cambiato a min-height + line-height
            espliciti + padding verticale → testo allineato e leggibile. -->
       <select id="cf-granularity" class="form-input" data-no-search="true" style="min-height:34px;line-height:20px;padding:6px 10px;font-size:13px;width:130px;box-sizing:border-box;" onchange="onFiltersChanged()">
-        <option value="month">Mensile</option>
-        <option value="quarter">Trimestrale</option>
-        <option value="year">Annuale</option>
+        <option value="month" data-i18n="rd.by.month">Mese</option>
+        <option value="quarter" data-i18n="rd.by.quarter">Trimestre</option>
+        <option value="year" data-i18n="rd.by.year">Anno</option>
       </select>
     </div>
     <!-- v3.5.0-alpha.143.1 — Filtri cli/proj con <select> nativo (era MFAutocomplete
@@ -49,7 +49,7 @@
       <label class="form-label" style="font-size:11px; margin-bottom:4px; display:block;">IVA</label>
       <label style="display:inline-flex; align-items:center; gap:6px; height:34px; font-size:13px; padding:0 12px; border:1px solid var(--border); border-radius:6px; cursor:pointer;">
         <input type="checkbox" id="cf-show-vat" onchange="onToggleVat()" style="margin:0;">
-        Mostra IVA
+        <span data-i18n="rd.cash.vat">Importi con IVA</span>
       </label>
     </div>
     <!-- v3.5.0-alpha.170 — Bottone Aggiorna esplicito. I <select> nativi non
@@ -58,7 +58,7 @@
          Questo bottone forza un refresh indipendentemente dallo stato dei filtri. -->
     <div>
       <label class="form-label" style="font-size:11px; margin-bottom:4px; display:block;">&nbsp;</label>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="onFiltersChanged()" style="min-height:34px;padding:6px 12px;" title="Ricarica dati cashflow (utile dopo nuove fatture)">🔄 Aggiorna</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="onFiltersChanged()" style="min-height:34px;padding:6px 12px;" title="Ricarica dati cashflow (utile dopo nuove fatture)">Aggiorna</button>
     </div>
   </div>
 </div>
@@ -66,8 +66,8 @@
 <!-- v3.5.0-alpha.88 — Merge Cashflow + Forecast in singola pagina (ticket
      Matteo 12 mag). 2 tab che condividono i filtri sopra. Default = Cassa. -->
 <div class="cf-tabs" id="cf-tabs">
-  <button type="button" class="cf-tab is-active" data-cf-tab="cash" onclick="switchCfTab('cash')">💰 Cassa</button>
-  <button type="button" class="cf-tab" data-cf-tab="forecast" onclick="switchCfTab('forecast')">📊 Forecast / Pipeline</button>
+  <button type="button" class="cf-tab is-active" data-cf-tab="cash" onclick="switchCfTab('cash')"><span data-i18n="rd.cash.tab">Cassa</span></button>
+  <button type="button" class="cf-tab" data-cf-tab="forecast" onclick="switchCfTab('forecast')"><span data-i18n="rd.fc.tab">Previsioni dai preventivi</span></button>
 </div>
 
 <!-- ── TAB 1 · Cassa ───────────────────────────────────────────── -->
@@ -80,34 +80,34 @@
   <div class="stat-card stat-card-accent">
     <div class="stat-label">Fatturato</div>
     <div class="stat-value mono" id="tot-invoiced">—</div>
-    <div class="stat-sub">somma fatture emesse anno</div>
+    <div class="stat-sub">fatture emesse nell'anno</div>
   </div>
   <div class="stat-card stat-card-green">
     <div class="stat-label">Incassato</div>
     <div class="stat-value mono" id="tot-paid">—</div>
-    <div class="stat-sub">pagamenti registrati anno</div>
+    <div class="stat-sub">pagamenti ricevuti nell'anno</div>
   </div>
   <div class="stat-card stat-card-amber">
-    <div class="stat-label">Aperto</div>
+    <div class="stat-label" data-i18n="rd.cash.open">Da incassare</div>
     <div class="stat-value mono" id="tot-outstanding">—</div>
-    <div class="stat-sub">in attesa di incasso</div>
+    <div class="stat-sub">fatturato e non ancora pagato dai clienti</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Outflow fornitori</div>
-    <div class="stat-value mono" id="tot-sup-paid" style="color:var(--rose);">—</div>
-    <div class="stat-sub">pagamenti passivi anno</div>
+    <div class="stat-label" data-i18n="rd.cash.out">Pagato ai fornitori</div>
+    <div class="stat-value mono" id="tot-sup-paid">—</div>
+    <div class="stat-sub">pagamenti registrati nell'anno</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Cassa netta</div>
+    <div class="stat-label" data-i18n="rd.cash.net">Saldo</div>
     <div class="stat-value mono" id="tot-net">—</div>
-    <div class="stat-sub">incassato − outflow</div>
+    <div class="stat-sub">incassato meno pagato</div>
   </div>
 </div>
 
 <div class="card">
   <div class="card-header">
-    <span class="card-title">Timeline 12 mesi</span>
-    <span style="color:var(--text3); font-size:12px;">Barre: fatturato (indigo) / incassato (verde) / aperto (amber) / outflow fornitori (rosso)</span>
+    <span class="card-title"><span data-i18n="rd.cash.chart">Mese per mese</span></span>
+    <span class="crf-legend" style="margin:0;"><span><i style="background:var(--indigo);"></i><span data-i18n="col.invoiced">Fatturato</span></span><span><i style="background:var(--green);"></i><span data-i18n="col.cashed">Incassato</span></span><span><i style="background:var(--amber);"></i><span data-i18n="rd.cash.open">Da incassare</span></span><span><i style="background:var(--rose);"></i><span data-i18n="rd.cash.out">Pagato ai fornitori</span></span></span>
   </div>
   <div id="cf-chart" class="cf-chart">
     <div class="text-muted text-sm" style="padding:30px; text-align:center;">Caricamento…</div>
@@ -117,16 +117,16 @@
 <!-- v3.5.0-alpha.123 (F19) — Breakdown annuale per reparto -->
 <div class="card mt-3" id="cf-dept-card">
   <div class="card-header">
-    <span class="card-title">Split per reparto (anno)</span>
-    <span style="color:var(--text3); font-size:12px;">Revenue (fatture cliente) − Outflow (fatture passive) = Margine per reparto</span>
+    <span class="card-title" data-i18n="rd.cash.dept">Per reparto</span>
+    <span class="text-sm text-muted" data-i18n="rd.cash.dept_sub">fatture ai clienti meno fatture dei fornitori</span>
   </div>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
           <th data-i18n="col.dept">Reparto</th>
-          <th class="text-right" data-i18n="col.revenue">Revenue</th>
-          <th class="text-right" data-i18n="col.outflow_suppliers">Outflow fornitori</th>
+          <th class="text-right" data-i18n="col.invoiced">Fatturato</th>
+          <th class="text-right" data-i18n="rd.cash.sup_inv">Fatture fornitori</th>
           <th class="text-right" data-i18n="col.margin">Margine</th>
           <th class="text-right" data-i18n="col.margin_pct">% margine</th>
         </tr>
@@ -147,10 +147,10 @@
           <th data-i18n="col.month">Mese</th>
           <th class="text-right" data-i18n="col.invoiced">Fatturato</th>
           <th class="text-right" data-i18n="col.cashed">Incassato</th>
-          <th class="text-right" data-i18n="col.outstanding">Aperto</th>
-          <th class="text-right" title="Σ fatture passive ricevute nel mese" data-i18n="col.supplier_invoices">Fatt. passive</th>
-          <th class="text-right" title="Pagamenti a fornitori nel mese (payment_date)" data-i18n="col.outflow">Outflow</th>
-          <th class="text-right" title="Incassato − Outflow del mese" data-i18n="col.net_cash">Cassa netta</th>
+          <th class="text-right" data-i18n="rd.cash.open">Da incassare</th>
+          <th class="text-right" title="Σ fatture passive ricevute nel mese" data-i18n="rd.cash.sup_inv">Fatture fornitori</th>
+          <th class="text-right" title="Pagamenti a fornitori nel mese (payment_date)" data-i18n="rd.cash.out">Pagato ai fornitori</th>
+          <th class="text-right" title="Incassato meno pagato ai fornitori" data-i18n="rd.cash.net">Saldo</th>
           <th class="text-right" data-i18n="col.cash_in_pct">% Incasso</th>
         </tr>
       </thead>
@@ -165,70 +165,65 @@
 <!-- ── TAB 2 · Forecast / Pipeline ─────────────────────────────── -->
 <div id="cf-pane-forecast" class="cf-pane" style="display:none;">
 
-<div class="card mb-3" style="background:color-mix(in srgb, var(--indigo) 6%, transparent);border-color:color-mix(in srgb, var(--indigo) 20%, transparent);">
-  <div style="padding:14px 16px;font-size:13px;line-height:1.55;">
-    <strong>📈 Sales pipeline + cassa proiettata</strong> — Aggrega quote per stato + applica probability weighting (Salesforce-style).
-    Default: <b>draft 10% · sent 30% · approved 90% · rejected 0% · expired 5%</b> (override per quote in modifica).
-  </div>
-</div>
+<p class="text-sm text-muted mb-4" data-i18n="rd.fc.lead">Quanto può entrare, contando ogni preventivo secondo la sua probabilità: bozza 10%, inviato 30%, approvato 90%. La percentuale si cambia nel singolo preventivo.</p>
 
-<div class="stat-grid mb-4">
+<div class="stat-grid stat-grid-six mb-4">
   <div class="stat-card">
-    <div class="stat-label">Pipeline totale</div>
+    <div class="stat-label" data-i18n="rd.fc.open">Preventivi in corso</div>
     <div class="stat-value mono" id="kpi-pipeline">—</div>
-    <div class="stat-sub">somma quote non chiuse</div>
+    <div class="stat-sub">bozze, inviati e approvati</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Forecast pesato</div>
+    <div class="stat-label" data-i18n="rd.fc.weighted">Previsione secondo probabilità</div>
     <div class="stat-value mono color-indigo" id="kpi-weighted">—</div>
-    <div class="stat-sub">pipeline × probability</div>
+    <div class="stat-sub">ogni preventivo per la sua probabilità</div>
   </div>
   <div class="stat-card stat-card-green">
-    <div class="stat-label">Vinte (approved)</div>
+    <div class="stat-label" data-i18n="rd.fc.won">Preventivi approvati</div>
     <div class="stat-value mono" id="kpi-won">—</div>
     <div class="stat-sub" id="kpi-won-count">— quote</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Perse (rejected)</div>
+    <div class="stat-label" data-i18n="rd.fc.lost">Preventivi rifiutati</div>
     <div class="stat-value mono color-rose" id="kpi-lost">—</div>
     <div class="stat-sub" id="kpi-lost-count">— quote</div>
   </div>
   <div class="stat-card stat-card-amber">
-    <div class="stat-label">Win rate</div>
+    <div class="stat-label" data-i18n="rd.fc.rate">Quanti vengono approvati</div>
     <div class="stat-value mono" id="kpi-winrate">—</div>
-    <div class="stat-sub">approved / (approved+rejected)</div>
+    <div class="stat-sub">approvati su approvati + rifiutati</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Deal size medio</div>
+    <div class="stat-label" data-i18n="rd.fc.avg">Valore medio</div>
     <div class="stat-value mono" id="kpi-avg">—</div>
-    <div class="stat-sub">media quote approved</div>
+    <div class="stat-sub">dei preventivi approvati</div>
   </div>
 </div>
 
 <div class="card mb-3">
   <div class="card-header">
-    <span class="card-title">Cascata mensile</span>
+    <span class="card-title" data-i18n="rd.cash.chart">Mese per mese</span>
     <span style="color:var(--text3);font-size:12px;">
-      Incassato (verde) · Forecast committed (indigo) · Forecast soft (lilla) · Outflow (rosso)
+      Verde: incassato · Blu: preventivi approvati · Lilla: preventivi inviati · Rosso: pagato ai fornitori
     </span>
   </div>
   <div id="cascade-chart" class="cascade-chart"></div>
 </div>
 
 <div class="card mb-3">
-  <div class="card-header"><span class="card-title" id="bk-title">Breakdown mensile</span></div>
+  <div class="card-header"><span class="card-title" id="bk-title">Dettaglio mensile</span></div>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
           <th id="bk-period-th" data-i18n="col.month">Mese</th>
-          <th class="text-right" title="Σ quote sent nel mese (non pesate)" data-i18n="col.sent">📤 Sent</th>
-          <th class="text-right" title="Σ quote approved nel mese (raw)" data-i18n="col.approved">✅ Approved</th>
-          <th class="text-right" title="Σ quote rejected nel mese" data-i18n="col.rejected">❌ Rejected</th>
-          <th class="text-right" title="Forecast pesato (probability/100)" data-i18n="col.forecast">🎯 Forecast</th>
-          <th class="text-right" title="Pagamenti incassati nel mese" data-i18n="col.cashed">💰 Incassato</th>
-          <th class="text-right" title="Outflow fornitori" data-i18n="col.outflow">📤 Outflow</th>
-          <th class="text-right" title="Incassato + forecast_weighted - outflow" data-i18n="col.cash_projected">💵 Cassa proiettata</th>
+          <th class="text-right" title="Σ quote sent nel mese (non pesate)" data-i18n="rd.fc.sent">Preventivi inviati</th>
+          <th class="text-right" title="Σ quote approved nel mese (raw)" data-i18n="rd.fc.won">Preventivi approvati</th>
+          <th class="text-right" title="Σ quote rejected nel mese" data-i18n="rd.fc.lost">Preventivi rifiutati</th>
+          <th class="text-right" title="Forecast pesato (probability/100)" data-i18n="rd.fc.weighted">Previsione secondo probabilità</th>
+          <th class="text-right" title="Pagamenti incassati nel mese" data-i18n="col.cashed">Incassato</th>
+          <th class="text-right" title="Outflow fornitori" data-i18n="rd.cash.out">Pagato ai fornitori</th>
+          <th class="text-right" title="Incassato + forecast_weighted - outflow" data-i18n="rd.fc.cash">Saldo previsto</th>
         </tr>
       </thead>
       <tbody id="forecast-tbody"></tbody>
@@ -574,7 +569,10 @@ function aggregateCashflow(months, gran, year) {
 function renderCashflowChart(rows, year, gran) {
   const host = document.getElementById('cf-chart');
   while (host.firstChild) host.removeChild(host.firstChild);
-  host.style.gridTemplateColumns = `repeat(${rows.length || 1}, 1fr)`;
+  const none = !rows.some(m => m.invoiced || m.paid || m.outstanding || m.supplier_paid);
+  host.classList.toggle('is-none', none);
+  host.style.gridTemplateColumns = none ? '1fr' : `repeat(${rows.length || 1}, 1fr)`;
+  if (none) { host.textContent = mfT('rd.cash.none').replace('{y}', year); return; }
   const maxVal = Math.max(1, ...rows.map(m => Math.max(
     m.invoiced||0, m.paid||0, m.outstanding||0, m.supplier_paid||0
   )));
@@ -584,7 +582,7 @@ function renderCashflowChart(rows, year, gran) {
     const bars = document.createElement('div'); bars.className = 'cf-bars';
     const net = (m.paid||0) - (m.supplier_paid||0);
     const label = m.period_label || MESI_IT[m.month-1] || '?';
-    const ti = `${label}: Fatturato ${fmtCurrency(m.invoiced||0)} · Incassato ${fmtCurrency(m.paid||0)} · Aperto ${fmtCurrency(m.outstanding||0)} · Outflow ${fmtCurrency(m.supplier_paid||0)} · Cassa netta ${fmtCurrency(net)}`;
+    const ti = `${label}: Fatturato ${fmtCurrency(m.invoiced||0)} · Incassato ${fmtCurrency(m.paid||0)} · Da incassare ${fmtCurrency(m.outstanding||0)} · Pagato ai fornitori ${fmtCurrency(m.supplier_paid||0)} · Saldo ${fmtCurrency(net)}`;
     for (const kind of ['invoiced', 'paid', 'outstanding', 'supplier_paid']) {
       const b = document.createElement('div');
       b.className = 'cf-bar b-' + kind;
@@ -624,8 +622,7 @@ function renderCashflowTable(rows, gran) {
       const td = document.createElement('td');
       if (i > 0) { td.className = 'mono text-right'; }
       td.textContent = v;
-      if (i === 5 && (m.supplier_paid || 0) > 0) td.style.color = '#ef4444';
-      if (i === 6) td.style.color = net >= 0 ? 'var(--green)' : 'var(--rose)';
+      if (i === 6 && net < 0) td.style.color = 'var(--rose)';
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
@@ -651,8 +648,8 @@ async function loadForecast() {
   renderForecastKPIs(forecast.totals);
   const rows = aggregateForecast(cf.months, gran, year);
   document.getElementById('bk-title').textContent =
-    gran === 'quarter' ? 'Breakdown trimestrale' :
-    gran === 'year'    ? 'Breakdown annuale'    : 'Breakdown mensile';
+    gran === 'quarter' ? 'Dettaglio per trimestre' :
+    gran === 'year'    ? 'Dettaglio annuale' : 'Dettaglio mensile';
   document.getElementById('bk-period-th').textContent =
     gran === 'quarter' ? 'Trimestre' : (gran === 'year' ? 'Anno' : 'Mese');
   renderForecastTable(rows, gran);
@@ -692,10 +689,10 @@ function renderForecastKPIs(t) {
   document.getElementById('kpi-pipeline').textContent = fmtCurrency(t.pipeline_total || 0);
   document.getElementById('kpi-weighted').textContent = fmtCurrency(t.weighted_forecast || 0);
   document.getElementById('kpi-won').textContent = fmtCurrency(t.won_value || 0);
-  document.getElementById('kpi-won-count').textContent = (t.n_won || 0) + ' quote';
+  document.getElementById('kpi-won-count').textContent = (t.n_won || 0) + (t.n_won === 1 ? ' preventivo' : ' preventivi');
   document.getElementById('kpi-lost').textContent = fmtCurrency(t.lost_value || 0);
-  document.getElementById('kpi-lost-count').textContent = (t.n_lost || 0) + ' quote';
-  document.getElementById('kpi-winrate').textContent = (t.win_rate_pct != null ? t.win_rate_pct + '%' : '—');
+  document.getElementById('kpi-lost-count').textContent = (t.n_lost || 0) + (t.n_lost === 1 ? ' preventivo' : ' preventivi');
+  document.getElementById('kpi-winrate').textContent = (t.win_rate_pct != null ? String(t.win_rate_pct).replace('.', ',') + '%' : '—');
   document.getElementById('kpi-avg').textContent = (t.average_deal_size != null ? fmtCurrency(t.average_deal_size) : '—');
 }
 
@@ -743,7 +740,7 @@ function renderForecastChart(rows, year, gran) {
     const col = document.createElement('div'); col.className = 'cc-col';
     const bars = document.createElement('div'); bars.className = 'cc-bars';
     const label = m.period_label || MESI_IT[m.month-1] || '?';
-    const tip = `${label}: Incassato ${fmtCurrency(m.paid||0)} · Committed ${fmtCurrency(m.forecast_committed||0)} · Soft ${fmtCurrency(m.forecast_soft||0)} · Outflow ${fmtCurrency(m.supplier_paid||0)}`;
+    const tip = `${label}: Incassato ${fmtCurrency(m.paid||0)} · Approvati ${fmtCurrency(m.forecast_committed||0)} · Inviati ${fmtCurrency(m.forecast_soft||0)} · Pagato ai fornitori ${fmtCurrency(m.supplier_paid||0)}`;
     ['paid','committed','soft','outflow'].forEach(k => {
       const b = document.createElement('div');
       b.className = 'cc-bar b-' + k;
@@ -791,7 +788,7 @@ async function renderWinLoss(cid, pid) {
   tbl.style.cssText = 'width:100%;font-size:13px;';
   const thead = document.createElement('thead');
   const trh = document.createElement('tr'); trh.style.color = 'var(--text3)';
-  ['Cliente','Vinte (€)','Perse (€)','Pipeline (€)','Win rate'].forEach(h => {
+  ['Cliente', 'Approvati', 'Rifiutati', 'Aperti', 'Quanti approvati'].forEach(h => {
     const th = document.createElement('th'); th.style.padding = '6px';
     th.style.textAlign = h === 'Cliente' ? 'left' : 'right';
     th.textContent = h; trh.appendChild(th);

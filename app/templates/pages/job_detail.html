@@ -480,7 +480,7 @@ let currentJob = null;
 function fmtH(n) { return (n == null) ? '—' : Number(n).toFixed(2); }
 function fmtEur(n) {
   if (n == null) return '—';
-  return new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR'}).format(n);
+  return new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR', useGrouping:'always'}).format(n);
 }
 async function loadJob() {
   try {
@@ -506,7 +506,7 @@ async function loadDeliverableHardcost() {
     const cnt = sum.deliverable_count || 0;
     if (cnt > 0 || eur > 0) {
       card.style.display = '';
-      const eurFmt = new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR', maximumFractionDigits:0}).format(eur);
+      const eurFmt = new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR', maximumFractionDigits:0, useGrouping:'always'}).format(eur);
       document.getElementById('h-deliverable-hardcost').innerHTML =
         `${eurFmt}<span class="unit" style="font-size:11px;"> · <span id="h-deliverable-hours">${hrs.toFixed(1)}</span>h · ${cnt} consegne</span>`;
     } else {
@@ -618,7 +618,7 @@ async function openLineDetail(lineId) {
   }
   const l = data.line;
   const fmtH2 = n => (n == null) ? '—' : Number(n).toFixed(2);
-  const fmtE = n => (n == null) ? '—' : new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR'}).format(n);
+  const fmtE = n => (n == null) ? '—' : new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR', useGrouping:'always'}).format(n);
   const extraBadge = l.is_extra ? '<span class="extra-badge">EXTRA</span>' : '';
   const billBadge = !l.is_billable ? '<span class="extra-badge" style="background:rgba(150,150,150,0.2);color:#999;">non fatturabile</span>' : '';
   document.getElementById('ld-title').innerHTML = `${escapeHtml(l.description)} ${extraBadge}${billBadge}`;

@@ -296,14 +296,23 @@
 
     <section id="cost-report">
       <h2>Cost Report</h2>
-      <p>Pagina <a href="/cost-report">Cost Report</a>. Per ogni job mostra:</p>
+      <p>Il <a href="/cost-report">cost report</a> dice quanto lavoro è stato fatto e quanto se ne può fatturare. Fa tre passaggi:</p>
+      <ol>
+        <li><strong>Il producer</strong> apre il cost report, controlla gli importi e lo invia.</li>
+        <li><strong>Il commerciale</strong> lo valida in <a href="/finance">Finanza → Da validare e fatturare</a>, e può cambiare le scelte del producer.</li>
+        <li><strong>L'amministrazione</strong> emette la fattura con gli importi validati.</li>
+      </ol>
+      <h3 id="cost-report-scelte">Le quattro scelte</h3>
+      <p>Per ogni voce si sceglie che cosa fare dell'importo:</p>
       <ul>
-        <li><strong>Quotato</strong> — quanto è stato proposto al cliente (dalla quote convertita)</li>
-        <li><strong>Maturato</strong> — quanto è effettivamente stato eseguito (somma delle ore dei booking <em>done</em>)</li>
-        <li><strong>Stimato</strong> — proiezione finale = maturato + stima del residuo</li>
+        <li><strong>Fattura</strong>: tutto l'importo va in fattura.</li>
+        <li><strong>Parziale</strong>: scrivi quanto fatturare. Il resto è perso, oppure rimandato al prossimo invio.</li>
+        <li><strong>Perso</strong>: non si fattura. Restano scritti importo, costo, autore e motivo.</li>
+        <li><strong>Rimanda</strong>: resta da inviare con il prossimo cost report.</li>
       </ul>
+      <p>La parte oltre il preventivo è indicata a parte: chi valida la approva, oppure fattura solo il quotato.</p>
       <blockquote>
-        <p>Il maturato deriva dai <em>Booking</em> messi a stato "done" (segmenti completati). Il Timesheet dello staff è binario separato in <a href="/hr">Ore lavoro</a> ed è gestito da HR, non da Cost Report.</p>
+        <p>Il lavoro fatto viene dalle prenotazioni segnate come fatte. Le timbrature in <a href="/hr">Ore lavoro</a> servono al personale e non cambiano il cost report.</p>
       </blockquote>
     </section>
 

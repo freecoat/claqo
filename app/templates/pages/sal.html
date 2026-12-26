@@ -15,15 +15,28 @@
       <label class="form-label" style="font-size:11px;">Ricerca</label>
       <input class="form-input" id="sal-search" placeholder="codice, titolo, cliente…" oninput="onSalFilterChange()">
     </div>
-    <div class="form-group" style="min-width:140px;">
-      <label class="form-label" style="font-size:11px;">Stato progetto</label>
-      <select class="form-select" id="sal-f-status" onchange="onSalFilterChange()">
-        <option value="">— tutti —</option>
-      </select>
-    </div>
     <div class="form-group" style="min-width:150px;">
       <label class="form-label" style="font-size:11px;">Cliente</label>
       <select class="form-select" id="sal-f-client" onchange="onSalFilterChange()">
+        <option value="">— tutti —</option>
+      </select>
+    </div>
+    <div class="form-group" style="min-width:160px;">
+      <label class="form-label" style="font-size:11px;" data-i18n="sal.filter.project">Progetto</label>
+      <select class="form-select" id="sal-f-project" onchange="onSalFilterChange()">
+        <option value="" data-i18n="sal.opt.all">— tutti —</option>
+      </select>
+    </div>
+    <label class="form-group" style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);cursor:pointer;padding-bottom:8px;">
+      <input type="checkbox" id="sal-f-alarm" onchange="onSalFilterChange()">
+      Solo in allarme
+    </label>
+    <button class="btn btn-ghost btn-sm" style="margin-bottom:16px;" onclick="resetSalFilters()" data-i18n="rd.reset">Azzera</button>
+  </div>
+  <details class="mf-more"><summary data-i18n="rd.more_filters">Altri filtri</summary><div>
+    <div class="form-group" style="min-width:140px;">
+      <label class="form-label" style="font-size:11px;">Stato progetto</label>
+      <select class="form-select" id="sal-f-status" onchange="onSalFilterChange()">
         <option value="">— tutti —</option>
       </select>
     </div>
@@ -39,18 +52,7 @@
         <option value="" data-i18n="sal.opt.all">— tutti —</option>
       </select>
     </div>
-    <div class="form-group" style="min-width:160px;">
-      <label class="form-label" style="font-size:11px;" data-i18n="sal.filter.project">Progetto</label>
-      <select class="form-select" id="sal-f-project" onchange="onSalFilterChange()">
-        <option value="" data-i18n="sal.opt.all">— tutti —</option>
-      </select>
-    </div>
-    <label class="form-group" style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);cursor:pointer;padding-bottom:8px;">
-      <input type="checkbox" id="sal-f-alarm" onchange="onSalFilterChange()">
-      Solo in allarme
-    </label>
-    <button class="btn btn-ghost btn-sm" onclick="resetSalFilters()">Reset</button>
-  </div>
+  </div></details>
 
   <!-- Anno + granularità + unità -->
   <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; margin-bottom:12px;">
@@ -59,7 +61,7 @@
       <select class="form-select" id="sal-tl-year" onchange="loadSalMatrix()"></select>
     </div>
     <div class="form-group" style="padding-bottom:8px;">
-      <label class="form-label" style="font-size:11px;">Granularità</label>
+      <label class="form-label" style="font-size:11px;" data-i18n="rd.show_by">Mostra per</label>
       <div style="display:flex;gap:14px;">
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
           <input type="radio" name="sal-tl-gran" value="month" checked onchange="loadSalMatrix()"> Mese
@@ -91,8 +93,7 @@
           <span style="width:14px;height:14px;border-radius:3px;background:rgba(239,68,68,0.5);display:inline-block;"></span>
           <span data-i18n="sal.legend.overrun">Sforamento (&gt;100%)</span>
         </span>
-        <span class="text-muted" style="flex-basis:100%;" data-i18n="sal.legend.formula">La cella mostra l'avanzamento cumulativo a fine periodo: ore cumulate ÷ ore quotate.</span>
-        <span class="text-muted" style="flex-basis:100%;">Clicca una riga per il dettaglio reparti + job del progetto.</span>
+        <span class="text-muted" data-i18n="sal.legend.formula">La cella mostra l'avanzamento cumulativo a fine periodo: ore cumulate ÷ ore quotate.</span>
       </div>
     </div>
   </div>

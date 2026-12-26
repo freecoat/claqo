@@ -219,3 +219,40 @@
     if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'center' });
   });
 })();
+
+/* menu di comandi secondari (.mf-menu): si chiude scegliendo, cliccando fuori o con Esc */
+document.addEventListener('click', e => {
+  document.querySelectorAll('.mf-menu[open]').forEach(m => {
+    if (!m.contains(e.target) || e.target.closest('.mf-menu > div > :is(a, button)')) m.open = false;
+  });
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.mf-menu[open]').forEach(m => { m.open = false; m.querySelector('summary').focus(); });
+});
+
+/* menu dentro una tabella: la tabella taglierebbe il riquadro, quindi si posiziona sulla finestra */
+document.addEventListener('toggle', e => {
+  const m = e.target;
+  if (!m.matches || !m.matches('.mf-menu.is-row[open]')) return;
+  const box = m.querySelector(':scope > div'), at = m.getBoundingClientRect();
+  Object.assign(box.style, { position: 'fixed', left: 'auto', bottom: 'auto', right: `${document.documentElement.clientWidth - at.right}px`, top: `${at.bottom + 4}px` });
+  const h = box.getBoundingClientRect().height;
+  if (at.bottom + 4 + h > window.innerHeight) box.style.top = `${Math.max(8, at.top - h - 4)}px`;
+}, true);
+document.addEventListener('scroll', () => document.querySelectorAll('.mf-menu.is-row[open]').forEach(m => { m.open = false; }), true);
+
+/* «Altri filtri» chiuso dice quanti filtri ha attivi */
+function mfMoreCount() {
+  document.querySelectorAll('.mf-more').forEach(d => {
+    const n = [...d.querySelectorAll('input[type=hidden], input[type=date], input[type=time], input[type=text]:not(.fa-input):not(.mf-ac-input), select, input[type=checkbox]')]
+      .filter(i => i.type === 'checkbox' ? i.checked : i.id && i.value).length;
+    const s = d.querySelector('summary');
+    if (n) s.dataset.n = n; else delete s.dataset.n;
+  });
+}
+if (document.querySelector('.mf-more')) {
+  document.addEventListener('change', () => setTimeout(mfMoreCount, 0));
+  document.addEventListener('click', () => setTimeout(mfMoreCount, 0));
+  window.addEventListener('load', () => setTimeout(mfMoreCount, 800));
+}

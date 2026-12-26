@@ -364,7 +364,7 @@ function setView(view) {
   try {
     const userSet = localStorage.getItem('pl-filters-collapsed-user-set') === '1';
     if (!userSet) {
-      const isVisualView = (view === 'calendar' || view === 'week' || view === 'canvas');
+      const isVisualView = (view === 'calendar' || view === 'week' || view === 'canvas' || window.innerWidth < 900);
       setFiltersCollapsed(isVisualView, false);
     }
   } catch (_) {}
@@ -2211,7 +2211,7 @@ async function renderStoryboard() {
   if (_inline) _inline.value = (_p.sb_density === 'compact') ? 'compact' : 'normal';
   const start = new Date(window._sbWeekStart);
   const end = new Date(start); end.setDate(end.getDate() + 7);
-  const fmtD = d => d.toISOString().substring(0,10);
+  const fmtD = d => mfIsoDate(d);
   // Label header
   const fmtLong = d => d.toLocaleDateString('it-IT', {day:'numeric', month:'long', year:'numeric'});
   const lblStart = new Date(start);
@@ -2436,8 +2436,8 @@ async function renderAgenda() {
   if (!fFrom && !fTo) {
     const today = new Date(); today.setHours(0,0,0,0);
     const in30 = new Date(today.getTime() + 30*24*3600*1000);
-    rangeQs = 'from_date=' + today.toISOString().substring(0,10)
-            + '&to_date=' + in30.toISOString().substring(0,10);
+    rangeQs = 'from_date=' + mfIsoDate(today)
+            + '&to_date=' + mfIsoDate(in30);
   }
   const fullQs = [qs, rangeQs].filter(Boolean).join('&');
   let [bookings, punches] = await Promise.all([
@@ -2466,7 +2466,7 @@ async function renderAgenda() {
   const byDay = {};
   for (const e of all) {
     const d = new Date(e.start);
-    const key = d.toISOString().substring(0,10);
+    const key = mfIsoDate(d);
     if (!byDay[key]) byDay[key] = [];
     byDay[key].push(e);
   }
@@ -5310,7 +5310,7 @@ async function tlbApplyTimePreset(slot) {
   else if (slot === 'afternoon') { startTime = aS; endTime = aE; label = 'Pomeriggio'; }
   else /* full_day */            { startTime = mS; endTime = aE; label = 'Tutto il giorno'; }
 
-  const todayIso = new Date().toISOString().slice(0,10);
+  const todayIso = mfIsoDate();
   const rows = document.querySelectorAll('#tlb-assignments .tlb-ass-row');
   if (!rows.length) {
     toast('Nessuna riga risorsa da impostare', 'warning');

@@ -40,7 +40,6 @@
     <!-- v3.5.0-alpha.86 S3.2 — Filtri standard: cliente/progetto/periodo
          (montati da MFFilterBar in JS, su _initSupFilters). Filtri custom
          (search/fornitore/status) restano accanto. -->
-    <div id="sup-global-filters" style="margin-bottom:10px;"></div>
     <div class="cr-filters" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px;">
       <div class="form-group" style="flex:2;min-width:220px;">
         <label class="form-label" style="font-size:11px;">Ricerca</label>
@@ -66,8 +65,9 @@
         <input type="checkbox" id="inv-f-overdue" onchange="renderInvoices()" style="margin:0;">
         <span>Solo scadute</span>
       </label>
-      <button class="btn btn-ghost btn-sm" onclick="resetInvoiceFilters()">Reset</button>
+      <button class="btn btn-ghost btn-sm" style="margin-bottom:16px;" onclick="resetInvoiceFilters()" data-i18n="rd.reset">Azzera</button>
     </div>
+    <details class="mf-more"><summary data-i18n="rd.more_filters">Altri filtri</summary><div id="sup-global-filters"></div></details>
     <div class="table-wrap">
       <table class="mf-sortable">
         <thead>
@@ -503,6 +503,7 @@ async function _initSupFilters() {
   } catch(e) {}
   _supFilterBar = MFFilterBar({
     host: document.getElementById('sup-global-filters'),
+    reset: false,
     filters: [
       { kind: 'autocomplete', id: 'client_id', label: 'Cliente',
         data: () => _supClients,
@@ -560,7 +561,7 @@ function renderInvoices() {
   const fSup = document.getElementById('inv-f-supplier').value;
   const fStat = document.getElementById('inv-f-status').value;
   const fOver = document.getElementById('inv-f-overdue').checked;
-  const today = new Date().toISOString().slice(0,10);
+  const today = mfIsoDate();
   let rows = _invoices.slice();
   if (fSup) rows = rows.filter(r => String(r.supplier_id) === fSup);
   if (fStat) rows = rows.filter(r => r.payment_status === fStat);
@@ -608,7 +609,8 @@ function resetInvoiceFilters() {
   document.getElementById('inv-f-supplier').value = '';
   document.getElementById('inv-f-status').value = '';
   document.getElementById('inv-f-overdue').checked = false;
-  renderInvoices();
+  if (typeof mfApplySearchable === 'function') mfApplySearchable(document.getElementById('pane-invoices'));
+  if (_supFilterBar) _supFilterBar.reset(); else renderInvoices();
 }
 
 function switchTab(tab) {
@@ -878,7 +880,7 @@ function openInvoiceModal() {
   const jobSel = document.getElementById('mi-job');
   if (jobSel) jobSel.onchange = () => _populateResourceSelect();
   document.getElementById('mi-number').value = '';
-  document.getElementById('mi-issue').value = new Date().toISOString().slice(0,10);
+  document.getElementById('mi-issue').value = mfIsoDate();
   document.getElementById('mi-due').value = '';
   document.getElementById('mi-paydate').value = '';
   document.getElementById('mi-net').value = '';
@@ -932,7 +934,7 @@ async function editInvoice(id) {
   document.getElementById('mi-delete-btn').style.display = '';
   document.getElementById('mi-payments-section').style.display = '';
   document.getElementById('mip-amount').value = '';
-  document.getElementById('mip-date').value = new Date().toISOString().slice(0,10);
+  document.getElementById('mip-date').value = mfIsoDate();
   document.getElementById('mip-method').value = '';
   loadInvoicePayments(id);
   openModal('modal-invoice');

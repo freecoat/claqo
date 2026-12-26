@@ -86,7 +86,7 @@
     const tr = box.querySelector(`tr[data-brow="${CSS.escape(phase)}"]`);
     if (!b || !tr) return;
     const sel = (b.suggestion || {}).id;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = mfIsoDate();
     const opts = `<option value="">${esc(T("ps.b.no_invoice"))}</option>` + (S.invoices || []).map((i) =>
       `<option value="${i.id}" ${i.id === sel ? "selected" : ""}>${esc(i.number)} · ${fmtDate(i.issue_date)} · ${money(i.total)}</option>`).join("");
     const row = document.createElement("tr");

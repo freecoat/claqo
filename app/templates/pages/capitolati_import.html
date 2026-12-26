@@ -261,7 +261,7 @@ function showPreview() {
     document.getElementById('ci-title').value = `Quote da capitolato — ${pi.title}`;
   }
   const valid = new Date(); valid.setDate(valid.getDate() + 30);
-  document.getElementById('ci-valid-until').value = valid.toISOString().slice(0,10);
+  document.getElementById('ci-valid-until').value = mfIsoDate(valid);
   if (d.template_blocks && Object.keys(d.template_blocks).length > 0) {
     document.getElementById('ci-template-block').style.display = '';
     document.getElementById('ci-template-pre').textContent = JSON.stringify(d.template_blocks, null, 2);

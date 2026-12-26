@@ -6,13 +6,13 @@
 
 {% block topbar_actions %}
   <!-- v3.5.0-alpha.172.123 (Tier 3 Bundle D) -->
-  <button class="btn btn-ghost btn-sm" onclick="openSearchItemsModal()" title="Cerca DeliveryItem cross-template">🔍 Cerca items</button>
-  <button class="btn btn-ghost btn-sm" onclick="openDiffTemplatesModal()" title="Confronta 2 template affiancati">⚖ Diff template</button>
+  <button class="btn btn-ghost btn-sm" onclick="openSearchItemsModal()" title="Cerca DeliveryItem cross-template">Cerca materiali</button>
+  <button class="btn btn-ghost btn-sm" onclick="openDiffTemplatesModal()" title="Confronta 2 template affiancati">Confronta due</button>
   <!-- v3.5.0-alpha.172.143 — export/import capitolati in ZIP (multi) -->
-  <button class="btn btn-ghost btn-sm" id="btn-export-zip" onclick="exportSelectedZip()" title="Esporta in ZIP i capitolati selezionati (o tutti gli attivi se nessuna selezione)">📦 Esporta ZIP<span id="sel-count-badge" style="margin-left:4px;"></span></button>
+  <button class="btn btn-ghost btn-sm" id="btn-export-zip" onclick="exportSelectedZip()" title="Esporta in ZIP i capitolati selezionati (o tutti gli attivi se nessuna selezione)">Esporta ZIP<span id="sel-count-badge" style="margin-left:4px;"></span></button>
   <!-- v3.5.0-alpha.172.294 — export Excel (multi o singolo) -->
-  <button class="btn btn-ghost btn-sm" id="btn-export-xlsx" onclick="exportSelectedXlsx()" title="Esporta in Excel i capitolati selezionati (o tutti gli attivi se nessuna selezione)">📊 <span data-i18n="dt.export_xlsx">Esporta Excel</span><span id="sel-count-badge-xlsx" style="margin-left:4px;"></span></button>
-  <button class="btn btn-ghost btn-sm" onclick="document.getElementById('zip-import-input').click()" title="Importa capitolati da un archivio ZIP (export-zip o singoli .json)">📥 Importa ZIP</button>
+  <button class="btn btn-ghost btn-sm" id="btn-export-xlsx" onclick="exportSelectedXlsx()" title="Esporta in Excel i capitolati selezionati (o tutti gli attivi se nessuna selezione)"><span data-i18n="dt.export_xlsx">Esporta Excel</span><span id="sel-count-badge-xlsx" style="margin-left:4px;"></span></button>
+  <button class="btn btn-ghost btn-sm" onclick="document.getElementById('zip-import-input').click()" title="Importa capitolati da un archivio ZIP (export-zip o singoli .json)">Importa ZIP</button>
   <input type="file" id="zip-import-input" accept=".zip,application/zip" style="display:none" onchange="importZip(this)">
   <!-- v3.5.0-alpha.172.204 — crea capitolato vuoto da zero (poi apre l'editor completo) -->
   <button class="btn btn-secondary btn-sm" onclick="openNewTemplateModal()" title="Crea un capitolato vuoto da compilare a mano">
@@ -25,54 +25,14 @@
 
 {% block content %}
 
-<!-- v3.5.0-alpha.172.120 (Tier 3 Bundle A) — Stats panel corpus -->
-<div class="card mb-2" id="stats-panel" style="padding:12px 16px;">
-  <div style="display:flex; gap:24px; flex-wrap:wrap; align-items:center;">
-    <div>
-      <div style="font-size:11px; color:var(--text3); ">Template</div>
-      <div style="font-size:20px; font-weight:600;">
-        <span style="color:var(--text);">{{ stats.total_active }}</span>
-        <span style="color:var(--text3); font-size:13px; font-weight:400;">attivi</span>
-        {% if stats.total_inactive %}
-          <span style="color:var(--text3); font-size:13px;">+ {{ stats.total_inactive }} inattivi</span>
-        {% endif %}
-      </div>
-    </div>
-    <div>
-      <div style="font-size:11px; color:var(--text3); ">DeliveryItem totali</div>
-      <div style="font-size:20px; font-weight:600;">{{ stats.total_items }}</div>
-    </div>
-    {% if stats.by_package %}
-    <div style="flex:1; min-width:240px;">
-      <div style="font-size:11px; color:var(--text3); ">Top package</div>
-      <div style="font-size:13px; color:var(--text2);">
-        {% for name, cnt in stats.by_package[:5] %}
-          <span style="margin-right:10px;"><strong style="color:var(--text);">{{ name }}</strong> {{ cnt }}</span>
-        {% endfor %}
-      </div>
-    </div>
-    {% endif %}
-    {% if stats.by_resolution %}
-    <div style="flex:1; min-width:240px;">
-      <div style="font-size:11px; color:var(--text3); ">Top resolution</div>
-      <div style="font-size:13px; color:var(--text2);">
-        {% for label, cnt in stats.by_resolution[:5] %}
-          <span style="margin-right:10px;"><strong style="color:var(--text);">{{ label }}</strong> {{ cnt }}</span>
-        {% endfor %}
-      </div>
-    </div>
-    {% endif %}
-  </div>
-</div>
-
 <div class="card">
   <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-    <span class="card-title">Template di consegna</span>
+    <span class="card-title" data-i18n="nav.delivery_templates">Capitolati</span>
     <!-- Toolbar filtri α.172.120 -->
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-left:auto;">
-      <input type="search" id="dt-filter-q" placeholder="Cerca code/nome…" style="padding:4px 8px; border-radius:4px; border:1px solid var(--border); background:var(--bg2); color:var(--text); font-size:13px; min-width:180px;">
-      <select id="dt-filter-broadcaster" style="padding:4px 8px; border-radius:4px; border:1px solid var(--border); background:var(--bg2); color:var(--text); font-size:13px;">
-        <option value="">Tutti broadcaster</option>
+      <input type="search" id="dt-filter-q" class="form-input" placeholder="Cerca codice o nome…" style="width:220px;">
+      <select id="dt-filter-broadcaster" class="form-select" style="width:220px;">
+        <option value="">Tutte le emittenti</option>
         {% for b in broadcasters %}
           <option value="{{ b }}">{{ b }}</option>
         {% endfor %}
@@ -81,7 +41,7 @@
         <input type="checkbox" id="dt-toggle-inactive" {% if show_inactive %}checked{% endif %} onchange="toggleInactiveTemplates(this.checked)">
         Mostra inattivi
       </label>
-      <span style="color:var(--text3); font-size:12px;" id="dt-visible-count">{{ templates|length }} template</span>
+      <span style="color:var(--text3); font-size:12px;" id="dt-visible-count">{{ templates|length }} capitolati</span>
     </div>
   </div>
   <div class="table-wrap">
@@ -93,10 +53,10 @@
           <th data-i18n="col.name">Nome</th>
           <th data-i18n="col.issuer">Emittente</th>
           <th data-i18n="col.version">Versione</th>
-          <th class="text-right" title="N. DeliveryItem associati">Items</th>
-          <th data-i18n="col.blocks">Blocchi</th>
-          <th data-i18n="col.ai">AI</th>
-          <th style="width:140px;" data-i18n="col.actions">Azioni</th>
+          <th class="text-right" title="Quanti materiali chiede" data-i18n="rd.dt.items">Materiali</th>
+          <th data-i18n="rd.dt.blocks">Completo</th>
+          <th data-i18n="rd.dt.origin">Origine</th>
+          <th style="width:150px;" data-no-sort="true"></th>
         </tr>
       </thead>
       <tbody id="dt-tbody">
@@ -126,29 +86,22 @@
             {% if t.naming_convention %}{% set _ = blocks.append('naming') %}{% endif %}
             {% if t.archive_specs %}{% set _ = blocks.append('archive') %}{% endif %}
             {% if t.metadata_requirements %}{% set _ = blocks.append('metadata') %}{% endif %}
-            {{ blocks|length }}/8 — {{ blocks|join(', ') }}
+            <span title="{{ blocks|join(', ') }}">{{ blocks|length }}/8</span>
           </td>
           <td>
             {% if t.ai_generated %}<span class="badge" style="background:rgba(168,85,247,0.18); color:#c084fc;">AI {{ ((t.ai_confidence or 0) * 100)|round|int }}%</span>{% else %}<span style="color:var(--text3);">manuale</span>{% endif %}
           </td>
           <td>
-            <button class="btn btn-ghost btn-sm" onclick="openDetail({{ t.id }})" title="Vedi dettagli">👁</button>
-            <!-- v3.5.0-alpha.172.117 — rename rapido (code+name) senza aprire modal dettaglio -->
-            <button class="btn btn-ghost btn-sm js-rename-tpl" data-tid="{{ t.id }}" data-code="{{ t.code }}" data-name="{{ t.name }}" title="Rinomina (code + nome)">✏️</button>
-            <!-- v3.5.0-alpha.132 (Fase 5 QoL) — export JSON + duplica -->
-            <a class="btn btn-ghost btn-sm" href="/delivery-templates/api/{{ t.id }}/export-json" target="_blank" title="Esporta come JSON">⬇</a>
-            <!-- v3.5.0-alpha.172.294 — export Excel del singolo capitolato -->
-            <button class="btn btn-ghost btn-sm" onclick="exportOneXlsx({{ t.id }})" title="Esporta questo capitolato in Excel">📊</button>
-            <button class="btn btn-ghost btn-sm" onclick="duplicateTemplate({{ t.id }}, '{{ t.code|e }}')" title="Duplica come bozza modificabile">📋</button>
-            {% if t.source_document_path %}
-            <button class="btn btn-ghost btn-sm" onclick="dtReparse({{ t.id }})" data-i18n="dt.reparse" title="Ri-analizza da documento originale">Ri-analizza</button>
-            {% endif %}
-            {% if t.is_active %}
-            <button class="btn btn-ghost btn-sm" onclick="confirmDelete({{ t.id }}, '{{ t.code|e }}')" title="Cestina">🗑</button>
-            {% else %}
-            <!-- v3.5.0-alpha.172.204 — riattiva template archiviato -->
-            <button class="btn btn-ghost btn-sm" onclick="reactivateTemplate({{ t.id }}, '{{ t.code|e }}')" title="Riattiva (rimuovi dall'archivio)" style="color:#86efac;">↺ Riattiva</button>
-            {% endif %}
+            <div class="row-tools"><button class="btn btn-secondary btn-sm" onclick="openDetail({{ t.id }})" data-i18n="rd.open">Apri</button>
+            <details class="mf-menu is-row"><summary class="btn btn-ghost btn-sm" data-i18n="crf.more">Altro</summary><div>
+              <button type="button" class="js-rename-tpl" data-tid="{{ t.id }}" data-code="{{ t.code }}" data-name="{{ t.name }}" data-i18n="rd.rename">Rinomina</button>
+              <button type="button" onclick="duplicateTemplate({{ t.id }}, '{{ t.code|e }}')" data-i18n="rd.duplicate">Duplica</button>
+              <button type="button" onclick="exportOneXlsx({{ t.id }})" data-i18n="dt.export_xlsx">Esporta Excel</button>
+              <a href="/delivery-templates/api/{{ t.id }}/export-json" target="_blank" data-i18n="rd.export_json">Esporta JSON</a>
+              {% if t.source_document_path %}<button type="button" onclick="dtReparse({{ t.id }})" data-i18n="dt.reparse">Ri-analizza</button>{% endif %}
+              {% if t.is_active %}<button type="button" onclick="confirmDelete({{ t.id }}, '{{ t.code|e }}')" data-i18n="rd.trash">Sposta nel cestino</button>
+              {% else %}<button type="button" onclick="reactivateTemplate({{ t.id }}, '{{ t.code|e }}')" data-i18n="rd.restore">Riattiva</button>{% endif %}
+            </div></details></div>
           </td>
         </tr>
         {% endfor %}

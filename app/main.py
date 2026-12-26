@@ -2948,7 +2948,7 @@ async def lifespan(app: FastAPI):
 
 # v3.5.0-alpha.172.322 (pentest) — documentazione API interna non pubblica in produzione
 _DOCS_ON = settings.app_env != "production"
-app = FastAPI(title="Claqo", version="3.5.0-alpha.172.409", lifespan=lifespan,
+app = FastAPI(title="Claqo", version="3.5.0-alpha.172.410", lifespan=lifespan,
               docs_url="/docs" if _DOCS_ON else None, redoc_url="/redoc" if _DOCS_ON else None,
               openapi_url="/openapi.json" if _DOCS_ON else None)
 
@@ -3660,6 +3660,8 @@ app.include_router(suppliers_router.router)
 app.include_router(overhead.router)  # v3.5.0-alpha.87 — Pozzo costi / Spese aziendali
 from app.routers import expenses as expenses_router, project_rates as project_rates_router, write_offs as write_offs_router  # α.172.408
 app.include_router(write_offs_router.router)
+from app.routers import cost_report_flow as cost_report_flow_router  # α.172.410
+app.include_router(cost_report_flow_router.router)
 app.include_router(expenses_router.router)
 app.include_router(project_rates_router.router)
 app.include_router(anomalies.router)  # v3.5.0-alpha.89 — Workflow anomalie (sprint S4)

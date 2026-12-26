@@ -25,6 +25,7 @@ RBAC:
 
 Tutti gli endpoint sotto prefix /finance/api/billing.
 """
+import json
 from app.services.clock import now_utc
 from datetime import date, datetime
 from typing import Optional
@@ -352,7 +353,8 @@ def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
             # sono tutti "fuori budget" per definizione e vengono trattati come
             # categoria a sé nella UI).
             # α.172.407: tiene conto del quotato già fatturato nei lotti precedenti.
-            over = 0.0 if (l.is_extra or sess is None) else max(0.0, tp - _bov.quoted_part(sess, l))
+            within = _bov.quoted_part(sess, l) if sess is not None else tp
+            over = 0.0 if l.is_extra else max(0.0, tp - within)
             out["lines"].append({
                 "id": l.id,
                 "job_cost_line_id": l.job_cost_line_id,
@@ -370,11 +372,11 @@ def _batch_to_dict(b: BillingBatch, with_lines: bool = False) -> dict:
                 "total_quoted": round(tq, 2),
                 "over": round(over, 2),
                 # α.172.408 — ancora approvato oltre il preventivo: si può segnare perso
-                "beyond": round(max(0.0, (l.total_approved or 0.0) - _bov.quoted_part(sess, l)), 2)
-                          if sess is not None else 0.0,
+                "beyond": round(max(0.0, (l.total_approved or 0.0) - within), 2),
+                "within": round(within, 2),  # α.172.410 — parte del proposto coperta dal preventivo
             })
         # α.172.407 — approvato oltre il preventivo (sforamenti + extra)
-        out["beyond_quote"] = _bov.approved_beyond_quote(sess, b) if sess is not None else 0.0
+        out["beyond_quote"] = round(sum(x["beyond"] for x in out["lines"]), 2)
     return out
 
 
@@ -853,6 +855,21 @@ def _transmit_core(
     return _batch_to_dict(batch, with_lines=True)
 
 
+def _announce_submitted(db: Session, b: BillingBatch, user, project: Project, notes: Optional[str]) -> None:
+    """Storico e avviso di un cost report inviato: a chi valida o, se la
+    validazione è facoltativa, a chi emette la fattura."""
+    from app.services import processes as _proc
+    _bev.log(db, b, _bev.SUBMITTED, user, note=notes, total=b.total_proposed)
+    body = f"{b.code} · {b.period_start} → {b.period_end}"
+    if (_proc.is_mandatory(db, "cost_report", "validate")
+            or _bov.approved_beyond_quote(db, b) > 0.01):  # α.172.407
+        _notify_batch(db, b, "cost_report", "validate", kind="cost_report_submitted",
+                      title=f"Cost report da validare: {_who(project)}", body=body, actor=user)
+    else:
+        _notify_batch(db, b, "invoice", "emit", kind="cost_report_submitted",
+                      title=f"Cost report da fatturare: {_who(project)}", body=body, actor=user)
+
+
 @router.post("")
 async def transmit_to_billing(
     request: Request,
@@ -919,16 +936,7 @@ async def transmit_to_billing(
     # facoltativa, a chi emette la fattura)
     b = db.query(BillingBatch).filter(BillingBatch.id == out["id"]).first()
     if b is not None:
-        _bev.log(db, b, _bev.SUBMITTED, user, note=notes, total=b.total_proposed)
-        if (_proc.is_mandatory(db, "cost_report", "validate")
-                or _bov.approved_beyond_quote(db, b) > 0.01):  # α.172.407
-            _notify_batch(db, b, "cost_report", "validate", kind="cost_report_submitted",
-                          title=f"Cost report da validare: {_who(_project)}",
-                          body=f"{b.code} · {b.period_start} → {b.period_end}", actor=user)
-        else:
-            _notify_batch(db, b, "invoice", "emit", kind="cost_report_submitted",
-                          title=f"Cost report da fatturare: {_who(_project)}",
-                          body=f"{b.code} · {b.period_start} → {b.period_end}", actor=user)
+        _announce_submitted(db, b, user, _project, notes)
         db.commit()
     return out
 
@@ -1070,35 +1078,28 @@ def _is_mandatory_validate(db: Session) -> bool:
     return _proc.is_mandatory(db, "cost_report", "validate")
 
 
-@router.patch("/{batch_id}/lines/{line_id}")
-async def edit_batch_line(
-    batch_id: int, line_id: int,
-    request: Request,
-    total_approved: float = Form(...),
-    notes: Optional[str] = Form(None),
-    loss_reason: str = Form("manager_discount"),
-    db: Session = Depends(get_db),
-):
-    """Manager modifica l'importo approvato di una linea. Se total_approved <
-    total_proposed, viene creato (o aggiornato) un LossEntry con il delta.
+def _loss_reason(value: str) -> LossReason:
+    try:
+        return LossReason(value)
+    except ValueError:
+        raise HTTPException(400, f"loss_reason non valido: {value}")
 
-    Solo batch in stato `draft`. Manager+ richiesto."""
-    _perm_first(request, "validate_cost_report")  # α.172.384
-    batch = db.query(BillingBatch).filter(
-        BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
-    ).first()
-    if not batch:
-        raise HTTPException(404, "Batch non trovato")
-    user = _validate_require(db, request, batch)  # α.172.384 (3d)
-    if batch.status != BillingBatchStatus.draft:
-        raise HTTPException(400, f"Batch non modificabile in stato {batch.status.value}")
-    line = db.query(BillingBatchLine).filter(
-        BillingBatchLine.id == line_id, BillingBatchLine.batch_id == batch_id,
-    ).first()
-    if not line:
-        raise HTTPException(404, "Riga non trovata")
+
+def _set_line_amount(db: Session, batch: BillingBatch, line: BillingBatchLine, total_approved: float,
+                     rest: str, loss_reason_enum: LossReason, notes: Optional[str], user) -> tuple[float, float]:
+    """Porta la riga a `total_approved`; il resto è perso o torna da inviare.
+    Ritorna (importo di prima, perso)."""
     if total_approved < 0:
         raise HTTPException(400, "total_approved non può essere negativo")
+    if rest not in ("lost", "later"):
+        raise HTTPException(400, "rest: lost oppure later")
+    if rest == "later" and not line.job_cost_line_id:
+        raise HTTPException(400, "Una consegna si chiude in un colpo solo: il resto si può solo segnare perso")
+    if line.job_cost_line_id and total_approved > line.total_proposed:
+        # importo prima rimandato: finché il lavoro è libero può rientrare nel lotto
+        jcl = db.get(JobCostLine, line.job_cost_line_id)
+        available = round((jcl.total_accrued or 0.0) - _bov._closed_before(db, line), 2) if jcl else 0.0
+        line.total_proposed = max(line.total_proposed, min(total_approved, available))
     if total_approved > line.total_proposed * 1.5:
         raise HTTPException(
             400,
@@ -1106,13 +1107,13 @@ async def edit_batch_line(
             f"({line.total_proposed}). Per maggiorazioni superiori al 50% "
             f"crea una nuova JCL extra invece di modificare il batch."
         )
-    try:
-        loss_reason_enum = LossReason(loss_reason)
-    except ValueError:
-        raise HTTPException(400, f"loss_reason non valido: {loss_reason}")
-
     old_approved = line.total_approved
+    old_proposed = line.total_proposed
     line.total_approved = total_approved
+    if rest == "later" and total_approved < line.total_proposed:
+        if total_approved <= 0.005:
+            raise HTTPException(400, "Per rimandare tutta la riga usa «Rimanda»")
+        line.total_proposed = total_approved
     if notes is not None:
         line.notes = notes
 
@@ -1136,9 +1137,104 @@ async def edit_batch_line(
 
     # α.172.384 (3d) — storico: ogni rettifica resta, anche se poi cambiata
     _bev.log(db, batch, _bev.LINE_EDITED, user, note=notes, line_id=line.id,
-             description=(line.description or "")[:200], proposed=line.total_proposed,
+             description=(line.description or "")[:200], proposed=old_proposed,
              old_approved=old_approved, new_approved=total_approved,
+             later=round(old_proposed - total_approved, 2) if rest == "later" and total_approved < old_proposed else None,
              reason=loss_reason_enum.value if delta > 0.001 else None)
+    return old_approved, delta
+
+
+def _defer_line(db: Session, batch: BillingBatch, line: BillingBatchLine, user) -> Optional[int]:
+    """Toglie la riga dal lotto: la voce torna da inviare. Ritorna la voce liberata."""
+    # α.172.380 (3c) — riga consegna: la consegna torna da fatturare
+    _blb.deliverable_released(db, line)
+    # Rilascia la JCL collegata: torna not_billed, rimossa dal batch
+    jcl_id = line.job_cost_line_id
+    if jcl_id:
+        jcl = db.query(JobCostLine).filter(JobCostLine.id == jcl_id).first()
+        if jcl:
+            jcl.billing_status = JCLBillingStatus.not_billed
+            jcl.billing_batch_id = None
+
+    # Cancella eventuali LossEntry collegate alla riga (loss ipotizzata)
+    db.query(LossEntry).filter(
+        LossEntry.billing_batch_line_id == line.id
+    ).delete(synchronize_session=False)
+
+    _bev.log(db, batch, _bev.LINE_DEFERRED, user, line_id=line.id,
+             description=(line.description or "")[:200], proposed=line.total_proposed)
+    # Rimuovi la riga dal batch
+    db.delete(line)
+    db.flush()
+    return jcl_id
+
+
+def _apply_decisions(db: Session, batch: BillingBatch, raw: str, reason: str, notes: Optional[str], user) -> None:
+    """α.172.410 — scelte riga per riga fatte validando: quanto fatturare, quanto
+    è perso; quello che manca torna da inviare. `expected` è l'importo visto da
+    chi decide: se nel frattempo è cambiato, non si applica niente."""
+    try:
+        items = [(int(i["line_id"]), round(float(i["bill"]), 2), round(float(i["lost"]), 2),
+                  round(float(i["expected"]), 2)) for i in json.loads(raw)]
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(400, "Scelte non leggibili")
+    if len({i[0] for i in items}) != len(items):
+        raise HTTPException(400, "La stessa riga compare due volte")
+    lines = {ln.id: ln for ln in batch.lines}
+    why = _loss_reason(reason)
+    for line_id, bill, lost, expected in items:
+        line = lines.get(line_id)
+        if line is None or abs((line.total_proposed or 0.0) - expected) > 0.01:
+            raise HTTPException(409, "Il cost report è cambiato nel frattempo: riaprilo e controlla gli importi")
+        later = round(expected - bill - lost, 2)
+        if not (bill >= 0 and lost >= 0 and later >= -0.01):   # esclude anche i valori non numerici
+            raise HTTPException(400, f"Importi non validi: {line.description}")
+        if lost > 0.005 and later > 0.01:
+            raise HTTPException(400, f"Il resto è perso oppure rimandato, non tutti e due: {line.description}")
+        if bill <= 0.005 and lost <= 0.005:
+            _defer_line(db, batch, line, user)
+        else:
+            _set_line_amount(db, batch, line, bill, "later" if later > 0.01 else "lost", why, notes, user)
+    db.flush()
+    db.expire(batch, ["lines"])
+    if not batch.lines:
+        raise HTTPException(400, "Hai rimandato tutte le voci: usa «Rimanda al producer»")
+    _recompute_batch_totals(batch)
+
+
+@router.patch("/{batch_id}/lines/{line_id}")
+async def edit_batch_line(
+    batch_id: int, line_id: int,
+    request: Request,
+    total_approved: float = Form(...),
+    notes: Optional[str] = Form(None),
+    loss_reason: str = Form("manager_discount"),
+    rest: str = Form("lost"),
+    db: Session = Depends(get_db),
+):
+    """Manager modifica l'importo approvato di una linea. Se total_approved <
+    total_proposed, viene creato (o aggiornato) un LossEntry con il delta.
+
+    α.172.410 — con `rest=later` la differenza non è persa: esce dal lotto e
+    torna da inviare con il prossimo cost report (solo lavorazioni).
+
+    Solo batch in stato `draft`. Manager+ richiesto."""
+    _perm_first(request, "validate_cost_report")  # α.172.384
+    batch = db.query(BillingBatch).filter(
+        BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
+    ).first()
+    if not batch:
+        raise HTTPException(404, "Batch non trovato")
+    user = _validate_require(db, request, batch)  # α.172.384 (3d)
+    if batch.status != BillingBatchStatus.draft:
+        raise HTTPException(400, f"Batch non modificabile in stato {batch.status.value}")
+    line = db.query(BillingBatchLine).filter(
+        BillingBatchLine.id == line_id, BillingBatchLine.batch_id == batch_id,
+    ).first()
+    if not line:
+        raise HTTPException(404, "Riga non trovata")
+    old_approved, delta = _set_line_amount(
+        db, batch, line, total_approved, rest, _loss_reason(loss_reason), notes, user)
     _recompute_batch_totals(batch)
     db.commit()
     db.refresh(batch)
@@ -1340,26 +1436,7 @@ async def defer_batch_line(
     if not line:
         raise HTTPException(404, "Riga non trovata in questo batch")
 
-    # α.172.380 (3c) — riga consegna: la consegna torna da fatturare
-    _blb.deliverable_released(db, line)
-    # Rilascia la JCL collegata: torna not_billed, rimossa dal batch
-    jcl_id = line.job_cost_line_id
-    if jcl_id:
-        jcl = db.query(JobCostLine).filter(JobCostLine.id == jcl_id).first()
-        if jcl:
-            jcl.billing_status = JCLBillingStatus.not_billed
-            jcl.billing_batch_id = None
-
-    # Cancella eventuali LossEntry collegate alla riga (loss ipotizzata)
-    db.query(LossEntry).filter(
-        LossEntry.billing_batch_line_id == line.id
-    ).delete(synchronize_session=False)
-
-    _bev.log(db, batch, _bev.LINE_DEFERRED, user, line_id=line.id,
-             description=(line.description or "")[:200], proposed=line.total_proposed)
-    # Rimuovi la riga dal batch
-    db.delete(line)
-    db.flush()
+    jcl_id = _defer_line(db, batch, line, user)
 
     # Ricalcola totali batch. Se vuoto, lo lascio in draft (manager può
     # cancellarlo manualmente) — non auto-cancello per evitare side-effect
@@ -1483,14 +1560,18 @@ def _keep_quoted_only(db: Session, batch: BillingBatch, user) -> None:
 
 @router.post("/{batch_id}/approve")
 async def approve_batch(batch_id: int, request: Request, only_quoted: bool = Form(False),
-                        db: Session = Depends(get_db)):
+                        decisions: Optional[str] = Form(None), loss_reason: str = Form("manager_discount"),
+                        notes: Optional[str] = Form(None), db: Session = Depends(get_db)):
     """L'account manager valida il cost report = approva il lotto (draft →
     approved), eventualmente dopo averlo rettificato. Da qui la contabilità
     emette la fattura. α.172.384 (3d).
 
     α.172.407 — validare approva anche gli extra del pacchetto. Con
     `only_quoted` gli extra non sono approvati: ogni riga scende alla parte
-    coperta dal preventivo e la differenza resta tracciata come persa."""
+    coperta dal preventivo e la differenza resta tracciata come persa.
+
+    α.172.410 — `decisions` (JSON) porta le scelte fatte riga per riga; si
+    applicano insieme alla validazione, o tutte o nessuna."""
     _perm_first(request, "validate_cost_report")  # α.172.384
     batch = db.query(BillingBatch).filter(
         BillingBatch.id == batch_id, BillingBatch.tenant_id == current_tenant_id(),
@@ -1502,6 +1583,12 @@ async def approve_batch(batch_id: int, request: Request, only_quoted: bool = For
         raise HTTPException(400, f"Batch non può essere approvato dallo stato {batch.status.value}")
     if not batch.lines:
         raise HTTPException(400, "Batch senza linee, niente da approvare")
+    if decisions:
+        try:
+            _apply_decisions(db, batch, decisions, loss_reason, (notes or "").strip() or None, user)
+        except HTTPException:
+            db.rollback()   # o tutte le scelte o nessuna
+            raise
     if only_quoted:
         _keep_quoted_only(db, batch, user)
     batch.approved_by_user_id = user.id if user else None

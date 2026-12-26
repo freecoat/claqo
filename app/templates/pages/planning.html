@@ -97,7 +97,7 @@
          (coerente con client/project/job/resource sotto). Hidden input
          CSV `f-dept`. -->
     <div class="form-group" style="position:relative;">
-      <label>Reparto <span class="text-xs text-muted">(multi)</span></label>
+      <label>Reparto</label>
       <div class="fa-multi" data-fa-wrap="dept">
         <input type="text" class="fa-input" data-fa="dept" placeholder="Cerca reparto…" autocomplete="off">
       </div>
@@ -106,7 +106,7 @@
     </div>
 
     <div class="form-group" style="position:relative;">
-      <label>Cliente <span class="text-xs text-muted">(multi)</span></label>
+      <label>Cliente</label>
       <div class="fa-multi" data-fa-wrap="client">
         <input type="text" class="fa-input" data-fa="client" placeholder="Cerca cliente…" autocomplete="off">
       </div>
@@ -115,7 +115,7 @@
     </div>
 
     <div class="form-group" style="position:relative;">
-      <label>Progetto <span class="text-xs text-muted">(multi)</span></label>
+      <label>Progetto</label>
       <div class="fa-multi" data-fa-wrap="project">
         <input type="text" class="fa-input" data-fa="project" placeholder="Cerca progetto…" autocomplete="off">
       </div>
@@ -124,7 +124,84 @@
     </div>
 
     <div class="form-group" style="position:relative;">
-      <label>Job <span class="text-xs text-muted">(multi)</span></label>
+      <label>Risorsa</label>
+      <div class="fa-multi" data-fa-wrap="resource">
+        <input type="text" class="fa-input" data-fa="resource" placeholder="Cerca risorsa…" autocomplete="off">
+      </div>
+      <input type="hidden" id="f-resource">
+      <div class="fa-suggestions" data-fa-suggestions="resource"></div>
+    </div>
+
+    <div class="form-group">
+      <label data-pl-label data-pl-label-default="Da" data-pl-label-deliverables="Target da">Da</label>
+      <input type="date" id="f-from" class="form-input" onchange="onFilterChange()">
+    </div>
+
+    <div class="form-group">
+      <label data-pl-label data-pl-label-default="A" data-pl-label-deliverables="Target a">A</label>
+      <input type="date" id="f-to" class="form-input" onchange="onFilterChange()">
+    </div>
+
+    <!-- v3.5.0-alpha.56: filtro "nascondi non fatte". Toggle binario che
+         rimuove i booking con execution_status=not_done da tutte le viste.
+         v3.5.0-alpha.88: sezione "Opzioni" separata con divider + label
+         allineata ai filtri sopra (era fuori griglia). -->
+    <hr data-pl-views="planning" style="border:none; border-top:1px solid var(--border); margin:10px 0 6px;">
+    <!-- v3.5.0-alpha.170 — Restyle "Nascondi non fatte" come pill toggle
+         allineata al resto dei filtri (era checkbox squallido, segnalato Matteo). -->
+    <div class="form-group" data-pl-views="planning" style="margin-bottom:8px;">
+            <label class="mf-toggle-pill" for="f-hide-not-done" style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; padding:6px 12px; border:1px solid var(--border); border-radius:6px; background:var(--bg2); transition: all var(--t); width:100%; box-sizing:border-box;">
+        <input type="checkbox" id="f-hide-not-done" onchange="onFilterChange(); this.parentElement.classList.toggle('is-on', this.checked);" style="margin:0; width:auto; flex:none; accent-color: var(--indigo);">
+        <span style="flex:1;">Nascondi non fatte</span>
+        <span style="font-size:11px; color:var(--text3);" id="f-hnd-state">OFF</span>
+      </label>
+    </div>
+    <style>
+      .mf-toggle-pill.is-on { border-color: var(--indigo); background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo2); }
+      .mf-toggle-pill.is-on #f-hnd-state { color: var(--indigo2); font-weight: 600; }
+      .mf-toggle-pill:hover { border-color: var(--border2); }
+    </style>
+    <script>
+      // Sync OFF/ON label all'init + on change.
+      (function _initHndPill() {
+        const cb = document.getElementById('f-hide-not-done');
+        const lab = document.getElementById('f-hnd-state');
+        if (!cb || !lab) return;
+        const sync = () => {
+          lab.textContent = cb.checked ? 'ON' : 'OFF';
+          cb.parentElement.classList.toggle('is-on', cb.checked);
+        };
+        cb.addEventListener('change', sync);
+        sync();
+      })();
+    </script>
+
+    <!-- v3.5.0-alpha.172.93 (Bundle K1) — Filtri specifici Deliverable view -->
+    <div class="form-group" data-pl-views="deliverables">
+      <label>Stato deliverable</label>
+      <select id="f-dlv-status" class="form-select" onchange="onFilterChange()">
+        <option value="">— tutti —</option>
+        <option value="planned">⏸ Pianificato</option>
+        <option value="in_progress">▶ In lavorazione</option>
+        <option value="qc">🔍 QC</option>
+        <option value="delivered">📤 Consegnato</option>
+        <option value="closed">🔒 Chiuso</option>
+      </select>
+    </div>
+    <div class="form-group" data-pl-views="deliverables">
+      <label>QC sub-status</label>
+      <select id="f-dlv-qcsub" class="form-select" onchange="onFilterChange()">
+        <option value="">— tutti —</option>
+        <option value="in_progress">In corso</option>
+        <option value="passed">Pass</option>
+        <option value="rejected">Reject</option>
+        <option value="conditional">Condizionato</option>
+      </select>
+    </div>
+
+    <details class="mf-more"><summary data-i18n="rd.more_filters">Altri filtri</summary><div>
+    <div class="form-group" style="position:relative;">
+      <label>Job</label>
       <div class="fa-multi" data-fa-wrap="job">
         <input type="text" class="fa-input" data-fa="job" placeholder="Cerca job (codice, titolo, cliente, progetto)…" autocomplete="off">
       </div>
@@ -135,21 +212,12 @@
     <!-- v3.5.0-alpha.171.10 (TL-3) — Filtro lavorazione (JCL): subfiltro
          di progetto/job. Backend /planning/api/jcl-search query async. -->
     <div class="form-group" data-pl-views="planning" style="position:relative;">
-      <label>Lavorazione <span class="text-xs text-muted">(multi · subfiltro progetto)</span></label>
+      <label>Lavorazione</label>
       <div class="fa-multi" data-fa-wrap="jcl">
         <input type="text" class="fa-input" data-fa="jcl" placeholder="Cerca voce listino, JCL…" autocomplete="off">
       </div>
       <input type="hidden" id="f-jcl">
       <div class="fa-suggestions" data-fa-suggestions="jcl"></div>
-    </div>
-
-    <div class="form-group" style="position:relative;">
-      <label>Risorsa <span class="text-xs text-muted">(multi)</span></label>
-      <div class="fa-multi" data-fa-wrap="resource">
-        <input type="text" class="fa-input" data-fa="resource" placeholder="Cerca risorsa…" autocomplete="off">
-      </div>
-      <input type="hidden" id="f-resource">
-      <div class="fa-suggestions" data-fa-suggestions="resource"></div>
     </div>
 
     <!-- α.172.300 — Viste risorse salvate: scegliere una vista imposta il
@@ -186,7 +254,7 @@
          dettaglio (day/week/month) — l'heatmap risorse aggrega per progetto,
          non per lavorazione. -->
     <div class="form-group" data-pl-views="planning">
-      <label>Tipo lavorazione <span class="text-xs text-muted">(multi · vista dettaglio)</span></label>
+      <label>Tipo lavorazione</label>
       <select id="f-lavorazione" class="form-select" multiple size="6" onchange="onFilterChange()">
         <option value="color">Color</option>
         <option value="conform">Conforming</option>
@@ -206,29 +274,6 @@
       </select>
     </div>
 
-    <!-- v3.5.0-alpha.172.93 (Bundle K1) — Filtri specifici Deliverable view -->
-    <div class="form-group" data-pl-views="deliverables">
-      <label>Stato deliverable</label>
-      <select id="f-dlv-status" class="form-select" onchange="onFilterChange()">
-        <option value="">— tutti —</option>
-        <option value="planned">⏸ Pianificato</option>
-        <option value="in_progress">▶ In lavorazione</option>
-        <option value="qc">🔍 QC</option>
-        <option value="delivered">📤 Consegnato</option>
-        <option value="closed">🔒 Chiuso</option>
-      </select>
-    </div>
-    <div class="form-group" data-pl-views="deliverables">
-      <label>QC sub-status</label>
-      <select id="f-dlv-qcsub" class="form-select" onchange="onFilterChange()">
-        <option value="">— tutti —</option>
-        <option value="in_progress">In corso</option>
-        <option value="passed">Pass</option>
-        <option value="rejected">Reject</option>
-        <option value="conditional">Condizionato</option>
-      </select>
-    </div>
-
     <div class="form-group" data-pl-views="planning">
       <label>Tipo booking</label>
       <select id="f-kind" class="form-select" onchange="onFilterChange()">
@@ -238,16 +283,6 @@
         <option value="internal_research">R&amp;D</option>
         <option value="internal_training">Formazione</option>
       </select>
-    </div>
-
-    <div class="form-group">
-      <label data-pl-label data-pl-label-default="Da" data-pl-label-deliverables="Target da">Da</label>
-      <input type="date" id="f-from" class="form-input" onchange="onFilterChange()">
-    </div>
-
-    <div class="form-group">
-      <label data-pl-label data-pl-label-default="A" data-pl-label-deliverables="Target a">A</label>
-      <input type="date" id="f-to" class="form-input" onchange="onFilterChange()">
     </div>
 
     <!-- v3.5.0-alpha.38: filtro fascia oraria (client-side, applicato dalla
@@ -264,42 +299,9 @@
       </div>
     </div>
 
-    <!-- v3.5.0-alpha.56: filtro "nascondi non fatte". Toggle binario che
-         rimuove i booking con execution_status=not_done da tutte le viste.
-         v3.5.0-alpha.88: sezione "Opzioni" separata con divider + label
-         allineata ai filtri sopra (era fuori griglia). -->
-    <hr data-pl-views="planning" style="border:none; border-top:1px solid var(--border); margin:10px 0 6px;">
-    <!-- v3.5.0-alpha.170 — Restyle "Nascondi non fatte" come pill toggle
-         allineata al resto dei filtri (era checkbox squallido, segnalato Matteo). -->
-    <div class="form-group" data-pl-views="planning" style="margin-bottom:8px;">
-      <label style="display:block; font-size:11px; color:var(--text3); margin-bottom:6px;">Opzioni</label>
-      <label class="mf-toggle-pill" for="f-hide-not-done" style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; padding:6px 12px; border:1px solid var(--border); border-radius:6px; background:var(--bg2); transition: all var(--t); width:100%; box-sizing:border-box;">
-        <input type="checkbox" id="f-hide-not-done" onchange="onFilterChange(); this.parentElement.classList.toggle('is-on', this.checked);" style="margin:0; accent-color: var(--indigo);">
-        <span style="flex:1;">Nascondi non fatte</span>
-        <span style="font-size:11px; color:var(--text3);" id="f-hnd-state">OFF</span>
-      </label>
-    </div>
-    <style>
-      .mf-toggle-pill.is-on { border-color: var(--indigo); background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo2); }
-      .mf-toggle-pill.is-on #f-hnd-state { color: var(--indigo2); font-weight: 600; }
-      .mf-toggle-pill:hover { border-color: var(--border2); }
-    </style>
-    <script>
-      // Sync OFF/ON label all'init + on change.
-      (function _initHndPill() {
-        const cb = document.getElementById('f-hide-not-done');
-        const lab = document.getElementById('f-hnd-state');
-        if (!cb || !lab) return;
-        const sync = () => {
-          lab.textContent = cb.checked ? 'ON' : 'OFF';
-          cb.parentElement.classList.toggle('is-on', cb.checked);
-        };
-        cb.addEventListener('change', sync);
-        sync();
-      })();
-    </script>
+    </div></details>
 
-    <button class="btn btn-ghost btn-sm" onclick="resetFilters()" style="width:100%;">Reset filtri</button>
+    <button class="btn btn-ghost btn-sm" onclick="resetFilters()" style="width:100%;" data-i18n="rd.reset">Azzera</button>
   </aside>
 
   <!-- ── Main area ────────────────────────────────────────────── -->
@@ -310,15 +312,15 @@
       <span id="pl-toggle-badge" class="badge-n" style="display:none;">0</span>
     </button>
     <div class="pl-tabs" id="pl-tabs">
-      <div class="pl-tab" data-view="jobs">📋 Tabella</div>
-      <div class="pl-tab" data-view="calendar">📅 Calendario</div>
-      <div class="pl-tab" data-view="agenda">📑 Agenda</div>
-      <div class="pl-tab" data-view="todo">✓ Le mie</div>
-      {% if user_is_elevated %}<div class="pl-tab" data-view="project">📂 Per progetto</div>{% endif %}
-      <div class="pl-tab" data-view="storyboard">🎬 Storyboard</div>
-      <div class="pl-tab" data-view="week">🗓 Settimana</div>
-      <div class="pl-tab" data-view="canvas">🧭 Timeline risorse</div>
-      <div class="pl-tab" data-view="deliverables">📦 Deliverable</div>
+      <div class="pl-tab" data-view="jobs">Tabella</div>
+      <div class="pl-tab" data-view="calendar">Calendario</div>
+      <div class="pl-tab" data-view="agenda">Agenda</div>
+      <div class="pl-tab" data-view="todo">Le mie</div>
+      {% if user_is_elevated %}<div class="pl-tab" data-view="project">Per progetto</div>{% endif %}
+      <div class="pl-tab" data-view="storyboard">Storyboard</div>
+      <div class="pl-tab" data-view="week">Settimana</div>
+      <div class="pl-tab" data-view="canvas">Persone e sale</div>
+      <div class="pl-tab" data-view="deliverables">Consegne</div>
     </div>
 
     <div id="active-filters" class="pl-active-filters-bar"></div>

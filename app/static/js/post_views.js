@@ -13,7 +13,7 @@
   };
   const HEX = /^#[0-9a-fA-F]{6}$/;
 
-  function iso(d) { return d.toISOString().slice(0, 10); }
+  function iso(d) { return mfIsoDate(d); }
   function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
   function mondayOf(d) { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
   function fmtWeek(s) { const [y, m, d] = s.split("-"); return `${d}/${m}/${y.slice(2)}`; }

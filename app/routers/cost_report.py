@@ -1,6 +1,7 @@
 """
 Router Cost Report — rendicontazione per job vs quotazione, Over/Under analysis.
 """
+import asyncio
 from app.services import csv_safe as _csv_safe  # v3.5.0-alpha.172.322 — export senza formule iniettate
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, Response
 from fastapi.responses import HTMLResponse
@@ -120,6 +121,12 @@ async def list_cost_reports(
         for l in j.cost_lines:
             all_jcl_ids.append(l.id)
     billed_map = billed_locked_bulk(db, all_jcl_ids)
+    # α.172.410 — quanto resta da inviare: maturato non fatturato, non perso e
+    # non già in un lotto aperto
+    from app.services.batch_overruns import open_batch_cost_lines
+    from app.services.billing_slice_guard import closed_bulk
+    closed_map = closed_bulk(db, all_jcl_ids)
+    in_open = {r[0] for r in open_batch_cost_lines(db)}
     # v3.5.0-alpha.135 (F26) — pre-fetch Σ Invoice.subtotal per job (TD04 sottratto).
     # Serve a derivare billed_admin_net = invoiced_net − Σ slice = fatturato
     # NON agganciato a slice JCL (acconti/SAL/saldo manuali, no link batch).
@@ -273,10 +280,18 @@ async def list_cost_reports(
             if (l.billing_status and l.billing_status.value in ("billed", "paid"))
             and (l.total_accrued or 0) <= 0.001
         )
+        to_send = sum(max(0.0, (l.total_accrued or 0.0) - closed_map.get(l.id, 0.0))
+                      for l in j.cost_lines
+                      if l.is_billable and l.id not in in_open
+                      and l.billing_status.value in ("not_billed", "billed", "paid"))
+        to_send = max(0.0, to_send - advance_paid_job) + sum(
+            max(0.0, (d.total_accrued or 0.0) - (d.billed_amount or 0.0)) for d in dlv_by_job.get(j.id, ())
+            if getattr(d.billing_status, "value", d.billing_status) == "not_billed")
         out.append({
             "id": j.id,
             "code": j.code,
             "title": j.title,
+            "to_send": round(to_send, 2) if j.project_id and j.status != JobStatus.cancelled else 0.0,
             "status": j.status,
             "client_id": j.client_id,
             "client": j.client.name if j.client else None,
@@ -336,14 +351,23 @@ async def list_cost_reports(
     return out
 
 
+def _default_policy(db: Session) -> Optional[WorkingHoursPolicy]:
+    """Orario aziendale, cercato una volta per sessione: un cost report lo
+    chiede per ogni prenotazione (centinaia di query uguali)."""
+    known = db.info.get("cr_default_policy_id")
+    policy = db.get(WorkingHoursPolicy, known) if known else None
+    if policy is None or not policy.is_default:
+        policy = db.query(WorkingHoursPolicy).filter(WorkingHoursPolicy.is_default == True).first()  # noqa: E712
+        db.info["cr_default_policy_id"] = policy.id if policy else None
+    return policy
+
+
 def _resource_policy_for_cost(resource: Resource, db: Session) -> Optional[WorkingHoursPolicy]:
     """Helper duplicato volutamente: la versione in planning router non è
     importabile direttamente. Logica triviale, mantieniamo separato."""
     if resource.working_hours_policy_id and resource.working_hours_policy:
         return resource.working_hours_policy
-    return db.query(WorkingHoursPolicy).filter(
-        WorkingHoursPolicy.is_default == True  # noqa: E712
-    ).first()
+    return _default_policy(db)
 
 
 def _bookings_hours_cost(job_id: int, db: Session, *, client_view: bool = False) -> dict:
@@ -1213,13 +1237,18 @@ async def reconcile_all_jobs(force: int = 0, db: Session = Depends(get_db)):
     target_jcls = q.all()
     updated = 0
     with cached_default_policy(db):
-        for jcl in target_jcls:
+        for i, jcl in enumerate(target_jcls, 1):
             try:
                 r = recompute_cost_line_actual(db, jcl)
                 if r.get("updated"):
                     updated += 1
             except Exception as e:
                 print(f"[reconcile-all] jcl#{jcl.id} failed: {e}")
+            if i % 20 == 0:
+                # α.172.410 — ricalcolare tutto dura secondi: a ogni gruppo si
+                # libera il database e si lascia rispondere il server agli altri
+                db.commit()
+                await asyncio.sleep(0)
     db.commit()
     return {"stale_count": len(target_jcls), "lines_updated": updated, "forced": bool(force)}
 
@@ -1353,9 +1382,7 @@ async def remove_resource_assignment(
 def _resource_policy(resource: Resource, db: Session) -> Optional[WorkingHoursPolicy]:
     if resource.working_hours_policy_id and resource.working_hours_policy:
         return resource.working_hours_policy
-    return db.query(WorkingHoursPolicy).filter(
-        WorkingHoursPolicy.is_default == True  # noqa: E712
-    ).first()
+    return _default_policy(db)
 
 
 @router.get("/api/job/{job_id}/booking-summary")

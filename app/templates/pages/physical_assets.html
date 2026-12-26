@@ -42,9 +42,8 @@
   <button class="ar-link" id="f-reset" data-i18n="arc.ls.reset">Azzera</button>
 </div>
 
-<div class="ar-cols" id="ls-cols">
-  <span data-i18n="arc.ls.show_also">Mostra anche:</span>
-</div>
+<details class="mf-menu ar-colmenu"><summary class="btn btn-secondary btn-sm" data-i18n="rd.columns">Colonne</summary>
+  <div id="ls-cols"></div></details>
 
 <div class="ar-count" id="ls-count"></div>
 <div class="ar-table-wrap">
@@ -229,7 +228,7 @@
     const blob = new Blob(['﻿' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `archivio_supporti_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `archivio_supporti_${mfIsoDate()}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
   }
@@ -297,7 +296,7 @@
       const blob = await r.blob();
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `archivio_supporti_${new Date().toISOString().slice(0, 10)}.pdf`;
+      link.download = `archivio_supporti_${mfIsoDate()}.pdf`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 5000);
       closeModal('modal-ls-pdf');

@@ -110,9 +110,9 @@
 
 <!-- ── View toggle (Tabella / Calendario) — v3.4.30 ─────────── -->
 <div class="hr-view-toggle seg" role="tablist">
-  <button id="view-tab-table" class="active" onclick="setHRView('table')">📋 Tabella timbrature</button>
-  <button id="view-tab-calendar" onclick="setHRView('calendar')">📅 Calendario complessivo</button>
-  <button id="view-tab-internal" onclick="setHRView('internal')">🛠 Booking interni</button>
+  <button id="view-tab-table" class="active" onclick="setHRView('table')">Timbrature</button>
+  <button id="view-tab-calendar" onclick="setHRView('calendar')">Calendario</button>
+  <button id="view-tab-internal" onclick="setHRView('internal')">Attività interne</button>
 </div>
 
 <!-- ── Filtri ──────────────────────────────────────────────── -->
@@ -197,14 +197,13 @@
 <!-- v3.5.0-alpha.111.23.1 — Export ore SEMPRE visibile (manager+ vede tutto;
      staff con Resource vede solo "mie ore"; staff senza Resource niente). -->
 {% if scoped_resource_id or can_approve_unavailability(_user) %}
-<div class="card" style="margin-bottom:16px; padding:12px;">
-  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-    <span style="font-weight:600; font-size:13px;">📤 Esporta foglio ore</span>
+<details class="card mb-4"><summary class="crf-head"><b data-i18n="rd.hr.export">Esporta il foglio ore</b></summary>
+  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px;">
     <input type="date" id="exp-from" class="form-input" style="width:140px;" title="Dal">
     <input type="date" id="exp-to" class="form-input" style="width:140px;" title="Al">
     {% if scoped_resource_id %}
     <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('self','csv')" title="Le mie ore CSV per consulente">CSV mie ore</button>
-    <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('self','xlsx')">XLSX mie ore</button>
+    <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('self','xlsx')">Excel mie ore</button>
     {% endif %}
     {% if can_approve_unavailability(_user) %}
     {% if scoped_resource_id %}<span style="color:var(--text3); margin:0 4px;">|</span>{% endif %}
@@ -212,14 +211,14 @@
       <option value="">— Reparto —</option>
     </select>
     <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('department','csv')">CSV reparto</button>
-    <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('department','xlsx')">XLSX reparto</button>
+    <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('department','xlsx')">Excel reparto</button>
     <span style="color:var(--text3); margin:0 4px;">|</span>
     <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('all','csv')" title="Tutti i dipendenti azienda">CSV azienda</button>
-    <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('all','xlsx')">XLSX azienda</button>
+    <button class="btn btn-secondary btn-sm" onclick="exportTimesheet('all','xlsx')">Excel azienda</button>
     {% endif %}
   </div>
-  <p class="text-sm text-muted" style="margin-top:8px; margin-bottom:0;" data-i18n="hr.xlsx_help">XLSX include 2 fogli (Dettaglio + Totali per Risorsa×Mese×Tipo). Range default = mese corrente.</p>
-</div>
+  <p class="text-sm text-muted" style="margin-top:8px; margin-bottom:0;" data-i18n="rd.hr.export_sub">Il file Excel ha due fogli: il dettaglio e i totali per persona, mese e tipo.</p>
+</details>
 {% endif %}
 
 {% if scoped_resource_id %}
@@ -347,7 +346,7 @@
           <th data-i18n="col.end_time">Fine</th>
           <th style="text-align:right;" data-i18n="col.duration">Durata (h)</th>
           <th data-i18n="col.type">Tipo</th>
-          <th data-i18n="col.breakdown">Breakdown</th>
+          <th data-i18n="rd.hr.split">Ore per tipo</th>
           <th data-i18n="col.job_note">Job / Note</th>
           <th></th>
         </tr>
@@ -557,19 +556,22 @@ async function reloadHR() {
   if (typeof reloadMyHours === 'function') reloadMyHours();
 }
 
+// 1161.41 → 1.161,41
+const hrNum = (n, d = 2) => Number(n || 0).toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: d, useGrouping: 'always' });
+
 function renderTotals(data) {
   const el = document.getElementById('hr-totals');
   const cards = [];
   cards.push(`<div class="hr-tot-card hr-tot-grand">
     <div class="lbl">Totale ore</div>
-    <div class="val">${data.grand_total.toFixed(2)}<span class="unit">h</span></div>
+    <div class="val">${hrNum(data.grand_total)}<span class="unit">h</span></div>
   </div>`);
   for (const cat of (data.categories || [])) {
     const h = data.totals[cat.value] || 0;
     if (h <= 0) continue;
     cards.push(`<div class="hr-tot-card" style="border-left-color:${cat.color};">
       <div class="lbl">${escapeHtml(cat.label)}</div>
-      <div class="val">${h.toFixed(2)}<span class="unit">h</span></div>
+      <div class="val">${hrNum(h)}<span class="unit">h</span></div>
     </div>`);
   }
   if (cards.length === 1) {
@@ -583,9 +585,9 @@ function renderTotals(data) {
 function _breakdownBadges(bd) {
   if (!bd) return '<span class="text-muted">—</span>';
   const parts = [];
-  if (bd.regular_h > 0) parts.push(`<span style="color:var(--indigo2);">Reg. ${bd.regular_h.toFixed(1)}h</span>`);
-  if (bd.overtime_h > 0) parts.push(`<span style="color:var(--amber);font-weight:500;">Str. ${bd.overtime_h.toFixed(1)}h</span>`);
-  if (bd.night_h > 0) parts.push(`<span style="color:var(--purple);">Notte ${bd.night_h.toFixed(1)}h</span>`);
+  if (bd.regular_h > 0) parts.push(`<span style="color:var(--indigo2);">${hrNum(bd.regular_h, 1)} regolari</span>`);
+  if (bd.overtime_h > 0) parts.push(`<span style="color:var(--amber);font-weight:500;">${hrNum(bd.overtime_h, 1)} straordinarie</span>`);
+  if (bd.night_h > 0) parts.push(`<span style="color:var(--purple);">${hrNum(bd.night_h, 1)} notturne</span>`);
   if (bd.is_holiday) parts.push(`<span style="color:var(--rose);font-weight:500;">Festivo</span>`);
   else if (bd.is_sunday) parts.push(`<span style="color:var(--amber);">Domenicale</span>`);
   return parts.length ? parts.join(' · ') : '<span class="text-muted">—</span>';
@@ -610,7 +612,7 @@ function renderTable(entries) {
         </td>
         <td class="col-time text-muted">—</td>
         <td class="col-time text-muted">—</td>
-        <td class="col-dur">${(e.duration_h || 0).toFixed(2)}</td>
+        <td class="col-dur">${hrNum(e.duration_h)}</td>
         <td><span class="kind-badge" style="border-left:3px solid ${col};padding-left:6px;">${escapeHtml(e.unav_kind_label)}</span></td>
         <td><span class="text-muted">—</span></td>
         <td>${escapeHtml(e.reason || '')}</td>
@@ -635,7 +637,7 @@ function renderTable(entries) {
       </td>
       <td class="col-time">${fmtTime(e.start_datetime)}</td>
       <td class="col-time">${inProgress ? '<span class="in-progress-tag">in corso</span>' : fmtTime(e.end_datetime)}</td>
-      <td class="col-dur">${e.duration_h != null ? e.duration_h.toFixed(2) : '—'}${breakHint}</td>
+      <td class="col-dur">${e.duration_h != null ? hrNum(e.duration_h) : '—'}${breakHint}</td>
       <td><span class="kind-badge" style="border-left:3px solid ${color};padding-left:6px;">${escapeHtml(e.kind_label)}</span></td>
       <td style="font-size:11px;">${_breakdownBadges(e.breakdown)}</td>
       <td>${job}${e.job_id && e.notes ? `<br><span class="text-muted" style="font-size:11px;">${escapeHtml(e.notes)}</span>` : ''}</td>
@@ -655,7 +657,7 @@ function setQuickRange(kind) {
     from = new Date(now.getFullYear(), now.getMonth(), 1);
     to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   }
-  const iso = d => d.toISOString().substring(0,10);
+  const iso = d => mfIsoDate(d);
   document.getElementById('f-from').value = iso(from);
   document.getElementById('f-to').value = iso(to);
   reloadHR();
@@ -979,8 +981,8 @@ function ibQuickRange(kind) {
     from = new Date(t.getFullYear(), t.getMonth(), 1);
     to = new Date(t.getFullYear(), t.getMonth() + 1, 0);
   }
-  document.getElementById('ib-from').value = from.toISOString().slice(0,10);
-  document.getElementById('ib-to').value = to.toISOString().slice(0,10);
+  document.getElementById('ib-from').value = mfIsoDate(from);
+  document.getElementById('ib-to').value = mfIsoDate(to);
   reloadInternalBookings();
 }
 
@@ -990,8 +992,8 @@ async function reloadInternalBookings() {
   if (!f || !t) {
     // Default: mese corrente
     const d = new Date();
-    f = new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0,10);
-    t = new Date(d.getFullYear(), d.getMonth()+1, 0).toISOString().slice(0,10);
+    f = mfIsoDate(new Date(d.getFullYear(), d.getMonth(), 1));
+    t = mfIsoDate(new Date(d.getFullYear(), d.getMonth()+1, 0));
     document.getElementById('ib-from').value = f;
     document.getElementById('ib-to').value = t;
   }
@@ -1236,8 +1238,8 @@ async function reloadMyHours() {
   let toIso = document.getElementById('f-to').value;
   if (!fromIso || !toIso) {
     const now = new Date();
-    fromIso = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    toIso = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+    fromIso = mfIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+    toIso = mfIsoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
   }
   const [summary, mineUnav] = await Promise.all([
     api('GET', `/hr/api/overtime?resource_id=${MY_RESOURCE_ID}&from_date=${fromIso}&to_date=${toIso}`).catch(() => null),
@@ -1400,7 +1402,7 @@ window.openEditUnavRow = openEditUnavRow;
 function _expDefaultMonth() {
   const today = new Date();
   const first = new Date(today.getFullYear(), today.getMonth(), 1);
-  const fmt = d => d.toISOString().substring(0, 10);
+  const fmt = d => mfIsoDate(d);
   const fromEl = document.getElementById('exp-from');
   const toEl = document.getElementById('exp-to');
   if (fromEl && !fromEl.value) fromEl.value = fmt(first);
@@ -1475,7 +1477,8 @@ async function tscLoad() {
       txt.style.color = '#22c55e';
       card.style.borderLeftColor = '#22c55e';
     } else {
-      txt.innerHTML = inc + '/' + tot + ' dipendenti con timesheet incompleto · ' + m + ' (atteso ' + data.expected_hours + 'h)';
+      txt.textContent = mfT('rd.hr.missing').replace('{n}', inc).replace('{tot}', tot).replace('{h}', hrNum(data.expected_hours))
+        .replace('{m}', new Date(m + '-01T00:00').toLocaleDateString(document.documentElement.lang || 'it', { month: 'long', year: 'numeric' }));
       txt.style.color = '#fb923c';
       card.style.borderLeftColor = '#fb923c';
     }

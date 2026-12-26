@@ -694,7 +694,7 @@ function escapeHtml(s) {
 
 // ── Format helpers ────────────────────────────────────────────
 function fmtCurrency(n) {
-  return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(n || 0);
+  return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' }).format(n || 0);
 }
 
 // Conversione/format valuta (mirror app/services/currency.py). amountBase è in
@@ -703,7 +703,7 @@ function fmtCurrency(n) {
 window.mfFormatMoney = function(amountBase, ccy, rate) {
   const r = (rate && rate > 0) ? rate : 1.0;
   const v = (Number(amountBase) || 0) / r;
-  const s = v.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const s = v.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always'});
   const sym = ({EUR: '€', USD: '$', GBP: '£', CHF: 'CHF'})[(ccy || '').toUpperCase()] || (ccy || '').toUpperCase();
   return `${s} ${sym}`;
 };
@@ -1966,7 +1966,7 @@ function _mfInitCollapsibleCards(root) {
   (root || document).querySelectorAll('.card-collapsible[id]').forEach(card => {
     let saved = null;
     try { saved = localStorage.getItem(`mf_card_collapsed_${card.id}`); } catch (e) {}
-    if (saved === '1') card.classList.add('collapsed');
+    if (saved) card.classList.toggle('collapsed', saved === '1');
   });
 }
 window.mfInitCollapsibleCards = _mfInitCollapsibleCards;
@@ -1988,3 +1988,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }, true);
 });
+
+/* AAAA-MM-GG nel fuso di chi guarda. toISOString() usa UTC: in Italia la
+   mezzanotte del primo del mese diventava l'ultimo giorno di quello prima. */
+function mfIsoDate(d = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}

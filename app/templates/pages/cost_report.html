@@ -5,238 +5,76 @@
 
 {% block content %}
 
-<!-- ── Lista cost report (v3.5.0-alpha.16) ─────────────────────
-     Pattern allineato a /quotes: lista default con tutti i cost report,
-     ricerca live + filtri (cliente, stato, periodo), click riga apre il
-     dettaglio. Sostituisce il dropdown pre-alpha.16 (truncava i titoli a
-     200 progetti). Bottoni di esport (PDF/CSV/XLSX) appaiono solo a job
-     selezionato. -->
+<!-- ── Elenco ─────────────────────────────────────────────── -->
 <div id="cr-list-card" class="card">
-  <div class="cr-filters" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:14px;">
-    <div class="form-group" style="flex:2; min-width:220px;">
-      <label class="form-label" style="font-size:11px;">Ricerca</label>
-      <input class="form-input" id="cr-search" placeholder="codice, titolo, cliente, numero quote…" oninput="renderCrList()">
-    </div>
-    <div class="form-group" style="min-width:140px;">
-      <label class="form-label" style="font-size:11px;">Cliente</label>
-      <select class="form-select" id="cr-f-client" onchange="renderCrList()"><option value="">— tutti —</option></select>
-    </div>
-    <div class="form-group" style="min-width:140px;">
-      <label class="form-label" style="font-size:11px;">Stato job</label>
-      <!-- v3.5.0-alpha.112: allineati ai valori reali di JobStatus enum -->
-      <select class="form-select" id="cr-f-status" onchange="renderCrList()">
-        <option value="">— tutti —</option>
-        <option value="draft">Bozza</option>
-        <option value="quoting">In quotazione</option>
-        <option value="approved">Approvato</option>
-        <option value="active">Attivo</option>
-        <option value="on_hold">In pausa</option>
-        <option value="completed">Completato</option>
-        <option value="invoiced">Fatturato</option>
-        <option value="cancelled">Annullato</option>
-      </select>
-    </div>
-    <div class="form-group" style="min-width:140px;">
-      <label class="form-label" style="font-size:11px;">Margine</label>
-      <select class="form-select" id="cr-f-margin" onchange="renderCrList()">
-        <option value="">— tutti —</option>
-        <option value="over">⚠ Solo Over (sforamento)</option>
-        <option value="under">✓ Solo Under (in budget)</option>
-      </select>
-    </div>
-    <button class="btn btn-ghost btn-sm" onclick="resetCrFilters()">Reset</button>
+  <div class="crf-filters">
+    <input class="form-input" id="cr-search" data-i18n="crf.l.search" data-i18n-attr="placeholder" placeholder="Cerca per titolo, cliente, codice o preventivo" oninput="renderCrList()">
+    <select class="form-select" id="cr-f-what" onchange="renderCrList()">
+      <option value="" data-i18n="crf.l.any">Tutti i cost report</option>
+      <option value="send" data-i18n="crf.l.send">Con importi da inviare</option>
+      <option value="over" data-i18n="crf.l.over">Oltre il preventivo</option>
+      <option value="under" data-i18n="crf.l.under">Entro il preventivo</option>
+    </select>
+    <select class="form-select" id="cr-f-client" onchange="renderCrList()"><option value="" data-i18n="crf.l.all_clients">Tutti i clienti</option></select>
+    <select class="form-select" id="cr-f-status" onchange="renderCrList()"><option value="" data-i18n="crf.l.all_states">Tutti gli stati</option></select>
   </div>
+  <p class="text-sm text-muted" id="cr-list-total" style="margin:0 0 10px;"></p>
   <div class="table-wrap">
-    <table class="mf-sortable">
-      <thead>
-        <tr>
-          <th style="width:120px;" data-i18n="col.code">Codice</th>
-          <th style="min-width:280px;" data-i18n="col.title">Titolo / Quote</th>
-          <th style="min-width:160px;" data-i18n="col.client">Cliente</th>
-          <th style="width:90px;" data-i18n="col.status">Stato</th>
-          <th class="text-right" style="width:120px;" data-i18n="cr.col.quoted">Quotato</th>
-          <th class="text-right" style="width:120px;" title="Maturato totale del job" data-i18n="col.accrued">Maturato</th>
-          <th class="text-right" style="width:120px;" data-i18n="col.estimated">Stimato</th>
-          <th class="text-right" style="width:120px;" data-i18n="cr.col.over_under">Over/Under</th>
-          <th class="text-right" style="width:120px;" data-i18n="cr.col.real_margin">Marg. reale</th>
-        </tr>
-      </thead>
-      <tbody id="cr-list-tbody">
-        <tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px;" data-i18n="misc.loading">Caricamento…</td></tr>
-      </tbody>
+    <table class="mf-sortable crf-table">
+      <thead><tr>
+        <th data-i18n="col.title">Titolo</th>
+        <th data-i18n="col.client">Cliente</th>
+        <th class="text-right" data-i18n="crf.quoted">Preventivo</th>
+        <th class="text-right" data-i18n="crf.col.done">Fatto</th>
+        <th class="text-right" data-i18n="crf.l.diff">Differenza</th>
+        <th class="text-right" data-i18n="crf.col.left">Da inviare</th>
+        <th class="text-right" data-i18n="crf.l.margin">Margine</th>
+      </tr></thead>
+      <tbody id="cr-list-tbody"><tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px;" data-i18n="misc.loading">Caricamento…</td></tr></tbody>
     </table>
   </div>
 </div>
 
-<!-- ── Toolbar dettaglio (visibile solo quando un job è aperto) ── -->
-<div id="cr-detail-toolbar" class="flex gap-3 mb-4 items-center" style="display:none;">
-  <button class="btn btn-secondary btn-sm" onclick="closeReport()">← Lista</button>
-  <span id="cr-detail-title" style="font-size:14px; font-weight:500;"></span>
-  <div style="margin-left:auto; display:flex; gap:6px; align-items:center;">
-    <!-- v3.5.0-alpha.169 — Refresh dettaglio CR (Matteo: "altrimenti devo uscire e rientrare") -->
-    <button class="btn btn-primary btn-sm" onclick="crAiComment()" id="btn-cr-ai" data-i18n="ai.btn.cost_comment"
-            title="Commento AI: avanzamento, previsione a finire, sforamenti, cose da fare">✨ Commento AI</button>
-    <button class="btn btn-ghost btn-sm" onclick="reloadCurrentReport()" id="btn-cr-refresh" title="Ricarica i dati di questo report (reconcile + refetch)">🔄 Aggiorna</button>
-    <button class="btn btn-secondary btn-sm" onclick="openModal('modal-assign-resource')" id="btn-assign" disabled>
-      + Assegna risorsa
-    </button>
-    <a id="btn-client-pdf" class="btn btn-secondary btn-sm" style="display:none;" target="_blank" rel="noopener">
-      📄 PDF cliente
-    </a>
-    <a id="btn-client-csv" class="btn btn-secondary btn-sm" style="display:none;" target="_blank" rel="noopener">
-      📑 CSV
-    </a>
-    <a id="btn-client-xlsx" class="btn btn-secondary btn-sm" style="display:none;" target="_blank" rel="noopener">
-      📊 Excel
-    </a>
-    <label class="text-xs text-muted" style="margin-left:6px; display:flex; align-items:center; gap:4px;" title="Quando attivo, gli export contengono Quotato/Maturato/Stimato e Over/Under per riga e in totale.">
-      <input type="checkbox" id="cr-rendiconto-toggle" onchange="updateExportLinks()" checked>
-      Modalità rendiconto
-    </label>
-    <!-- v3.5.0-alpha.65: pass-through OT al cliente. Default OFF (giornate
-         fisiche). ON → maturato cliente pesato (OT/notte/dom/festivo).
-         Cambia il calcolo, non solo gli export → reload report dopo toggle. -->
-    <label class="text-xs" id="cr-weighted-revenue-wrap" style="margin-left:6px; display:none; align-items:center; gap:4px; padding:2px 8px; border-radius:6px; border:1px solid var(--border);"
-           title="Quando ON, l'overtime/notte/domenica/festivo gonfia anche il MATURATO cliente (1 giornata + 6h OT × 1.30 → 1.725 gg fatturate). Da abilitare solo sui progetti dove il cliente ha accettato il pass-through. Default OFF: cliente vede giornate fisiche, l'OT resta costo interno.">
-      <input type="checkbox" id="cr-weighted-revenue-toggle" onchange="onWeightedRevenueToggle()">
-      <span id="cr-weighted-revenue-label">Pass-through OT al cliente</span>
-    </label>
-    <!-- v3.5.0-alpha.55: toggle vista Over/Under. Maturato (default) è
-         per la fatturazione: confronta lavoro fatto vs preventivato.
-         Stima è per il report cliente: include lavoro pianificato. -->
-    <span style="margin-left:10px; display:flex; align-items:center; gap:6px;">
-      <span class="text-xs text-muted">Vista:</span>
-      <select id="cr-view-mode" onchange="onViewModeChange()" class="text-xs"
-              style="background:var(--bg2); color:var(--text1); border:1px solid var(--border); border-radius:4px; padding:2px 6px;"
-              title="Maturato = lavoro fatto (booking done) vs quotato — base fatturazione.&#10;Stima = lavoro pianificato (tutti i booking) vs quotato — base report cliente.">
-        <option value="now" selected>Maturato vs Quotato</option>
-        <option value="forecast">Stima vs Quotato</option>
-      </select>
-    </span>
+<!-- ── Dettaglio: titolo, comandi, schede ─────────────────── -->
+<div id="cr-detail-toolbar" class="crf-top" style="display:none;">
+  <button class="btn btn-ghost btn-icon" onclick="closeReport()" data-i18n="crf.l.any" data-i18n-attr="aria-label" aria-label="Tutti i cost report"><i data-lucide="arrow-left"></i></button>
+  <div class="crf-title" id="cr-detail-title"></div>
+  <div class="crf-actions">
+    <button class="btn btn-secondary btn-sm" onclick="crAiComment()" id="btn-cr-ai" data-i18n="ai.btn.cost_comment">✨ Commento AI</button>
+    <details class="mf-menu"><summary class="btn btn-secondary btn-sm" data-i18n="crf.export">Esporta</summary>
+      <div>
+        <a id="btn-client-pdf" target="_blank" rel="noopener" data-i18n="crf.export_pdf">PDF per il cliente</a>
+        <a id="btn-client-xlsx" target="_blank" rel="noopener" data-i18n="crf.export_xlsx">Excel per il cliente</a>
+        <a id="btn-client-csv" target="_blank" rel="noopener" data-i18n="crf.export_csv">CSV per il cliente</a>
+        <label><input type="checkbox" id="cr-rendiconto-toggle" onchange="updateExportLinks()" checked> <span data-i18n="crf.export_full">Con preventivo, fatto e differenza per ogni voce</span></label>
+      </div></details>
+    <details class="mf-menu"><summary class="btn btn-secondary btn-sm" data-i18n="crf.more">Altro</summary>
+      <div>
+        <button type="button" onclick="reloadCurrentReport()" id="btn-cr-refresh" data-i18n="btn.refresh">Aggiorna</button>
+        <button type="button" onclick="openModal('modal-assign-resource')" id="btn-assign" data-i18n="crf.assign">Assegna una risorsa</button>
+        <button type="button" onclick="woOpen()" data-i18n="crf.lose_whole">Segna perso tutto il progetto o un'attività…</button>
+        <label id="cr-weighted-revenue-wrap"
+               title="Se attivo, straordinari, notturni, domeniche e festivi approvati aumentano anche l'importo per il cliente. Da usare solo se il cliente ha accettato. Se spento restano un costo interno.">
+          <input type="checkbox" id="cr-weighted-revenue-toggle" onchange="onWeightedRevenueToggle()">
+          <span id="cr-weighted-revenue-label" data-i18n="crf.ot_client">Straordinari e festivi a carico del cliente</span></label>
+      </div></details>
   </div>
 </div>
 
 <div id="report-area" class="hidden">
-  <!-- KPI row — v3.5.0-alpha.88: variante compatta (12 KPI in singola riga) -->
-  <div class="stat-grid stat-grid-compact mb-4" id="kpi-grid"></div>
-
-  <!-- v3.5.0-alpha.88 — Risorse assegnate SOPRA il quadro economico (ticket
-       Matteo 12 mag). Era nel grid-2 a destra di Voci di costo. -->
-  <div class="card mb-4 card-collapsible" id="resources-card">
-    <div class="card-title mb-3" onclick="toggleCardCollapse('resources-card')">Risorse assegnate al progetto</div>
-    <div class="card-collapsible-body">
-      <div id="resources-panel" class="text-muted text-sm">Nessuna risorsa assegnata</div>
+  <div class="crf-nav">
+    <div class="tabs" id="cr-tabs" role="tablist">
+      <button type="button" class="tab active" role="tab" data-tab="flow" onclick="crShowTab('flow')" data-i18n="crf.tab.flow">Da fatturare</button>
+      <button type="button" class="tab" role="tab" data-tab="costs" onclick="crShowTab('costs')" data-i18n="crf.tab.costs">Costi e margine</button>
+      <button type="button" class="tab" role="tab" data-tab="hours" onclick="crShowTab('hours')" data-i18n="crf.tab.hours">Ore</button>
+      <button type="button" class="tab" role="tab" data-tab="advances" onclick="crShowTab('advances')" data-i18n="crf.tab.advances">Acconti</button>
     </div>
+    <label id="cr-job-wrap" style="display:none;"><span class="text-sm text-muted" data-i18n="crf.quote">Preventivo</span>
+      <select class="form-select" id="cr-job" onchange="crPickJob(this.value)"></select></label>
   </div>
 
-  <!-- v3.5.0-alpha.136: card Acconti del progetto (Pattern B ledger) -->
-  <div class="card mb-4" id="advances-card" style="display:none;">
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
-      <div class="card-title" style="margin:0;">💰 Acconti del progetto
-        <span style="font-size:11px; color:var(--text3); font-weight:normal;">(cassa anticipata, scomputo nelle fatture successive)</span>
-      </div>
-      <a class="btn btn-secondary btn-sm" href="/finance#section-advances-drafts" title="Workflow acconti spostato in /finance > Bozze acconti (α.145). Gli acconti nascono automaticamente dai termini in quotazione e sono gestiti dall'amministrazione.">→ Gestisci in /finance</a>
-    </div>
-    <div id="advances-totals" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:14px;"></div>
-    <div id="advances-table"></div>
-  </div>
-
-  <!-- v3.5.0-alpha.48: widget Fatturazione (Step 3 Cost Report → Billing) -->
-  <div class="card mb-4" id="billing-widget" style="display:none;">
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
-      <div class="card-title" style="margin:0;">Fatturazione</div>
-      <button class="btn btn-ghost btn-sm" style="margin-left:auto; margin-right:8px; color:var(--rose);" onclick="woOpen()" data-i18n="wo.btn">Segna perso…</button>
-      <button class="btn btn-primary btn-sm" onclick="openTransmitModal()" title="Trasmetti il maturato non ancora fatturato a /finance per approvazione e fattura">
-        📤 Trasmetti a fatturazione
-      </button>
-    </div>
-    <div id="billing-summary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:14px;"></div>
-    <div id="billing-batches"></div>
-  </div>
-
-  <!-- v3.5.0-alpha.88 — Voci di costo FULL WIDTH (era 50% in grid-2).
-       11 colonne richiedevano scroll orizzontale → overlap con sezione sotto.
-       v3.5.0-alpha.172.5 (Sprint 4 T2) — header "🔧 Lavorazioni (JCL)" per
-       distinguere da sezione "📦 Consegne" (Deliverable) sotto. -->
-  <div class="card mb-4">
-    <div class="card-title mb-3" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span>🔧 Lavorazioni — Quotazione vs Reale</span>
-        <span class="text-xs" style="color:var(--text3);font-weight:normal;">(a tempo · maturato = ore booking done × prezzo)</span>
-      </div>
-      <div style="display:flex; align-items:center; gap:8px;">
-        <!-- v3.5.0-alpha.172.93 (Bundle K3) — Switch valuta/ore tabella Lavorazioni -->
-        <div class="mf-toggle-group" role="tablist" aria-label="Vista" style="display:inline-flex; border:1px solid var(--border); border-radius:6px; overflow:hidden; font-size:12px;">
-          <button type="button" id="cl-mode-eur" class="btn btn-ghost btn-sm" style="border-radius:0; border:none;" onclick="setCostLinesMode('eur')" title="Valori in € (default)">€</button>
-          <button type="button" id="cl-mode-hours" class="btn btn-ghost btn-sm" style="border-radius:0; border:none; border-left:1px solid var(--border);" onclick="setCostLinesMode('hours')" title="Valori in ore (solo time-based)">h</button>
-        </div>
-        <button type="button" class="btn btn-ghost btn-sm" id="cl-filters-toggle" onclick="toggleCostLinesFilters()">▼ Filtri</button>
-      </div>
-    </div>
-    <!-- v3.5.0-alpha.172.13 — Filter bar Lavorazioni -->
-    <div id="cl-filters-host" style="display:none;"></div>
-    <div class="table-wrap">
-      <!-- v3.5.0-alpha.111: mf-sortable per ordinamento click-su-header -->
-      <table class="mf-sortable">
-        <thead>
-          <tr>
-            <th data-i18n="col.items">Voce</th><th data-i18n="col.unit">Unità</th>
-            <th class="text-right" data-i18n="cr.col.quoted">Quotato</th>
-            <!-- v3.5.0-alpha.112: nomi più espliciti per distinguere
-                 "Maturato totale" (lista CR) vs "Maturato post-periodo" (qui).
-                 Sono valori diversi: post-periodo = totale − già-fatturato. -->
-            <th class="text-right" title="Già fatturato — Σ delle slice JCLBilledSlice (immutabile). NOTA: può differire dal Maturato JCL effettivo (over-billing)." data-i18n="col.invoiced">Fatturato</th>
-            <th class="text-right" title="Maturato non ancora fatturato — done senza slice. Nella lista CR la colonna 'Maturato' è invece il TOTALE (fatturato + post). =0 se JCL.total_accrued < billed (over-billing storico)." data-i18n="cr.col.accrued_post">Maturato post</th>
-            <th class="text-right" title="Stima ulteriori ore ancora da lavorare (planned − done)" data-i18n="col.forecast_future">Stim. futuro</th>
-            <th class="text-right" title="Maturato JCL − Quotato. NB: 'Maturato JCL' è ore done × prezzo (cifra effettiva work), NON billed_locked. Vedi tooltip Margine reale." data-i18n="col.over_under">Over/Under</th>
-            <th class="text-right" title="Σ ore done × Resource.internal_cost_hourly — costo reale risorse interne stimato (α.67)" data-i18n="col.real_cost">Costo reale</th>
-            <th class="text-right" title="Formula: Maturato JCL − Costo reale = (qty_actual × unit_price) − (ore done × cost_hourly). NON usa billed_locked. Se billed_locked > Maturato JCL = over-billing storico, il margine resta calcolato sul work effettivo." data-i18n="col.real_margin">Margine reale</th>
-            <th data-i18n="col.invoiced_short">Fatt.</th>
-            <th data-no-sort="true"></th>
-          </tr>
-        </thead>
-        <tbody id="cost-lines-table"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- v3.5.0-alpha.172.5 (Sprint 4 T2) — Sezione "📦 Consegne" parallela.
-       Maturato distinto: quantity_delivered × unit_price (manuale o
-       MHL auto-fill). Producer conferma via modal confirm-delivery (T4). -->
-  <div class="card mb-4" id="deliverables-card" style="display:none;">
-    <div class="card-title mb-3" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span>📦 Consegne — Quotazione vs Consegnato</span>
-        <span class="text-xs" style="color:var(--text3);font-weight:normal;">(maturato = quantità consegnata × prezzo)</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div class="text-xs" id="deliverables-summary" style="color:var(--text3);font-weight:normal;"></div>
-        <button type="button" class="btn btn-ghost btn-sm" id="dlv-filters-toggle" onclick="toggleDeliverablesFilters()">▼ Filtri</button>
-      </div>
-    </div>
-    <!-- v3.5.0-alpha.172.13 — Filter bar Consegne -->
-    <div id="dlv-filters-host" style="display:none;"></div>
-    <div class="table-wrap">
-      <table class="mf-sortable">
-        <thead>
-          <tr>
-            <th>Deliverable</th>
-            <th>Unità</th>
-            <th class="text-right" title="Quantità pianificata">Plan</th>
-            <th class="text-right" title="Quantità consegnata (manuale o auto-fill MHL)">Cons.</th>
-            <th class="text-right" title="Σ qty_planned × unit_price">Quotato</th>
-            <th class="text-right" title="qty_delivered × unit_price">Maturato</th>
-            <th class="text-right" title="Costo stimato risorse interne (ore booking × cost_rate)">Costo</th>
-            <th class="text-right" title="Maturato − Costo">Margine</th>
-            <th>Stato</th>
-            <th>Fatt.</th>
-          </tr>
-        </thead>
-        <tbody id="deliverables-table"></tbody>
-      </table>
-    </div>
-  </div>
-
+  <div data-cr-tab="flow">
+  <div id="crf-root"><div class="card text-muted" data-i18n="misc.loading">Caricamento…</div></div>
   <!-- Fase 4b — coda Proposte extra (segnalate da /media, prezzate qui) -->
   <div class="card mb-4" id="extra-proposals-card" style="display:none;">
     <div class="card-title mb-3" style="display:flex;align-items:center;justify-content:space-between;">
@@ -299,10 +137,108 @@
     </div>
   </div>
 
-  <!-- v3.5.0-alpha.88: card "Ore lavorate (consuntivo)" rimossa — era sempre
-       vuota (deprecata da R3.5 v3.4.38, le ore canoniche sono in "Ore booking
-       per fascia" sotto). -->
+  </div>
 
+  <div data-cr-tab="costs" hidden>
+  <div class="crf-view"><label class="text-sm text-muted" for="cr-view-mode" data-i18n="crf.v.label">Confronta con il preventivo</label>
+    <select id="cr-view-mode" class="form-select" onchange="onViewModeChange()">
+      <option value="now" selected data-i18n="crf.v.now">Lavoro fatto</option>
+      <option value="forecast" data-i18n="crf.v.forecast">Previsione a fine lavori</option>
+    </select></div>
+  <div class="mb-4" id="kpi-grid"></div>
+  <!-- v3.5.0-alpha.88 — Voci di costo FULL WIDTH (era 50% in grid-2).
+       11 colonne richiedevano scroll orizzontale → overlap con sezione sotto.
+       v3.5.0-alpha.172.5 (Sprint 4 T2) — header "🔧 Lavorazioni (JCL)" per
+       distinguere da sezione "📦 Consegne" (Deliverable) sotto. -->
+  <div class="card mb-4">
+    <div class="card-title mb-3" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span data-i18n="crf.works">Lavorazioni</span>
+        <span class="text-sm text-muted" style="font-weight:normal;" data-i18n="crf.works_sub">a tempo: ore fatte per il prezzo del preventivo</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <!-- v3.5.0-alpha.172.93 (Bundle K3) — Switch valuta/ore tabella Lavorazioni -->
+        <div class="mf-toggle-group" role="tablist" aria-label="Vista" style="display:inline-flex; border:1px solid var(--border); border-radius:6px; overflow:hidden; font-size:12px;">
+          <button type="button" id="cl-mode-eur" class="btn btn-ghost btn-sm" style="border-radius:0; border:none;" onclick="setCostLinesMode('eur')" title="Valori in € (default)">€</button>
+          <button type="button" id="cl-mode-hours" class="btn btn-ghost btn-sm" style="border-radius:0; border:none; border-left:1px solid var(--border);" onclick="setCostLinesMode('hours')" title="Valori in ore (solo time-based)">h</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="cl-filters-toggle" onclick="toggleCostLinesFilters()">▼ Filtri</button>
+      </div>
+    </div>
+    <!-- v3.5.0-alpha.172.13 — Filter bar Lavorazioni -->
+    <div id="cl-filters-host" style="display:none;"></div>
+    <div class="table-wrap">
+      <!-- v3.5.0-alpha.111: mf-sortable per ordinamento click-su-header -->
+      <table class="mf-sortable">
+        <thead>
+          <tr>
+            <th data-i18n="crf.col.item">Voce</th>
+            <th class="text-right" data-i18n="cr.col.quoted">Quotato</th>
+            <!-- v3.5.0-alpha.112: nomi più espliciti per distinguere
+                 "Maturato totale" (lista CR) vs "Maturato post-periodo" (qui).
+                 Sono valori diversi: post-periodo = totale − già-fatturato. -->
+            <th class="text-right" title="Già fatturato — Σ delle slice JCLBilledSlice (immutabile). NOTA: può differire dal Maturato JCL effettivo (over-billing)." data-i18n="col.invoiced">Fatturato</th>
+            <th class="text-right" title="Maturato non ancora fatturato — done senza slice. Nella lista CR la colonna 'Maturato' è invece il TOTALE (fatturato + post). =0 se JCL.total_accrued < billed (over-billing storico)." data-i18n="cr.col.accrued_post">Maturato post</th>
+            <th class="text-right" title="Stima ulteriori ore ancora da lavorare (planned − done)" data-i18n="crf.still_to_do">Ancora da fare</th>
+            <th class="text-right" title="Maturato JCL − Quotato. NB: 'Maturato JCL' è ore done × prezzo (cifra effettiva work), NON billed_locked. Vedi tooltip Margine reale." data-i18n="crf.l.diff">Differenza</th>
+            <th class="text-right" title="Σ ore done × Resource.internal_cost_hourly — costo reale risorse interne stimato (α.67)" data-i18n="crf.cost_done">Costo</th>
+            <th class="text-right" title="Formula: Maturato JCL − Costo reale = (qty_actual × unit_price) − (ore done × cost_hourly). NON usa billed_locked. Se billed_locked > Maturato JCL = over-billing storico, il margine resta calcolato sul work effettivo." data-i18n="crf.l.margin">Margine</th>
+            <th data-i18n="col.status">Stato</th>
+            <th data-no-sort="true"></th>
+          </tr>
+        </thead>
+        <tbody id="cost-lines-table"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- v3.5.0-alpha.172.5 (Sprint 4 T2) — Sezione "📦 Consegne" parallela.
+       Maturato distinto: quantity_delivered × unit_price (manuale o
+       MHL auto-fill). Producer conferma via modal confirm-delivery (T4). -->
+  <div class="card mb-4" id="deliverables-card" style="display:none;">
+    <div class="card-title mb-3" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span data-i18n="crf.dlv">Consegne</span>
+        <span class="text-sm text-muted" style="font-weight:normal;" data-i18n="crf.dlv_sub">quantità consegnata per il prezzo del preventivo</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="text-xs" id="deliverables-summary" style="color:var(--text3);font-weight:normal;"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="dlv-filters-toggle" onclick="toggleDeliverablesFilters()">▼ Filtri</button>
+      </div>
+    </div>
+    <!-- v3.5.0-alpha.172.13 — Filter bar Consegne -->
+    <div id="dlv-filters-host" style="display:none;"></div>
+    <div class="table-wrap">
+      <table class="mf-sortable">
+        <thead>
+          <tr>
+            <th data-i18n="crf.col.item">Voce</th>
+            <th data-i18n="col.unit">Unità</th>
+            <th class="text-right" data-i18n="crf.d.planned">Previste</th>
+            <th class="text-right" data-i18n="crf.d.delivered">Consegnate</th>
+            <th class="text-right" data-i18n="crf.quoted">Preventivo</th>
+            <th class="text-right" data-i18n="crf.col.done">Fatto</th>
+            <th class="text-right" data-i18n="crf.cost_done">Costo</th>
+            <th class="text-right" data-i18n="crf.l.margin">Margine</th>
+            <th data-i18n="col.status">Stato</th>
+            <th data-i18n="crf.d.billing">Fatturazione</th>
+          </tr>
+        </thead>
+        <tbody id="deliverables-table"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card mb-4 card-collapsible collapsed" id="resources-card">
+    <div class="card-title mb-3" onclick="toggleCardCollapse('resources-card')">Risorse assegnate al progetto</div>
+    <div class="card-collapsible-body">
+      <div id="resources-panel" class="text-muted text-sm">Nessuna risorsa assegnata</div>
+    </div>
+  </div>
+
+  </div>
+
+  <div data-cr-tab="hours" hidden>
   <!-- ── Booking esecutivo (v3.4.32) ───────────────────────── -->
   <!-- Aggrega ore booking per fascia (regular/overtime/notturno/festivo)
        + pool not_done (booking marcati "non fatto", esclusi dai costi
@@ -312,7 +248,7 @@
        da MFFilterBar in JS — applicano filter client-side sulla breakdown. -->
   <div class="card mb-4" id="booking-summary-card" style="display:none;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-      <div class="card-title" style="margin:0;">⏱ Ore booking per fascia <span style="font-size:11px; color:var(--text3); font-weight:normal;">(specchio quote · cost report cliente)</span></div>
+      <div class="card-title" style="margin:0;"><span data-i18n="crf.hours_title">Ore per fascia</span></div>
       <button type="button" class="btn btn-ghost btn-sm" id="bs-filters-toggle" onclick="bsFiltersToggle()">▼ Filtri sezione</button>
     </div>
     <!-- Barra filtri sezione (montata da MFFilterBar al primo toggle) -->
@@ -323,8 +259,8 @@
   <!-- ── Pozzo ore non maturate (v3.4.32) ─────────────────── -->
   <div class="card mb-4" id="not-done-pool-card" style="display:none;">
     <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
-      <div class="card-title" style="margin:0;">⏳ Pozzo ore non maturate
-        <span style="font-size:11px; color:var(--text3); font-weight:normal;">(booking marcati "non fatto" — non conteggiati nei costi)</span>
+      <div class="card-title" style="margin:0;"><span data-i18n="crf.pool_title">Ore non svolte</span>
+        <span class="text-sm text-muted" style="font-weight:normal;" data-i18n="crf.pool_sub">prenotazioni segnate «non fatto»: non entrano nei costi</span>
       </div>
       <!-- v3.5.0-alpha.56: scarto bulk del pool not-done. Cancella tutti i
            booking del pool in un colpo solo (status=cancelled) — equivalente
@@ -337,6 +273,20 @@
     <div id="not-done-pool-host"></div>
   </div>
 
+  </div>
+
+  <div data-cr-tab="advances" hidden>
+  <div class="card mb-4" id="advances-card" style="display:none;">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+      <div class="card-title" style="margin:0;"><span data-i18n="cr.summary.advances">Acconti del progetto</span>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="/finance#section-advances-drafts" title="Workflow acconti spostato in /finance > Bozze acconti (α.145). Gli acconti nascono automaticamente dai termini in quotazione e sono gestiti dall'amministrazione.">→ Gestisci in /finance</a>
+    </div>
+    <div id="advances-totals" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:14px;"></div>
+    <div id="advances-table"></div>
+  </div>
+
+  </div>
 </div>
 <!-- /report-area -->
 <!-- v3.5.0-alpha.86 S3.3: i blocchi Cost lines + Risorse/Timesheet sono ora
@@ -473,53 +423,6 @@
   </div>
 </div>
 
-<!-- v3.5.0-alpha.48: Trasmetti a fatturazione (Step 3 Cost Report → Billing) -->
-<div class="modal-overlay" id="modal-transmit">
-  <div class="modal" style="max-width:980px;">
-    <div class="modal-header"><span class="modal-title">📤 Trasmetti a fatturazione</span>
-      <button class="btn btn-ghost btn-icon" onclick="closeModal('modal-transmit')">✕</button></div>
-    <div class="modal-body">
-      <p class="text-sm text-muted" style="margin-top:0;">
-        Crea un <b>BillingBatch</b> con le righe maturate del progetto nel periodo
-        selezionato. Le righe già fatturate o in approvazione sono escluse
-        automaticamente. La trasmissione apre il batch in stato <b>bozza</b>:
-        il manager può modificarlo prima di approvarlo in
-        <a href="/finance" target="_blank">/finance</a>.
-      </p>
-      <!-- v3.5.0-alpha.48.2: anteprima con periodo derivato dai booking -->
-      <div id="tm-preview" style="margin-bottom:14px;"></div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Periodo da *</label>
-          <input class="form-input" id="tm-period-start" type="date" required>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Periodo a *</label>
-          <input class="form-input" id="tm-period-end" type="date" required>
-        </div>
-      </div>
-      <div class="text-xs text-muted" style="margin-top:-6px; margin-bottom:12px;">
-        Default proposto = periodo coperto dai booking eseguiti (work_date min → max). Modificabile manualmente.
-      </div>
-      <div class="form-group">
-        <label class="form-label" style="display:flex; align-items:center; gap:8px;">
-          <input type="checkbox" id="tm-include-extras" checked onchange="refreshTransmitPreview()">
-          Includi righe extra (lavorazioni aggiunte fuori quote)
-        </label>
-        <div class="text-xs text-muted">Disattiva per fatturare solo le righe ereditate dalla quote (gli extra restano per consuntivo finale).</div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Note (opzionali)</label>
-        <textarea class="form-input" id="tm-notes" rows="2" placeholder="Es. fatturazione mensile aprile, riferimento PO #1234…"></textarea>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('modal-transmit')">Annulla</button>
-      <button class="btn btn-primary" id="tm-submit-btn" onclick="submitTransmit()">📤 Trasmetti</button>
-    </div>
-  </div>
-</div>
-
 <!-- v3.5.0-alpha.136: Crea acconto progetto (Pattern B AdvancePayment) -->
 <div class="modal-overlay" id="modal-advance">
   <div class="modal" style="max-width:560px;">
@@ -576,6 +479,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/cost_report_flow.js?v={{ app_version }}"></script>
 <script>
 let currentJobId = null;
 // α.172.344 — commento AI del report aperto (Copilot)
@@ -594,6 +498,9 @@ async function init() {
   document.getElementById('ar-resource').innerHTML =
     '<option value="">— seleziona —</option>' +
     allResources.map(r => `<option value="${r.id}">${r.name} (${r.type})</option>`).join('');
+  // aperto da un'altra pagina: /cost-report?job=12 oppure /cost-report#job-12
+  const direct = new URLSearchParams(location.search).get('job') || (location.hash.match(/^#job-(\d+)$/) || [])[1];
+  if (Number(direct) > 0) await loadReport(Number(direct));
   await loadCrList();
 }
 
@@ -660,8 +567,13 @@ async function _crStartBackgroundSync() {
     // sessione → ricomputa anche le JCL non flagged stale (modifiche pre-α.115
     // o path indiretti). I sync successivi nella stessa sessione restano lazy
     // (solo stale) per non penalizzare.
-    const forceParam = window._crFirstSyncDone ? '' : '?force=1';
-    window._crFirstSyncDone = true;
+    // α.172.410 — il ricalcolo completo dura secondi: due volte al giorno basta,
+    // le modifiche segnano da sole le voci da aggiornare e aprire un cost report
+    // ricalcola le sue
+    const HALF_DAY = 12 * 3600e3, now = Date.now();
+    const full = now - Number(localStorage.getItem('cr_full_sync') || 0) > HALF_DAY;
+    if (full) localStorage.setItem('cr_full_sync', now);
+    const forceParam = full ? '?force=1' : '';
     await api('POST', `/cost-report/api/reconcile-all${forceParam}`).catch(() => {});
     // Poll status finché stale_count = 0
     const poll = async () => {
@@ -700,84 +612,56 @@ async function loadCrList() {
     _crStartBackgroundSync();
   } catch(e) {
     document.getElementById('cr-list-tbody').innerHTML =
-      `<tr><td colspan="9" style="text-align:center;color:var(--rose);padding:24px;">Errore: ${escapeHtml(e.message || 'caricamento lista')}</td></tr>`;
+      `<tr><td colspan="7" style="text-align:center;color:var(--rose);padding:24px;">Errore: ${escapeHtml(e.message || 'caricamento lista')}</td></tr>`;
     return;
   }
-  // Popola filtro cliente
-  const clientSel = document.getElementById('cr-f-client');
+  const clientSel = document.getElementById('cr-f-client'), statusSel = document.getElementById('cr-f-status');
   const clients = [...new Map(_crAll.filter(c => c.client_id).map(r => [r.client_id, r.client])).entries()];
   clients.sort((a, b) => (a[1] || '').localeCompare(b[1] || ''));
-  clientSel.innerHTML = '<option value="">— tutti —</option>' +
+  clientSel.innerHTML = `<option value="">${crfT('crf.l.all_clients')}</option>` +
     clients.map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`).join('');
+  const present = new Set(_crAll.map(r => r.status));
+  statusSel.innerHTML = `<option value="">${crfT('crf.l.all_states')}</option>` +
+    Object.entries(CR_STATUS).filter(([k]) => present.has(k)).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   renderCrList();
 }
 
+// ordine del ciclo di vita, come JobStatus
+const CR_STATUS = {
+  draft: 'Bozza', quoting: 'In quotazione', approved: 'Approvato', active: 'Attivo', on_hold: 'In pausa',
+  completed: 'Completato', invoiced: 'Fatturato', cancelled: 'Annullato',
+};
+
 function renderCrList() {
-  const q = (document.getElementById('cr-search').value || '').toLowerCase().trim();
-  const fClient = document.getElementById('cr-f-client').value;
-  const fStatus = document.getElementById('cr-f-status').value;
-  const fMargin = document.getElementById('cr-f-margin').value;
+  const val = id => document.getElementById(id).value;
+  const q = val('cr-search').toLowerCase().trim(), what = val('cr-f-what');
+  const diff = r => r.total_accrued - r.total_quoted;
+  const rows = _crAll.filter(r =>
+    (!val('cr-f-client') || String(r.client_id) === val('cr-f-client'))
+    && (!val('cr-f-status') || r.status === val('cr-f-status'))
+    && (what !== 'send' || r.to_send > 0.005)
+    && (what !== 'over' || diff(r) > 0.02) && (what !== 'under' || diff(r) <= 0.02)
+    && (!q || [r.code, r.title, r.client, r.quote_number, r.quote_title].some(x => (x || '').toLowerCase().includes(q))));
+  document.getElementById('cr-list-total').textContent = mfT('crf.l.total').replace('{n}', rows.length)
+    .replace('{x}', fmtCurrency(rows.reduce((t, r) => t + (r.to_send || 0), 0)));
   const tbody = document.getElementById('cr-list-tbody');
-  let rows = _crAll.slice();
-  if (fClient) rows = rows.filter(r => String(r.client_id) === fClient);
-  if (fStatus) rows = rows.filter(r => r.status === fStatus);
-  // v3.5.0-alpha.55: convenzione segno aggiornata. Positivo = OVER
-  // (sforamento, problema), negativo o zero = UNDER (in budget).
-  // Il filtro usa la vista corrente (now o forecast).
-  const _viewKey = (document.getElementById('cr-view-mode')?.value || 'now') === 'forecast'
-    ? 'over_under_forecast' : 'over_under_now';
-  if (fMargin === 'over') rows = rows.filter(r => (r[_viewKey] ?? r.over_under) > 0);
-  if (fMargin === 'under') rows = rows.filter(r => (r[_viewKey] ?? r.over_under) <= 0);
-  if (q) {
-    rows = rows.filter(r =>
-      (r.code || '').toLowerCase().includes(q) ||
-      (r.title || '').toLowerCase().includes(q) ||
-      (r.client || '').toLowerCase().includes(q) ||
-      (r.quote_number || '').toLowerCase().includes(q) ||
-      (r.quote_title || '').toLowerCase().includes(q)
-    );
-  }
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px;">Nessun cost report corrisponde ai filtri</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px;">${crfT('crf.l.none')}</td></tr>`;
     return;
   }
-  // v3.5.0-alpha.112: allineato a JobStatus enum
-  const STATUS_LBL = {
-    draft:'Bozza', quoting:'In quotazione', approved:'Approvato',
-    active:'Attivo', on_hold:'In pausa', completed:'Completato',
-    invoiced:'Fatturato', cancelled:'Annullato',
-  };
   tbody.innerHTML = rows.map(r => {
-    // v3.5.0-alpha.55: segno positivo = OVER (rosso), negativo = UNDER (verde).
-    const oVal = (r[_viewKey] ?? r.over_under) || 0;
-    const oCls = oVal > 0 ? 'color-rose' : (oVal < 0 ? 'color-success' : 'text-muted');
-    const oSign = oVal > 0 ? '+' : '';
-    // v3.5.0-alpha.135 (F26+F27): badge segnale incongruenza fatturazione.
-    // adminFlag = |invoiced_net - Σ slice| > 5% quotato → fatturato disaccoppiato
-    //   da JCL (acconti/SAL/saldo manuali, OR batch+fattura mismatch).
-    // fakeBilling = N JCL billed/paid ma total_accrued=0 → "fattura senza ore".
-    let flagBadges = '';
-    if (r.admin_flag) {
-      const d = r.billed_admin_net || 0;
-      const dSign = d > 0 ? '+' : '';
-      flagBadges += `<span title="Fatturato amministrativo ${dSign}${fmtCurrency(d)} non agganciato a slice JCL (acconti/SAL/saldo o batch disaccoppiati)" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(251,191,36,0.18);color:var(--amber);border-radius:8px;font-weight:600;font-size:11px;">⚠ admin ${dSign}${fmtCurrency(d)}</span>`;
-    }
-    if (r.fake_billing_count > 0) {
-      flagBadges += `<span title="${r.fake_billing_count} voce(i) di costo con stato fatturato ma 0 ore maturate — verificare semantica" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(239,68,68,0.18);color:var(--rose);border-radius:8px;font-weight:600;font-size:11px;">⚠ fake-bill ${r.fake_billing_count}</span>`;
-    }
+    const d = diff(r), hasCost = (r.total_cost_accrued || 0) + (r.total_cost_external || 0) > 0;
+    const warn = [r.admin_flag ? mfT('crf.l.not_linked').replace('{x}', fmtCurrency(r.billed_admin_net)) : '',
+                  r.fake_billing_count > 0 ? mfT('crf.l.no_work').replace('{n}', r.fake_billing_count) : ''].filter(Boolean).join(' · ');
+    const sub = [r.code, r.quote_number, CR_STATUS[r.status] || r.status].filter(Boolean).join(' · ');
     return `<tr style="cursor:pointer;" onclick="loadReport(${r.id})">
-      <td class="mono" style="font-size:12px;">${escapeHtml(r.code)}</td>
-      <td>
-        <div style="font-weight:500;">${escapeHtml(r.title || '—')}${flagBadges}</div>
-        ${r.quote_number ? `<div style="font-size:11px;color:var(--text3);margin-top:2px;">quote ${escapeHtml(r.quote_number)}${r.quote_title && r.quote_title !== r.title ? ' · ' + escapeHtml(r.quote_title) : ''}</div>` : ''}
-      </td>
-      <td class="text-muted text-sm">${escapeHtml(r.client || '—')}</td>
-      <td><span class="badge">${escapeHtml(STATUS_LBL[r.status] || r.status || '')}</span></td>
+      <td data-sort-value="${escapeHtml(r.title || '')}"><div class="crf-name">${escapeHtml(r.title || '—')}</div><small>${escapeHtml(sub)}</small>${warn ? `<small class="is-warn">${escapeHtml(warn)}</small>` : ''}</td>
+      <td class="text-muted">${escapeHtml(r.client || '—')}</td>
       <td class="mono text-right">${fmtCurrency(r.total_quoted)}</td>
       <td class="mono text-right">${fmtCurrency(r.total_accrued)}</td>
-      <td class="mono text-right">${fmtCurrency(r.total_expected)}</td>
-      <td class="mono text-right ${oCls}">${oSign}${fmtCurrency(oVal)}</td>
-      <td class="mono text-right" style="color:${(r.total_cost_accrued||0)>0?((r.real_margin||0)>=0?'var(--green)':'var(--rose)'):'var(--text3)'};">${(r.total_cost_accrued||0)>0?fmtCurrency(r.real_margin):'—'}</td>
+      <td class="mono text-right ${d > 0.02 ? 'is-warn' : 'text-muted'}">${d > 0.02 ? '+' : ''}${fmtCurrency(d)}</td>
+      <td class="mono text-right">${r.to_send > 0.005 ? `<b>${fmtCurrency(r.to_send)}</b>` : '<span class="text-muted">—</span>'}</td>
+      <td class="mono text-right ${hasCost && r.real_margin < 0 ? 'is-bad' : ''}">${hasCost ? fmtCurrency(r.real_margin) : '<span class="text-muted">—</span>'}</td>
     </tr>`;
   }).join('');
 }
@@ -785,7 +669,6 @@ function renderCrList() {
 // v3.5.0-alpha.55: cambio vista Maturato/Stima → ricomputa lista, KPI, righe
 // se un report è aperto, e aggiorna i link export.
 function onViewModeChange() {
-  if (typeof renderCrList === 'function') renderCrList();
   if (currentReport) {
     if (typeof renderKPIs === 'function') renderKPIs();
     if (typeof renderCostLines === 'function') renderCostLines();
@@ -832,17 +715,11 @@ async function onWeightedRevenueToggle() {
   }
 }
 
-function resetCrFilters() {
-  document.getElementById('cr-search').value = '';
-  document.getElementById('cr-f-client').value = '';
-  document.getElementById('cr-f-status').value = '';
-  document.getElementById('cr-f-margin').value = '';
-  renderCrList();
-}
-
 function closeReport() {
   currentJobId = null;
   currentReport = null;
+  crf.data = null; crf.job = null; crf.project = null; crTab = 'flow';
+  if (location.search || location.hash) history.replaceState(null, '', location.pathname);
   document.getElementById('cr-list-card').style.display = '';
   document.getElementById('cr-detail-toolbar').style.display = 'none';
   document.getElementById('report-area').classList.add('hidden');
@@ -857,14 +734,14 @@ async function reloadCurrentReport() {
   if (!currentJobId) return;
   const scrollY = window.scrollY;
   const btn = document.getElementById('btn-cr-refresh');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+  if (btn) btn.disabled = true;
   try {
     await loadReport(currentJobId);
     if (typeof toast === 'function') toast('Report aggiornato', 'success', 1500);
   } catch(e) {
     if (typeof toast === 'function') toast('Errore aggiornamento: ' + (e.message || ''), 'error');
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '🔄 Aggiorna'; }
+    if (btn) btn.disabled = false;
     setTimeout(() => window.scrollTo(0, scrollY), 50);
   }
 }
@@ -886,10 +763,10 @@ function updateExportLinks() {
 }
 
 async function loadReport(jobId) {
-  const id = jobId;
+  const id = jobId || currentJobId;
   if (!id) { closeReport(); return; }
+  const sameProject = currentReport && currentJobId;
   currentJobId = id;
-  document.getElementById('btn-assign').disabled = false;
   // v3.5.0-alpha.86 — reset filtri sezione "Ore booking" su nuovo job
   if (typeof _bsFilters !== 'undefined') {
     _bsFilters = { from_date: '', to_date: '', resource_id: [] };
@@ -909,21 +786,13 @@ async function loadReport(jobId) {
   document.getElementById('cr-list-card').style.display = 'none';
   document.getElementById('cr-detail-toolbar').style.display = '';
   const job = currentReport.job;
-  // v3.5.0-alpha.171.5 (Step 7) — Badge Quotazione a Consuntivo nel titolo CR.
-  // Costruito con DOM API (no innerHTML su contenuto dinamico) per safety.
   const titleEl = document.getElementById('cr-detail-title');
-  while (titleEl.firstChild) titleEl.removeChild(titleEl.firstChild);
-  const codeSpan = document.createElement('span');
-  codeSpan.className = 'mono'; codeSpan.style.fontSize = '12px';
-  codeSpan.textContent = job.code || '';
-  titleEl.appendChild(codeSpan);
-  titleEl.appendChild(document.createTextNode(' · ' + (job.title || '')));
-  if (job.client) {
-    const clSpan = document.createElement('span');
-    clSpan.style.cssText = 'color:var(--text3); font-weight:400;';
-    clSpan.textContent = ' — ' + job.client;
-    titleEl.appendChild(clSpan);
-  }
+  titleEl.replaceChildren();
+  const h = document.createElement('h1'), sub = document.createElement('span');
+  h.textContent = job.title || job.code || '';
+  sub.className = 'text-muted';
+  sub.textContent = [job.client, job.code].filter(Boolean).join(' · ');
+  titleEl.append(h, sub);
   if (job.is_phantom) {
     const ps = job.phantom_status || 'standby';
     const PS_LABELS = {
@@ -936,34 +805,17 @@ async function loadReport(jobId) {
     badge.style.cssText = `background:${c.bg}; color:${c.color}; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:600; margin-left:6px;`;
     badge.title = c.title;
     badge.textContent = c.lbl;
-    titleEl.appendChild(badge);
+    h.appendChild(badge);
   }
   document.getElementById('report-area').classList.remove('hidden');
   document.getElementById('no-report').classList.add('hidden');
-  // Bottoni export
-  ['btn-client-pdf', 'btn-client-csv', 'btn-client-xlsx'].forEach(id => {
-    document.getElementById(id).style.display = '';
-  });
-  // v3.5.0-alpha.65: stato toggle pass-through OT del job corrente
-  const wrWrap = document.getElementById('cr-weighted-revenue-wrap');
-  const wrToggle = document.getElementById('cr-weighted-revenue-toggle');
-  const wrLabel = document.getElementById('cr-weighted-revenue-label');
-  if (wrWrap && wrToggle) {
-    wrWrap.style.display = 'flex';
-    wrToggle.checked = !!job.weighted_revenue;
-    if (wrLabel) {
-      wrLabel.textContent = job.weighted_revenue
-        ? 'Pass-through OT al cliente · ATTIVO'
-        : 'Pass-through OT al cliente';
-    }
-    wrWrap.style.background = job.weighted_revenue ? 'rgba(168,85,247,0.12)' : 'transparent';
-  }
+  document.getElementById('cr-weighted-revenue-toggle').checked = !!job.weighted_revenue;
   updateExportLinks();
   renderKPIs(); renderCostLines(); renderDeliverables(); renderResources();
   // v3.5.0-alpha.88: renderTimesheets() rimosso (pannello deprecato α.66.66).
-  renderBillingWidget();  // v3.5.0-alpha.48: widget Fatturazione (Step 3)
-  renderAdvancesCard();   // v3.5.0-alpha.136: card Acconti progetto (Pattern B)
-  renderBookingSummary(id);
+  await crfLoad(job.project_id, sameProject ? crf.job : null);
+  crTabStale = { hours: true, advances: true };
+  crShowTab(crTab);
 }
 
 // v3.5.0-alpha.136 — Acconti progetto (ledger AdvancePayment).
@@ -1072,7 +924,7 @@ function openAdvanceModal() {
   document.getElementById('ap-amount').value = '';
   document.getElementById('ap-vat').value = '22';
   document.getElementById('ap-description').value = '';
-  document.getElementById('ap-issue-date').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('ap-issue-date').value = mfIsoDate();
   document.getElementById('ap-due-date').value = '';
   document.getElementById('ap-number').value = '';
   document.getElementById('ap-notes').value = '';
@@ -1489,77 +1341,36 @@ async function poolDiscardAll() {
 }
 
 function renderKPIs() {
-  const s = currentReport.summary;
-  // v3.5.0-alpha.55: vista selezionabile. Convenzione segno: positivo=OVER
-  // (sforamento, rosso), negativo o zero=UNDER (in budget, verde).
-  const view = _crViewMode();
-  const ov = (view === 'forecast' ? s.over_under_forecast : s.over_under_now)
-             ?? s.over_under ?? 0;
-  const ovLabel = view === 'forecast' ? 'Stima vs Quotato' : 'Maturato vs Quotato';
-  const ovSign = ov > 0 ? '+' : '';
-  const ovHint = ov > 0 ? '⚠ Sforamento' : (ov < 0 ? '✓ Sotto budget' : 'In linea');
-  const margin = s.margin || 0;
-  // v3.5.0-alpha.60: 3 colonne basate su JCLBilledSlice — chiusura
-  // contabile (immutabile), maturato non ancora fatturato, stima futuro.
-  const billedLocked = s.billed_locked || 0;
-  const accruedPost = s.accrued_post_period || 0;
-  const forecastFut = s.forecast_future || 0;
-  // v3.5.0-alpha.66.22 — α.67 cost-side risorsa
-  const costAccrued = s.total_cost_accrued || 0;
-  const realMargin = s.real_margin ?? 0;
-  const hasCostData = costAccrued > 0;
-  // v3.5.0-alpha.68 — Σ fatture passive (Supplier) linkate al job/project
-  const supplierTotal = s.total_supplier_invoices || 0;
-  const realMarginFull = s.real_margin_full ?? realMargin;
-  const hasSupplier = supplierTotal > 0;
-  document.getElementById('kpi-grid').innerHTML = `
-    <div class="stat-card"><div class="stat-label">Budget quotato</div>
-      <div class="stat-value color-indigo mono" style="font-size:20px;">${fmtCurrency(s.budget_quoted)}</div></div>
-    <div class="stat-card" title="Σ delle JCLBilledSlice — immutabile, già nelle fatture emesse"><div class="stat-label">Fatturato chiuso</div>
-      <div class="stat-value color-green mono" style="font-size:20px;">${fmtCurrency(billedLocked)}</div>
-      <div class="stat-sub">Σ slice fatturate</div></div>
-    <!-- v3.5.0-alpha.135 (F26): Fatturato totale Invoice + Admin breakdown -->
-    <div class="stat-card" title="Σ Invoice.subtotal (imponibile, no draft/cancelled). Include sia fatturato linked-to-JCL (slice) sia amministrativo manuale (acconti/SAL/saldo).${(s.admin_flag) ? ' ⚠ Mismatch slice vs invoice > 5% quotato.' : ''}"><div class="stat-label">Fatturato totale${s.admin_flag ? ' ⚠' : ''}</div>
-      <div class="stat-value mono" style="font-size:20px;color:${s.admin_flag ? 'var(--amber)' : 'var(--text)'};">${fmtCurrency(s.invoiced_net || 0)}</div>
-      <div class="stat-sub">${(s.billed_admin_net !== undefined) ? ('di cui amministrativo: ' + (s.billed_admin_net >= 0 ? '+' : '') + fmtCurrency(s.billed_admin_net)) : 'imponibile fatture'}</div></div>
-    <!-- v3.5.0-alpha.135 (F27): warning "fake billing" se voci billed senza ore -->
-    ${(s.fake_billing_count || 0) > 0 ? `<div class="stat-card" style="border-left:3px solid #ef4444;" title="${s.fake_billing_count} voce(i) di costo con stato billed/paid ma total_accrued=0 — fattura emessa senza ore lavorate. Probabile artifact seed o JCL mai eseguita."><div class="stat-label">⚠ Fake billing</div>
-      <div class="stat-value color-rose mono" style="font-size:20px;">${s.fake_billing_count}</div>
-      <div class="stat-sub">voci billed senza ore</div></div>` : ''}
-    <div class="stat-card" title="Maturato eccedente il già fatturato — prossimo candidato di trasmissione"><div class="stat-label">Maturato post-periodo</div>
-      <div class="stat-value color-amber mono" style="font-size:20px;">${fmtCurrency(accruedPost)}</div>
-      <div class="stat-sub">done non ancora slice-ato</div></div>
-    <div class="stat-card" title="Stima ulteriori ore ancora da lavorare (planned − done)"><div class="stat-label">Stimato futuro</div>
-      <div class="stat-value mono" style="font-size:20px;">${fmtCurrency(forecastFut)}</div>
-      <div class="stat-sub">planned non done</div></div>
-    <div class="stat-card"><div class="stat-label">Over / Under <span class="text-xs text-muted">(${ovLabel})</span></div>
-      <div class="stat-value mono" style="font-size:20px;color:${ov>0?'var(--rose)':(ov<0?'var(--green)':'var(--text3)')};">${ovSign}${fmtCurrency(ov)}</div>
-      <div class="stat-sub">${ovHint}</div></div>
-    <div class="stat-card"><div class="stat-label">Maturato totale</div>
-      <div class="stat-value mono" style="font-size:20px;">${fmtCurrency(s.total_accrued)}</div>
-      <div class="stat-sub">slice + post-periodo</div></div>
-    <div class="stat-card"><div class="stat-label">Stimato a finire</div>
-      <div class="stat-value mono" style="font-size:20px;">${fmtCurrency(s.total_expected)}</div>
-      <div class="stat-sub">slice + post + futuro</div></div>
-    <div class="stat-card"><div class="stat-label">Margine stimato</div>
-      <div class="stat-value mono" style="font-size:20px;color:${margin>=0?'var(--green)':'var(--rose)'};">${fmtCurrency(margin)}</div>
-      <div class="stat-sub">Σ quotato vivo − (costo ore + spese)</div></div>
-    <div class="stat-card" title="STIMA: Σ ore done × Resource.internal_cost_hourly. Risorse senza cost_type → contributo 0. Confronto reale (fatture passive) sotto."><div class="stat-label">Costo stimato risorse</div>
-      <div class="stat-value mono" style="font-size:20px;color:${hasCostData?'var(--text)':'var(--text3)'};">${hasCostData?fmtCurrency(costAccrued):'—'}</div>
-      <div class="stat-sub">${hasCostData?'α.67 — stima da rate × ore':'cost-rate non configurati'}</div></div>
-    <!-- v3.5.0-alpha.115 — Cost REALE da fatture passive -->
-    <div class="stat-card" title="REALE: Σ SupplierInvoice linkate ai booking delle risorse di questo job. 0 se nessuna fattura passiva ha resource_id linkato."><div class="stat-label">Costo reale (fatture)</div>
-      <div class="stat-value mono" style="font-size:20px;color:${(s.total_cost_external||0)>0?'var(--text)':'var(--text3)'};">${(s.total_cost_external||0)>0?fmtCurrency(s.total_cost_external):'—'}</div>
-      <div class="stat-sub">${(s.total_cost_external||0)>0?('Δ vs stima: '+(s.cost_drift>=0?'+':'')+fmtCurrency(s.cost_drift)):'no fatture passive linked'}</div></div>
-    <div class="stat-card" title="Maturato − Costo reale. Margine reale basato sui cost-rate interni delle risorse."><div class="stat-label">Margine reale</div>
-      <div class="stat-value mono" style="font-size:20px;color:${hasCostData?(realMargin>=0?'var(--green)':'var(--rose)'):'var(--text3)'};">${hasCostData?fmtCurrency(realMargin):'—'}</div>
-      <div class="stat-sub">${hasCostData?'maturato − costo reale':'attiva cost_type su /resources'}</div></div>
-    <div class="stat-card" title="Σ fatture passive non cancellate linkate al job o project. α.68."><div class="stat-label">Fatture passive</div>
-      <div class="stat-value mono" style="font-size:20px;color:${hasSupplier?'var(--rose)':'var(--text3)'};">${hasSupplier?fmtCurrency(supplierTotal):'—'}</div>
-      <div class="stat-sub">${hasSupplier?'costo esterno fornitori':'nessuna fattura passiva'}</div></div>
-    <div class="stat-card" title="Maturato − Costo reale − Fatture passive. Margine reale completo (interno + esterno)."><div class="stat-label">Margine reale ⊕</div>
-      <div class="stat-value mono" style="font-size:20px;color:${(hasCostData||hasSupplier)?(realMarginFull>=0?'var(--green)':'var(--rose)'):'var(--text3)'};">${(hasCostData||hasSupplier)?fmtCurrency(realMarginFull):'—'}</div>
-      <div class="stat-sub">${(hasCostData||hasSupplier)?'reale interno + esterno':'nessun dato cost-side'}</div></div>`;
+  const s = currentReport.summary, forecast = _crViewMode() === 'forecast';
+  // positivo = oltre il preventivo
+  const ov = (forecast ? s.over_under_forecast : s.over_under_now) ?? s.over_under ?? 0;
+  const internal = s.total_cost_accrued || 0, suppliers = s.total_supplier_invoices || 0;
+  const hasCost = internal > 0 || suppliers > 0, margin = s.real_margin_full ?? s.real_margin ?? 0;
+  const money = (n, show = true) => show ? fmtCurrency(n) : '—';
+  const sign = n => (n > 0 ? '+' : '') + fmtCurrency(n);
+  const x = (k, o) => Object.entries(o).reduce((t, [a, b]) => t.replace(`{${a}}`, b), mfT(k));
+  const box = (label, value, sub, cls = '') => `<div><span>${escapeHtml(label)}</span><b class="${cls}">${escapeHtml(value)}</b><small>${escapeHtml(sub || '')}</small></div>`;
+  const line = (label, value, note) => `<div><dt>${escapeHtml(label)}</dt><dd class="mono">${escapeHtml(value)}${note ? ` <small>${escapeHtml(note)}</small>` : ''}</dd></div>`;
+  document.getElementById('kpi-grid').innerHTML = `<div class="card">
+    <div class="crf-totals">
+      ${box(mfT('crf.quoted'), fmtCurrency(s.budget_quoted), '')}
+      ${box(mfT('crf.done'), fmtCurrency(s.total_accrued), x('crf.k.forecast', { x: fmtCurrency(s.total_expected) }))}
+      ${box(mfT('crf.l.diff'), sign(ov), mfT(ov > 0.02 ? 'crf.k.over' : ov < -0.02 ? 'crf.k.under' : 'crf.k.even'), ov > 0.02 ? 'is-warn' : '')}
+      ${box(mfT('crf.k.costs'), money(internal + suppliers, hasCost), hasCost ? x('crf.k.costs_sub', { i: fmtCurrency(internal), e: fmtCurrency(suppliers) }) : mfT('crf.k.no_costs'))}
+      ${box(mfT('crf.l.margin'), money(margin, hasCost), hasCost && s.total_accrued > 0 ? x('crf.k.margin_sub', { p: Math.round(margin / s.total_accrued * 100) }) : '', hasCost && margin < 0 ? 'is-bad' : '')}
+    </div>
+    <details class="crf-more"><summary>${crfT('crf.k.more')}</summary><dl>
+      ${line(mfT('crf.k.billed_items'), fmtCurrency(s.billed_locked))}
+      ${line(mfT('crf.k.billed_all'), fmtCurrency(s.invoiced_net), Math.abs(s.billed_admin_net || 0) > 0.02 ? `${sign(s.billed_admin_net)} ${mfT('crf.k.billed_unlinked')}` : '')}
+      ${line(mfT('crf.k.not_billed'), fmtCurrency(s.accrued_post_period))}
+      ${line(mfT('crf.k.future'), fmtCurrency(s.forecast_future))}
+      ${line(mfT('crf.k.margin_end'), fmtCurrency(s.margin))}
+      ${line(mfT('crf.k.cost_int'), money(internal, internal > 0))}
+      ${line(mfT('crf.k.cost_ext'), money(s.total_cost_external, (s.total_cost_external || 0) > 0))}
+      ${line(mfT('crf.k.cost_sup'), money(suppliers, suppliers > 0))}
+      ${line(mfT('crf.k.margin_int'), money(s.real_margin, internal > 0))}
+      ${(s.fake_billing_count || 0) > 0 ? line(x('crf.l.no_work', { n: s.fake_billing_count }), '⚠') : ''}
+    </dl></details></div>`;
 }
 
 // v3.5.0-alpha.48: badge per stato fatturazione JCL.
@@ -1798,7 +1609,7 @@ function renderCostLines() {
   if (!lines.length) {
     const total = (currentReport.cost_lines || []).length;
     const msg = total > 0
-      ? `<tr><td colspan="11" class="text-muted" style="text-align:center;padding:20px;">Nessuna voce corrisponde ai filtri (${total} totali)</td></tr>`
+      ? `<tr><td colspan="10" class="text-muted" style="text-align:center;padding:20px;">Nessuna voce corrisponde ai filtri (${total} totali)</td></tr>`
       : `<tr><td colspan="11" class="text-muted" style="text-align:center;padding:20px;">Nessuna voce di costo</td></tr>`;
     tbody.innerHTML = msg; return;
   }
@@ -1856,16 +1667,6 @@ function renderCostLines() {
         ${tq > 0 ? `<div style="position:absolute; left:${pctQuoted}%; top:-2px; bottom:-2px; width:2px; background:#fff; opacity:.85;" title="Quotato ${fmtCurrency(tq)}"></div>` : ''}
         ${overBudget ? `<div style="position:absolute; left:${pctQuoted}%; top:0; height:100%; width:${pctOver}%; background:rgba(239,68,68,0.65); border-radius:0 3px 3px 0;"></div>` : ''}
       </div>`;
-    // Badge stato trasmissione (solo se not_billed → utile per planning batch)
-    let txBadge = '';
-    if (l.billing_status === 'not_billed' && tq > 0) {
-      const ratio = tAcc / tq;
-      if (ratio >= 1.0) {
-        txBadge = `<span class="text-xs" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(34,197,94,0.18); color:var(--green); border-radius:8px; font-weight:600; font-size:11px;" title="Maturato raggiunge/supera il quotato → pronto da trasmettere">✓ Pronto trasmettere</span>`;
-      } else if (ratio < 0.95) {
-        txBadge = `<span class="text-xs" style="display:inline-block; margin-left:6px; padding:1px 6px; background:rgba(251,191,36,0.18); color:var(--amber); border-radius:8px; font-weight:600; font-size:11px;" title="Maturato ${(ratio*100).toFixed(0)}% del quotato — richiede conferma esplicita in trasmissione (sotto-quotato)">⚠ Sotto-quotato (${(ratio*100).toFixed(0)}%)</span>`;
-      }
-    }
     // v3.5.0-alpha.135 (F27): badge fake_billing per riga
     const fakeBadge = l.fake_billing
       ? `<span class="text-xs" style="display:inline-block;margin-left:6px;padding:1px 6px;background:rgba(239,68,68,0.18);color:var(--rose);border-radius:8px;font-weight:600;font-size:11px;" title="Stato fatturazione ${l.billing_status} ma maturato=0 — fattura senza ore lavorate">⚠ no-work</span>`
@@ -1903,22 +1704,21 @@ function renderCostLines() {
     // v3.5.0-alpha.172.41 Sprint 6.C — escapeHtml su description/category
     return `<tr onclick='openLineDetailHere(${l.id})' style="cursor:pointer;">
       <td style="min-width:240px;">
-        <div style="font-weight:500;font-size:13px;">${escapeHtml(l.description || '')}${l.is_extra ? ' <span class="text-xs" style="color:var(--amber);">[extra]</span>' : ''}${l.external_outsourced ? ' <span class="text-xs" style="background:rgba(168,85,247,0.2);color:#c084fc;padding:1px 6px;border-radius:8px;font-weight:600;" title="Lavorazione delegata a fornitore esterno (binary on/off via fattura passiva)">🏭 OUTSOURCED</span>' : ''}${lumpBadge}${refsBadge}${pendBadge}${txBadge}${fakeBadge}${advBadge}</div>
-        ${l.category ? `<div class="text-xs text-muted">${escapeHtml(l.category)}</div>` : ''}
+        <div style="font-weight:500;font-size:13px;">${escapeHtml(l.description || '')}${l.is_extra ? ' <span class="text-xs" style="color:var(--amber);">[extra]</span>' : ''}${l.external_outsourced ? ' <span class="text-xs" style="background:rgba(168,85,247,0.2);color:#c084fc;padding:1px 6px;border-radius:8px;font-weight:600;" title="Lavorazione delegata a fornitore esterno (binary on/off via fattura passiva)">🏭 OUTSOURCED</span>' : ''}${lumpBadge}${refsBadge}${pendBadge}${fakeBadge}${advBadge}</div>
+        <div class="text-xs text-muted">${escapeHtml([l.category, l.quantity_quoted ? `${Number(l.quantity_actual || 0).toLocaleString('it-IT', { maximumFractionDigits: 1 })} / ${Number(l.quantity_quoted).toLocaleString('it-IT', { maximumFractionDigits: 1 })} ${l.unit || ''}` : l.unit].filter(Boolean).join(' · '))}</div>
         ${bar}
       </td>
-      <td class="text-sm text-muted">${l.unit}</td>
       <td class="mono text-right">${fmtCurrency(l.total_quoted)}</td>
-      <td class="mono text-right color-green" title="${billedFromAdvance > 0.005 ? 'Slice batch: ' + fmtCurrency(billedFromSlice) + ' · Acconto pagato: ' + fmtCurrency(billedFromAdvance) : 'Σ slice batch fatturate (immutabile)'}">${fmtCurrency(billedTotal)}${billedFromAdvance > 0.005 ? ' <span class="text-xs" style="color:var(--purple);">💰</span>' : ''}</td>
-      <td class="mono text-right color-amber">${fmtCurrency(accruedPost)}</td>
+      <td class="mono text-right" title="${billedFromAdvance > 0.005 ? 'Slice batch: ' + fmtCurrency(billedFromSlice) + ' · Acconto pagato: ' + fmtCurrency(billedFromAdvance) : 'Σ slice batch fatturate (immutabile)'}">${fmtCurrency(billedTotal)}${billedFromAdvance > 0.005 ? ' <span class="text-xs" style="color:var(--purple);">💰</span>' : ''}</td>
+      <td class="mono text-right">${fmtCurrency(accruedPost)}</td>
       <td class="mono text-right">${fmtCurrency(forecastFut)}</td>
       <td class="mono text-right" style="color:${ov>0?'var(--rose)':(ov<0?'var(--green)':'var(--text3)')};">${ovSign}${fmtCurrency(ov)}</td>
       <td class="mono text-right" style="color:${(l.total_cost_accrued||0)>0?'var(--text)':'var(--text3)'};">${(l.total_cost_accrued||0)>0?fmtCurrency(l.total_cost_accrued):'—'}</td>
       <td class="mono text-right" style="color:${(l.total_cost_accrued||0)>0?((l.real_margin||0)>=0?'var(--green)':'var(--rose)'):'var(--text3)'};">${(l.total_cost_accrued||0)>0?fmtCurrency(l.real_margin):'—'}</td>
       <td>${renderBillingBadge(l.billing_status, l.billing_batch_id)}</td>
       <td onclick="event.stopPropagation()" style="white-space:nowrap;">
-        ${(accruedPost > 0 || (l.is_extra && (l.total_accrued || 0) > 0)) ? `<button class="btn btn-ghost btn-sm" title="Rimanda al commerciale" onclick="openReferToSales(${l.id})">↪</button>` : ''}
-        <button class="btn btn-ghost btn-sm" onclick="openUpdateLine(${l.id})">✎</button>
+        ${(accruedPost > 0 || (l.is_extra && (l.total_accrued || 0) > 0)) ? `<button class="btn btn-ghost btn-sm" title="${crfT('crf.refer')}" aria-label="${crfT('crf.refer')}" onclick="openReferToSales(${l.id})">↪</button>` : ''}
+        <button class="btn btn-ghost btn-sm" title="${crfT('btn.edit')}" aria-label="${crfT('btn.edit')}" onclick="openUpdateLine(${l.id})">✎</button>
       </td>
     </tr>`;
   }).join('');
@@ -2025,7 +1825,7 @@ function renderDeliverables() {
     const lblCount = (filt !== tot) ? `${filt}/${tot} consegne` : `${tot} consegne`;
     summary.textContent =
       `${lblCount} · ${dC} confermate · `
-      + `Quotato ${fmtCurrency(dQ)} · Maturato ${fmtCurrency(dA)}`;
+      + `${mfT('crf.quoted')} ${fmtCurrency(dQ)} · ${mfT('crf.col.done')} ${fmtCurrency(dA)}`;
   }
   if (!dlvs.length) {
     tbody.replaceChildren();
@@ -2047,7 +1847,16 @@ function renderDeliverables() {
     passed:      { bg: 'rgba(34,197,94,0.32)',  fg: '#22c55e', lbl: 'pass' },
     rejected:    { bg: 'rgba(239,68,68,0.32)',  fg: '#ef4444', lbl: 'reject' },
   };
-  const html = dlvs.map(d => {
+  // consegne identiche (stesso nome, prezzo e stato) su una riga sola
+  const groups = new Map();
+  for (const d of dlvs) {
+    const k = [d.name, d.unit, d.total_quoted, d.total_accrued, d.quantity_planned, d.quantity_delivered, d.status, d.qc_substatus, d.billing_status, d.billing_batch_id].join('|');
+    const g = groups.get(k);
+    if (!g) { groups.set(k, { ...d, count: 1 }); continue; }
+    g.count++;
+    for (const f of ['quantity_planned', 'quantity_delivered', 'total_quoted', 'total_accrued', 'total_cost_accrued', 'real_margin']) g[f] = (g[f] || 0) + (d[f] || 0);
+  }
+  const html = [...groups.values()].map(d => {
     const pct = d.quantity_pct || 0;
     const barW = Math.min(100, Math.max(0, pct));
     const pctColor = pct >= 100 ? '#22c55e' : (pct > 0 ? '#6272f5' : 'rgba(255,255,255,0.05)');
@@ -2071,7 +1880,7 @@ function renderDeliverables() {
       : '';
     return `<tr style="cursor:default;">
       <td style="min-width:240px;">
-        <div style="font-weight:500;font-size:13px;">${escapeHtml(d.name || '')}${assetBadge}</div>
+        <div style="font-weight:500;font-size:13px;">${escapeHtml(d.name || '')}${d.count > 1 ? ` <span class="text-muted">× ${d.count}</span>` : ''}${assetBadge}</div>
         <div style="position:relative;height:5px;background:rgba(255,255,255,0.05);border-radius:3px;margin-top:6px;">
           <div style="position:absolute;left:0;top:0;height:100%;width:${barW}%;background:${pctColor};border-radius:3px;"></div>
         </div>
@@ -2080,7 +1889,7 @@ function renderDeliverables() {
       <td class="mono text-right">${(d.quantity_planned || 0).toFixed(2)}</td>
       <td class="mono text-right" style="color:${pct >= 100 ? 'var(--green)' : 'var(--text)'};">${(d.quantity_delivered || 0).toFixed(2)}<span class="text-xs text-muted"> (${pct.toFixed(0)}%)</span></td>
       <td class="mono text-right">${fmtCurrency(d.total_quoted)}</td>
-      <td class="mono text-right color-green">${fmtCurrency(d.total_accrued)}</td>
+      <td class="mono text-right">${fmtCurrency(d.total_accrued)}</td>
       <td class="mono text-right" style="color:${(d.total_cost_accrued||0)>0?'var(--text)':'var(--text3)'};">${(d.total_cost_accrued||0)>0?fmtCurrency(d.total_cost_accrued):'—'}</td>
       <td class="mono text-right" style="color:${marginColor};">${(d.total_cost_accrued||0)>0?fmtCurrency(margin):'—'}</td>
       <td>${statBadge}</td>
@@ -2157,79 +1966,6 @@ function openReferToSales(jclId) {
   });
 }
 
-// v3.5.0-alpha.48: widget Fatturazione nell'header del cost report.
-// Mostra sommario per stato (somma in EUR) + elenco BillingBatch del progetto.
-const BATCH_STATUS_BADGE = {
-  draft:     { lbl: 'Bozza',      color: '#fbbf24', bg: 'rgba(251,191,36,.18)' },
-  approved:  { lbl: 'Approvato',  color: '#3b82f6', bg: 'rgba(59,130,246,.18)' },
-  invoiced:  { lbl: 'Fatturato',  color: '#22c55e', bg: 'rgba(34,197,94,.18)' },
-  cancelled: { lbl: 'Annullato',  color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' },
-  returned:  { lbl: 'Rimandato',  color: '#f97316', bg: 'rgba(249,115,22,.15)' },  // α.172.384
-  get closed() { return { lbl: escapeHtml(mfT('bb.st.closed')), color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' }; },
-  get billed_outside() { return { lbl: escapeHtml(mfT('bb.st.billed_outside')), color: '#22c55e', bg: 'rgba(34,197,94,.18)' }; },
-};
-function renderBillingWidget() {
-  const widget = document.getElementById('billing-widget');
-  if (!widget) return;
-  const summary = currentReport.billing_summary || {};
-  const batches = currentReport.billing_batches || [];
-  // Mostra widget solo se il job ha almeno un JCL (anche not_billed)
-  const total = Object.values(summary).reduce((a, b) => a + b, 0);
-  if (total === 0 && batches.length === 0) {
-    widget.style.display = 'none';
-    return;
-  }
-  widget.style.display = '';
-
-  // Sommario stati
-  const sumHtml = Object.entries(BILLING_BADGE).map(([key, meta]) => {
-    const amt = summary[key] || 0;
-    return `<div style="background:${meta.bg}; border:1px solid ${meta.color}30; border-radius:8px; padding:10px 12px;">
-      <div style="font-size:11px; color:${meta.color}; font-weight:600; ">${meta.lbl}</div>
-      <div class="mono" style="font-size:18px; color:var(--text); margin-top:2px;">${fmtCurrency(amt)}</div>
-    </div>`;
-  }).join('');
-  document.getElementById('billing-summary').innerHTML = sumHtml;
-
-  // Lista batch (esclusi cancelled di default; toggle se vuoi mostrarli tutti)
-  const visible = batches.filter(b => b.status !== 'cancelled');
-  const cancelledN = batches.length - visible.length;
-  const batchesEl = document.getElementById('billing-batches');
-  if (!visible.length && !cancelledN) {
-    batchesEl.innerHTML = '<div class="text-muted text-sm" style="padding:10px 0;">Nessun batch trasmesso a fatturazione per questo progetto.</div>';
-    return;
-  }
-  let html = `<div class="text-xs text-muted" style="margin-bottom:6px; ">Batch fatturazione del progetto</div>`;
-  html += `<div style="display:flex; flex-direction:column; gap:6px;">` + visible.map(b => {
-    const meta = BATCH_STATUS_BADGE[b.status] || BATCH_STATUS_BADGE.draft;
-    const period = b.period_start && b.period_end
-      ? `${fmtDate(b.period_start)} → ${fmtDate(b.period_end)}` : '—';
-    const inv = b.invoice_number ? ` · Fattura <b>${escapeHtml(b.invoice_number)}</b>` : '';
-    const lostBadge = b.total_lost > 0 ? ` · <span style="color:var(--rose);">${fmtCurrency(b.total_lost)} perso</span>` : '';
-    // α.172.384 (3d) — rimandato dall'account manager: il commento al producer
-    const retNote = (b.status === 'returned' && b.returned_note)
-      ? `<div class="text-xs" style="color:#f97316; margin-top:2px;">↩ ${escapeHtml(b.returned_note)}</div>` : '';
-    // v3.5.0-alpha.48.1: bottone Ritira valido SOLO finché batch è in
-    // approvazione (draft o approved). Una volta invoiced non ha più
-    // senso (la fattura è stata emessa, vai per annullamento fattura).
-    const canWithdraw = (b.status === 'draft' || b.status === 'approved');
-    const withdrawBtn = canWithdraw
-      ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); withdrawBatch(${b.id}, ${jsArg(b.code)}, '${b.status}')" title="Ritira il batch (cancel): rilascia le righe → tornano 'Da fatturare'. Disponibile solo finché non è stata emessa fattura." style="color:var(--rose);">↩ Ritira</button>`
-      : '';
-    return `<div onclick="window.open('/finance#batch-${b.id}', '_blank')" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:var(--bg2); border:1px solid var(--border); border-radius:8px; cursor:pointer;" title="Apri batch in /finance">
-      <div style="font-weight:600; font-family:var(--font-mono); font-size:13px; color:var(--indigo2);">${escapeHtml(b.code)}</div>
-      <span style="display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; color:${meta.color}; background:${meta.bg};">${meta.lbl}</span>
-      <div class="text-sm text-muted" style="flex:1;">${period}${inv}${lostBadge}${retNote}</div>
-      <div class="mono text-sm">${fmtCurrency(b.total_approved)}</div>
-      ${withdrawBtn}
-    </div>`;
-  }).join('') + `</div>`;
-  if (cancelledN) {
-    html += `<div class="text-xs text-muted" style="margin-top:6px;">${cancelledN} batch annullat${cancelledN === 1 ? 'o' : 'i'} (nascosti)</div>`;
-  }
-  batchesEl.innerHTML = html;
-}
-
 // ── α.172.408: segna perso (progetto, attività, singole voci) ──
 const woT = k => escapeHtml(mfT(k));
 const woUrl = () => `/projects/api/${currentReport.job.project_id}/write-offs`;
@@ -2293,275 +2029,17 @@ async function woRevert(id) {
   catch (e) { toast(e.message, 'error'); }
 }
 
-// v3.5.0-alpha.48.2: modal Trasmetti con periodo auto da work_date booking.
-// Matteo: "il periodo di riferimento dovrebbe essere determinato di volta in
-// volta in base al periodo di attività del booking". Apre il modal poi
-// chiama il preview API che calcola period_start/end da min/max work_date
-// delle JCL candidate (popolate da cost_line_sync sui booking done).
-async function openTransmitModal() {
-  if (!currentReport || !currentReport.job) {
-    toast('Carica prima un job', 'warning'); return;
-  }
-  if (!currentReport.job.project_id) {
-    toast('Job senza progetto associato', 'warning'); return;
-  }
-  // Reset campi prima di aprire
-  document.getElementById('tm-include-extras').checked = true;
-  document.getElementById('tm-notes').value = '';
-  document.getElementById('tm-period-start').value = '';
-  document.getElementById('tm-period-end').value = '';
-  document.getElementById('tm-preview').innerHTML =
-    '<div class="text-sm text-muted">Calcolo anteprima…</div>';
-  openModal('modal-transmit');
-  await refreshTransmitPreview();
-}
-
-// v3.5.0-alpha.48.2: refresh preview (chiamato all'apertura modal e quando
-// cambia "include_extras" — il count/period può variare).
-async function refreshTransmitPreview() {
-  const job = currentReport && currentReport.job;
-  if (!job || !job.project_id) return;
-  const includeExtras = document.getElementById('tm-include-extras').checked;
-  const url = `/finance/api/billing/preview?project_id=${job.project_id}&include_extras=${includeExtras}`;
-  try {
-    const p = await api('GET', url);
-    // Popola defaults SOLO se i campi sono vuoti (non sovrascrive override utente)
-    const psEl = document.getElementById('tm-period-start');
-    const peEl = document.getElementById('tm-period-end');
-    if (!psEl.value) psEl.value = p.period_start;
-    if (!peEl.value) peEl.value = p.period_end;
-    // Mostra anteprima
-    const sourceLbl = p.period_source === 'from_bookings'
-      ? `<span style="color:var(--green);">📅 Periodo derivato da booking eseguiti</span>`
-      : `<span style="color:var(--amber);">⚠ Nessun booking con work_date — fallback mese corrente</span>`;
-    // v3.5.0-alpha.56: breakdown esplicito quote / extra / sforamento per
-    // rendere visibile l'effetto dello switch "Includi extra" e dare visibilità
-    // di quanto si sta fatturando "fuori budget".
-    const qN = p.quote_count || 0;
-    const eN = p.extra_count || 0;
-    const oTot = p.overrun_total || 0;
-    const breakdownHtml = `
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; font-size:11px;">
-        <div style="background:color-mix(in srgb, var(--indigo) 8%, transparent); border:1px solid color-mix(in srgb, var(--indigo) 30%, transparent); border-radius:6px; padding:4px 8px;">
-          <span class="text-muted">Da quote:</span>
-          <b class="mono" style="color:var(--indigo2);">${qN}</b>
-          <span class="mono" style="margin-left:4px;">${fmtCurrency(p.quote_total || 0)}</span>
-        </div>
-        <div style="background:rgba(251,146,60,.08); border:1px solid rgba(251,146,60,.3); border-radius:6px; padding:4px 8px;">
-          <span class="text-muted">Extra:</span>
-          <b class="mono" style="color:var(--amber);">${eN}</b>
-          <span class="mono" style="margin-left:4px;">${fmtCurrency(p.extra_total || 0)}</span>
-        </div>
-        ${oTot > 0 ? `
-        <div style="background:rgba(239,68,68,.08); border:1px solid rgba(239,68,68,.3); border-radius:6px; padding:4px 8px;" title="Sforamento sul quotato per le righe non-extra (max(0, maturato − quotato))">
-          <span class="text-muted">⚠ Sforamento quote:</span>
-          <span class="mono" style="color:var(--rose);">${fmtCurrency(oTot)}</span>
-        </div>` : ''}
-      </div>`;
-    // v3.5.0-alpha.64: tabella editable con checkbox per riga (selezione granulare).
-    // Default: tutte le righe checked. Subtotale aggiornato in tempo reale.
-    // v3.5.0-alpha.111.25: voci UNDER (maturato < quotato * 0.95) → checkbox
-    // UNCHECKED di default + badge "conferma richiesta". Voci che hanno
-    // raggiunto/superato il quotato → checked + badge "✓ raggiunto".
-    // v3.5.0-alpha.168: "Maturato" colonna ora mostra billable_now (residuo
-    // disponibile per questo batch, già scontato di slice precedenti + acconto
-    // pagato). Voci con already_filled > 0 hanno badge "Già coperto €X".
-    const linesHtml = (p.lines || []).map(l => {
-      const tq = l.total_quoted || 0;
-      const billable = l.billable_now != null ? l.billable_now : (l.total_accrued || 0);
-      const ratio = tq > 0 ? ((l.total_accrued || 0) / tq) : 1.0;
-      const isUnder = !l.is_extra && tq > 0 && ratio < 0.95;
-      const isReached = !l.is_extra && tq > 0 && ratio >= 1.0;
-      const checkedAttr = isUnder ? '' : 'checked';
-      const overBadge = l.overrun > 0
-        ? ` <span class="text-xs" style="color:var(--rose);" title="Sforamento sul quotato">+${fmtCurrency(l.overrun)}</span>`
-        : '';
-      const extraBadge = l.is_extra
-        ? ` <span class="text-xs" style="color:var(--amber);">[extra]</span>`
-        : '';
-      const filledBadge = (l.already_filled || 0) > 0.005
-        ? ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(59,130,246,0.18); color:#60a5fa; border-radius:8px; font-weight:600; font-size:11px;" title="Quota già coperta da fattura/acconto pagato. Solo il residuo finisce in batch.">💧 Già coperto ${fmtCurrency(l.already_filled)}</span>`
-        : '';
-      let stateBadge = '';
-      if (isUnder) {
-        stateBadge = ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(251,191,36,0.18); color:var(--amber); border-radius:8px; font-weight:600; font-size:11px;" title="Maturato ${(ratio*100).toFixed(0)}% del quotato. Conferma manualmente per includere nel batch.">⚠ Sotto-quotato (${(ratio*100).toFixed(0)}%) — conferma</span>`;
-      } else if (isReached) {
-        stateBadge = ` <span class="text-xs" style="display:inline-block; padding:1px 6px; background:rgba(34,197,94,0.18); color:var(--green); border-radius:8px; font-weight:600; font-size:11px;">✓ Raggiunto</span>`;
-      }
-      const jobLbl = l.job_code ? `<span class="text-xs text-muted mono">${escapeHtml(l.job_code)}</span>` : '';
-      // v3.5.0-alpha.111.25: row class per differenziare under (giallino subtle bg)
-      const rowStyle = isUnder ? ' style="background:rgba(251,191,36,0.04);"' : '';
-      return `<tr data-jcl-id="${l.id}" data-total="${billable}" data-extra="${l.is_extra ? '1' : '0'}" data-under="${isUnder ? '1' : '0'}"${rowStyle}>
-        <td style="width:24px;"><input type="checkbox" class="tm-line-cb" ${checkedAttr} onchange="updateTransmitSubtotal()"></td>
-        <td>
-          <div style="font-size:12px;">${escapeHtml(l.description || '')}${extraBadge}${overBadge}${filledBadge}${stateBadge}</div>
-          <div style="margin-top:2px;">${jobLbl}</div>
-        </td>
-        <td class="mono text-right text-xs">${(l.quantity || 0).toFixed(2)} ${escapeHtml(l.unit || '')}</td>
-        <td class="mono text-right text-xs">${fmtCurrency(l.unit_price || 0)}</td>
-        <td class="mono text-right" style="font-weight:600;" title="Residuo da fatturare (= maturato − slice precedenti − acconto pagato)">${fmtCurrency(billable)}</td>
-      </tr>`;
-    }).join('');
-    // α.172.380 (3c) — consegne con maturato: entrano nel lotto del periodo
-    // di consegna/conferma. Selezionate di default.
-    const jdHtml = (p.deliverable_lines || []).map(d => `<tr data-jd-id="${d.id}" data-total="${d.billable_now}">
-        <td style="width:24px;"><input type="checkbox" class="tm-line-cb" checked onchange="updateTransmitSubtotal()"></td>
-        <td>
-          <div style="font-size:12px;">${escapeHtml(d.description || '')} <span class="text-xs" style="color:var(--purple);">[${escapeHtml(mfT('tm.deliverable'))}]</span></div>
-          <div class="text-xs text-muted">${d.work_date ? escapeHtml(mfT('tm.delivered_on')) + ' ' + escapeHtml(d.work_date) : ''}</div>
-        </td>
-        <td class="mono text-right text-xs">${(d.quantity || 0).toFixed(2)} ${escapeHtml(d.unit || '')}</td>
-        <td class="mono text-right text-xs">${fmtCurrency(d.unit_price || 0)}</td>
-        <td class="mono text-right" style="font-weight:600;">${fmtCurrency(d.billable_now || 0)}</td>
-      </tr>`).join('');
-    // v3.5.0-alpha.112 — banner esclusioni: voci in_batch/billed escluse di default
-    // v3.5.0-alpha.168 — banner "saturate" (residuo=0 da slice+acconto pagato).
-    const exB = p.excluded_in_batch || 0;
-    const exF = p.excluded_billed || 0;
-    const exSat = p.saturated_excluded || 0;
-    const exclusionParts = [];
-    if (exB > 0) exclusionParts.push(`<b>${exB}</b> in approvazione (in_batch)`);
-    if (exF > 0) exclusionParts.push(`<b>${exF}</b> chiuse billed/paid`);
-    if (exSat > 0) exclusionParts.push(`<b>${exSat}</b> saturate (acconto/slice copre 100%)`);
-    const exclusionsHtml = exclusionParts.length
-      ? `<div style="margin-bottom:8px; padding:6px 10px; background:rgba(148,163,184,.10); border:1px solid rgba(148,163,184,.25); border-radius:6px; font-size:11px; color:var(--text2);">
-          ℹ Escluse automaticamente: ${exclusionParts.join(' · ')}.
-        </div>`
-      : '';
-    const previewHtml = p.candidate_count > 0
-      ? `${exclusionsHtml}<div style="background:var(--bg3); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px;">
-            <div>
-              <div style="font-size:13px;">
-                <b>${p.candidate_count}</b> rig${p.candidate_count === 1 ? 'a' : 'he'} candidat${p.candidate_count === 1 ? 'a' : 'e'} —
-                <button class="btn btn-ghost btn-sm" type="button" onclick="tmToggleAll(true)" style="font-size:11px;">tutti</button>
-                <button class="btn btn-ghost btn-sm" type="button" onclick="tmToggleAll(false)" style="font-size:11px;">nessuno</button>
-              </div>
-              <div style="font-size:11px; margin-top:2px;">${sourceLbl}</div>
-            </div>
-            <div style="text-align:right;">
-              <div class="text-xs text-muted">Subtotale selezione</div>
-              <div class="mono" id="tm-subtotal" style="font-size:18px; color:var(--indigo2); font-weight:600;">${fmtCurrency(p.total_proposed)}</div>
-            </div>
-          </div>
-          ${breakdownHtml}
-          <div style="margin-top:10px; max-height:280px; overflow:auto; border:1px solid var(--border); border-radius:6px;">
-            <table style="width:100%; font-size:12px; border-collapse:collapse;" id="tm-lines-table">
-              <thead style="position:sticky; top:0; background:var(--bg2); z-index:1;">
-                <tr style="font-size:11px; color:var(--text3);">
-                  <th></th><th style="text-align:left; padding:6px;">Lavorazione</th>
-                  <th style="text-align:right; padding:6px;">Qty</th>
-                  <th style="text-align:right; padding:6px;">Prezzo</th>
-                  <th style="text-align:right; padding:6px;">Maturato</th>
-                </tr>
-              </thead>
-              <tbody>${linesHtml}${jdHtml}</tbody>
-            </table>
-          </div>
-        </div>`
-      : `${exclusionsHtml}<div style="background:rgba(251,146,60,.10); border:1px solid rgba(251,146,60,.3); border-radius:8px; padding:10px 12px; color:var(--amber); font-size:13px;">
-          ⚠ Nessuna riga maturata da fatturare (filtro: not_billed + total_accrued > 0${includeExtras ? '' : ' + non extra'})
-        </div>`;
-    document.getElementById('tm-preview').innerHTML = previewHtml;
-    // v3.5.0-alpha.112 — ricalcola subito subtotale sulle sole righe checked
-    // (server invia total_proposed = somma di TUTTE; α.111.25 voci UNDER
-    //  unchecked default → mismatch finché user non toggla).
-    if (p.candidate_count > 0) updateTransmitSubtotal();
-    // Disabilita submit se nessuna candidata
-    const submitBtn = document.getElementById('tm-submit-btn');
-    if (submitBtn) submitBtn.disabled = (p.candidate_count === 0);
-  } catch(e) {
-    document.getElementById('tm-preview').innerHTML =
-      `<div class="text-sm" style="color:var(--rose);">Errore anteprima: ${escapeHtml(e.message || '')}</div>`;
-  }
-}
-
-// v3.5.0-alpha.64: tutti/nessuno selettori per la tabella checkbox
-function tmToggleAll(checked) {
-  document.querySelectorAll('#tm-lines-table .tm-line-cb').forEach(cb => cb.checked = !!checked);
-  updateTransmitSubtotal();
-}
-
-// v3.5.0-alpha.64: ricalcola il subtotale e disabilita submit se 0 selezionati
-function updateTransmitSubtotal() {
-  let subtotal = 0;
-  let n = 0;
-  document.querySelectorAll('#tm-lines-table tr[data-jcl-id], #tm-lines-table tr[data-jd-id]').forEach(row => {
-    const cb = row.querySelector('.tm-line-cb');
-    if (cb && cb.checked) {
-      subtotal += parseFloat(row.dataset.total || '0');
-      n++;
-    }
-  });
-  const sub = document.getElementById('tm-subtotal');
-  if (sub) sub.textContent = fmtCurrency(subtotal);
-  const submitBtn = document.getElementById('tm-submit-btn');
-  if (submitBtn) submitBtn.disabled = (n === 0);
-}
-
 // v3.5.0-alpha.48.1: ritira batch (cancel pre-invoice). Conferma + chiama
 // l'endpoint cancel α.47, che rimette le JCL coinvolte → not_billed e
 // cancella le LossEntry collegate (il perso non era ancora 'reale' finché
 // non c'era fattura). Reversibile: l'utente può ritrasmettere subito.
-async function withdrawBatch(batchId, code, status) {
-  const stLbl = status === 'draft' ? 'in BOZZA' : 'APPROVATO (manager pronto a fatturare)';
-  if (!confirm(
-    `Ritirare il batch ${code} (${stLbl})?\n\n` +
-    `• Le righe coinvolte tornano "Da fatturare"\n` +
-    `• Eventuale "perso" segnato dal manager viene azzerato\n` +
-    `• Il batch resta nello storico come ANNULLATO (audit)\n\n` +
-    `Puoi ritrasmettere subito con periodo/contenuto diverso. Procedere?`
-  )) return;
+async function withdrawBatch(batchId, code) {
+  if (!confirm(mfT('crf.withdraw_ask').replace('{c}', code))) return;
   try {
-    const res = await api('POST', `/finance/api/billing/${batchId}/cancel`);
-    toast(`✓ Batch ${code} ritirato: ${res.released_lines || 0} righe rilasciate.`, 'success', 5000);
-    if (currentJobId) await loadReport(currentJobId);
-  } catch(e) {
-    toast(e.message || 'Errore ritiro batch', 'error');
-  }
-}
-
-async function submitTransmit() {
-  const job = currentReport && currentReport.job;
-  if (!job) return;
-  // Job dict include project_id (esposto in API α.48).
-  if (!job.project_id) {
-    toast('Job senza progetto associato: impossibile trasmettere', 'error');
-    return;
-  }
-  const fd = new FormData();
-  fd.append('project_id', String(job.project_id));
-  fd.append('period_start', document.getElementById('tm-period-start').value);
-  fd.append('period_end', document.getElementById('tm-period-end').value);
-  fd.append('include_extras', document.getElementById('tm-include-extras').checked ? 'true' : 'false');
-  const notes = document.getElementById('tm-notes').value.trim();
-  if (notes) fd.append('notes', notes);
-  // v3.5.0-alpha.64: selezione granulare delle JCL da trasmettere
-  const selectedIds = [];
-  document.querySelectorAll('#tm-lines-table tr[data-jcl-id]').forEach(row => {
-    const cb = row.querySelector('.tm-line-cb');
-    if (cb && cb.checked) selectedIds.push(row.dataset.jclId);
-  });
-  // α.172.380 (3c) — consegne selezionate
-  const selectedJd = [];
-  document.querySelectorAll('#tm-lines-table tr[data-jd-id]').forEach(row => {
-    const cb = row.querySelector('.tm-line-cb');
-    if (cb && cb.checked) selectedJd.push(row.dataset.jdId);
-  });
-  if (!selectedIds.length && !selectedJd.length) {
-    toast('Seleziona almeno una riga da trasmettere', 'warning');
-    return;
-  }
-  fd.append('jcl_ids', selectedIds.join(','));
-  fd.append('deliverable_ids', selectedJd.join(','));
-  try {
-    const res = await api('POST', '/finance/api/billing', fd);
-    closeModal('modal-transmit');
-    toast(`✓ Batch ${res.code} creato (${res.lines ? res.lines.length : 0} righe, ${fmtCurrency(res.total_proposed || 0)})`, 'success', 6000);
-    await loadReport(job.id);  // refresh per vedere stati aggiornati
-  } catch(e) {
-    toast(e.message || 'Errore trasmissione', 'error');
-  }
+    await api('POST', `/finance/api/billing/${batchId}/cancel`);
+    toast(mfT('crf.withdrawn').replace('{c}', code), 'success', 5000);
+    await loadReport(currentJobId);
+  } catch(e) { toast(e.message, 'error'); }
 }
 
 function renderResources() {
@@ -2625,7 +2103,7 @@ async function openLineDetailHere(lineId) {
   }
   const l = data.line;
   const fmtH2 = n => (n == null) ? '—' : Number(n).toFixed(2);
-  const fmtE  = n => (n == null) ? '—' : new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR'}).format(n);
+  const fmtE  = n => (n == null) ? '—' : new Intl.NumberFormat('it-IT', {style:'currency', currency:'EUR', useGrouping:'always'}).format(n);
   const extraBadge = l.is_extra ? '<span style="background:rgba(251,146,60,0.2);color:var(--amber);padding:1px 6px;border-radius:8px;font-size:11px;font-weight:600;margin-left:6px;">EXTRA</span>' : '';
   const billBadge  = !l.is_billable ? '<span style="background:rgba(150,150,150,0.2);color:#999;padding:1px 6px;border-radius:8px;font-size:11px;margin-left:6px;">non fatturabile</span>' : '';
   document.getElementById('ld-title').innerHTML = `${escapeHtml(l.description)} ${extraBadge}${billBadge}`;
@@ -2762,12 +2240,8 @@ async function loadExtraProposals(jobId) {
   const card = document.getElementById('extra-proposals-card');
   const tbody = document.getElementById('extra-proposals-table');
   const empty = document.getElementById('extra-proposals-empty');
-  card.style.display = '';
-  if (!rows.length) {
-    tbody.innerHTML = '';
-    empty.style.display = '';
-    return;
-  }
+  card.style.display = rows.length ? '' : 'none';
+  if (!rows.length) { tbody.innerHTML = ''; return; }
   empty.style.display = 'none';
   tbody.innerHTML = rows.map(p => `
     <tr>

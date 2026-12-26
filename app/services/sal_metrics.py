@@ -23,7 +23,23 @@ risoluzione della WorkingHoursPolicy avviene in `project_metrics` via
 """
 from typing import Optional
 
-from app.services.cost_line_sync import _booking_billable_hours
+from sqlalchemy.orm import object_session
+
+from app.services import cost_line_sync
+
+
+def _booking_billable_hours(b) -> float:
+    """Ore fatturabili di una prenotazione. Dentro una richiesta SAL (solo
+    lettura, vedi `_sal_policy_cache`) ogni prenotazione si calcola una volta:
+    monte ore, reparti e anni le sommano tutte di nuovo."""
+    s = object_session(b)
+    memo = s.info.get("sal_hours") if s is not None else None
+    if memo is None:
+        return cost_line_sync._booking_billable_hours(b)
+    if b.id not in memo:
+        memo[b.id] = cost_line_sync._booking_billable_hours(b)
+    return memo[b.id]
+
 
 # Unit temporali per il monte ore quotate (lower/strip).
 _HOUR_UNITS = {"hr", "hour", "h", "ore", "ora"}

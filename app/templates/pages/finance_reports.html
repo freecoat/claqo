@@ -1,16 +1,19 @@
 {% extends "base.html" %}
 {% set active_page = "finance_reports" %}
 {% block title %}Report finanziari — Claqo{% endblock %}
-{% block topbar_title %}Report finanziari (YoY + proiezione + export){% endblock %}
+{% block topbar_title %}Report annuali{% endblock %}
 
 {% block topbar_actions %}
+  <details class="mf-menu"><summary class="btn btn-secondary btn-sm" data-i18n="crf.export">Esporta</summary><div>
+    <a id="exp-csv" target="_blank">CSV</a>
+    <a id="exp-xlsx" target="_blank">Excel</a></div></details>
   <select id="cf-granularity" class="form-input" style="height:32px;font-size:13px;width:130px;" onchange="loadAll()">
     <option value="month">Mensile</option>
     <option value="quarter" selected>Trimestrale</option>
     <option value="year">Annuale</option>
   </select>
   <select id="cf-year-a" class="form-input" style="height:32px;font-size:13px;width:100px;" onchange="loadAll()"></select>
-  <span style="color:var(--text3);font-size:13px;">vs</span>
+  <span class="text-sm text-muted" data-i18n="rd.rep.vs">confronto con</span>
   <select id="cf-year-b" class="form-input" style="height:32px;font-size:13px;width:100px;" onchange="loadAll()"></select>
 {% endblock %}
 
@@ -19,55 +22,41 @@
 <!-- KPI projection top -->
 <div class="stat-grid mb-4">
   <div class="stat-card">
-    <div class="stat-label">YTD Incassato</div>
-    <div class="stat-value mono color-green" id="kpi-ytd-paid">—</div>
-    <div class="stat-sub" id="kpi-ytd-months">— mesi completi</div>
+    <div class="stat-label" data-i18n="rd.rep.cashed">Incassato finora</div>
+    <div class="stat-value mono" id="kpi-ytd-paid">—</div>
+    <div class="stat-sub" id="kpi-ytd-months"></div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Proiezione lineare</div>
+    <div class="stat-label" data-i18n="rd.rep.linear">A fine anno, di questo passo</div>
     <div class="stat-value mono" id="kpi-linear">—</div>
-    <div class="stat-sub">YTD / mesi × 12</div>
+    <div class="stat-sub" data-i18n="rd.rep.linear_sub">media al mese × 12</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Proiezione realistic</div>
-    <div class="stat-value mono color-green" id="kpi-realistic">—</div>
-    <div class="stat-sub">YTD + forecast pesato</div>
+    <div class="stat-label" data-i18n="rd.rep.realistic">A fine anno, con i preventivi</div>
+    <div class="stat-value mono" id="kpi-realistic">—</div>
+    <div class="stat-sub" data-i18n="rd.rep.realistic_sub">incassato + preventivi, secondo la probabilità</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Pipeline residua</div>
+    <div class="stat-label" data-i18n="rd.rep.open_quotes">Preventivi dei prossimi mesi</div>
     <div class="stat-value mono" id="kpi-pipeline-rem">—</div>
-    <div class="stat-sub">quote aperte mesi futuri</div>
-  </div>
-</div>
-
-<!-- Export bar -->
-<div class="card mb-3">
-  <div style="padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-    <strong style="font-size:13px;">📥 Export:</strong>
-    <a id="exp-csv" class="btn btn-secondary btn-sm" target="_blank">CSV</a>
-    <a id="exp-xlsx" class="btn btn-secondary btn-sm" target="_blank">Excel (multi-sheet)</a>
-    <span style="color:var(--text3);font-size:11px;margin-left:auto;">
-      XLSX include sheet "Report" + "YTD Projection"
-    </span>
+    <div class="stat-sub" data-i18n="rd.rep.open_quotes_sub">bozze, inviati e approvati</div>
   </div>
 </div>
 
 <!-- YoY comparison table -->
 <div class="card mb-3">
-  <div class="card-header"><span class="card-title" id="yoy-title" data-i18n="finance_reports.yoy_comparison">Comparazione anno-su-anno</span></div>
+  <div class="card-header"><span class="card-title" id="yoy-title"></span></div>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
           <th data-i18n="col.period">Periodo</th>
-          <th class="text-right" id="th-year-a" data-i18n="col.year_a">Anno A</th>
-          <th class="text-right" id="th-year-b" data-i18n="col.year_b">Anno B</th>
-          <th class="text-right" data-i18n="col.delta_cashed">Δ Incassato</th>
-          <th class="text-right" data-i18n="col.delta_pct">% Δ</th>
-          <th class="text-right" data-i18n="col.forecast_a">Forecast pesato A</th>
-          <th class="text-right" data-i18n="col.forecast_b">Forecast B</th>
-          <th class="text-right" data-i18n="col.net_cash_a">Cassa netta A</th>
-          <th class="text-right" data-i18n="col.net_cash_b">Cassa netta B</th>
+          <th class="text-right" id="th-year-a"></th>
+          <th class="text-right" id="th-year-b"></th>
+          <th class="text-right" data-i18n="rd.rep.diff">Differenza</th>
+          <th class="text-right" id="th-fc-a"></th>
+          <th class="text-right" id="th-net-a"></th>
+          <th class="text-right" id="th-net-b"></th>
         </tr>
       </thead>
       <tbody id="yoy-tbody"></tbody>
@@ -78,24 +67,23 @@
 <!-- Chart comparativo -->
 <div class="card mb-3">
   <div class="card-header">
-    <span class="card-title">Grafico incassato YoY</span>
-    <span style="color:var(--text3);font-size:12px;">Verde = Anno A · Grigio = Anno B</span>
+    <span class="card-title" data-i18n="rd.rep.chart">Incassato</span>
+    <span class="crf-legend" style="margin:0;"><span><i style="background:var(--green);"></i><span id="lg-a"></span></span><span><i style="background:var(--text3);"></i><span id="lg-b"></span></span></span>
   </div>
-  <div id="yoy-chart" style="display:grid;gap:8px;padding:16px 6px;min-height:280px;align-items:end;"></div>
+  <div id="yoy-chart" style="display:grid;gap:8px;padding:16px 6px;align-items:end;"></div>
 </div>
 
-<!-- YTD projection breakdown -->
-<div class="card">
-  <div class="card-header"><span class="card-title">YTD Projection breakdown</span></div>
-  <div class="table-wrap">
+<details class="card">
+  <summary class="crf-head"><b data-i18n="rd.rep.detail">Tutte le voci: finora e a fine anno</b></summary>
+  <div class="table-wrap" style="margin-top:12px;">
     <table>
       <thead>
-        <tr><th data-i18n="col.metric">Metrica</th><th class="text-right" data-i18n="col.ytd">YTD</th><th class="text-right" data-i18n="col.linear_full_year">Linear full-year</th><th class="text-right" data-i18n="col.realistic_full_year">Realistic full-year</th></tr>
+        <tr><th data-i18n="crf.col.item">Voce</th><th class="text-right" data-i18n="rd.rep.so_far">Finora</th><th class="text-right" data-i18n="rd.rep.pace">Di questo passo</th><th class="text-right" data-i18n="rd.rep.with_quotes">Con i preventivi</th></tr>
       </thead>
       <tbody id="proj-tbody"></tbody>
     </table>
   </div>
-</div>
+</details>
 
 {% endblock %}
 
@@ -123,7 +111,11 @@ async function loadAll() {
   const gran = document.getElementById('cf-granularity').value || 'quarter';
   document.getElementById('th-year-a').textContent = String(ya);
   document.getElementById('th-year-b').textContent = String(yb);
-  document.getElementById('yoy-title').textContent = `Comparazione ${ya} vs ${yb} (${gran === 'quarter' ? 'trim.' : gran === 'year' ? 'annuale' : 'mensile'})`;
+  const put = (id, s) => { document.getElementById(id).textContent = s; };
+  put('yoy-title', `${mfT('rd.rep.chart')}: ${ya} / ${yb}`);
+  put('th-fc-a', `${mfT('rd.rep.expected')} ${ya}`);
+  put('th-net-a', `${mfT('rd.cash.net')} ${ya}`); put('th-net-b', `${mfT('rd.cash.net')} ${yb}`);
+  put('lg-a', ya); put('lg-b', yb);
   // Update export URLs
   document.getElementById('exp-csv').href = `/finance/api/reports/export.csv?year=${ya}&granularity=${gran}`;
   document.getElementById('exp-xlsx').href = `/finance/api/reports/export.xlsx?year=${ya}&granularity=${gran}`;
@@ -149,13 +141,10 @@ function renderYoY(yoy) {
     td(period);
     td(fmtCurrency(r.paid_a || 0), 'mono text-right');
     td(fmtCurrency(r.paid_b || 0), 'mono text-right');
-    const deltaCss = (r.paid_delta || 0) >= 0 ? 'mono text-right color-green' : 'mono text-right color-rose';
-    td(fmtCurrency(r.paid_delta || 0), deltaCss);
-    td(r.paid_pct != null ? r.paid_pct + '%' : '—', deltaCss);
+    const d = r.paid_delta || 0, tone = n => 'mono text-right' + (n < -0.005 ? ' is-bad' : '');
+    td(Math.abs(d) < 0.005 ? '—' : `${d > 0 ? '+' : ''}${fmtCurrency(d)}${r.paid_pct != null ? ` (${r.paid_pct > 0 ? '+' : ''}${r.paid_pct}%)` : ''}`, tone(d));
     td(fmtCurrency(r.forecast_weighted_a || 0), 'mono text-right');
-    td(fmtCurrency(r.forecast_weighted_b || 0), 'mono text-right text-muted');
-    const ncCss = (r.net_cashflow_a || 0) >= 0 ? 'mono text-right color-green' : 'mono text-right color-rose';
-    td(fmtCurrency(r.net_cashflow_a || 0), ncCss);
+    td(fmtCurrency(r.net_cashflow_a || 0), tone(r.net_cashflow_a || 0));
     td(fmtCurrency(r.net_cashflow_b || 0), 'mono text-right text-muted');
     tbody.appendChild(tr);
   });
@@ -164,7 +153,9 @@ function renderYoY(yoy) {
 function renderChart(yoy) {
   const host = document.getElementById('yoy-chart');
   while (host.firstChild) host.removeChild(host.firstChild);
-  host.style.gridTemplateColumns = `repeat(${yoy.rows.length || 1}, 1fr)`;
+  const none = !yoy.rows.some(r => r.paid_a > 0 || r.paid_b > 0);
+  host.style.gridTemplateColumns = none ? '1fr' : `repeat(${yoy.rows.length || 1}, 1fr)`;
+  if (none) { host.textContent = mfT('rd.rep.no_cash'); return; }
   const maxV = Math.max(1, ...yoy.rows.flatMap(r => [r.paid_a||0, r.paid_b||0]));
   yoy.rows.forEach(r => {
     const col = document.createElement('div');
@@ -172,12 +163,12 @@ function renderChart(yoy) {
     const bars = document.createElement('div');
     bars.style.cssText = 'display:flex;gap:4px;align-items:flex-end;height:220px;width:100%;justify-content:center;';
     const ba = document.createElement('div');
-    ba.style.cssText = `width:18px;background:#22c55e;border-radius:3px 3px 0 0;height:${Math.max(1, Math.round((r.paid_a||0)/maxV*220))}px;`;
-    ba.title = `Anno A: ${fmtCurrency(r.paid_a||0)}`;
+    ba.style.cssText = `width:18px;background:var(--green);border-radius:3px 3px 0 0;height:${Math.max(1, Math.round((r.paid_a||0)/maxV*220))}px;`;
+    ba.title = `${document.getElementById('cf-year-a').value}: ${fmtCurrency(r.paid_a||0)}`;
     bars.appendChild(ba);
     const bb = document.createElement('div');
-    bb.style.cssText = `width:18px;background:#9aa0b8;border-radius:3px 3px 0 0;height:${Math.max(1, Math.round((r.paid_b||0)/maxV*220))}px;`;
-    bb.title = `Anno B: ${fmtCurrency(r.paid_b||0)}`;
+    bb.style.cssText = `width:18px;background:var(--text3);border-radius:3px 3px 0 0;height:${Math.max(1, Math.round((r.paid_b||0)/maxV*220))}px;`;
+    bb.title = `${document.getElementById('cf-year-b').value}: ${fmtCurrency(r.paid_b||0)}`;
     bars.appendChild(bb);
     col.appendChild(bars);
     let period = r.period;
@@ -192,25 +183,22 @@ function renderChart(yoy) {
 
 function renderProjection(proj) {
   document.getElementById('kpi-ytd-paid').textContent = fmtCurrency(proj.ytd.paid || 0);
-  document.getElementById('kpi-ytd-months').textContent = `${proj.ytd_months} mesi completi`;
+  document.getElementById('kpi-ytd-months').textContent = mfT('rd.rep.months').replace('{n}', proj.ytd_months);
   document.getElementById('kpi-linear').textContent = fmtCurrency(proj.linear_full_year.paid || 0);
   document.getElementById('kpi-realistic').textContent = fmtCurrency(proj.realistic_full_year.paid || 0);
   document.getElementById('kpi-pipeline-rem').textContent = fmtCurrency(proj.pipeline_remaining || 0);
   const tbody = document.getElementById('proj-tbody');
   while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
   const LABELS = {
-    invoiced:'Fatturato', paid:'Incassato', outstanding:'Aperto',
-    supplier_billed:'Fatt. passive', supplier_paid:'Outflow', supplier_due:'Scaduto',
-    net_cashflow:'Cassa netta',
-    forecast_soft:'Forecast soft', forecast_committed:'Forecast committed',
-    forecast_weighted:'Forecast pesato', pipeline_total:'Pipeline',
-    quotes_approved:'Approved', quotes_sent:'Sent', quotes_rejected:'Rejected',
-    projected_cash:'Cassa proiettata',
+    invoiced: 'col.invoiced', paid: 'col.cashed', outstanding: 'rd.cash.open',
+    supplier_billed: 'rd.cash.sup_inv', supplier_paid: 'rd.cash.out', supplier_due: 'rd.cash.sup_due',
+    net_cashflow: 'rd.cash.net', pipeline_total: 'rd.fc.open', forecast_weighted: 'rd.fc.weighted',
+    quotes_approved: 'rd.fc.won', quotes_sent: 'rd.fc.sent', quotes_rejected: 'rd.fc.lost', projected_cash: 'rd.fc.cash',
   };
   Object.entries(LABELS).forEach(([k, lbl]) => {
     const tr = document.createElement('tr');
     const td = (txt, css) => { const e = document.createElement('td'); if (css) e.className = css; e.textContent = txt; tr.appendChild(e); };
-    td(lbl);
+    td(mfT(lbl));
     td(fmtCurrency(proj.ytd[k] || 0), 'mono text-right');
     td(fmtCurrency(proj.linear_full_year[k] || 0), 'mono text-right text-muted');
     td(fmtCurrency(proj.realistic_full_year[k] || 0), 'mono text-right');

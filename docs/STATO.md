@@ -8,7 +8,11 @@
 
 ## Versione corrente
 
-**v3.5.0-alpha.172.409** — 26 dicembre 2026 — Tariffe per progetto, extra persi, note spese (ramo `ui-redesign`, non ancora in main)
+**v3.5.0-alpha.172.410** — 26 dicembre 2026 — Cost report e pannelli più leggibili
+
+### α.172.410 (26 dic)
+
+`services/cost_report_flow.py` + `routers/cost_report_flow.py`: `GET/POST /projects/api/{pid}/cost-report[/send]` è il punto unico per l'invio del producer. `POST /{lotto}/approve` accetta `decisions` (`[{line_id,bill,lost,expected}]`): o tutte o nessuna, 409 se gli importi sono cambiati. JS condiviso: `cost_report_flow.js` (scelte `mfChoice*`), `billing_review.js` (validazione in Finanza). `reconcile-all` cede il passo alle altre richieste ogni 20 voci. SAL: `db.info["sal_hours"]` ricorda le ore per prenotazione, solo dentro la richiesta. Componenti CSS riusabili: `.mf-menu` (`.is-row` nelle tabelle), `.mf-more` (filtri rari, conta quelli attivi). Date nel browser: usare `mfIsoDate(d)`, mai `toISOString().slice(0,10)` (è UTC).
 
 ### α.172.408 (26 dic, ramo `ui-redesign`)
 

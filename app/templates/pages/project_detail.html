@@ -1357,7 +1357,7 @@ document.addEventListener('input', (e) => {
 // editabile; se svuotato il server lo auto-genera comunque.
 async function openNewQuoteModal() {
   const today = new Date();
-  const iso = d => d.toISOString().slice(0, 10);
+  const iso = d => mfIsoDate(d);
   document.getElementById('nq-date').value = iso(today);
   const v = new Date(today); v.setDate(v.getDate() + 14);
   document.getElementById('nq-valid').value = iso(v);
@@ -1439,7 +1439,7 @@ async function saveProject() {
   } catch(e) { toast(e.message, 'error'); }
 }
 
-document.getElementById('nq-date').value = new Date().toISOString().slice(0,10);
+document.getElementById('nq-date').value = mfIsoDate();
 loadProject();
 mfDocInit('project', PROJECT_ID);
 

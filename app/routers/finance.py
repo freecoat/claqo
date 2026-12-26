@@ -3036,8 +3036,12 @@ def _sal_policy_cache(db: Session = Depends(get_db)):
     """Orario aziendale letto una volta per richiesta: senza, il SAL faceva
     migliaia di query e teneva fermo il server per tutti."""
     from app.services.cost_line_sync import cached_default_policy
-    with cached_default_policy(db):
-        yield
+    db.info["sal_hours"] = {}
+    try:
+        with cached_default_policy(db):
+            yield
+    finally:
+        db.info.pop("sal_hours", None)
 
 
 @router.get("/api/sal/projects", dependencies=[RequireViewFinance, Depends(_sal_policy_cache)])

@@ -92,6 +92,48 @@ def open_items(db: Session, project_id: int) -> list[dict]:
     return items
 
 
+def _record(it: dict, amount: float, codes: dict[int, str]) -> dict:
+    return {"key": it["key"], "description": it["description"], "job": codes.get(it["job_id"]),
+            "amount": amount, "internal_cost": _cost(it["row"])}
+
+
+def lose_free_item(db: Session, project_id: int, it: dict, amount: float, user: User, note: str,
+                   billed: dict[int, float], codes: dict[int, str]) -> dict:
+    """Segna perso `amount` di una voce che non è in un lotto. Se ne resta una
+    parte, la voce rimane da fatturare per il resto."""
+    row = it["row"]
+    is_line = isinstance(row, JobCostLine)
+    loss = LossEntry(tenant_id=current_tenant_id(), project_id=project_id,
+                     job_cost_line_id=row.id if is_line else None, amount=amount,
+                     reason=LossReason.written_off,
+                     notes=f"{it['description']}: {note}", created_by_user_id=user.id)
+    db.add(loss)
+    db.flush()
+    if amount >= it["amount"] - 0.005:
+        if not is_line:
+            row.billing_status = DeliverableBillingStatus.lost
+        elif billed.get(row.id, 0.0) <= 0.005:
+            row.billing_status = JCLBillingStatus.lost
+    return {**_record(it, amount, codes), "loss_id": loss.id}
+
+
+def save_write_off(db: Session, project_id: int, user: User, note: str, saved: list[dict]) -> WriteOff:
+    w = WriteOff(tenant_id=current_tenant_id(), project_id=project_id, note=note, items=saved,
+                 total=round(sum(i["amount"] for i in saved), 2),
+                 internal_cost=round(sum(i["internal_cost"] for i in saved), 2),
+                 created_by_user_id=user.id)
+    db.add(w)
+    return w
+
+
+def notify_written_off(db: Session, project: Project, user: User, w: WriteOff) -> None:
+    from app.services import processes as _proc
+    _proc.notify_step(db, "cost_report", "validate", project, kind="cost_report_written_off",
+                      title=f"Lavoro segnato perso: {_billing._who(project)}",
+                      body=f"−{w.total:.2f} € · {w.note}", link=f"/projects/{project.id}",
+                      actor_user_id=user.id)
+
+
 @router.get("/{project_id}/write-offs")
 async def list_write_offs(project_id: int, request: Request, db: Session = Depends(get_db)):
     user, project = _guard(request, db, project_id)
@@ -139,39 +181,19 @@ async def create_write_off(project_id: int, request: Request, items: str = Form(
     codes = dict(db.query(Job.id, Job.code).filter(Job.project_id == project_id).all())
     saved, batches = [], {}
     for it in chosen:
-        row, bl, amount = it["row"], it["batch_line"], it["amount"]
-        rec = {"key": it["key"], "description": it["description"], "job": codes.get(it["job_id"]),
-               "amount": amount, "internal_cost": _cost(row)}
-        if bl is not None:
-            _billing._set_extras_lost(db, bl.batch, bl, 0.0, user, LossReason.written_off, note,
-                                      _bev.LINE_LOST, lost=amount, internal_cost=rec["internal_cost"])
-            batches[bl.batch_id] = bl.batch
-        else:
-            is_line = isinstance(row, JobCostLine)
-            loss = LossEntry(tenant_id=current_tenant_id(), project_id=project_id,
-                             job_cost_line_id=row.id if is_line else None, amount=amount,
-                             reason=LossReason.written_off,
-                             notes=f"{it['description']}: {note}", created_by_user_id=user.id)
-            db.add(loss)
-            db.flush()
-            rec["loss_id"] = loss.id
-            if not is_line:
-                row.billing_status = DeliverableBillingStatus.lost
-            elif billed.get(row.id, 0.0) <= 0.005:
-                row.billing_status = JCLBillingStatus.lost
+        bl, amount = it["batch_line"], it["amount"]
+        if bl is None:
+            saved.append(lose_free_item(db, project_id, it, amount, user, note, billed, codes))
+            continue
+        rec = _record(it, amount, codes)
+        _billing._set_extras_lost(db, bl.batch, bl, 0.0, user, LossReason.written_off, note,
+                                  _bev.LINE_LOST, lost=amount, internal_cost=rec["internal_cost"])
+        batches[bl.batch_id] = bl.batch
         saved.append(rec)
     for b in batches.values():
         _billing._recompute_batch_totals(b)
-    w = WriteOff(tenant_id=current_tenant_id(), project_id=project_id, note=note, items=saved,
-                 total=round(sum(i["amount"] for i in saved), 2),
-                 internal_cost=round(sum(i["internal_cost"] for i in saved), 2),
-                 created_by_user_id=user.id)
-    db.add(w)
-    from app.services import processes as _proc
-    _proc.notify_step(db, "cost_report", "validate", project, kind="cost_report_written_off",
-                      title=f"Lavoro segnato perso: {_billing._who(project)}",
-                      body=f"−{w.total:.2f} € · {note}", link=f"/projects/{project_id}",
-                      actor_user_id=user.id)
+    w = save_write_off(db, project_id, user, note, saved)
+    notify_written_off(db, project, user, w)
     db.commit()
     return {"ok": True, "id": w.id, "total": w.total, "internal_cost": w.internal_cost,
             "batches_to_close": sorted(b.code for b in batches.values() if (b.total_approved or 0) <= 0.005)}

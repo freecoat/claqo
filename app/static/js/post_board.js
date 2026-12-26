@@ -13,7 +13,7 @@
     set(k, v) { try { localStorage.setItem("pb_" + k, v); } catch (e) {} },
   };
 
-  function iso(d) { return d.toISOString().slice(0, 10); }
+  function iso(d) { return mfIsoDate(d); }
   function addWeeks(d, n) { const x = new Date(d); x.setDate(x.getDate() + n * 7); return x; }
   function mondayOf(d) { const x = new Date(d); const wd = (x.getDay() + 6) % 7; x.setDate(x.getDate() - wd); return x; }
   function fmtWeek(isoStr) { const [y, m, d] = isoStr.split("-"); return `${d}/${m}/${y.slice(2)}`; }
